@@ -18,7 +18,7 @@ import (
 
 // refsRules are the refs rung's rules: does every cross-reference resolve.
 var refsRules = []Rule{
-	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence or @screen reference, or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen region its screen lacks.", ruleRefUnresolved),
+	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence or @screen reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen region its screen lacks.", ruleRefUnresolved),
 	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
 	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),
 	correctness(diag.RungRefs, "unruled-without-stub", "A defect of class unruled cites no ruling with status proposed.", ruleUnruledWithoutStub),
@@ -73,6 +73,13 @@ func citations(p *project.Project) []cite {
 			out = append(out, cite{Ref: r, file: file, line: line, live: live})
 		}
 	}
+	// prose collects the references in one front-matter string value, at its
+	// own YAML path and line.
+	prose := func(file, at, text string, lines map[string]int, live bool) {
+		for _, r := range refs.Find([]byte(text), prefix) {
+			out = append(out, cite{Ref: r, file: file, path: at, line: lines[at], live: live})
+		}
+	}
 	list := func(kind, file string, ids []string, key string, lines map[string]int, live bool) {
 		for i, id := range ids {
 			at := fmt.Sprintf("%s[%d]", key, i)
@@ -90,7 +97,22 @@ func citations(p *project.Project) []cite {
 		if r.SupersededBy != "" {
 			out = append(out, cite{Ref: refs.Ref{Kind: "ruling", ID: r.SupersededBy}, file: r.File, path: "supersededBy", line: r.Lines["supersededBy"], live: live})
 		}
+		for _, pf := range slices.Sorted(maps.Keys(r.Cells)) {
+			c := r.Cells[pf]
+			at := "cells." + pf
+			if _, mapped := r.Lines[at+".default"]; mapped {
+				at += ".default"
+			}
+			prose(r.File, at, c.Default, r.Lines, live)
+			for _, app := range slices.Sorted(maps.Keys(c.Apps)) {
+				prose(r.File, "cells."+pf+".apps."+app, c.Apps[app], r.Lines, live)
+			}
+		}
+		for _, key := range slices.Sorted(maps.Keys(r.Fields)) {
+			walkStrings(key, r.Fields[key], func(at, s string) { prose(r.File, at, s, r.Lines, live) })
+		}
 		for a, am := range r.Amendments {
+			prose(r.File, fmt.Sprintf("amendments[%d].summary", a), am.Summary, r.Lines, live)
 			if am.Replaces.Ruling != "" {
 				at := fmt.Sprintf("amendments[%d].replaces.ruling", a)
 				out = append(out, cite{Ref: refs.Ref{Kind: "ruling", ID: am.Replaces.Ruling}, file: r.File, path: at, line: r.Lines[at], live: live, replaces: true})
@@ -99,18 +121,44 @@ func citations(p *project.Project) []cite {
 		body(r.File, r.Body, r.BodyLine, live)
 	}
 	for _, d := range sortedDefects(p) {
+		prose(d.File, "title", d.Title, d.Lines, true)
 		list("ruling", d.File, d.Rulings, "rulings", d.Lines, true)
 		body(d.File, d.Body, d.BodyLine, true)
 	}
 	for _, ps := range p.PassList {
+		prose(ps.File, "title", ps.Title, ps.Lines, true)
 		list("ruling", ps.File, ps.Rulings, "rulings", ps.Lines, true)
 		list("defect", ps.File, ps.Defects, "defects", ps.Lines, true)
 		body(ps.File, ps.Body, ps.BodyLine, true)
 	}
 	for _, pr := range sortedPrimers(p) {
+		for i, l := range pr.Lines {
+			for _, f := range []struct{ key, text string }{
+				{"wrong", l.Wrong}, {"right", l.Right}, {"reference", l.Reference}, {"why", l.Why},
+			} {
+				prose(pr.File, fmt.Sprintf("lines[%d].%s", i, f.key), f.text, pr.Positions, true)
+			}
+		}
 		body(pr.File, pr.Body, pr.BodyLine, true)
 	}
 	return out
+}
+
+// walkStrings calls fn with the YAML path and value of every string in v, a
+// decoded front-matter value: maps by sorted key, lists by index.
+func walkStrings(at string, v any, fn func(at, s string)) {
+	switch v := v.(type) {
+	case string:
+		fn(at, v)
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			walkStrings(at+"."+k, v[k], fn)
+		}
+	case []any:
+		for i, e := range v {
+			walkStrings(fmt.Sprintf("%s[%d]", at, i), e, fn)
+		}
+	}
 }
 
 // isLive reports whether a ruling is neither retired nor superseded.
