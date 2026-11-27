@@ -4,6 +4,7 @@
 package lint
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/profile"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/scaffold"
 )
 
 // paths lists the Path of each finding.
@@ -144,6 +148,28 @@ func TestRulingFieldMissing(t *testing.T) {
 	assert.Equal(t, []string{"owner", "noun"}, paths(fm[4:]))
 	assert.Equal(t, 3, fm[5].Line, "a blank noun is missing, at its key")
 	assert.Equal(t, 2, row(t, res, "ruling-field-missing").Examined, "the proposed stub owes nothing")
+}
+
+func TestRulingFieldMissingBlankProfileFields(t *testing.T) {
+	cfg, err := profile.Get("reference")
+	require.NoError(t, err)
+	m := project.MemFS{"gantry.yaml": cfg, "docs/design/rulings/.gitkeep": nil}
+	p, _ := load(t, m)
+	file, stub, err := scaffold.NewRuling(p, "sheet", "Sheet")
+	require.NoError(t, err)
+	ruled := strings.Replace(strings.Replace(string(stub), "status: proposed", "status: ruled", 1), "owner: \"\"", "owner: split", 1)
+	require.NotEqual(t, string(stub), ruled)
+	m[file] = []byte(ruled)
+	res := lintFS(t, m)
+	assert.Equal(t, []string{"box", "dark-edge", "states", "tokens", "touch"}, sortedPaths(only(res, "ruling-field-missing")),
+		"a blank string is as missing as no key")
+}
+
+// sortedPaths is paths(ds), sorted.
+func sortedPaths(ds []diag.Diagnostic) []string {
+	out := paths(ds)
+	slices.Sort(out)
+	return out
 }
 
 func TestRulingCellBlank(t *testing.T) {

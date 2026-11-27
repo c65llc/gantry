@@ -17,7 +17,7 @@ A pattern is not fully ruled until its measurable facts are written down: for Th
 
 ## Fix
 
-Add the missing field to the ruling's front matter, or remove it from `rulings.required` if the project does not need it.
+Add the missing field to the ruling's front matter (a value that is null or blank, such as the empty string `gantry new ruling` writes, counts as missing), or remove it from `rulings.required` if the project does not need it.
 
 ## Example
 
@@ -26,4 +26,4 @@ rulings:
   required: [noun, owner, cells, assertion, box]
 ```
 
-A ruled ruling without `box:` fails with `ruling-field-missing`.
+A ruled ruling without `box:`, or with `box: ""`, fails with `ruling-field-missing`.
