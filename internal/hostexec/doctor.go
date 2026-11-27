@@ -44,7 +44,13 @@ func doctor(dir string, run gitRunner) []DoctorCheck {
 
 	checks := []DoctorCheck{gitCheck, tree}
 	if tree.OK {
-		checks = append(checks, configCheck(root), attributesCheck(root))
+		proj, found := projectRoot(dir, root)
+		cfg := configCheck(proj, found)
+		checks = append(checks, cfg)
+		if !found {
+			proj = root // no gantry.yaml: judge the root's file against the default content
+		}
+		checks = append(checks, attributesCheck(root, proj))
 	} else {
 		checks = append(checks,
 			DoctorCheck{Name: "gantry.yaml", Detail: notWorkTree},
@@ -66,38 +72,90 @@ func detail(out []byte, err error) (bool, string) {
 	return true, line
 }
 
-func configCheck(root string) DoctorCheck {
+// projectRoot walks up from dir to the nearest directory holding gantry.yaml,
+// stopping at the work-tree root (inclusive).
+func projectRoot(dir, root string) (string, bool) {
+	d, err := filepath.Abs(dir)
+	if err != nil {
+		return "", false
+	}
+	if r, err := filepath.EvalSymlinks(d); err == nil {
+		d = r
+	}
+	for {
+		if fi, err := os.Stat(filepath.Join(d, config.FileName)); err == nil && !fi.IsDir() {
+			return d, true
+		}
+		parent := filepath.Dir(d)
+		if d == root || parent == d {
+			return "", false
+		}
+		d = parent
+	}
+}
+
+func configCheck(proj string, found bool) DoctorCheck {
 	c := DoctorCheck{Name: "gantry.yaml"}
-	if _, err := os.Stat(filepath.Join(root, config.FileName)); err != nil {
+	if !found {
 		c.Detail = config.FileName + " not found"
 		return c
 	}
-	c.OK, c.Detail = true, filepath.Join(root, config.FileName)
+	c.OK, c.Detail = true, filepath.Join(proj, config.FileName)
 	return c
 }
 
-// attributesCheck passes when .gitattributes at root has the LF line or the
-// -text line init writes for the generated pages. The content directory
-// comes from gantry.yaml, and is the default when it does not load.
-func attributesCheck(root string) DoctorCheck {
-	c := DoctorCheck{Name: ".gitattributes"}
-	content := config.DefaultContent
-	if data, err := os.ReadFile(filepath.Join(root, config.FileName)); err == nil { //nolint:gosec // G304: root is git's own answer
-		if cfg, _ := config.Load(data); cfg != nil {
-			content = cfg.Content
-		}
+// hasLine reports which of lines the file at path holds, as a whole line.
+func hasLine(path string, lines ...string) (string, bool) {
+	data, err := os.ReadFile(path) //nolint:gosec // G304: a path under the project
+	if err != nil {
+		return "", false
 	}
-	want := []string{"* text=auto eol=lf", content + "/generated/** -text"}
-	data, err := os.ReadFile(filepath.Join(root, ".gitattributes")) //nolint:gosec // G304: root is git's own answer
-	if err == nil {
-		for _, l := range strings.Split(string(data), "\n") {
-			l = strings.TrimSpace(l)
-			if l == want[0] || l == want[1] {
-				c.OK, c.Detail = true, l
-				return c
+	for _, l := range strings.Split(string(data), "\n") {
+		l = strings.TrimSpace(l)
+		for _, want := range lines {
+			if l == want {
+				return l, true
 			}
 		}
 	}
-	c.Detail = "missing `" + want[0] + "` or `" + want[1] + "`"
+	return "", false
+}
+
+// attributesCheck passes when the project's own .gitattributes has the LF
+// line or the -text line init writes for the generated pages, or when the
+// work tree's root .gitattributes has the LF line or that -text line
+// prefixed with the project's subdirectory (patterns are relative to the
+// file they sit in). The content directory comes from gantry.yaml, and is
+// the default when it does not load.
+func attributesCheck(root, proj string) DoctorCheck {
+	c := DoctorCheck{Name: ".gitattributes"}
+	content := config.DefaultContent
+	if data, err := os.ReadFile(filepath.Join(proj, config.FileName)); err == nil { //nolint:gosec // G304: proj holds gantry.yaml
+		if cfg, _ := config.Load(data); cfg != nil && cfg.Content != "" {
+			content = cfg.Content
+		}
+	}
+	const lf = "* text=auto eol=lf"
+	own := content + "/generated/** -text"
+	if l, ok := hasLine(filepath.Join(proj, ".gitattributes"), lf, own); ok {
+		c.OK, c.Detail = true, l
+		return c
+	}
+	if proj == root {
+		c.Detail = "missing `" + lf + "` or `" + own + "`"
+		return c
+	}
+	sub, err := filepath.Rel(root, proj)
+	if err != nil {
+		c.Detail = err.Error()
+		return c
+	}
+	prefixed := filepath.ToSlash(sub) + "/" + own
+	if l, ok := hasLine(filepath.Join(root, ".gitattributes"), lf, prefixed); ok {
+		c.OK, c.Detail = true, l
+		return c
+	}
+	c.Detail = "missing `" + lf + "` or `" + own + "` in the project's .gitattributes, or `" + prefixed +
+		"` (patterns are relative to the file they sit in) in the repository root's"
 	return c
 }

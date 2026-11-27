@@ -27,3 +27,21 @@ stdout '^ok   git  '
 stdout '^FAIL work tree  not a git work tree$'
 stdout '^FAIL gantry.yaml  not a git work tree$'
 stdout '^FAIL \.gitattributes  not a git work tree$'
+
+# A project in a repository subdirectory: found from --dir, and its generated
+# -text line may sit in the project's .gitattributes or, prefixed, in the root's.
+exec git init -q mono
+mkdir mono/sub
+exec gantry --dir mono/sub init
+exec gantry --dir mono/sub doctor
+stdout '^ok   gantry.yaml  .*sub/gantry.yaml$'
+stdout '^ok   \.gitattributes  '
+rm mono/sub/.gitattributes
+exits 1 gantry --dir mono/sub doctor
+stdout '^FAIL \.gitattributes  .*sub/docs/design/generated/\*\* -text'
+cp prefixed.attrs mono/.gitattributes
+exec gantry --dir mono/sub doctor
+stdout '^ok   \.gitattributes  sub/docs/design/generated/\*\* -text$'
+
+-- prefixed.attrs --
+sub/docs/design/generated/** -text

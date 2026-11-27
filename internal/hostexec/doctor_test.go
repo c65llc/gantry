@@ -6,6 +6,7 @@ package hostexec
 import (
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,7 +32,7 @@ func names(cs []DoctorCheck) []string {
 }
 
 func TestDoctorAllOK(t *testing.T) {
-	dir := t.TempDir()
+	dir := resolved(t)
 	write(t, dir, "gantry.yaml", "version: 1\n")
 	write(t, dir, ".gitattributes", "* text=auto eol=lf\n")
 	cs := doctor(dir, fakeGit(map[string]string{
@@ -62,7 +63,7 @@ func TestDoctorGitMissing(t *testing.T) {
 }
 
 func TestDoctorFilesAbsentOrWrong(t *testing.T) {
-	dir := t.TempDir()
+	dir := resolved(t)
 	run := fakeGit(map[string]string{"--version": "v", "rev-parse": dir, "lfs": "x"})
 	cs := doctor(dir, run)
 	assert.False(t, cs[2].OK)
@@ -122,4 +123,55 @@ defects:
 evidence:
   store: { backend: lfs }
 `
+}
+
+// resolved is a temp dir with symlinks resolved, as git reports toplevels.
+func resolved(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	return d
+}
+
+func TestDoctorSubdirProject(t *testing.T) {
+	root := resolved(t)
+	run := fakeGit(map[string]string{"--version": "v", "rev-parse": root, "lfs": "x"})
+	write(t, root, "sub/gantry.yaml", validConfig("kb"))
+	sub := filepath.Join(root, "sub")
+
+	cs := doctor(sub, run)
+	assert.True(t, cs[2].OK)
+	assert.Equal(t, filepath.Join(sub, "gantry.yaml"), cs[2].Detail)
+	assert.False(t, cs[3].OK)
+
+	write(t, root, "sub/.gitattributes", "kb/generated/** -text\n")
+	assert.True(t, doctor(sub, run)[3].OK)
+
+	// Found from a directory below the project, too.
+	write(t, root, "sub/deeper/x", "")
+	assert.True(t, doctor(filepath.Join(sub, "deeper"), run)[2].OK)
+}
+
+func TestDoctorSubdirProjectPrefixedAtRoot(t *testing.T) {
+	root := resolved(t)
+	run := fakeGit(map[string]string{"--version": "v", "rev-parse": root, "lfs": "x"})
+	write(t, root, "sub/gantry.yaml", validConfig("kb"))
+	sub := filepath.Join(root, "sub")
+
+	write(t, root, ".gitattributes", "kb/generated/** -text\n")
+	c := doctor(sub, run)[3]
+	assert.False(t, c.OK)
+	assert.Contains(t, c.Detail, "sub/kb/generated/** -text")
+
+	write(t, root, ".gitattributes", "sub/kb/generated/** -text\n")
+	assert.True(t, doctor(sub, run)[3].OK)
+}
+
+func TestDoctorNoProjectUnderRoot(t *testing.T) {
+	root := resolved(t)
+	run := fakeGit(map[string]string{"--version": "v", "rev-parse": root, "lfs": "x"})
+	cs := doctor(root, run)
+	assert.False(t, cs[2].OK)
+	assert.Equal(t, "gantry.yaml not found", cs[2].Detail)
+	assert.False(t, cs[3].OK)
 }
