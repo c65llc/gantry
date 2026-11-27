@@ -39,6 +39,20 @@ func Problem(rule, file string, line int, path, msg string) diag.Diagnostic {
 // YAML or a second document, yaml-alias-not-allowed for an anchor, alias or
 // merge key. An empty document yields a root of the zero Kind.
 func Decode(file string, data []byte) (*yaml.Node, []diag.Diagnostic) {
+	doc, ds := DecodeDocument(file, data)
+	if doc == nil {
+		return nil, ds
+	}
+	if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
+		return doc.Content[0], nil
+	}
+	return &yaml.Node{}, nil
+}
+
+// DecodeDocument is Decode, but returns the document node itself, which holds
+// the comments before and after the root. It has no Content when the document
+// is empty.
+func DecodeDocument(file string, data []byte) (*yaml.Node, []diag.Diagnostic) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
@@ -55,10 +69,7 @@ func Decode(file string, data []byte) (*yaml.Node, []diag.Diagnostic) {
 	if ds := RejectAliases(file, &doc, nil); len(ds) > 0 {
 		return nil, ds
 	}
-	if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
-		return doc.Content[0], nil
-	}
-	return &yaml.Node{}, nil
+	return &doc, nil
 }
 
 // RejectAliases appends a yaml-alias-not-allowed diagnostic for every anchor,
