@@ -112,3 +112,63 @@ func TestBaselineGrewSkippedOnAFirstPR(t *testing.T) {
 	assert.Equal(t, "base has no gantry project", row(t, res, "baseline-grew").Skipped)
 	assert.Empty(t, only(res, "baseline-grew"))
 }
+
+// entries is the baseline entries of ds.
+func entries(ds []diag.Diagnostic) []baseline.Entry {
+	out := make([]baseline.Entry, 0, len(ds))
+	for _, d := range ds {
+		out = append(out, baseline.Entry{Rule: d.Rule, File: d.File, Path: d.Path, Message: d.Message})
+	}
+	return out
+}
+
+func TestBaselineNeverSuppressesLoadOrGeneratedFindings(t *testing.T) {
+	stale := map[string][]byte{"docs/design/generated.md": []byte("x\n")}
+	cases := []struct {
+		rule string
+		edit func(project.MemFS)
+		gen  map[string][]byte
+	}{
+		{"yaml-syntax", func(m project.MemFS) { m["docs/design/defects/D-1.md"] = []byte("---\nid: D-1\ntitle: [\n---\n") }, nil},
+		{"frontmatter-invalid", func(m project.MemFS) { m["docs/design/rulings/b.md"] = []byte("no front matter\n") }, nil},
+		{"schema-invalid", func(m project.MemFS) {
+			m["docs/design/rulings/b.md"] = []byte(strings.Replace(ruling("b", "B"), "status: ruled\n", "status: ruled\nbogus: 1\n", 1))
+		}, nil},
+		{"yaml-alias-not-allowed", func(m project.MemFS) {
+			m["docs/design/rulings/b.md"] = []byte(strings.Replace(ruling("b", "B"), "owner: split\n", "owner: &o split\n", 1))
+		}, nil},
+		{"record-file-mismatch", func(m project.MemFS) { m["docs/design/rulings/other.md"] = []byte(ruling("wrong", "Other")) }, nil},
+		{"defect-id-invalid", func(m project.MemFS) { m["docs/design/defects/X-1.md"] = titled("X-1", "one") }, nil},
+		{"unknown-platform", func(m project.MemFS) { m["docs/design/primers/tv.md"] = []byte("---\nplatform: tv\nlines: []\n---\n") }, nil},
+		{"config-invalid", func(m project.MemFS) {
+			m["gantry.yaml"] = []byte(cleanConfig + "lint:\n  rules:\n    no-such-rule: warn\n")
+		}, nil},
+		{"content-missing", func(m project.MemFS) { m["gantry.yaml"] = []byte(cleanConfig + "content: nowhere\n") }, nil},
+		{"path-invalid", func(m project.MemFS) { m["gantry.yaml"] = []byte(cleanConfig + "content: ../out\n") }, nil},
+		{"generated-stale", func(project.MemFS) {}, stale},
+	}
+	for _, tc := range cases {
+		t.Run(tc.rule, func(t *testing.T) {
+			assert.True(t, NeverBaselined(tc.rule))
+			m := clean()
+			tc.edit(m)
+			p, ds := load(t, m)
+			first := Run(p, ds, Options{Generated: tc.gen})
+			require.NotEmpty(t, only(first, tc.rule), "the case must produce a %s finding", tc.rule)
+
+			res := Run(p, ds, Options{Generated: tc.gen, Baseline: entries(first.Diagnostics)})
+			assert.Len(t, only(res, tc.rule), len(only(first, tc.rule)), "a baselined %s finding is still reported", tc.rule)
+			assert.Positive(t, res.Errors)
+			assert.Zero(t, row(t, res, tc.rule).Baselined)
+		})
+	}
+}
+
+func TestNeverBaselined(t *testing.T) {
+	for _, id := range []string{"defect-id-removed", "baseline-grew", "generated-stale", "yaml-syntax", "config-invalid", "content-missing", "path-invalid"} {
+		assert.True(t, NeverBaselined(id), id)
+	}
+	for _, id := range []string{"ruling-cell-blank", "not-formatted", "ref-unresolved", "sibling-unreadable", "no-such-rule"} {
+		assert.False(t, NeverBaselined(id), id)
+	}
+}

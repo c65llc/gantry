@@ -145,3 +145,18 @@ func TestLintBaseFirstPRMayCarryABaseline(t *testing.T) {
 	assert.Equal(t, ExitOK, code, out+errs)
 	assert.Contains(t, out, "history baseline-grew: examined 0, findings 0 (skipped: base has no gantry project)")
 }
+
+func TestUpdateBaselineNeverWritesALoadFailure(t *testing.T) {
+	fsys := blankFS()
+	fsys["docs/design/rulings/z.md"] = []byte(strings.Replace(strings.Replace(lintRuling, "id: x", "id: wrong", 1), "noun: X", "noun: Z", 1))
+	var out, errb bytes.Buffer
+	assert.Equal(t, ExitOK, updateBaseline(fsys, &out, &errb))
+	assert.Contains(t, string(fsys[baseline.File]), `"rule": "ruling-cell-blank"`)
+	assert.NotContains(t, string(fsys[baseline.File]), "record-file-mismatch")
+	assert.Contains(t, errb.String(), "record-file-mismatch", "says what it left out")
+	assert.Contains(t, errb.String(), "never baselined")
+
+	code, out2, _ := lintRun(fsys, "text", false)
+	assert.Equal(t, ExitFindings, code, "a baselined project that gantry cannot read is not clean")
+	assert.Contains(t, out2, "record-file-mismatch")
+}

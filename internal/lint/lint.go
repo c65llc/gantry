@@ -87,7 +87,7 @@ type Options struct {
 	Symbols   symbols.Index
 	Strict    bool
 	// Baseline is the findings to suppress: the project's lint baseline.
-	// History findings are never suppressed.
+	// A NeverBaselined rule's findings are never suppressed.
 	Baseline []baseline.Entry
 }
 
@@ -155,6 +155,21 @@ var CLIFindings = []Rule{
 		Summary: "The --base ref holds no gantry project, so the history rules compared against an empty base."},
 }
 
+// NeverBaselined says findings of the rule id are always reported, whatever
+// the baseline records, and lint --update-baseline never writes them: a
+// history finding, generated-stale, and every correctness rule the loader
+// reports (a file that does not parse, a broken gantry.yaml, a content
+// directory that is missing or outside the project). A baselined load
+// failure would be a clean lint of a project gantry could not read.
+func NeverBaselined(id string) bool {
+	i := slices.IndexFunc(allRules, func(r Rule) bool { return r.ID == id })
+	if i < 0 {
+		return false
+	}
+	r := allRules[i]
+	return r.Rung == diag.RungHistory || r.ID == "generated-stale" || (r.Correctness && r.Run == nil)
+}
+
 // Run lints p. It merges loadDiags (the diagnostics project.Load returned)
 // with every rule's findings, gives each finding its effective severity
 // (error for a correctness rule, lint.rules or the default for a quality
@@ -202,13 +217,13 @@ func run(p *project.Project, loadDiags []diag.Diagnostic, rules []Rule, opts Opt
 		res.Tally = append(res.Tally, row)
 	}
 
-	// A finding the baseline records is counted but not reported. History
-	// findings and findings of no known rule are always reported.
+	// A finding the baseline records is counted but not reported. Findings
+	// of a NeverBaselined rule and of no known rule are always reported.
 	var live, baselinable []diag.Diagnostic
 	for _, d := range all {
-		switch r, known := byID[d.Rule]; {
+		switch _, known := byID[d.Rule]; {
 		case d.Severity == diag.Off:
-		case known && r.Rung != diag.RungHistory:
+		case known && !NeverBaselined(d.Rule):
 			baselinable = append(baselinable, d)
 		default:
 			live = append(live, d)

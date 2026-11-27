@@ -49,7 +49,7 @@ var Commands = []Command{
 			{Name: "format", Arg: "text|json|github", Summary: "print the report as text (the default), json, or github annotations and a summary table"},
 			{Name: "base", Arg: "REF", Summary: "also run the history rules against the project at git ref REF"},
 			{Name: "strict", Summary: "exit 1 on warnings as well as errors"},
-			{Name: "update-baseline", Summary: "write the current findings to " + baseline.File + " and exit 0; the history rules are not run"},
+			{Name: "update-baseline", Summary: "write the current findings to " + baseline.File + " and exit 0; the history rules are not run, and load failures and generated-stale are never baselined"},
 		},
 	},
 	{
@@ -405,8 +405,9 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 }
 
 // updateBaseline lints the project in fsys, without --base and without the
-// current baseline, and writes every finding but the history rung's (which
-// are never baselined) to the baseline file. It returns 0 once written, 1
+// current baseline, and writes every finding to the baseline file but those
+// of a lint.NeverBaselined rule, which it lists on stderr: lint still fails
+// on them. It returns 0 once written, 1
 // when gantry.yaml does not load (there is nothing to baseline), and 2 when
 // the project cannot be read or the file cannot be written.
 func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
@@ -425,11 +426,23 @@ func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
 		return ExitUsage
 	}
 	res := lint.Run(p, ds, opts)
-	if err := fsys.WriteFile(baseline.File, baseline.Encode(res.Diagnostics)); err != nil {
+	var kept, live []diag.Diagnostic
+	for _, d := range res.Diagnostics {
+		if lint.NeverBaselined(d.Rule) {
+			live = append(live, d)
+		} else {
+			kept = append(kept, d)
+		}
+	}
+	if err := fsys.WriteFile(baseline.File, baseline.Encode(kept)); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
 	_, _ = fmt.Fprintf(stdout, "wrote %s\n", baseline.File)
+	if len(live) > 0 {
+		_, _ = fmt.Fprintf(stderr, "gantry: %s never baselined; lint still reports:\n", plural(len(live), "finding"))
+		diag.WriteText(stderr, live, nil)
+	}
 	return ExitOK
 }
 
