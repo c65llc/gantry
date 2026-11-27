@@ -72,7 +72,7 @@ tidy-check: ## Fail if go.mod or go.sum is untidy, uncommitted or untracked
 	st=$$(git status --porcelain -- go.mod go.sum); \
 	if [ -n "$$st" ]; then echo "tidy-check: go.mod or go.sum is not committed:"; echo "$$st"; exit 1; fi
 
-spdx: ## Fail if any Go or TypeScript file lacks the SPDX and copyright header
+spdx: ## Fail if any Go file, or an example project's TypeScript test, lacks the SPDX and copyright header
 	./scripts/check-spdx.sh
 
 build: ## Build the CLI to bin/gantry

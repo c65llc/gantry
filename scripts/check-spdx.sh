@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026 C65 LLC
 #
-# check-spdx.sh — every Go and TypeScript file must open with the licence
-# and copyright header. Lists each *.go, *.ts and *.tsx file whose first
+# check-spdx.sh — every Go file, and the TypeScript tests of the example
+# projects, must open with the licence and copyright header. Lists each
+# *.go, *.ts and *.tsx file whose first
 # two lines are not exactly:
 #
 #   // SPDX-License-Identifier: AGPL-3.0-only

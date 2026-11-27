@@ -17,37 +17,37 @@ var _ WriteFS = MemFS{}
 
 func sample() MemFS {
 	return MemFS{
-		"gantry.yaml":              []byte(minimalConfig),
-		"docs/flows/screens.yaml":  []byte("screens: {}\n"),
-		"docs/flows/flows/a.md":    []byte("---\nid: a\n---\n"),
-		"docs/flows/flows/b.md":    []byte("---\nid: b\n---\n"),
-		"docs/flows/zz/deep/x.txt": []byte("x"),
+		"gantry.yaml":                        []byte(minimalConfig),
+		"docs/design/evidence/manifest.yaml": []byte("frames: []\n"),
+		"docs/design/rulings/a.md":           []byte("---\nid: a\n---\n"),
+		"docs/design/rulings/b.md":           []byte("---\nid: b\n---\n"),
+		"docs/design/zz/deep/x.txt":          []byte("x"),
 	}
 }
 
 func TestMemFSConformsToFS(t *testing.T) {
 	require.NoError(t, fstest.TestFS(sample(),
-		"gantry.yaml", "docs/flows/screens.yaml", "docs/flows/flows/a.md",
-		"docs/flows/flows/b.md", "docs/flows/zz/deep/x.txt"))
+		"gantry.yaml", "docs/design/evidence/manifest.yaml", "docs/design/rulings/a.md",
+		"docs/design/rulings/b.md", "docs/design/zz/deep/x.txt"))
 	require.NoError(t, fstest.TestFS(MemFS{}))
 }
 
 func TestMemFSReadDirAndStat(t *testing.T) {
 	m := sample()
-	es, err := fs.ReadDir(m, "docs/flows")
+	es, err := fs.ReadDir(m, "docs/design")
 	require.NoError(t, err)
 	var names []string
 	for _, e := range es {
 		names = append(names, e.Name())
 	}
-	assert.Equal(t, []string{"flows", "screens.yaml", "zz"}, names)
+	assert.Equal(t, []string{"evidence", "rulings", "zz"}, names)
 	assert.True(t, es[0].IsDir())
 	assert.Equal(t, fs.ModeDir, es[0].Type())
 
-	fi, err := fs.Stat(m, "docs/flows/screens.yaml")
+	fi, err := fs.Stat(m, "docs/design/evidence/manifest.yaml")
 	require.NoError(t, err)
-	assert.Equal(t, "screens.yaml", fi.Name())
-	assert.Equal(t, int64(12), fi.Size())
+	assert.Equal(t, "manifest.yaml", fi.Name())
+	assert.Equal(t, int64(11), fi.Size())
 	assert.False(t, fi.IsDir())
 	assert.True(t, fi.ModTime().IsZero())
 	assert.Nil(t, fi.Sys())
@@ -59,7 +59,7 @@ func TestMemFSReadDirAndStat(t *testing.T) {
 }
 
 func TestMemFSDirReadAndPaging(t *testing.T) {
-	f, err := sample().Open("docs/flows/flows")
+	f, err := sample().Open("docs/design/rulings")
 	require.NoError(t, err)
 	defer func() { require.NoError(t, f.Close()) }()
 	_, err = f.Read(make([]byte, 1))
@@ -94,7 +94,7 @@ func TestMemFSWriteFile(t *testing.T) {
 
 func TestMemFSWriteFileRefuses(t *testing.T) {
 	m := sample()
-	for _, name := range []string{"../x", "/abs", "a/../../x", ".", `a\b`, "docs/flows", "gantry.yaml/x"} {
+	for _, name := range []string{"../x", "/abs", "a/../../x", ".", `a\b`, "docs/design", "gantry.yaml/x"} {
 		t.Run(name, func(t *testing.T) {
 			require.Error(t, m.WriteFile(name, []byte("x")))
 		})
@@ -104,13 +104,13 @@ func TestMemFSWriteFileRefuses(t *testing.T) {
 
 func TestMemFSRemove(t *testing.T) {
 	m := sample()
-	require.NoError(t, m.Remove("docs/flows/flows/a.md"))
-	assert.NotContains(t, m, "docs/flows/flows/a.md")
-	require.NoError(t, m.Remove("docs/flows/flows/a.md"), "a missing file is not an error")
-	for _, name := range []string{"../x", "/abs", "a/../../x", `a\b`, "docs/flows", "."} {
+	require.NoError(t, m.Remove("docs/design/rulings/a.md"))
+	assert.NotContains(t, m, "docs/design/rulings/a.md")
+	require.NoError(t, m.Remove("docs/design/rulings/a.md"), "a missing file is not an error")
+	for _, name := range []string{"../x", "/abs", "a/../../x", `a\b`, "docs/design", "."} {
 		t.Run(name, func(t *testing.T) {
 			require.Error(t, m.Remove(name))
 		})
 	}
-	assert.Contains(t, m, "docs/flows/screens.yaml")
+	assert.Contains(t, m, "docs/design/evidence/manifest.yaml")
 }

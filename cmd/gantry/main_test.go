@@ -62,7 +62,7 @@ func exits(ts *testscript.TestScript, neg bool, args []string) {
 }
 
 // crlf rewrites each file with CRLF line endings, as a Windows checkout with
-// core.autocrlf=true does: "crlf gantry.yaml docs/flows/screens.yaml".
+// core.autocrlf=true does: "crlf gantry.yaml docs/design/rulings/tabs.md".
 func crlf(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) == 0 {
 		ts.Fatalf("usage: crlf file...")

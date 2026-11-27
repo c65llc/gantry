@@ -178,17 +178,17 @@ func TestWriteFileThroughInnerSymlink(t *testing.T) {
 func TestWriteFileAtomic(t *testing.T) {
 	root, _ := sandbox(t)
 	d := open(t, root)
-	require.NoError(t, d.WriteFile("docs/flows/screens.yaml", []byte("one\n")))
-	require.NoError(t, d.WriteFile("docs/flows/screens.yaml", []byte("two\n")))
+	require.NoError(t, d.WriteFile("docs/design/ledger.md", []byte("one\n")))
+	require.NoError(t, d.WriteFile("docs/design/ledger.md", []byte("two\n")))
 	require.NoError(t, d.WriteFile("top.md", []byte("top\n")))
 
-	got, err := fs.ReadFile(d, "docs/flows/screens.yaml")
+	got, err := fs.ReadFile(d, "docs/design/ledger.md")
 	require.NoError(t, err)
 	assert.Equal(t, "two\n", string(got))
 	// The temp file was renamed into place: no strays are left beside it.
-	assert.Equal(t, []string{".", "docs", "docs/flows", "docs/flows/screens.yaml", "top.md"}, entries(t, root))
+	assert.Equal(t, []string{".", "docs", "docs/design", "docs/design/ledger.md", "top.md"}, entries(t, root))
 	if runtime.GOOS != "windows" {
-		fi, err := os.Stat(filepath.Join(root, "docs", "flows", "screens.yaml"))
+		fi, err := os.Stat(filepath.Join(root, "docs", "design", "ledger.md"))
 		require.NoError(t, err)
 		assert.Equal(t, fs.FileMode(0o644), fi.Mode().Perm())
 	}
@@ -196,16 +196,16 @@ func TestWriteFileAtomic(t *testing.T) {
 
 func TestWriteFileOntoDirectoryFails(t *testing.T) {
 	root, _ := sandbox(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs", "flows"), 0o750))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs", "design"), 0o750))
 	d := open(t, root)
-	require.Error(t, d.WriteFile("docs/flows", []byte("x")))
-	require.NoError(t, d.WriteFile("docs/flows/x/y", nil))
+	require.Error(t, d.WriteFile("docs/design", []byte("x")))
+	require.NoError(t, d.WriteFile("docs/design/x/y", nil))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "file"), nil, 0o600))
 	require.Error(t, d.WriteFile("file/x", []byte("x")), "a parent that is a file")
 	require.Error(t, d.WriteFile("file/x/y", []byte("x")), "an ancestor that is a file")
 	require.NoError(t, d.Remove("file/x"), "under a file nothing exists to remove, on every OS")
 	require.NoError(t, d.Remove("file/x/y"), "under a file nothing exists to remove, on every OS")
-	assert.Equal(t, []string{".", "docs", "docs/flows", "docs/flows/x", "docs/flows/x/y", "file"}, entries(t, root))
+	assert.Equal(t, []string{".", "docs", "docs/design", "docs/design/x", "docs/design/x/y", "file"}, entries(t, root))
 }
 
 func TestWriteFileReadOnlyDirectory(t *testing.T) {

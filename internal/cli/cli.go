@@ -61,7 +61,7 @@ func (f Flag) synopsis() string {
 }
 
 // Command is one gantry command. A command with Subcommands is a group,
-// such as skills: it runs only as one of them ("skills install"), and has
+// such as new: it runs only as one of them ("new ruling"), and has
 // no flags or arguments of its own. Groups do not nest. A Hidden command
 // runs but is left out of the usage.
 type Command struct {
@@ -134,7 +134,7 @@ func (s *stickyWriter) Write(p []byte) (int, error) {
 }
 
 // Run runs the command line args, which exclude the program name, and
-// returns the exit status. Only the hidden hook commands read stdin. If
+// returns the exit status. stdin reaches every handler; none reads it yet. If
 // writing to stdout fails, the command's output is incomplete, so Run
 // reports the error and returns 2.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -229,7 +229,7 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // subcommand resolves the group cmd's subcommand from args, the words after
-// the group's name, and returns it named in full ("skills install"). When
+// the group's name, and returns it named in full ("new ruling"). When
 // there is none to run it prints the group's usage, and returns a Command
 // with no name and the exit status: 0 for help, 2 for a missing or unknown
 // subcommand.
