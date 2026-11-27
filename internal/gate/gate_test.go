@@ -40,7 +40,7 @@ func TestJudgeClean(t *testing.T) {
 
 func TestJudgeEmptyScan(t *testing.T) {
 	out := `{"gate":"chrome","checks":[{"id":"pattern-has-row","scanned":0},{"id":"class-has-row","scanned":3}],
- "selftest":{"ok":true},"scanned":{"files":1,"items":0}}`
+ "selftest":{"flagged":1,"ok":true},"scanned":{"files":1,"items":0}}`
 	ds, row := Judge("chrome", cfg, []byte(out), 0, nil)
 	assert.Equal(t, []string{"gate-empty-scan", "gate-empty-scan"}, rules(ds))
 	assert.Contains(t, ds[1].Message, "pattern-has-row")
@@ -61,7 +61,7 @@ func TestJudgeNoSelftest(t *testing.T) {
 
 func TestJudgeUndeclaredCheck(t *testing.T) {
 	out := `{"gate":"chrome","checks":[{"id":"pattern-has-row","scanned":1},{"id":"surprise","scanned":1}],
- "selftest":{"ok":true},"scanned":{"items":1}}`
+ "selftest":{"flagged":1,"ok":true},"scanned":{"items":1}}`
 	ds, _ := Judge("chrome", cfg, []byte(out), 0, nil)
 	require.Equal(t, []string{"gate-failed"}, rules(ds))
 	assert.Contains(t, ds[0].Message, "missing class-has-row")
@@ -70,7 +70,7 @@ func TestJudgeUndeclaredCheck(t *testing.T) {
 
 func TestJudgeExemptionWithoutReason(t *testing.T) {
 	out := `{"gate":"chrome","checks":[{"id":"pattern-has-row","scanned":1},{"id":"class-has-row","scanned":1}],
- "selftest":{"ok":true},"scanned":{"items":1},
+ "selftest":{"flagged":1,"ok":true},"scanned":{"items":1},
  "exemptions":[{"file":"a.css","line":7,"marker":"audited","reason":" "}]}`
 	ds, _ := Judge("chrome", cfg, []byte(out), 0, nil)
 	require.Equal(t, []string{"gate-failed"}, rules(ds))
@@ -114,7 +114,7 @@ func TestJudgeNonZeroExitWithoutFindings(t *testing.T) {
 
 func TestJudgeFindings(t *testing.T) {
 	out := `{"gate":"chrome","checks":[{"id":"pattern-has-row","scanned":1},{"id":"class-has-row","scanned":1}],
- "selftest":{"ok":true},"scanned":{"items":2},
+ "selftest":{"flagged":1,"ok":true},"scanned":{"items":2},
  "findings":[{"file":"a.css","line":12,"message":"no row","rule":"chrome-no-row"},{"message":"bare"}]}`
 	ds, row := Judge("chrome", cfg, []byte(out), 1, nil)
 	require.Len(t, ds, 2)
@@ -125,4 +125,31 @@ func TestJudgeFindings(t *testing.T) {
 	assert.Equal(t, "gantry.yaml", ds[1].File)
 	assert.Equal(t, "bare", ds[1].Message)
 	assert.Equal(t, diag.TallyRow{Rung: diag.RungGates, Rule: "chrome", Examined: 2, Findings: 2}, row)
+}
+
+func TestJudgeNegativeCountsAreEmptyScans(t *testing.T) {
+	out := `{"gate":"chrome","checks":[{"id":"pattern-has-row","scanned":-1},{"id":"class-has-row","scanned":3}],
+ "selftest":{"flagged":1,"ok":true},"scanned":{"files":1,"items":-4}}`
+	ds, _ := Judge("chrome", cfg, []byte(out), 0, nil)
+	assert.Equal(t, []string{"gate-empty-scan", "gate-empty-scan"}, rules(ds))
+}
+
+func TestJudgeExemptionWithoutAFile(t *testing.T) {
+	out := `{"gate":"chrome","checks":[{"id":"pattern-has-row","scanned":1},{"id":"class-has-row","scanned":1}],
+ "selftest":{"flagged":1,"ok":true},"scanned":{"items":1},
+ "exemptions":[{"marker":"audited","reason":""}]}`
+	ds, _ := Judge("chrome", cfg, []byte(out), 0, nil)
+	require.Equal(t, []string{"gate-failed"}, rules(ds))
+	assert.Equal(t, "gantry.yaml", ds[0].File)
+	assert.Equal(t, "gates.chrome", ds[0].Path)
+}
+
+func TestJudgeSelftestThatFlagsNothing(t *testing.T) {
+	for _, flagged := range []string{`"flagged":0,`, ``, `"flagged":-2,`} {
+		out := `{"gate":"chrome","checks":[{"id":"pattern-has-row","scanned":1},{"id":"class-has-row","scanned":1}],
+ "selftest":{` + flagged + `"ok":true},"scanned":{"items":1}}`
+		ds, _ := Judge("chrome", cfg, []byte(out), 0, nil)
+		require.Equal(t, []string{"gate-selftest-missing"}, rules(ds), flagged)
+		assert.Contains(t, ds[0].Message, "flagged nothing", flagged)
+	}
 }

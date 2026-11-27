@@ -45,9 +45,9 @@ func runSweep(inv *invocation) int {
 // sweepProject runs the gates of the project in fsys, whose root directory is
 // root, one after the other in ID order (gantry.yaml's map loses its written
 // order), or only those in ids. Each is judged by gate.Judge and reported in
-// form. It returns 1 when any gate has a finding or cannot be believed or
-// gantry.yaml does not load, and 2 when the project cannot be read or a
-// named gate does not exist.
+// form. It returns 1 when any gate has a finding or cannot be believed,
+// when there are no gates to run, or when gantry.yaml does not load, and 2
+// when the project cannot be read or a named gate does not exist.
 func sweepProject(fsys fs.FS, root string, ids []string, form string, run gateRunner, stdout, stderr io.Writer) int {
 	p, ds, err := project.Load(fsys)
 	switch {
@@ -67,6 +67,15 @@ func sweepProject(fsys fs.FS, root string, ids []string, form string, run gateRu
 	}
 	if len(ids) == 0 {
 		ids = slices.Sorted(maps.Keys(gates))
+	}
+	if len(ids) == 0 {
+		// A sweep with nothing to run checked nothing; that is not clean.
+		empty := []diag.Diagnostic{{
+			Rule: gate.RuleEmptyScan, Severity: diag.Error, File: config.FileName, Path: "gates",
+			Message: "no gates configured: sweep checked nothing", Docs: diag.DocsURL(gate.RuleEmptyScan),
+		}}
+		writeReport(stdout, form, empty, []diag.TallyRow{}, 1, 0, 0)
+		return ExitFindings
 	}
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	var found []diag.Diagnostic

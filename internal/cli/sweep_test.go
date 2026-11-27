@@ -20,7 +20,7 @@ import (
 const sweepConfig = "version: 1\nplatforms:\n  web: {}\ngates:\n  b: { run: \"b\", checks: [x] }\n  a: { run: \"a\", checks: [x] }\n"
 
 func report(id string) []byte {
-	return []byte(`{"gate":"` + id + `","checks":[{"id":"x","scanned":1}],"selftest":{"ok":true},"scanned":{"items":1}}`)
+	return []byte(`{"gate":"` + id + `","checks":[{"id":"x","scanned":1}],"selftest":{"flagged":1,"ok":true},"scanned":{"items":1}}`)
 }
 
 func sweepRun(cfg string, ids []string, run gateRunner) (int, string, string) {
@@ -71,12 +71,6 @@ func TestSweepFailures(t *testing.T) {
 	assert.Equal(t, ExitUsage, code)
 }
 
-func TestSweepNoGates(t *testing.T) {
-	code, out, _ := sweepRun("version: 1\nplatforms:\n  web: {}\n", nil, nil)
-	assert.Equal(t, ExitOK, code)
-	assert.Contains(t, out, "0 errors")
-}
-
 func TestSweepCommand(t *testing.T) {
 	dir := t.TempDir()
 	cfg := "version: 1\nplatforms:\n  web: {}\ngates:\n  g: { run: \"echo '{\\\"gate\\\":\\\"g\\\"}'\", checks: [x] }\n"
@@ -91,4 +85,11 @@ func TestSweepCommand(t *testing.T) {
 	assert.Equal(t, ExitUsage, code)
 	code, _, _ = run("--dir", t.TempDir(), "sweep")
 	assert.Equal(t, ExitUsage, code)
+}
+
+func TestSweepWithNoGatesConfiguredChecksNothing(t *testing.T) {
+	code, out, _ := sweepRun("version: 1\nplatforms:\n  web: {}\n", nil, nil)
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "gantry.yaml: error gate-empty-scan: no gates configured: sweep checked nothing (gates)\n")
+	assert.Contains(t, out, "1 error")
 }

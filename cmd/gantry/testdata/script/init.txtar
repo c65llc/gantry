@@ -18,6 +18,11 @@ stdout '^0 errors, 0 warnings, '
 exec gantry fmt --check
 ! stdout .
 
+# A fresh project has no gates, so a sweep of it checked nothing: not clean.
+exits 1 gantry sweep
+stdout '^gantry.yaml: error gate-empty-scan: no gates configured: sweep checked nothing \(gates\)$'
+stdout '^1 error, 0 warnings, 0 infos$'
+
 # A second init exits 1 and leaves the project as it was.
 cp gantry.yaml before.yaml
 exits 1 gantry init

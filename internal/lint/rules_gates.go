@@ -14,7 +14,7 @@ const skipGates = "run by gantry sweep"
 var gatesRules = []Rule{
 	{
 		ID: "gate-empty-scan", Rung: diag.RungGates, Correctness: true, Default: diag.Error, Skip: skipGates,
-		Summary: "A gate, or one of its checks, scanned no items: a clean result that read nothing proves nothing.",
+		Summary: "A gate, or one of its checks, scanned no items, or sweep ran with no gates configured: a clean result that read nothing proves nothing.",
 	},
 	{
 		ID: "gate-failed", Rung: diag.RungGates, Correctness: true, Default: diag.Error, Skip: skipGates,
@@ -22,6 +22,6 @@ var gatesRules = []Rule{
 	},
 	{
 		ID: "gate-selftest-missing", Rung: diag.RungGates, Correctness: true, Default: diag.Error, Skip: skipGates,
-		Summary: "A gate reported no selftest, or a failed one: it cannot prove it still detects what it checks for.",
+		Summary: "A gate reported no selftest, a failed one, or one that flagged nothing: it cannot prove it still detects what it checks for.",
 	},
 }

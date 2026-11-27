@@ -121,7 +121,11 @@ func Judge(id string, cfg config.Gate, stdout []byte, exit int, runErr error) (d
 	}
 	for _, e := range r.Exemptions {
 		if strings.TrimSpace(e.Reason) == "" {
-			add(RuleFailed, e.File, "", e.Line, "gate %s: exemption %q has no reason", id, e.Marker)
+			file, path := e.File, ""
+			if file == "" {
+				file, path = config.FileName, "gates."+id
+			}
+			add(RuleFailed, file, path, e.Line, "gate %s: exemption %q has no reason", id, e.Marker)
 		}
 	}
 	if missing, extra := checkDiff(cfg.Checks, r.Checks); len(missing)+len(extra) > 0 {
@@ -129,16 +133,21 @@ func Judge(id string, cfg config.Gate, stdout []byte, exit int, runErr error) (d
 			listOrNone(missing), listOrNone(extra))
 	}
 
-	if r.Scanned.Items == 0 {
+	// A negative count is no more a scan than zero.
+	if r.Scanned.Items <= 0 {
 		here(RuleEmptyScan, "scanned no items")
 	}
 	for _, c := range r.Checks {
-		if c.Scanned == 0 {
+		if c.Scanned <= 0 {
 			here(RuleEmptyScan, "check %s scanned no items", c.ID)
 		}
 	}
-	if r.Selftest == nil || !r.Selftest.OK {
+	switch {
+	case r.Selftest == nil || !r.Selftest.OK:
 		here(RuleSelftestMissing, "has no passing selftest")
+	case r.Selftest.Flagged <= 0:
+		// A selftest that flags nothing proves nothing.
+		here(RuleSelftestMissing, "selftest flagged nothing, so it proves nothing")
 	}
 	return ds, row
 }
