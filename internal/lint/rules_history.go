@@ -20,7 +20,7 @@ import (
 // historyRules are the history rung's rules: they compare the project with
 // itself at the --base ref, so they run only when --base is given.
 var historyRules = []Rule{
-	historyRule("baseline-grew", "The lint baseline has an entry the base's baseline lacks: the baseline may only shrink, so fix the finding instead.", ruleBaselineGrew),
+	historyRule("baseline-grew", "The lint baseline has an entry that neither the base's baseline nor the merge-base's has, or one of those cannot be read: the baseline may only shrink, so fix the finding instead.", ruleBaselineGrew),
 	historyRule("defect-id-collision", "A defect ID is on both sides with a different title: two branches took the same number. The finding carries the next free ID.", ruleDefectIDCollision),
 	historyRule("defect-id-removed", "A defect ID that exists at the base is gone: IDs are addresses, never deleted or renumbered.", ruleDefectIDRemoved),
 	historyRule("defect-id-suffix-new", "A new defect ID carries a letter suffix: suffixes only mark legacy duplicates, so a new defect takes the next number.", ruleDefectIDSuffixNew),
@@ -34,20 +34,40 @@ func historyRule(id, summary string, run func(*project.Project, *Context) ([]dia
 	return r
 }
 
-// ruleBaselineGrew reports each entry of the lint baseline that the base's
-// baseline lacks. A baseline that cannot be read is not judged here: lint
+// ruleBaselineGrew reports each entry of the lint baseline that neither the
+// base's baseline nor the merge-base's has: an entry the branch started with
+// is not growth, even when the base has since dropped it. A base or
+// merge-base baseline that cannot be read is a finding of its own, never a
+// silent pass. A head baseline that cannot be read is not judged here: lint
 // refuses to run on one.
 func ruleBaselineGrew(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	head, herr := loadBaseline(p)
-	was, werr := loadBaseline(ctx.Base)
-	if herr != nil || werr != nil {
+	if herr != nil {
 		return nil, 0
 	}
 	known := map[baseline.Entry]bool{}
-	for _, e := range was {
-		known[e] = true
-	}
 	var out []diag.Diagnostic
+	for _, side := range []struct {
+		name string
+		p    *project.Project
+	}{{"base", ctx.Base}, {"merge-base", ctx.Ancestor}} {
+		if side.p == nil {
+			continue
+		}
+		was, err := loadBaseline(side.p)
+		if err != nil {
+			out = append(out, finding("baseline-grew", baseline.File, "", 0, fmt.Sprintf(
+				"the %s baseline is unreadable (%v), so whether the baseline grew cannot be checked; repair it at the %s",
+				side.name, err, side.name)))
+			continue
+		}
+		for _, e := range was {
+			known[e] = true
+		}
+	}
+	if len(out) > 0 {
+		return out, len(head)
+	}
 	for i, e := range head {
 		if known[e] {
 			continue

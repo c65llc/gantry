@@ -95,13 +95,39 @@ func TestBaselineGrewWithoutAFileAtEitherSide(t *testing.T) {
 	assert.Zero(t, row(t, res, "baseline-grew").Examined)
 }
 
-func TestBaselineGrewIgnoresAnUnreadableFile(t *testing.T) {
-	head := clean()
-	head[baseline.File] = []byte("{")
-	res := lintAgainst(t, head, clean())
-	assert.Empty(t, only(res, "baseline-grew"))
-	res = lintAgainst(t, clean(), head)
-	assert.Empty(t, only(res, "baseline-grew"))
+func TestBaselineGrewUnreadableBaseBaseline(t *testing.T) {
+	broken := clean()
+	broken[baseline.File] = []byte("{")
+	head := withBaseline(clean(), diag.Diagnostic{Rule: "r", File: "a.md", Message: "m"})
+
+	res := lintAgainst(t, head, broken)
+	got := only(res, "baseline-grew")
+	require.Len(t, got, 1, "an unreadable base baseline is never a silent pass")
+	assert.Equal(t, baseline.File, got[0].File)
+	assert.Contains(t, got[0].Message, "the base baseline is unreadable")
+	assert.Equal(t, diag.Error, got[0].Severity)
+
+	res = lintFrom(t, head, withBaseline(clean(), diag.Diagnostic{Rule: "r", File: "a.md", Message: "m"}), broken)
+	got = only(res, "baseline-grew")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "the merge-base baseline is unreadable")
+}
+
+func TestBaselineGrewKnowsTheAncestorsEntries(t *testing.T) {
+	old := diag.Diagnostic{Rule: "ruling-cell-blank", File: "a.md", Path: "cells.ios", Message: "old"}
+	fixed := diag.Diagnostic{Rule: "ref-unresolved", File: "b.md", Path: "refs[0]", Message: "fixed on main"}
+	ancestor := withBaseline(clean(), old, fixed)
+	mainShrank := withBaseline(clean(), old)
+	branch := withBaseline(clean(), old, fixed)
+
+	res := lintFrom(t, branch, mainShrank, ancestor)
+	assert.Empty(t, only(res, "baseline-grew"), "main shrinking after the fork is not the branch growing")
+
+	added := diag.Diagnostic{Rule: "ref-unresolved", File: "c.md", Path: "refs[0]", Message: "new"}
+	res = lintFrom(t, withBaseline(clean(), old, fixed, added), mainShrank, ancestor)
+	got := only(res, "baseline-grew")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "c.md")
 }
 
 func TestBaselineGrewSkippedOnAFirstPR(t *testing.T) {

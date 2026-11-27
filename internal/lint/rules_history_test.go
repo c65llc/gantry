@@ -212,3 +212,12 @@ func TestEmptyBase(t *testing.T) {
 	assert.Equal(t, "base has no gantry project", row(t, res, "defect-id-suffix-new").Skipped)
 	assert.Empty(t, row(t, res, "defect-id-collision").Skipped)
 }
+
+func TestRulingKeyDroppedIsAnEdit(t *testing.T) {
+	base := clean()
+	base["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "owner: split\n", "owner: split\napps: [slides]\n", 1))
+	got := only(lintAgainst(t, clean(), base), "ruling-edited-without-amendment")
+	require.Len(t, got, 1)
+	assert.Equal(t, "apps", got[0].Path)
+	assert.Equal(t, 2, got[0].Line, "the key is gone, so the ruling's id line")
+}
