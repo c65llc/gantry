@@ -139,6 +139,22 @@ func Rules() []Rule {
 	return out
 }
 
+// Rule IDs of the findings the CLI reports itself while loading --base.
+const (
+	BaseUnavailable = "base-unavailable"
+	BaseEmpty       = "base-empty"
+)
+
+// CLIFindings are the findings the CLI reports without a lint rule behind
+// them: the history rules could not run, or ran against an empty base. They
+// are listed here, not in Rules, so that each has a documentation page.
+var CLIFindings = []Rule{
+	{ID: BaseUnavailable, Rung: diag.RungHistory, Correctness: true, Default: diag.Error,
+		Summary: "The --base ref cannot be read, so the history rules cannot run."},
+	{ID: BaseEmpty, Rung: diag.RungHistory, Default: diag.Info,
+		Summary: "The --base ref holds no gantry project, so the history rules compared against an empty base."},
+}
+
 // Run lints p. It merges loadDiags (the diagnostics project.Load returned)
 // with every rule's findings, gives each finding its effective severity
 // (error for a correctness rule, lint.rules or the default for a quality

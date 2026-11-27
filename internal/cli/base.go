@@ -12,6 +12,7 @@ import (
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/hostexec"
+	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -32,8 +33,8 @@ type baseLoader func(head *project.Project) baseInfo
 // Rule IDs the CLI itself reports while loading the base. They are not
 // rules: they say the history rules could not run, or ran against nothing.
 const (
-	ruleBaseUnavailable = "base-unavailable"
-	ruleBaseEmpty       = "base-empty"
+	ruleBaseUnavailable = lint.BaseUnavailable
+	ruleBaseEmpty       = lint.BaseEmpty
 )
 
 // gitBase loads the project at ref in the git repository at root, and the

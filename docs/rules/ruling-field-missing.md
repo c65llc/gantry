@@ -1,0 +1,29 @@
+---
+id: ruling-field-missing
+rung: schema
+kind: correctness
+default: error
+---
+
+# ruling-field-missing
+
+## What it catches
+
+A ruled ruling lacks a field rulings.required lists (the pattern box).
+
+## Why
+
+A pattern is not fully ruled until its measurable facts are written down: for The reference profile that is the box, states, touch target, dark-edge treatment and tokens. A ruling that records only prose lets each platform measure something different and then call it a match. `rulings.required` names the fields a project refuses to leave to judgement.
+
+## Fix
+
+Add the missing field to the ruling's front matter, or remove it from `rulings.required` if the project does not need it.
+
+## Example
+
+```yaml
+rulings:
+  required: [noun, owner, cells, assertion, box]
+```
+
+A ruled ruling without `box:` fails with `ruling-field-missing`.

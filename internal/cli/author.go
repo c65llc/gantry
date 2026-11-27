@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	rulepages "github.com/c65llc/gantry/docs/rules"
 	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
@@ -494,14 +496,35 @@ func runExplain(inv *invocation) int {
 	if !ok {
 		return ExitUsage
 	}
-	if i := slices.IndexFunc(lint.Rules(), func(r lint.Rule) bool { return r.ID == arg }); i >= 0 {
-		r := lint.Rules()[i]
-		_, _ = fmt.Fprintf(inv.stdout, "%s (%s, %s, default %s)\n\n%s\n\nDocs: %s\n", r.ID, r.Rung, r.Kind(), r.Default, r.Summary, diag.DocsURL(r.ID))
+	all := append(lint.Rules(), lint.CLIFindings...)
+	if i := slices.IndexFunc(all, func(r lint.Rule) bool { return r.ID == arg }); i >= 0 {
+		r := all[i]
+		_, _ = fmt.Fprintf(inv.stdout, "%s (%s, %s, default %s)\n\n", r.ID, r.Rung, r.Kind(), r.Default)
+		if page, ok := rulepages.Page(r.ID); ok {
+			_, _ = fmt.Fprintf(inv.stdout, "%s\n\n", strings.TrimRight(string(pageBody(page)), "\n"))
+		} else {
+			_, _ = fmt.Fprintf(inv.stdout, "%s\n\n", r.Summary)
+		}
+		_, _ = fmt.Fprintf(inv.stdout, "Docs: %s\n", diag.DocsURL(r.ID))
 		return ExitOK
 	}
 	return inv.withProject(func(fsys project.WriteFS) int {
 		return explainRecord(fsys, arg, inv.stdout, inv.stderr)
 	})
+}
+
+// pageBody is a rule page without its front matter and its title line,
+// which `explain` replaces with its own heading.
+func pageBody(page []byte) []byte {
+	if rest, ok := bytes.CutPrefix(page, []byte("---\n")); ok {
+		if _, body, ok := bytes.Cut(rest, []byte("\n---\n")); ok {
+			page = bytes.TrimLeft(body, "\n")
+		}
+	}
+	if _, body, ok := bytes.Cut(page, []byte("\n")); ok && bytes.HasPrefix(page, []byte("# ")) {
+		return bytes.TrimLeft(body, "\n")
+	}
+	return page
 }
 
 // explainRecord prints the record ref names and every record that cites it.

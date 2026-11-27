@@ -1,0 +1,26 @@
+---
+id: gate-selftest-missing
+rung: gates
+kind: correctness
+default: error
+---
+
+# gate-selftest-missing
+
+## What it catches
+
+A gate reported no selftest, or a failed one: it cannot prove it still detects what it checks for.
+
+## Why
+
+A gate that never fails may be a gate that cannot. The selftest is the gate's proof that it still detects what it is for: it feeds itself known-bad input and reports how much it flagged. Without a passing selftest a clean result says nothing about whether the check works.
+
+## Fix
+
+Have the gate run its selftest and include `"selftest": {"flagged": N, "ignored": M, "ok": true}` in the report.
+
+## Example
+
+```json
+{"gate": "chrome", "selftest": {"flagged": 6, "ignored": 4, "ok": true}}
+```
