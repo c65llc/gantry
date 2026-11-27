@@ -4,6 +4,8 @@
 package hostexec
 
 import (
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -13,12 +15,18 @@ import (
 	"github.com/c65llc/gantry/internal/config"
 )
 
+// Gates run under sh -c on Unix and cmd /C on Windows, so a test that writes a
+// gate command writes it in that platform's shell.
 func TestRunGateCapturesStdoutAndExit(t *testing.T) {
 	dir := t.TempDir()
-	out, exit, err := RunGate(dir, config.Gate{Run: "pwd; echo err >&2; exit 3", Timeout: 5 * time.Second})
+	run := "pwd; echo err >&2; exit 3"
+	if runtime.GOOS == "windows" {
+		run = "cd & echo err 1>&2 & exit 3"
+	}
+	out, exit, err := RunGate(dir, config.Gate{Run: run, Timeout: 5 * time.Second})
 	require.NoError(t, err)
 	assert.Equal(t, 3, exit)
-	assert.Contains(t, string(out), "/")
+	assert.Contains(t, string(out), filepath.Base(dir), "stdout is the gate's working directory")
 	assert.NotContains(t, string(out), "err")
 }
 
@@ -46,7 +54,12 @@ func TestRunGateNoTimeout(t *testing.T) {
 	out, exit, err := RunGate(t.TempDir(), config.Gate{Run: "echo hi"})
 	require.NoError(t, err)
 	assert.Zero(t, exit)
-	assert.Equal(t, "hi\n", string(out))
+	// cmd's echo ends lines with CRLF; the gate's bytes are passed through as-is.
+	want := "hi\n"
+	if runtime.GOOS == "windows" {
+		want = "hi\r\n"
+	}
+	assert.Equal(t, want, string(out))
 }
 
 func TestRunGateMissingDir(t *testing.T) {

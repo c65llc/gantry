@@ -100,7 +100,8 @@ func configCheck(proj string, found bool) DoctorCheck {
 		c.Detail = config.FileName + " not found"
 		return c
 	}
-	c.OK, c.Detail = true, filepath.Join(proj, config.FileName)
+	// Slash form, like git's own paths in the other checks, on every platform.
+	c.OK, c.Detail = true, filepath.ToSlash(filepath.Join(proj, config.FileName))
 	return c
 }
 

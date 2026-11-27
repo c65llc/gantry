@@ -120,6 +120,9 @@ jobs:
         env:
           GANTRY_BIN: ${{ steps.install.outputs.path }}
         run: |
+          # `shell: bash` runs `bash -e`; turn -e off so gantry's expected
+          # exit 1 reaches the checks below instead of ending the step.
+          set +e
           set -uo pipefail
           out=$("$GANTRY_BIN" --dir "$RUNNER_TEMP/blank-cell" lint 2>&1)
           rc=$?

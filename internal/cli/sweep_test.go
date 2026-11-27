@@ -73,8 +73,11 @@ func TestSweepFailures(t *testing.T) {
 
 func TestSweepCommand(t *testing.T) {
 	dir := t.TempDir()
-	cfg := "version: 1\nplatforms:\n  web: {}\ngates:\n  g: { run: \"echo '{\\\"gate\\\":\\\"g\\\"}'\", checks: [x] }\n"
+	// The gate's JSON comes from a script, not an inline `echo '…'`: gates run
+	// under cmd /C on Windows, which keeps the single quotes.
+	cfg := "version: 1\nplatforms:\n  web: {}\ngates:\n  g: { run: \"sh g.sh\", checks: [x] }\n"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "gantry.yaml"), []byte(cfg), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "g.sh"), []byte("echo '{\"gate\":\"g\"}'\n"), 0o600))
 	code, out, _ := run("--dir", dir, "sweep", "--json")
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, out, "gate-empty-scan")

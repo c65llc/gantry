@@ -33,7 +33,7 @@ platforms:
   web: {}
 gates:
   good: { run: "sh good.sh", checks: [one] }
-  empty: { run: "sh empty.sh; echo 'gate diagnostics stay visible' >&2", checks: [one] }
+  empty: { run: "sh empty.sh && echo 'gate diagnostics stay visible' >&2", checks: [one] }
 -- good.sh --
 echo '{"gate":"good","checks":[{"id":"one","scanned":5}],"selftest":{"flagged":1,"ignored":1,"ok":true},"scanned":{"files":2,"items":5}}'
 -- empty.sh --
