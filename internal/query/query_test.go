@@ -23,6 +23,7 @@ func fixture(t *testing.T) *project.Project {
 		"docs/design/rulings/old.md":           []byte("---\nid: old\nnoun: Old\nstatus: retired\nsupersededBy: tab-bar\n---\n"),
 		"docs/design/defects/D-1.md":           []byte("---\nid: D-1\ntitle: One\nstatus: open\nplatforms: [ios, web]\nseverity: blocking\nrulings: [tab-bar]\nissue: 12\n---\n"),
 		"docs/design/defects/D-2.md":           []byte("---\nid: D-2\ntitle: Two\nstatus: open\nplatforms: [web]\nlegacyDuplicateOf: D-1\n---\n"),
+		"docs/design/defects/D-2b.md":          []byte("---\nid: D-2b\ntitle: Two b\nstatus: open\nlegacyDuplicateOf: D-2\n---\n"),
 		"docs/design/defects/D-10.md":          []byte("---\nid: D-10\ntitle: Ten\nstatus: closed\nplatforms: [ios]\nowes:\n  - kind: amendment\n    ref: tab-bar@2026-11-27\n---\n"),
 		"docs/design/passes/001-first/pass.md": []byte("---\nid: \"001\"\ntitle: First\ndate: 2026-11-04\nstatus: open\ndefects: [D-1]\n---\n"),
 		"docs/design/primers/ios.md":           []byte("---\nplatform: ios\nlines:\n  - {id: l1, wrong: a, right: b, defect: D-2}\n---\n"),
@@ -52,8 +53,9 @@ func TestQueryDefectsOpenIOS(t *testing.T) {
 func TestQueryKinds(t *testing.T) {
 	p := fixture(t)
 	cases := map[string][]string{
-		"defects":                       {"D-1", "D-10", "D-2"},
-		"defects status=open":           {"D-1", "D-2"},
+		"defects":                       {"D-1", "D-2", "D-2b", "D-10"},
+		"defects status=open":           {"D-1", "D-2", "D-2b"},
+		"defects id=D-2b":               {"D-2b"},
 		"defects platforms=web":         {"D-1", "D-2"},
 		"defects issue=12":              {"D-1"},
 		"defects rulings=tab-bar":       {"D-1"},
@@ -134,7 +136,7 @@ func TestCitedBy(t *testing.T) {
 	}
 	// A defect is cited by a ruling's body and refs, a pass's defects and a primer line.
 	assert.Equal(t, []string{"defect:D-2", "pass:001", "ruling:tab-bar"}, keys("D-1"))
-	assert.Equal(t, []string{"primer:ios", "ruling:tab-bar"}, keys("D-2"))
+	assert.Equal(t, []string{"defect:D-2b", "primer:ios", "ruling:tab-bar"}, keys("D-2"))
 	// A ruling is cited by a defect's rulings and by an amendment owe.
 	assert.Equal(t, []string{"defect:D-1", "defect:D-10", "ruling:old"}, keys("tab-bar"))
 	assert.Equal(t, []string{"ruling:tab-bar"}, keys("old"), "a replaced ruling is cited by the amendment that replaces it")

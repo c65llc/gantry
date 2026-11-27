@@ -269,3 +269,25 @@ func TestEditRefusesAnUnreadableRecord(t *testing.T) {
 		assert.ErrorContains(t, err, "docs/design/defects/D-1.md", name)
 	}
 }
+
+func TestNewDefectNeverOverwrites(t *testing.T) {
+	// A file that does not parse still holds its number.
+	fsys := defectFS(cfgWidth4)
+	fsys["docs/design/defects/D-0001.md"] = []byte("---\nid: [\n---\n")
+	// So does one whose id differs from its name.
+	fsys["docs/design/defects/D-0002.md"] = []byte("---\nid: D-0007\ntitle: T\nstatus: open\n---\n")
+	p := load(t, fsys)
+	id, _, _, err := NewDefect(p, DefectOpts{Title: "T"})
+	require.NoError(t, err)
+	assert.Equal(t, "D-0008", id)
+
+}
+
+func TestNewPassNeverOverwrites(t *testing.T) {
+	fsys := project.MemFS{"gantry.yaml": []byte(cfgWidth3)}
+	fsys["docs/design/passes/004-broken/pass.md"] = []byte("---\nid: [\n---\n")
+	p := load(t, fsys)
+	id, _, _, err := NewPass(p, "next", "Next", "2026-11-27")
+	require.NoError(t, err)
+	assert.Equal(t, "005", id, "the unparsable pass still holds 004")
+}

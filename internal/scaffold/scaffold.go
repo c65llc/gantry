@@ -12,6 +12,7 @@ package scaffold
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -80,14 +81,23 @@ func NewDefect(p *project.Project, o DefectOpts) (id, file string, data []byte, 
 	if strings.TrimSpace(o.Title) == "" {
 		return "", "", nil, errors.New("a defect needs a title")
 	}
+	// A file that did not parse, or whose id differs from its name, still
+	// holds its number, so the next file is never one that exists.
+	dir := path.Join(p.Config.Content, "defects")
+	taken := slices.Collect(maps.Keys(p.Defects))
+	for name := range p.Sources {
+		if stem, ok := strings.CutSuffix(name, ".md"); ok && path.Dir(name) == dir {
+			taken = append(taken, path.Base(stem))
+		}
+	}
 	next := 1
-	for existing := range p.Defects {
+	for _, existing := range taken {
 		if n, _, ok := records.ParseDefectID(existing, p.Config.DefectID); ok && n >= next {
 			next = n + 1
 		}
 	}
 	id = records.FormatDefectID(next, p.Config.DefectID)
-	file = path.Join(p.Config.Content, "defects", id+".md")
+	file = path.Join(dir, id+".md")
 	front := mapping("id", str(id), "title", str(o.Title))
 	addList(front, "platforms", o.Platforms)
 	addList(front, "apps", o.Apps)
@@ -109,8 +119,16 @@ func NewPass(p *project.Project, slug, title, date string) (id, file string, dat
 	if strings.TrimSpace(title) == "" {
 		return "", "", nil, errors.New("a pass needs a title")
 	}
+	// A pass.md that did not parse still holds the number its directory has.
+	taken := slices.Collect(maps.Keys(p.Passes))
+	for name := range p.Sources {
+		if path.Base(name) == "pass.md" && path.Dir(path.Dir(name)) == path.Join(p.Config.Content, "passes") {
+			num, _, _ := strings.Cut(path.Base(path.Dir(name)), "-")
+			taken = append(taken, num)
+		}
+	}
 	next := 1
-	for existing := range p.Passes {
+	for _, existing := range taken {
 		if n, err := strconv.Atoi(existing); err == nil && n >= next {
 			next = n + 1
 		}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/c65llc/gantry/internal/frontmatter"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/refs"
 	"github.com/c65llc/gantry/internal/yamlschema"
 )
@@ -64,8 +65,24 @@ func All(p *project.Project) []Record {
 		file(Primer, id, pr.File, pr.Body)
 	}
 	out = append(out, frames(p)...)
-	slices.SortFunc(out, func(a, b Record) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID)) })
+	slices.SortFunc(out, func(a, b Record) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), byID(p, a, b))
+	})
 	return out
+}
+
+// byID orders two records of one kind by ID. Defects go by parsed number,
+// then suffix (D-2, D-2b, D-10), as generate orders them; an ID that does not
+// parse, and every other kind, goes by text.
+func byID(p *project.Project, a, b Record) int {
+	if a.Kind == Defect && b.Kind == Defect {
+		an, as, aok := records.ParseDefectID(a.ID, p.Config.DefectID)
+		bn, bs, bok := records.ParseDefectID(b.ID, p.Config.DefectID)
+		if aok && bok {
+			return cmp.Or(cmp.Compare(an, bn), cmp.Compare(as, bs), cmp.Compare(a.ID, b.ID))
+		}
+	}
+	return cmp.Compare(a.ID, b.ID)
 }
 
 // front is the front matter of the Markdown record src, or nil.
