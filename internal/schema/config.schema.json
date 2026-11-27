@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gantry.c65llc.com/schema/v1/config.json",
+  "title": "gantry.yaml",
+  "description": "A Gantry project's configuration: its platforms, apps, record vocabularies, gates and lint settings.",
+  "type": "object",
+  "required": ["version", "platforms"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "The configuration format version. This Gantry reads version 1.",
+      "type": "integer",
+      "const": 1
+    },
+    "content": {
+      "description": "The content root, relative to the project root. Default docs/design.",
+      "$ref": "#/$defs/string"
+    },
+    "platforms": {
+      "description": "The platforms a ruling has a cell for, keyed by name, in the order cells are listed. The name core is reserved for the core pseudo-platform.",
+      "type": "object",
+      "minProperties": 1,
+      "patternProperties": { "^[a-z][a-z0-9]*(-[a-z0-9]+)*$": { "$ref": "#/$defs/platform" } },
+      "additionalProperties": false
+    },
+    "core": {
+      "description": "A pseudo-platform for shared-core tests. It is never a ruling cell.",
+      "$ref": "#/$defs/platform"
+    },
+    "appearances": {
+      "description": "The appearances a surface is captured in.",
+      "$ref": "#/$defs/stringList"
+    },
+    "ids": {
+      "description": "How record IDs are formatted.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prefix": { "description": "Default D-.", "$ref": "#/$defs/string" },
+            "width": { "description": "Digits new defect IDs are zero-padded to. Default 4.", "$ref": "#/$defs/positiveInteger" }
+          }
+        },
+        "pass": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "width": { "description": "Digits new pass IDs are zero-padded to. Default 3.", "$ref": "#/$defs/positiveInteger" }
+          }
+        }
+      }
+    },
+    "rulings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "owners": {
+          "description": "The values a ruling's owner may take. Default os, system, split.",
+          "$ref": "#/$defs/stringList"
+        },
+        "required": {
+          "description": "The front-matter fields a ruled ruling must carry. Default noun, owner, cells, assertion.",
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "defects": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "severities": {
+          "description": "The values a defect's severity may take, most serious first. Default blocking, polish, future.",
+          "$ref": "#/$defs/stringList"
+        },
+        "classes": {
+          "description": "The root-cause classes a defect may have, each with what closing it owes.",
+          "type": "object",
+          "patternProperties": { "^[a-z][a-z0-9]*(-[a-z0-9]+)*$": { "$ref": "#/$defs/class" } },
+          "additionalProperties": false
+        }
+      }
+    },
+    "apps": {
+      "description": "The apps a ruling may be scoped to. Omit for a single-app project.",
+      "$ref": "#/$defs/stringList"
+    },
+    "gates": {
+      "description": "Project-owned checks, keyed by gate ID.",
+      "type": "object",
+      "patternProperties": { "^[a-z][a-z0-9]*(-[a-z0-9]+)*$": { "$ref": "#/$defs/gate" } },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "store": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "backend": {
+              "description": "Where captured frames live. lfs is the only backend in v1.",
+              "enum": ["lfs"]
+            }
+          }
+        }
+      }
+    },
+    "lint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "description": "Severity overrides, keyed by rule ID.",
+          "type": "object",
+          "patternProperties": { "^[a-z][a-z0-9]*(-[a-z0-9]+)*$": { "enum": ["error", "warn", "off"] } },
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "$defs": {
+    "string": { "type": "string", "minLength": 1 },
+    "stringList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/string" },
+      "uniqueItems": true
+    },
+    "positiveInteger": { "type": "integer", "minimum": 1 },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "description": "The name shown in generated pages. Default: the key.", "$ref": "#/$defs/string" },
+        "tests": {
+          "description": "doublestar patterns, relative to the project root, for files that hold this platform's tests.",
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "class": {
+      "type": "object",
+      "required": ["owes"],
+      "additionalProperties": false,
+      "properties": {
+        "owes": {
+          "description": "What closing a defect of this class must carry: at least one of anyOf, or every one of allOf.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "anyOf": { "$ref": "#/$defs/owedKinds" },
+            "allOf": { "$ref": "#/$defs/owedKinds" },
+            "assertionKinds": {
+              "description": "Restricts which assertion kinds satisfy an assertion owed.",
+              "type": "array",
+              "items": { "enum": ["ui-test", "unit-test", "gate-check", "geometry-fn"] },
+              "uniqueItems": true
+            }
+          },
+          "oneOf": [{ "required": ["anyOf"] }, { "required": ["allOf"] }]
+        }
+      }
+    },
+    "owedKinds": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "enum": ["amendment", "assertion", "primer", "gate"] },
+      "uniqueItems": true
+    },
+    "gate": {
+      "type": "object",
+      "required": ["run"],
+      "additionalProperties": false,
+      "properties": {
+        "run": { "description": "The command, run from the project root; it prints a JSON report.", "$ref": "#/$defs/string" },
+        "checks": {
+          "description": "The check IDs the command reports. A ruling cites one as gate#check.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "uniqueItems": true
+        },
+        "timeout": {
+          "description": "How long the command may run, such as 90s or 5m. Default 300s.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,5}(s|m|h)$"
+        }
+      }
+    }
+  }
+}
