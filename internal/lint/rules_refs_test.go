@@ -321,3 +321,45 @@ func TestAmendmentReplacesSupersededIsNotRetiredReferenced(t *testing.T) {
 	assert.Empty(t, only(res, "ref-unresolved"))
 	assert.Empty(t, only(res, "ruling-retired-referenced"))
 }
+
+// References in front-matter prose are checked like references in a body:
+// ruling cells (plain and per-app), profile fields, amendment summaries,
+// primer lines, and defect and pass titles.
+func TestRefUnresolvedInFrontMatterProse(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(`---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: "n/a: uses @ruling:mobile-shell"
+  ios: {default: "see @ruling:tab-bar", apps: {slides: "like D-77"}}
+assertions:
+  - {kind: ui-test, ref: T.a, platform: ios}
+amendments:
+  - {date: 2026-11-02, pass: "001", by: o, summary: "follows @ruling:gone-amend", change: answer, replaces: none}
+---
+Body.
+`)
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "rulings: [tab-bar]\n", "x\n")
+	m["docs/design/defects/D-1.md"] = []byte(strings.Replace(string(m["docs/design/defects/D-1.md"]), "title: T", "title: breaks @ruling:gone-title", 1))
+	m["docs/design/primers/ios.md"] = []byte("---\nplatform: ios\nlines:\n  - {id: l1, wrong: \"x\", right: \"see @ruling:gone-primer\", reference: r, why: w, defect: D-1}\n---\n")
+	res := lintFS(t, m)
+	type f struct {
+		file, path string
+		line       int
+		msg        string
+	}
+	var have []f
+	for _, d := range only(res, "ref-unresolved") {
+		have = append(have, f{d.File, d.Path, d.Line, d.Message})
+	}
+	assert.ElementsMatch(t, []f{
+		{"docs/design/rulings/tab-bar.md", "cells.web", 7, "@ruling:mobile-shell does not resolve: there is no ruling mobile-shell"},
+		{"docs/design/rulings/tab-bar.md", "cells.ios.apps.slides", 8, "@defect:D-77 does not resolve: there is no defect D-77"},
+		{"docs/design/rulings/tab-bar.md", "amendments[0].summary", 12, "@ruling:gone-amend does not resolve: there is no ruling gone-amend"},
+		{"docs/design/defects/D-1.md", "title", 3, "@ruling:gone-title does not resolve: there is no ruling gone-title"},
+		{"docs/design/primers/ios.md", "lines[0].right", 4, "@ruling:gone-primer does not resolve: there is no ruling gone-primer"},
+	}, have)
+}
