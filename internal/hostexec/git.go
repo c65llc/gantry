@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Package hostexec runs the host's commands on Gantry's behalf. It is, with
+// osfs, the only package allowed to import os/exec. Today that is git: it
+// reads a project as it was at a ref.
+package hostexec
+
+import (
+	"archive/tar"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path"
+	"strings"
+
+	"github.com/c65llc/gantry/internal/project"
+)
+
+// ErrRefUnavailable is returned when git cannot resolve a ref: it does not
+// exist, or the clone is too shallow to hold it. The error matches it with
+// errors.Is, and its text is git's own message.
+var ErrRefUnavailable = errors.New("ref unavailable")
+
+// refError is git's refusal to resolve a ref. Its text is git's message.
+type refError struct{ msg string }
+
+func (e *refError) Error() string        { return e.msg }
+func (e *refError) Is(target error) bool { return target == ErrRefUnavailable }
+
+// Snapshot returns the files under paths (files or directories, slash paths
+// relative to dir) as they were at ref in the git repository containing dir.
+// It runs `git archive --format=tar` and reads the tar in-process. A path
+// that does not exist at ref contributes nothing: the base simply lacks it.
+// A ref git cannot resolve is ErrRefUnavailable. Run from a subdirectory,
+// git archive names files relative to it, so a project in a subdirectory of
+// its repository works.
+func Snapshot(dir, ref string, paths []string) (project.MemFS, error) {
+	if _, err := runGit(dir, "rev-parse", "--verify", ref+"^{commit}"); err != nil {
+		if errors.As(err, new(*gitError)) {
+			return nil, &refError{err.Error()}
+		}
+		return nil, err
+	}
+	snap := project.MemFS{}
+	for _, p := range paths {
+		out, err := runGit(dir, "archive", "--format=tar", ref, "--", p)
+		var ge *gitError
+		if errors.As(err, &ge) && strings.Contains(ge.stderr, "did not match any") {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := untar(out, snap); err != nil {
+			return nil, fmt.Errorf("reading git archive of %s: %w", p, err)
+		}
+	}
+	return snap, nil
+}
+
+// gitError is git exiting non-zero; stderr is what it said.
+type gitError struct {
+	args   string
+	stderr string
+}
+
+func (e *gitError) Error() string {
+	msg := strings.TrimSpace(e.stderr)
+	if msg == "" {
+		msg = "git " + e.args + " failed"
+	}
+	return msg
+}
+
+// runGit runs git in dir and returns its stdout. A non-zero exit is a
+// *gitError; a git that cannot be run at all is a plain error.
+func runGit(dir string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: the program is git, and a ref is verified by rev-parse before archive runs
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return nil, &gitError{args: args[0], stderr: stderr.String()}
+		}
+		return nil, fmt.Errorf("running git: %w", err)
+	}
+	return stdout.Bytes(), nil
+}
+
+// untar adds every regular file of the tar to snap.
+func untar(data []byte, snap project.MemFS) error {
+	tr := tar.NewReader(bytes.NewReader(data))
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue // directories, symlinks and git's global pax header
+		}
+		body, err := io.ReadAll(tr)
+		if err != nil {
+			return err
+		}
+		if err := snap.WriteFile(path.Clean(h.Name), body); err != nil {
+			return err
+		}
+	}
+}

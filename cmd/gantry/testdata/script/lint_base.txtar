@@ -1,0 +1,76 @@
+# A branch that edits a ruling's cell with no amendment fails against main.
+[!exec:git] skip
+
+env GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+exec git init -q -b main
+exec git add .
+exec git commit -q -m base
+exec git checkout -q -b feature
+
+# Unchanged: nothing to report, and the history rules ran.
+exec gantry lint --base main
+stdout '^history ruling-edited-without-amendment: examined 1, findings 0$'
+stdout '^0 errors, 0 warnings, 0 infos$'
+
+# The cell changes and no amendment says why.
+cp edited.md docs/design/rulings/tab-bar.md
+exits 1 gantry lint --base main
+stdout '^docs/design/rulings/tab-bar.md:6: error ruling-edited-without-amendment: ruling tab-bar changed \(cells\) with no new amendment'
+stdout '^history ruling-edited-without-amendment: examined 1, findings 1$'
+
+# Without --base the history rules are skipped, and the edit passes.
+exec gantry lint
+stdout '^history ruling-edited-without-amendment: examined 0, findings 0 \(skipped: no --base\)$'
+
+# An amendment makes the edit a recorded one.
+cp amended.md docs/design/rulings/tab-bar.md
+exec gantry fmt
+exec gantry lint --base main
+stdout '^0 errors, 0 warnings, 0 infos$'
+
+-- gantry.yaml --
+version: 1
+platforms:
+  ios:
+    tests: ["ios/**/*.swift"]
+-- docs/design/rulings/tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  ios: i
+assertions:
+  - {kind: ui-test, ref: T.testA, platform: ios}
+---
+Body.
+-- ios/T.swift --
+class T { func testA() {} }
+-- edited.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  ios: changed
+assertions:
+  - {kind: ui-test, ref: T.testA, platform: ios}
+---
+Body.
+-- amended.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  ios: changed
+assertions:
+  - {kind: ui-test, ref: T.testA, platform: ios}
+amendments:
+  - {date: 2026-11-02, pass: "001", by: don, summary: s, change: answer, replaces: none}
+---
+Body.

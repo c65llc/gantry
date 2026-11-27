@@ -17,10 +17,6 @@ stdout '^schema ruling-cell-blank: examined 1, findings 1$'
 exits 1 gantry lint --format github
 stdout '^::error file=docs/design/rulings/tab-bar.md,line=8,title=ruling-cell-blank::'
 
-# --base is not wired yet.
-exits 2 gantry lint --base main
-stderr '--base lands in a later build'
-
 exec gantry rules
 stdout '^ruling-cell-blank +schema +correctness +error '
 

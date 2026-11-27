@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package lint
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/project"
+)
+
+// historyRuleIDs are the history rung's rules, in report order.
+var historyRuleIDs = []string{
+	"defect-id-collision", "defect-id-removed", "defect-id-suffix-new", "ruling-edited-without-amendment",
+}
+
+// titled is a defect file whose id and title are given.
+func titled(id, title string) []byte {
+	return []byte("---\nid: " + id + "\ntitle: " + title + "\nstatus: open\n---\n")
+}
+
+// withDefects is clean() plus the defects, given as id, title pairs.
+func withDefects(pairs ...string) project.MemFS {
+	m := clean()
+	for _, pair := range slices.Collect(slices.Chunk(pairs, 2)) {
+		m["docs/design/defects/"+pair[0]+".md"] = titled(pair[0], pair[1])
+	}
+	return m
+}
+
+// lintAgainst lints head with base as the --base project.
+func lintAgainst(t *testing.T, head, base project.MemFS) Result {
+	t.Helper()
+	p, ds := load(t, head)
+	b, _ := load(t, base)
+	return Run(p, ds, Options{Base: b, BaseRequested: true})
+}
+
+func TestHistorySkippedWithoutBase(t *testing.T) {
+	res := lintFS(t, clean())
+	for _, id := range historyRuleIDs {
+		r := row(t, res, id)
+		assert.Equal(t, diag.RungHistory, r.Rung)
+		assert.Equal(t, "no --base", r.Skipped, id)
+	}
+}
+
+func TestHistoryQuietWhenNothingChanged(t *testing.T) {
+	m := withDefects("D-1", "One", "D-2", "Two")
+	res := lintAgainst(t, m, m)
+	for _, id := range historyRuleIDs {
+		assert.Empty(t, only(res, id), id)
+		assert.Empty(t, row(t, res, id).Skipped, id)
+	}
+	assert.Equal(t, 2, row(t, res, "defect-id-collision").Examined)
+	assert.Equal(t, 1, row(t, res, "ruling-edited-without-amendment").Examined)
+}
+
+func TestDefectIDCollision(t *testing.T) {
+	base := withDefects("D-0001", "One", "D-0007", "Seven on main")
+	head := withDefects("D-0001", "One", "D-0007", "Seven on the branch", "D-0009", "Nine")
+	res := lintAgainst(t, head, base)
+	got := only(res, "defect-id-collision")
+	require.Len(t, got, 1)
+	d := got[0]
+	assert.Equal(t, "docs/design/defects/D-0007.md", d.File)
+	assert.Equal(t, "id", d.Path)
+	assert.Equal(t, 2, d.Line)
+	assert.Equal(t, diag.Error, d.Severity)
+	assert.Contains(t, d.Message, `D-0007 is "Seven on main" at the base but "Seven on the branch" here`)
+	assert.Contains(t, d.Message, "D-0010", "the next free ID counts head's D-0009")
+	require.NotNil(t, d.Fix)
+	require.NotNil(t, d.Fix.Replace)
+	assert.Equal(t, diag.Replacement{File: "docs/design/defects/D-0007.md", Path: "id", Value: "D-0010"}, *d.Fix.Replace)
+}
+
+func TestDefectIDCollisionsGetDistinctFixes(t *testing.T) {
+	base := withDefects("D-0001", "A", "D-0002", "B")
+	head := withDefects("D-0001", "A2", "D-0002", "B2")
+	got := only(lintAgainst(t, head, base), "defect-id-collision")
+	require.Len(t, got, 2)
+	assert.Equal(t, "D-0003", got[0].Fix.Replace.Value)
+	assert.Equal(t, "D-0004", got[1].Fix.Replace.Value)
+}
+
+func TestDefectIDRemoved(t *testing.T) {
+	base := withDefects("D-1", "One", "D-2", "Two")
+	head := withDefects("D-1", "One")
+	got := only(lintAgainst(t, head, base), "defect-id-removed")
+	require.Len(t, got, 1)
+	assert.Equal(t, "docs/design/defects/D-2.md", got[0].File)
+	assert.Contains(t, got[0].Message, "D-2 is at the base and gone here")
+	assert.Equal(t, diag.Error, got[0].Severity)
+
+	// A defect that is still there but does not parse is not removed.
+	head["docs/design/defects/D-2.md"] = []byte("---\nid: D-2\ntitle: [\n---\n")
+	assert.Empty(t, only(lintAgainst(t, head, base), "defect-id-removed"))
+}
+
+func TestDefectIDSuffixNew(t *testing.T) {
+	base := withDefects("D-249", "Old", "D-249b", "Old twin")
+	head := withDefects("D-249", "Old", "D-249b", "Old twin", "D-250", "New", "D-250b", "New twin")
+	got := only(lintAgainst(t, head, base), "defect-id-suffix-new")
+	require.Len(t, got, 1)
+	assert.Equal(t, "docs/design/defects/D-250b.md", got[0].File)
+	assert.Contains(t, got[0].Message, "D-250b")
+	assert.Equal(t, 2, row(t, lintAgainst(t, head, base), "defect-id-suffix-new").Examined, "the suffixed IDs on head")
+}
+
+// editedCell is cleanRuling with the web cell rewritten.
+func editedCell() string {
+	return strings.Replace(cleanRuling, `web: "n/a: web has no tab bar"`, `web: "n/a: changed"`, 1)
+}
+
+func TestRulingEditedWithoutAmendment(t *testing.T) {
+	base := clean()
+	head := clean()
+	head["docs/design/rulings/tab-bar.md"] = []byte(editedCell())
+	res := lintAgainst(t, head, base)
+	got := only(res, "ruling-edited-without-amendment")
+	require.Len(t, got, 1)
+	assert.Equal(t, "docs/design/rulings/tab-bar.md", got[0].File)
+	assert.Equal(t, "cells", got[0].Path)
+	assert.Equal(t, 6, got[0].Line)
+	assert.Contains(t, got[0].Message, "tab-bar changed (cells) with no new amendment")
+	assert.Equal(t, 1, row(t, res, "ruling-edited-without-amendment").Examined)
+}
+
+const amendedTail = `amendments:
+  - {date: 2026-11-02, pass: "001", by: don, summary: s, change: answer, replaces: none}
+`
+
+func TestRulingEditWithAmendmentIsFine(t *testing.T) {
+	head := clean()
+	head["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(editedCell(), "---\nBody.", amendedTail+"---\nBody.", 1))
+	p, _ := load(t, head)
+	require.Len(t, p.Rulings["tab-bar"].Amendments, 1, "the fixture parses")
+	assert.Empty(t, only(lintAgainst(t, head, clean()), "ruling-edited-without-amendment"))
+}
+
+func TestRulingChangesThatAreNotEdits(t *testing.T) {
+	base := clean()
+
+	// A new ruling is not an edit.
+	head := clean()
+	head["docs/design/rulings/other.md"] = []byte(ruling("other", "Other"))
+	assert.Empty(t, only(lintAgainst(t, head, base), "ruling-edited-without-amendment"))
+
+	// A body edit, a key reorder and a new ref are not edits to the answer.
+	head = clean()
+	reordered := strings.Replace(cleanRuling, "noun: Tab bar\nstatus: ruled\n", "status: ruled\nnoun: Tab bar\n", 1)
+	reordered = strings.Replace(reordered, "---\nBody.", "refs: [\"@defect:D-1\"]\n---\nBody, edited.", 1)
+	head["docs/design/rulings/tab-bar.md"] = []byte(reordered)
+	assert.Empty(t, only(lintAgainst(t, head, base), "ruling-edited-without-amendment"))
+
+	// A ruling that does not parse on either side is some other rule's.
+	head = clean()
+	head["docs/design/rulings/tab-bar.md"] = []byte("---\nid: [\n---\n")
+	assert.Empty(t, only(lintAgainst(t, head, base), "ruling-edited-without-amendment"))
+}
+
+func TestRulingEditedNamesEveryChangedKey(t *testing.T) {
+	head := clean()
+	edited := strings.Replace(editedCell(), "owner: split", "owner: web", 1)
+	head["docs/design/rulings/tab-bar.md"] = []byte(edited)
+	got := only(lintAgainst(t, head, clean()), "ruling-edited-without-amendment")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "(cells, owner)")
+	assert.Equal(t, "cells", got[0].Path)
+}
+
+func TestEmptyBase(t *testing.T) {
+	// A base with no records: nothing collides, nothing was removed.
+	p, ds := load(t, withDefects("D-1", "One"))
+	empty := &project.Project{
+		Config: p.Config, Rulings: nil, Defects: nil, Sources: nil,
+	}
+	res := Run(p, ds, Options{Base: empty, BaseRequested: true})
+	for _, id := range []string{"defect-id-collision", "defect-id-removed", "ruling-edited-without-amendment"} {
+		assert.Empty(t, only(res, id), id)
+	}
+}
+
+func TestRulingKeyDroppedIsAnEdit(t *testing.T) {
+	base := clean()
+	base["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "owner: split\n", "owner: split\napps: [slides]\n", 1))
+	got := only(lintAgainst(t, clean(), base), "ruling-edited-without-amendment")
+	require.Len(t, got, 1)
+	assert.Equal(t, "apps", got[0].Path)
+	assert.Equal(t, 2, got[0].Line, "the key is gone, so the ruling's id line")
+}

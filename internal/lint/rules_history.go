@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package lint
+
+import (
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/frontmatter"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
+)
+
+// historyRules are the history rung's rules: they compare the project with
+// itself at the --base ref, so they run only when --base is given.
+var historyRules = []Rule{
+	historyRule("defect-id-collision", "A defect ID is on both sides with a different title: two branches took the same number. The finding carries the next free ID.", ruleDefectIDCollision),
+	historyRule("defect-id-removed", "A defect ID that exists at the base is gone: IDs are addresses, never deleted or renumbered.", ruleDefectIDRemoved),
+	historyRule("defect-id-suffix-new", "A new defect ID carries a letter suffix: suffixes only mark legacy duplicates, so a new defect takes the next number.", ruleDefectIDSuffixNew),
+	historyRule("ruling-edited-without-amendment", "A ruling's front matter, apart from its amendments and refs, differs from the base, and no amendment was added.", ruleRulingEditedWithoutAmendment),
+}
+
+// historyRule registers a correctness rule of the history rung.
+func historyRule(id, summary string, run func(*project.Project, *Context) ([]diag.Diagnostic, int)) Rule {
+	r := correctness(diag.RungHistory, id, summary, run)
+	r.NeedsBase = true
+	return r
+}
+
+// nextDefectNumber is one past the highest defect number in the projects.
+func nextDefectNumber(p, base *project.Project) int {
+	most := 0
+	for _, proj := range []*project.Project{p, base} {
+		for id := range proj.Defects {
+			if n, _, ok := records.ParseDefectID(id, p.Config.DefectID); ok {
+				most = max(most, n)
+			}
+		}
+	}
+	return most + 1
+}
+
+// ruleDefectIDCollision reports a defect whose ID is on both sides with a
+// different title: the parallel-branch race, where two branches each took
+// the next number. The suggested ID is the first free one over both sides,
+// and a second collision in the same run takes the one after.
+func ruleDefectIDCollision(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	next := nextDefectNumber(p, ctx.Base)
+	for _, d := range sortedDefects(p) {
+		was, ok := ctx.Base.Defects[d.ID]
+		if !ok {
+			continue
+		}
+		examined++
+		if was.Title == d.Title {
+			continue
+		}
+		free := records.FormatDefectID(next, p.Config.DefectID)
+		next++
+		f := finding("defect-id-collision", d.File, "id", d.Lines["id"], fmt.Sprintf(
+			"%s is %q at the base but %q here: another branch took this number; renumber this defect to %s",
+			d.ID, was.Title, d.Title, free))
+		f.Fix = &diag.Fix{
+			Description: "renumber to " + free,
+			Replace:     &diag.Replacement{File: d.File, Path: "id", Value: free},
+		}
+		out = append(out, f)
+	}
+	return out, examined
+}
+
+// ruleDefectIDRemoved reports a defect at the base that is gone. A defect
+// whose file is still there but did not parse is not gone: its own finding
+// says why.
+func ruleDefectIDRemoved(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	for _, was := range sortedDefects(ctx.Base) {
+		if _, here := p.Defects[was.ID]; here {
+			continue
+		}
+		if _, there := p.Sources[was.File]; there {
+			continue
+		}
+		out = append(out, finding("defect-id-removed", was.File, "id", 0, fmt.Sprintf(
+			"%s is at the base and gone here: an ID is an address, so keep the defect and mark it wontfix", was.ID)))
+	}
+	return out, len(ctx.Base.Defects)
+}
+
+// ruleDefectIDSuffixNew reports a suffixed defect ID the base does not have.
+func ruleDefectIDSuffixNew(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, d := range sortedDefects(p) {
+		if _, suffix, ok := records.ParseDefectID(d.ID, p.Config.DefectID); !ok || suffix == "" {
+			continue
+		}
+		examined++
+		if _, was := ctx.Base.Defects[d.ID]; was {
+			continue
+		}
+		out = append(out, finding("defect-id-suffix-new", d.File, "id", d.Lines["id"], fmt.Sprintf(
+			"%s is new and carries a letter suffix: suffixes mark legacy duplicates only; take the next number, %s",
+			d.ID, records.FormatDefectID(nextDefectNumber(p, ctx.Base), p.Config.DefectID))))
+	}
+	return out, examined
+}
+
+// answerKeys returns the front matter of a ruling file as decoded data, less
+// the amendments and refs, which are meant to change. Decoded data, not
+// text, is what is compared: key order and quoting are not edits. The file
+// is a loaded ruling's, so its front matter is a mapping that splits and
+// decodes.
+func answerKeys(src []byte) map[string]any {
+	node, _, _, _ := frontmatter.Split(src)
+	var m map[string]any
+	_ = node.Decode(&m)
+	delete(m, "amendments")
+	delete(m, "refs")
+	return m
+}
+
+// ruleRulingEditedWithoutAmendment reports a ruling whose answer changed
+// since the base while its amendments did not grow.
+func ruleRulingEditedWithoutAmendment(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, r := range sortedRulings(p) {
+		was, ok := ctx.Base.Rulings[r.ID]
+		if !ok {
+			continue // a new ruling is not an edit
+		}
+		before, after := answerKeys(ctx.Base.Sources[was.File]), answerKeys(p.Sources[r.File])
+		examined++
+		var changed []string
+		for _, key := range slices.Sorted(maps.Keys(mergeKeys(before, after))) {
+			if !reflect.DeepEqual(before[key], after[key]) {
+				changed = append(changed, key)
+			}
+		}
+		if len(changed) == 0 || len(r.Amendments) > len(was.Amendments) {
+			continue
+		}
+		line, ok := r.Lines[changed[0]]
+		if !ok {
+			line = r.Lines["id"]
+		}
+		out = append(out, finding("ruling-edited-without-amendment", r.File, changed[0], line, fmt.Sprintf(
+			"ruling %s changed (%s) with no new amendment: record the change as an amendment, or revert it",
+			r.ID, strings.Join(changed, ", "))))
+	}
+	return out, examined
+}
+
+// mergeKeys is a set of the keys of a and b.
+func mergeKeys(a, b map[string]any) map[string]bool {
+	keys := map[string]bool{}
+	for k := range a {
+		keys[k] = true
+	}
+	for k := range b {
+		keys[k] = true
+	}
+	return keys
+}

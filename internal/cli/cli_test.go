@@ -283,7 +283,7 @@ func lintFS() project.MemFS {
 // lintRun runs lintProject over fsys and returns its status and both streams.
 func lintRun(fsys project.MemFS, format string, strict bool) (int, string, string) {
 	var out, errb bytes.Buffer
-	code := lintProject(fsys, format, strict, &out, &errb)
+	code := lintProject(fsys, format, strict, nil, &out, &errb)
 	return code, out.String(), errb.String()
 }
 
@@ -377,8 +377,8 @@ func TestLintCommand(t *testing.T) {
 	assert.Equal(t, ExitUsage, code)
 	assert.Contains(t, errs, "--format must be text, json or github")
 	code, _, errs = run("--dir", dir, "lint", "--base", "main")
-	assert.Equal(t, ExitUsage, code)
-	assert.Equal(t, "gantry: --base lands in a later build\n", errs)
+	assert.Equal(t, ExitFindings, code, "not a git repository: the base is unavailable")
+	assert.Contains(t, errs, "fetch-depth: 0")
 	code, _, errs = run("--dir", dir, "lint", "extra")
 	assert.Equal(t, ExitUsage, code)
 	assert.Contains(t, errs, "takes no arguments")

@@ -5,7 +5,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -128,9 +127,6 @@ func formatProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) i
 	return status
 }
 
-// errBaseLater is the error for --base until the history rung lands.
-var errBaseLater = errors.New("--base lands in a later build")
-
 // runLint lints the project the command is run in.
 func runLint(inv *invocation) int {
 	if !inv.noArgs() {
@@ -147,9 +143,6 @@ func runLint(inv *invocation) int {
 	case form != "text" && form != "json" && form != "github":
 		return inv.usageError("--format must be text, json or github, not %s", form)
 	}
-	if inv.value("base") != "" {
-		return inv.fail(errBaseLater)
-	}
 	root, err := osfs.FindRoot(inv.dir)
 	if err != nil {
 		return inv.fail(err)
@@ -159,19 +152,32 @@ func runLint(inv *invocation) int {
 		return inv.fail(err)
 	}
 	defer func() { _ = dir.Close() }()
-	return lintProject(dir, form, *inv.bools["strict"], inv.stdout, inv.stderr)
+	var base baseLoader
+	if ref := inv.value("base"); ref != "" {
+		base = gitBase(root, ref)
+	}
+	return lintProject(dir, form, *inv.bools["strict"], base, inv.stdout, inv.stderr)
 }
 
 // lintProject lints the project in fsys and writes the report to stdout in
-// form (text, json or github). It returns 1 when there is an error, or a
-// warning and strict is set; 2 when the project cannot be read; else 0.
-func lintProject(fsys fs.FS, form string, strict bool, stdout, stderr io.Writer) int {
+// form (text, json or github). A non-nil base loads the --base project for
+// the history rules. It returns 1 when there is an error, or a warning and
+// strict is set; 2 when the project cannot be read; else 0.
+func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, stderr io.Writer) int {
 	p, ds, err := project.Load(fsys)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	opts := lint.Options{Strict: strict}
+	opts := lint.Options{Strict: strict, BaseRequested: base != nil}
+	if p != nil && base != nil {
+		var extra []diag.Diagnostic
+		opts.Base, extra = base(p)
+		ds = append(ds, extra...)
+		if msg, failed := baseFailed(extra); failed {
+			_, _ = fmt.Fprintf(stderr, "gantry: %s\n", msg)
+		}
+	}
 	if p != nil {
 		if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
 			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
