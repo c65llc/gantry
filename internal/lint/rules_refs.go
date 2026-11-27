@@ -46,6 +46,9 @@ type cite struct {
 	file, path string
 	line       int
 	live       bool
+	// replaces marks an amendment's replaces.ruling: it names what the
+	// amendment replaces, which may well be retired.
+	replaces bool
 }
 
 // text is the reference as written.
@@ -86,6 +89,12 @@ func citations(p *project.Project) []cite {
 		}
 		if r.SupersededBy != "" {
 			out = append(out, cite{Ref: refs.Ref{Kind: "ruling", ID: r.SupersededBy}, file: r.File, path: "supersededBy", line: r.Lines["supersededBy"], live: live})
+		}
+		for a, am := range r.Amendments {
+			if am.Replaces.Ruling != "" {
+				at := fmt.Sprintf("amendments[%d].replaces.ruling", a)
+				out = append(out, cite{Ref: refs.Ref{Kind: "ruling", ID: am.Replaces.Ruling}, file: r.File, path: at, line: r.Lines[at], live: live, replaces: true})
+			}
 		}
 		body(r.File, r.Body, r.BodyLine, live)
 	}
@@ -309,7 +318,7 @@ func ruleRetiredReferenced(p *project.Project, _ *Context) ([]diag.Diagnostic, i
 	examined := 0
 	for _, c := range citations(p) {
 		r := p.Rulings[c.ID]
-		if c.Kind != "ruling" || !c.live || c.path == "supersededBy" || r == nil {
+		if c.Kind != "ruling" || !c.live || c.path == "supersededBy" || c.replaces || r == nil {
 			continue
 		}
 		examined++

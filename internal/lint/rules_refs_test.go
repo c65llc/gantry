@@ -288,3 +288,36 @@ func TestRefsRungRegistered(t *testing.T) {
 		"ref-unresolved", "ruling-retired-referenced", "sibling-unchecked", "sibling-unreadable", "unruled-without-stub",
 	}, ids)
 }
+
+// amended is cleanRuling with one amendment whose replaces line is replaces.
+func amended(id, replaces string) []byte {
+	return []byte(strings.Replace(ruling(id, "N "+id), "---\nBody.", "amendments:\n  - date: 2026-11-01\n    summary: S\n    by: the owner\n    change: answer\n    replaces: "+replaces+"\n---\nBody.", 1))
+}
+
+func TestAmendmentReplacesRulingMustResolve(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = amended("tab-bar", "{ruling: ghost, pass: \"034\"}")
+	got := only(lintFS(t, m), "ref-unresolved")
+	require.Len(t, got, 1)
+	assert.Equal(t, "docs/design/rulings/tab-bar.md", got[0].File)
+	assert.Equal(t, "amendments[0].replaces.ruling", got[0].Path)
+	assert.Equal(t, 16, got[0].Line)
+	assert.Contains(t, got[0].Message, "@ruling:ghost")
+
+	for _, ok := range []string{"{ruling: tab-bar, pass: \"034\"}", "none"} {
+		m["docs/design/rulings/tab-bar.md"] = amended("tab-bar", ok)
+		res := lintFS(t, m)
+		assert.Empty(t, only(res, "schema-invalid"), ok)
+		assert.Empty(t, only(res, "ref-unresolved"), ok)
+	}
+}
+
+func TestAmendmentReplacesSupersededIsNotRetiredReferenced(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/old.md"] = []byte(strings.Replace(ruling("old", "Old"), "status: ruled", "status: superseded\nsupersededBy: tab-bar", 1))
+	m["docs/design/rulings/tab-bar.md"] = amended("tab-bar", "{ruling: old, pass: \"034\"}")
+	res := lintFS(t, m)
+	assert.Empty(t, only(res, "schema-invalid"))
+	assert.Empty(t, only(res, "ref-unresolved"))
+	assert.Empty(t, only(res, "ruling-retired-referenced"))
+}
