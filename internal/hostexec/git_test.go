@@ -173,3 +173,14 @@ func TestMergeBaseNoGit(t *testing.T) {
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrRefUnavailable)
 }
+
+// TestRefsAreNeverOptions: a ref that starts with a dash is a ref git cannot
+// resolve, never an option git obeys.
+func TestRefsAreNeverOptions(t *testing.T) {
+	dir := repo(t)
+	_, err := MergeBase(dir, "--independent", "main")
+	require.ErrorIs(t, err, ErrRefUnavailable, "merge-base --independent main would print main")
+
+	_, err = Snapshot(dir, "--list", []string{"a.txt"})
+	require.ErrorIs(t, err, ErrRefUnavailable)
+}

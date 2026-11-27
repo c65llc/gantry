@@ -35,11 +35,13 @@ func (e *refError) Is(target error) bool { return target == ErrRefUnavailable }
 // relative to dir) as they were at ref in the git repository containing dir.
 // It runs `git archive --format=tar` and reads the tar in-process. A path
 // that does not exist at ref contributes nothing: the base simply lacks it.
-// A ref git cannot resolve is ErrRefUnavailable. Run from a subdirectory,
+// A ref git cannot resolve is ErrRefUnavailable; every ref follows
+// --end-of-options, so one that starts with a dash is never read as an
+// option. Run from a subdirectory,
 // git archive names files relative to it, so a project in a subdirectory of
 // its repository works.
 func Snapshot(dir, ref string, paths []string) (project.MemFS, error) {
-	if _, err := runGit(dir, "rev-parse", "--verify", ref+"^{commit}"); err != nil {
+	if _, err := runGit(dir, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}"); err != nil {
 		if errors.As(err, new(*gitError)) {
 			return nil, &refError{err.Error()}
 		}
@@ -47,7 +49,9 @@ func Snapshot(dir, ref string, paths []string) (project.MemFS, error) {
 	}
 	snap := project.MemFS{}
 	for _, p := range paths {
-		out, err := runGit(dir, "archive", "--format=tar", ref, "--", p)
+		// After --end-of-options, archive reads "--" as a path, so there is
+		// none: every argument after the ref is a path.
+		out, err := runGit(dir, "archive", "--format=tar", "--end-of-options", ref, p)
 		var ge *gitError
 		if errors.As(err, &ge) && strings.Contains(ge.stderr, "did not match any") {
 			continue
@@ -68,9 +72,10 @@ var ErrNoMergeBase = errors.New("no merge base")
 
 // MergeBase returns the commit SHA that a and b last had in common, from the
 // repository containing dir. Unrelated histories are ErrNoMergeBase, and a
-// ref git cannot resolve is ErrRefUnavailable.
+// ref git cannot resolve (one starting with a dash included: it follows
+// --end-of-options) is ErrRefUnavailable.
 func MergeBase(dir, a, b string) (string, error) {
-	out, err := runGit(dir, "merge-base", a, b)
+	out, err := runGit(dir, "merge-base", "--end-of-options", a, b)
 	var ge *gitError
 	switch {
 	case errors.As(err, &ge) && strings.TrimSpace(ge.stderr) == "":
@@ -100,7 +105,7 @@ func (e *gitError) Error() string {
 // runGit runs git in dir and returns its stdout. A non-zero exit is a
 // *gitError; a git that cannot be run at all is a plain error.
 func runGit(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: the program is git, and a ref is verified by rev-parse before archive runs
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: the program is git, and every ref follows --end-of-options
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
