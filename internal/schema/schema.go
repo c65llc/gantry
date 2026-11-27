@@ -18,18 +18,63 @@ import (
 )
 
 // Kinds are the schemas Print knows, sorted.
-var Kinds = []string{"config"}
+var Kinds = []string{"config", "defect", "manifest", "pass", "primer", "ruling"}
 
-const configURL = "https://gantry.c65llc.com/schema/v1/config.json"
+// kinds holds each schema's URL and document. The URL is the schema's $id.
+var kinds = map[string]struct {
+	url  string
+	data []byte
+}{
+	"config":   {"https://gantry.c65llc.com/schema/v1/config.json", configSchema},
+	"defect":   {"https://gantry.c65llc.com/schema/v1/defect.json", defectSchema},
+	"manifest": {"https://gantry.c65llc.com/schema/v1/manifest.json", manifestSchema},
+	"pass":     {"https://gantry.c65llc.com/schema/v1/pass.json", passSchema},
+	"primer":   {"https://gantry.c65llc.com/schema/v1/primer.json", primerSchema},
+	"ruling":   {"https://gantry.c65llc.com/schema/v1/ruling.json", rulingSchema},
+}
 
 //go:embed config.schema.json
 var configSchema []byte
 
-// Config is the compiled schema for gantry.yaml. It panics if the embedded
-// schema does not compile, which the package's tests rule out.
-var Config = sync.OnceValue(func() *jsonschema.Schema {
-	return must(compile(configURL, configSchema))
-})
+//go:embed defect.schema.json
+var defectSchema []byte
+
+//go:embed manifest.schema.json
+var manifestSchema []byte
+
+//go:embed pass.schema.json
+var passSchema []byte
+
+//go:embed primer.schema.json
+var primerSchema []byte
+
+//go:embed ruling.schema.json
+var rulingSchema []byte
+
+// The compiled schemas. Each panics if its embedded schema does not compile,
+// which the package's tests rule out.
+var (
+	// Config is the schema for gantry.yaml.
+	Config = compiled("config")
+	// Ruling is the schema for a ruling's front matter.
+	Ruling = compiled("ruling")
+	// Defect is the schema for a defect's front matter.
+	Defect = compiled("defect")
+	// Primer is the schema for a primer's front matter.
+	Primer = compiled("primer")
+	// Pass is the schema for a pass's front matter.
+	Pass = compiled("pass")
+	// Manifest is the schema for evidence/manifest.yaml.
+	Manifest = compiled("manifest")
+)
+
+// compiled returns a function that compiles the named schema once.
+func compiled(kind string) func() *jsonschema.Schema {
+	return sync.OnceValue(func() *jsonschema.Schema {
+		k := kinds[kind]
+		return must(compile(k.url, k.data))
+	})
+}
 
 // compile compiles one schema document under url.
 func compile(url string, data []byte) (*jsonschema.Schema, error) {
@@ -55,8 +100,8 @@ func must[T any](v T, err error) T {
 
 // Print returns a copy of the named schema's JSON, ending in a newline.
 func Print(kind string) ([]byte, error) {
-	if kind == "config" {
-		return bytes.Clone(configSchema), nil
+	if k, ok := kinds[kind]; ok {
+		return bytes.Clone(k.data), nil
 	}
 	return nil, fmt.Errorf("unknown schema %q; choose one of %s", kind, strings.Join(Kinds, ", "))
 }

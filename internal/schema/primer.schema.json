@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gantry.c65llc.com/schema/v1/primer.json",
+  "title": "A Gantry primer",
+  "description": "The front matter of a platform primer: the structured list of what keeps going wrong. A line must cite a defect whose owes names it.",
+  "type": "object",
+  "required": [
+    "platform"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "platform": {
+      "$ref": "#/$defs/name"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "wrong",
+          "right"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/name"
+          },
+          "wrong": {
+            "type": "string",
+            "minLength": 1
+          },
+          "right": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reference": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "defect": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    }
+  }
+}
