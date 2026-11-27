@@ -160,6 +160,8 @@ assertions:
 ---
 `)
 	m["docs/design/rulings/stub.md"] = []byte("---\nid: stub\nstatus: proposed\n---\n")
+	m["docs/design/rulings/stub-cells.md"] = []byte("---\nid: stub-cells\nstatus: proposed\ncells: {web: \"\"}\n---\n")
+	m["docs/design/rulings/old.md"] = []byte("---\nid: old\nstatus: superseded\nsupersededBy: ok\ncells: {ios: \"\"}\n---\n")
 	res := lintFS(t, m)
 	cb := only(res, "ruling-cell-blank")
 	for _, d := range cb {
@@ -171,7 +173,7 @@ assertions:
 	assert.Equal(t, 7, cb[1].Line)
 	assert.Contains(t, cb[2].Message, "reason")
 	assert.Contains(t, cb[3].Message, "nope is not an app")
-	assert.Equal(t, 2, row(t, res, "ruling-cell-blank").Examined, "the stub has no cells to look at")
+	assert.Equal(t, 2, row(t, res, "ruling-cell-blank").Examined, "only ruled rulings are looked at; stubs and superseded rulings may have blank cells")
 }
 
 func TestUnknownApp(t *testing.T) {

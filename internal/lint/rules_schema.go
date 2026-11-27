@@ -36,7 +36,7 @@ var schemaRules = []Rule{
 	correctness(diag.RungSchema, "generated-stale", "A file gantry generate owns is out of date or missing.", ruleGeneratedStale),
 	correctness(diag.RungSchema, "ruling-duplicate-noun", "Two rulings name the same pattern: their nouns match, ignoring case and surrounding space.", ruleDuplicateNoun),
 	correctness(diag.RungSchema, "ruling-field-missing", "A ruled ruling lacks a field rulings.required lists (the pattern box).", ruleFieldMissing),
-	correctness(diag.RungSchema, "ruling-cell-blank", "A ruling's cell for a configured platform is blank, an n/a has no reason, or a per-app value names an app that is not configured.", ruleCellBlank),
+	correctness(diag.RungSchema, "ruling-cell-blank", "A ruled ruling's cell for a configured platform is blank, an n/a has no reason, or a per-app value names an app that is not configured.", ruleCellBlank),
 	correctness(diag.RungSchema, "unknown-app", "A ruling, defect or pass names an app that gantry.yaml does not list.", ruleUnknownApp),
 	correctness(diag.RungSchema, "unknown-class", "A defect's class is not one of defects.classes.", ruleUnknownClass),
 	correctness(diag.RungSchema, "unknown-severity", "A defect's severity is not one of defects.severities.", ruleUnknownSeverity),
@@ -231,9 +231,10 @@ func ruleFieldMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	return out, examined
 }
 
-// ruleCellBlank checks every ruling with cells: each configured platform has
-// an answer or "n/a: <reason>", and each per-app value is not blank and names
-// a configured app.
+// ruleCellBlank checks every ruled ruling with cells: each configured
+// platform has an answer or "n/a: <reason>", and each per-app value is not
+// blank and names a configured app. A proposed stub, or a superseded or
+// retired ruling, is not checked.
 func ruleCellBlank(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
@@ -248,6 +249,9 @@ func ruleCellBlank(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 		out = append(out, finding("ruling-cell-blank", r.File, at, line, msg))
 	}
 	for _, r := range sortedRulings(p) {
+		if r.Status != "ruled" {
+			continue
+		}
 		if _, ok := r.Lines["cells"]; !ok {
 			continue // ruling-field-missing's concern when cells is required
 		}
