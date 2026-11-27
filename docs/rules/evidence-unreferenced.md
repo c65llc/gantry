@@ -19,6 +19,8 @@ A frame that no ruling, defect or pass cites is storage with no claim attached. 
 
 Cite the frame from the record it supports, or remove it from the manifest.
 
+This rule arrives with the evidence release: until then `gantry lint` lists it as skipped, and `gantry evidence add` is not yet available.
+
 ## Example
 
 ```yaml

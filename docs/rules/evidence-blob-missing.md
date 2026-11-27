@@ -19,6 +19,8 @@ A manifest entry is a claim that a frame exists with a given hash. If there is n
 
 Restore the blob, or run `gantry evidence add` again for the frame. Remove the manifest entry if the frame is gone for good.
 
+This rule arrives with the evidence release: until then `gantry lint` lists it as skipped, and `gantry evidence add` is not yet available.
+
 ## Example
 
 ```text

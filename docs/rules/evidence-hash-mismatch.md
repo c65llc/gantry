@@ -19,6 +19,8 @@ Frames are content-addressed: the hash in the manifest is the frame's identity. 
 
 Re-add the frame with `gantry evidence add`, or restore the original file.
 
+This rule arrives with the evidence release: until then `gantry lint` lists it as skipped, and `gantry evidence add` is not yet available.
+
 ## Example
 
 ```text

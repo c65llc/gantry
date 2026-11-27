@@ -19,6 +19,8 @@ Screenshots are large, and a regular git object stays in history for every clone
 
 Run `gantry doctor`, make sure `.gitattributes` has the LFS line for the blob directory, and re-add the file. Run `git lfs migrate` if it is already committed.
 
+This rule arrives with the evidence release: until then `gantry lint` lists it as skipped, and `gantry evidence add` is not yet available.
+
 ## Example
 
 ```text
