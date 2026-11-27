@@ -251,22 +251,3 @@ func TestLoadReportsEveryProblemSorted(t *testing.T) {
 	lines := []int{ds[0].Line, ds[1].Line, ds[2].Line}
 	assert.Equal(t, []int{4, 5, 6}, lines)
 }
-
-func TestLocateAndChild(t *testing.T) {
-	root, ds := decode([]byte("a:\n  b: [x, y]\n"))
-	require.Empty(t, ds)
-	path, line := locate(root, []string{"a", "b", "1"})
-	assert.Equal(t, "a.b[1]", path)
-	assert.Equal(t, 2, line)
-
-	// A location the tree does not hold stops at the deepest node found.
-	path, line = locate(root, []string{"a", "zzz"})
-	assert.Equal(t, "a", path)
-	assert.Equal(t, 2, line)
-	assert.Nil(t, child(root, "zzz"))
-	assert.Nil(t, child(child(child(root, "a"), "b"), "9"))
-	assert.Nil(t, child(child(child(root, "a"), "b"), "x"))
-	assert.Nil(t, child(child(child(root, "a"), "b").Content[0], "k"))
-	assert.Nil(t, keys(root, "a", "zzz"))
-	assert.Equal(t, []string{"b"}, keys(root, "a"))
-}

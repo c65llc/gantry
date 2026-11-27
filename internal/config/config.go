@@ -7,22 +7,13 @@
 package config
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
-	"io"
-	"regexp"
-	"strconv"
 	"time"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
-	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/text/language"
-	"golang.org/x/text/message"
 
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/schema"
+	"github.com/c65llc/gantry/internal/yamlschema"
 )
 
 // FileName is the project file's name; diagnostics from Load carry it.
@@ -139,14 +130,14 @@ type rawPlatform struct {
 // when it does not match the schema (config-invalid). The diagnostics are
 // sorted.
 func Load(data []byte) (*Config, []diag.Diagnostic) {
-	root, ds := decode(data)
+	root, ds := yamlschema.Decode(FileName, data)
 	if root == nil {
 		diag.Sort(ds)
 		return nil, ds
 	}
-	var generic any
-	if err := root.Decode(&generic); err != nil { // a duplicate key
-		return nil, []diag.Diagnostic{problem("config-invalid", yamlLine(err), "", yamlMessage(err))}
+	generic, err := yamlschema.Generic(root)
+	if err != nil { // a duplicate key
+		return nil, []diag.Diagnostic{problem("config-invalid", yamlschema.Line(err), "", yamlschema.Message(err))}
 	}
 	ds = append(validate(root, generic), reservedCore(root)...)
 	if len(ds) > 0 {
@@ -155,210 +146,29 @@ func Load(data []byte) (*Config, []diag.Diagnostic) {
 	}
 	var r raw
 	if err := root.Decode(&r); err != nil { // the schema passed, so only a bug lands here
-		return nil, []diag.Diagnostic{problem("config-invalid", root.Line, "", yamlMessage(err))}
+		return nil, []diag.Diagnostic{problem("config-invalid", root.Line, "", yamlschema.Message(err))}
 	}
 	return build(root, &r), nil
 }
 
-// decode reads data as exactly one YAML document and returns its root node. A
-// nil root comes with the diagnostics that explain it.
-func decode(data []byte) (*yaml.Node, []diag.Diagnostic) {
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	var doc yaml.Node
-	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
-		return nil, []diag.Diagnostic{problem("yaml-syntax", yamlLine(err), "", yamlMessage(err))}
-	}
-	var next yaml.Node
-	switch err := dec.Decode(&next); {
-	case err == nil:
-		return nil, []diag.Diagnostic{problem("yaml-syntax", next.Line, "",
-			fmt.Sprintf("%s must hold one YAML document; a second starts on line %d", FileName, next.Line))}
-	case !errors.Is(err, io.EOF):
-		return nil, []diag.Diagnostic{problem("yaml-syntax", yamlLine(err), "", yamlMessage(err))}
-	}
-	if ds := rejectAliases(&doc, nil); len(ds) > 0 {
-		return nil, ds
-	}
-	if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
-		return doc.Content[0], nil
-	}
-	return &yaml.Node{}, nil
-}
-
-// rejectAliases appends a diagnostic for every anchor, alias and merge key
-// under n. They are never expanded, so an alias bomb costs nothing.
-func rejectAliases(n *yaml.Node, ds []diag.Diagnostic) []diag.Diagnostic {
-	switch {
-	case n.Kind == yaml.AliasNode:
-		ds = append(ds, problem("yaml-alias-not-allowed", n.Line, "", "aliases are not allowed (*"+n.Value+")"))
-		return ds
-	case n.Anchor != "":
-		ds = append(ds, problem("yaml-alias-not-allowed", n.Line, "", "anchors are not allowed (&"+n.Anchor+")"))
-	case n.Tag == "!!merge":
-		ds = append(ds, problem("yaml-alias-not-allowed", n.Line, "", "merge keys are not allowed"))
-	}
-	for _, c := range n.Content {
-		ds = rejectAliases(c, ds)
-	}
-	return ds
-}
-
 // problem is an error diagnostic for gantry.yaml.
 func problem(rule string, line int, path, msg string) diag.Diagnostic {
-	return diag.Diagnostic{
-		Rule: rule, Severity: diag.Error, File: FileName, Path: path, Line: line,
-		Message: msg, Docs: diag.DocsURL(rule),
-	}
+	return yamlschema.Problem(rule, FileName, line, path, msg)
 }
 
-// idRE is the shape of a platform, class, gate or rule name.
-var idRE = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
-
-var (
-	lineRE   = regexp.MustCompile(`line (\d+)`)
-	prefixRE = regexp.MustCompile(`^yaml: (unmarshal errors:\n\s*)?(line \d+: )?`)
-)
-
-// yamlLine pulls the line number out of a yaml error, or 0.
-func yamlLine(err error) int {
-	m := lineRE.FindStringSubmatch(err.Error())
-	if m == nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(m[1])
-	return n
-}
-
-// yamlMessage is a yaml error without the prefix the diagnostic's own line
-// already says.
-func yamlMessage(err error) string { return prefixRE.ReplaceAllString(err.Error(), "") }
-
-// validate checks the decoded document against the schema and returns one
-// config-invalid diagnostic per leaf violation, placed at the offending node.
+// validate checks the document against the config schema.
 func validate(root *yaml.Node, generic any) []diag.Diagnostic {
-	err := schema.Config().Validate(generic)
-	var ve *jsonschema.ValidationError
-	if !errors.As(err, &ve) {
-		return nil
-	}
-	p := message.NewPrinter(language.English)
-	var ds []diag.Diagnostic
-	var walk func(*jsonschema.ValidationError)
-	walk = func(e *jsonschema.ValidationError) {
-		_, isOneOf := e.ErrorKind.(*kind.OneOf)
-		if len(e.Causes) > 0 && !isOneOf {
-			for _, c := range e.Causes {
-				walk(c)
-			}
-			return
-		}
-		path, line := locate(root, e.InstanceLocation)
-		if extra, ok := e.ErrorKind.(*kind.AdditionalProperties); ok {
-			// Point at each unknown key, not at the mapping that holds it.
-			for _, key := range extra.Properties {
-				kp, kl := locateKey(root, e.InstanceLocation, key)
-				msg := kp + ": unknown key " + key
-				if !idRE.MatchString(key) {
-					msg += " (names are lowercase and kebab-case)"
-				}
-				ds = append(ds, problem("config-invalid", kl, kp, msg))
-			}
-			return
-		}
-		msg := e.ErrorKind.LocalizedString(p)
-		if isOneOf {
-			// The schema uses oneOf in one place: a class's owes.
-			msg = "owes must set exactly one of anyOf or allOf"
-		}
-		if path != "" {
-			msg = path + ": " + msg
-		}
-		ds = append(ds, problem("config-invalid", line, path, msg))
-	}
-	walk(ve)
-	return ds
-}
-
-// locate follows an instance location down root and returns its dotted,
-// indexed path and the line of the deepest node it reaches.
-func locate(root *yaml.Node, loc []string) (string, int) {
-	n, path := root, ""
-	for _, tok := range loc {
-		next := child(n, tok)
-		if next == nil {
-			break
-		}
-		switch {
-		case n.Kind == yaml.SequenceNode:
-			path += "[" + tok + "]"
-		case path == "":
-			path = tok
-		default:
-			path += "." + tok
-		}
-		n = next
-	}
-	return path, n.Line
-}
-
-// locateKey is locate for a key of the mapping at loc: the key's path, and the
-// line the key is written on.
-func locateKey(root *yaml.Node, loc []string, key string) (string, int) {
-	path, line := locate(root, append(loc[:len(loc):len(loc)], key))
-	if m := follow(root, loc); m != nil {
-		for i := 0; i+1 < len(m.Content); i += 2 {
-			if m.Content[i].Value == key {
-				line = m.Content[i].Line
-			}
-		}
-	}
-	return path, line
-}
-
-// follow returns the node at an instance location, or nil.
-func follow(n *yaml.Node, loc []string) *yaml.Node {
-	for _, tok := range loc {
-		if n = child(n, tok); n == nil {
-			return nil
-		}
-	}
-	return n
-}
-
-// child returns n's child for one path token: a mapping's value for key tok,
-// or a sequence's tok-th item.
-func child(n *yaml.Node, tok string) *yaml.Node {
-	switch n.Kind {
-	case yaml.MappingNode:
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == tok {
-				return n.Content[i+1]
-			}
-		}
-	case yaml.SequenceNode:
-		if i, err := strconv.Atoi(tok); err == nil && i >= 0 && i < len(n.Content) {
-			return n.Content[i]
-		}
-	}
-	return nil
-}
-
-// keys returns the keys of the mapping at the path under n, in file order.
-func keys(n *yaml.Node, path ...string) []string {
-	if n = follow(n, path); n == nil {
-		return nil
-	}
-	var out []string
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		out = append(out, n.Content[i].Value)
-	}
-	return out
+	return yamlschema.Validate(yamlschema.Options{
+		File: FileName, Rule: "config-invalid",
+		// The schema uses oneOf in one place: a class's owes.
+		Union: func(string) string { return "owes must set exactly one of anyOf or allOf" },
+	}, schema.Config(), root, generic)
 }
 
 // reservedCore reports a platform named core: that name is the pseudo-platform
 // for shared-core tests, which is never a ruling cell.
 func reservedCore(root *yaml.Node) []diag.Diagnostic {
-	pf := child(root, "platforms")
+	pf := yamlschema.Child(root, "platforms")
 	if pf == nil {
 		return nil
 	}
@@ -394,7 +204,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		Version:              r.Version,
 		Content:              or(r.Content, DefaultContent),
 		Platforms:            map[string]Platform{},
-		PlatformOrder:        keys(root, "platforms"),
+		PlatformOrder:        yamlschema.Keys(root, "platforms"),
 		Appearances:          r.Appearances,
 		Apps:                 r.Apps,
 		DefectID:             IDFormat{or(r.IDs.Defect.Prefix, DefaultDefectPfx), or(r.IDs.Defect.Width, DefaultDefectWide)},
@@ -403,7 +213,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		RequiredRulingFields: orList(r.Rulings.Required, DefaultRequired),
 		Severities:           orList(r.Defects.Severities, DefaultSeverities),
 		Classes:              map[string]ClassOwes{},
-		ClassOrder:           keys(root, "defects", "classes"),
+		ClassOrder:           yamlschema.Keys(root, "defects", "classes"),
 		Gates:                map[string]Gate{},
 		EvidenceBackend:      or(r.Evidence.Store.Backend, DefaultBackend),
 		Rules:                map[string]diag.Severity{},
