@@ -5,7 +5,7 @@
 # repository's action.yml (`uses: ./`) against it, so the archive naming, the
 # checksum verification and the exit codes are tested before anything is
 # published. The snapshot is built as v0.0.0 (the action only accepts vX.Y.Z)
-# and served to the action from disk through GANTRY_TEST_RELEASES.
+# and served to the action from disk through GANTRY_ACTION_TEST_RELEASES_DIR.
 #
 #   - examples/minimal lints clean: the action exits 0.
 #   - a copy of it with one blank ruling cell fails: the action exits 1.
@@ -75,7 +75,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     env:
       # The action downloads <releases>/v0.0.0/<archive> and checksums.txt.
-      GANTRY_TEST_RELEASES: file://${{ github.workspace }}/releases
+      GANTRY_ACTION_TEST_RELEASES_DIR: file://${{ github.workspace }}/releases
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,6 +108,31 @@ jobs:
           rm "$RUNNER_TEMP/blank-cell/docs/design/rulings/tabs.md.bak"
           grep -n '^  android: ""' "$RUNNER_TEMP/blank-cell/docs/design/rulings/tabs.md"
 
+      - name: install only, to get the binary's path
+        id: install
+        uses: ./
+        with:
+          version: v0.0.0
+          args: version
+
+      - name: gantry itself reports the blank cell
+        shell: bash
+        env:
+          GANTRY_BIN: ${{ steps.install.outputs.path }}
+        run: |
+          set -uo pipefail
+          out=$("$GANTRY_BIN" --dir "$RUNNER_TEMP/blank-cell" lint 2>&1)
+          rc=$?
+          echo "$out"
+          if [ "$rc" -ne 1 ]; then
+            echo "::error::gantry lint exited $rc on a blank ruling cell, want 1"
+            exit 1
+          fi
+          if ! grep -q 'ruling-cell-blank' <<< "$out"; then
+            echo "::error::gantry's output does not name ruling-cell-blank"
+            exit 1
+          fi
+
       - name: the blank cell fails the action
         id: blank-cell
         continue-on-error: true
@@ -117,7 +142,7 @@ jobs:
           args: lint
           working-directory: ${{ runner.temp }}/blank-cell
 
-      - name: the blank cell failed
+      - name: the action failed because gantry did
         shell: bash
         env:
           OUTCOME: ${{ steps.blank-cell.outcome }}

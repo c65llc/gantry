@@ -23,8 +23,8 @@ It works on Linux, macOS and Windows runners, on x64 and arm64.
 | `args` | no | `lint` | The arguments for `gantry`, on one line, such as `lint --strict`, `sweep` or `generate --check`. |
 | `working-directory` | no | `.` | The directory to run `gantry` in. |
 
-The Action has one output, `path`, on its install step: the path of the
-verified `gantry` binary.
+The Action has one output, `path`: the path of the verified `gantry` binary.
+Read it as `steps.<id>.outputs.path` to run `gantry` yourself in a later step.
 
 `args` is split on whitespace and nothing else: there is no shell, so no
 quoting, globbing or variable expansion, and no argument can contain a

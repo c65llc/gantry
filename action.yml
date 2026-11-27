@@ -39,6 +39,11 @@ inputs:
     required: false
     default: .
 
+outputs:
+  path:
+    description: The path of the verified gantry binary.
+    value: ${{ steps.install.outputs.path }}
+
 runs:
   using: composite
   steps:
@@ -49,9 +54,7 @@ runs:
         GANTRY_VERSION: ${{ inputs.version }}
         GANTRY_OS: ${{ runner.os }}
         GANTRY_ARCH: ${{ runner.arch }}
-        # GANTRY_TEST_RELEASES is for action-test.yml only: it points the
-        # download at a local snapshot build. Leave it unset everywhere else.
-        GANTRY_RELEASES: ${{ env.GANTRY_TEST_RELEASES || 'https://github.com/c65llc/gantry/releases/download' }}
+        GANTRY_RELEASES: https://github.com/c65llc/gantry/releases/download
       run: |
         set -euo pipefail
 
@@ -81,6 +84,17 @@ runs:
         dir="$temp/gantry-${GANTRY_VERSION}-${os}-${arch}"
         rm -rf "$dir"
         mkdir -p "$dir/bin"
+        # action-test.yml only: serve a local snapshot build from a file:// URL.
+        # checksums.txt then comes from the same place as the archive, so the
+        # check below proves nothing about where the archive came from.
+        if [ -n "${GANTRY_ACTION_TEST_RELEASES_DIR:-}" ]; then
+          if [[ "$GANTRY_ACTION_TEST_RELEASES_DIR" != file://* ]]; then
+            echo "::error::gantry: GANTRY_ACTION_TEST_RELEASES_DIR must start with file://, got '$GANTRY_ACTION_TEST_RELEASES_DIR'"
+            exit 1
+          fi
+          echo "::warning::gantry: GANTRY_ACTION_TEST_RELEASES_DIR is set; checksums.txt is read from the same base, so verification is NOT independent"
+          GANTRY_RELEASES="$GANTRY_ACTION_TEST_RELEASES_DIR"
+        fi
         base="$GANTRY_RELEASES/$GANTRY_VERSION"
         curl -fsSL --retry 3 -o "$dir/$archive" "$base/$archive"
         curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/checksums.txt"
