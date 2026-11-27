@@ -96,7 +96,7 @@ const (
 )
 
 // allRules is every rule, in no particular order; Rules sorts it.
-var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, evidenceRules)
+var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, owesRules, evidenceRules)
 
 // correctness registers a correctness rule on rung.
 func correctness(rung diag.Rung, id, summary string, run func(*project.Project, *Context) ([]diag.Diagnostic, int)) Rule {
@@ -222,6 +222,7 @@ func skipReason(p *project.Project, r Rule, opts Options) string {
 // on the options.
 var dynamicSkip = map[string]func(Options) string{
 	"assertion-unresolved": noSymbols,
+	"owes-unresolved":      noSymbols,
 	"test-globs-empty":     noSymbols,
 	"generated-stale": func(o Options) string {
 		if o.Generated == nil {

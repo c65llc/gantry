@@ -19,7 +19,8 @@ type PrimerRef struct{ Platform, Line string }
 // Owe is one thing a defect owes before it can close. Kind is gate,
 // primer, assertion or amendment, and exactly one of the other fields is
 // set to match: Assertion, Primer, Gate (a check, "gate#check-id") or
-// Amendment (the ruling that is owed an amendment).
+// Amendment (the amendment that is owed, "<ruling-id>@<date>", for example
+// "mobile-tab-bar@2026-09-15").
 type Owe struct {
 	Kind      string
 	Assertion *Assertion

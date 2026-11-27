@@ -125,13 +125,8 @@ func ruleAssertionUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnosti
 	examined := 0
 	for _, r := range sortedRulings(p) {
 		check := func(at string, a records.Assertion) {
-			var msg string
-			switch a.Kind {
-			case "ui-test", "unit-test", "geometry-fn":
-				msg = unresolvedTest(p, ctx, a)
-			case "gate-check":
-				msg = unresolvedGateCheck(p, a)
-			default:
+			msg, ok := unresolvedAssertion(p, ctx, a)
+			if !ok {
 				return
 			}
 			examined++
@@ -149,6 +144,19 @@ func ruleAssertionUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnosti
 		}
 	}
 	return out, examined
+}
+
+// unresolvedAssertion is why a does not resolve, or "" when it does. ok is
+// false for a kind that is not examined: an unknown kind is schema-invalid's.
+// A defect's assertion owe resolves the same way as a ruling's assertion.
+func unresolvedAssertion(p *project.Project, ctx *Context, a records.Assertion) (msg string, ok bool) {
+	switch a.Kind {
+	case "ui-test", "unit-test", "geometry-fn":
+		return unresolvedTest(p, ctx, a), true
+	case "gate-check":
+		return unresolvedGateCheck(p, a), true
+	}
+	return "", false
 }
 
 // unresolvedTest is why a test-like assertion does not resolve, or "".

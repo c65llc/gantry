@@ -69,13 +69,13 @@ title: t
 status: closed
 owes:
   - { kind: gate, ref: "chrome#pattern-has-row" }
-  - { kind: amendment, ref: mobile-tab-bar }
+  - { kind: amendment, ref: "mobile-tab-bar@2026-09-15" }
 ---
 `))
 	require.Empty(t, ds)
 	assert.Equal(t, "chrome#pattern-has-row", d.Owes[0].Gate)
 	assert.Equal(t, "gate", d.Owes[0].Kind)
-	assert.Equal(t, "mobile-tab-bar", d.Owes[1].Amendment)
+	assert.Equal(t, "mobile-tab-bar@2026-09-15", d.Owes[1].Amendment)
 }
 
 func TestParseDefectLegacyAndWontfix(t *testing.T) {
