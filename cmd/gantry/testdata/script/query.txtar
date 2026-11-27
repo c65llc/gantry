@@ -21,6 +21,10 @@ exits 2 gantry query widgets
 stderr 'unknown kind widgets'
 exits 2 gantry query 'defects status'
 stderr 'field=value'
+exits 2 gantry query defects platfrom=ios
+stderr 'unknown field platfrom for defects; its fields are .*platforms'
+exec gantry query defects status=open platform=ios
+cmp stdout want-open-ios.txt
 
 exec gantry show D-1
 stdout '^title: Tab bar clips$'

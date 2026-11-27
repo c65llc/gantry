@@ -59,7 +59,7 @@ func TestQueryKinds(t *testing.T) {
 		"defects platforms=web":         {"D-1", "D-2"},
 		"defects issue=12":              {"D-1"},
 		"defects rulings=tab-bar":       {"D-1"},
-		"defects status=open nope=x":    nil,
+		"defects status=open class=x":   nil,
 		"rulings":                       {"old", "tab-bar"},
 		"rulings status=ruled":          {"tab-bar"},
 		"rulings owner=split noun=Nope": nil,
@@ -91,6 +91,7 @@ func TestQueryErrors(t *testing.T) {
 		"widgets":        "unknown kind widgets",
 		"defects status": "field=value",
 		"defects =open":  "field=value",
+		"defects nope=x": "unknown field nope for defects",
 	} {
 		_, err := Run(p, expr)
 		assert.ErrorContains(t, err, msg, expr)
@@ -152,4 +153,48 @@ func TestNoManifest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 	assert.NotNil(t, got, "an empty result is an empty list, not null")
+}
+
+func TestQueryUnknownFieldNamesTheValidOnes(t *testing.T) {
+	p := fixture(t)
+	_, err := Run(p, "defects platfrom=ios")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "unknown field platfrom for defects")
+	assert.ErrorContains(t, err, "platforms")
+	assert.ErrorContains(t, err, "severity")
+
+	_, err = Run(p, "frames colour=red")
+	assert.ErrorContains(t, err, "sha256")
+
+	_, err = Run(p, "passes owner=os")
+	assert.ErrorContains(t, err, "unknown field owner for passes")
+}
+
+func TestQueryRulingProfileFieldsAreFields(t *testing.T) {
+	fsys := project.MemFS{
+		"gantry.yaml":                    []byte(cfg + "rulings:\n  required: [noun, cells, touch]\n"),
+		"docs/design/rulings/tab-bar.md": []byte("---\nid: tab-bar\nnoun: Tab bar\nstatus: ruled\ncells:\n  web: w\n  ios: i\ntouch: 44\n---\n"),
+	}
+	p, _, err := project.Load(fsys)
+	require.NoError(t, err)
+	got, err := Run(p, "rulings touch=44")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tab-bar"}, ids(t, got))
+	_, err = Run(p, "rulings box=1")
+	assert.ErrorContains(t, err, "unknown field box for rulings")
+	assert.ErrorContains(t, err, "touch")
+}
+
+func TestQuerySingularListAliases(t *testing.T) {
+	p := fixture(t)
+	for alias, list := range map[string]string{"platform=ios": "platforms=ios", "ruling=tab-bar": "rulings=tab-bar", "app=slides": "apps=slides", "frame=f-a": "frames=f-a"} {
+		want, err := Run(p, "defects "+list)
+		require.NoError(t, err, list)
+		got, err := Run(p, "defects "+alias)
+		require.NoError(t, err, alias)
+		assert.Equal(t, want, got, alias)
+	}
+	got, err := Run(p, "defects status=open platform=ios")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"D-1"}, ids(t, got))
 }

@@ -109,7 +109,7 @@ var Commands = []Command{
 	{
 		Name:    "query",
 		Args:    "'<rulings|defects|passes|frames> [field=value]...'",
-		Summary: "List the IDs of the records that match; a list field matches by membership.",
+		Summary: "List the IDs of the records that match; a list field matches by membership, and an unknown field is an error.",
 		Flags:   []Flag{{Name: "json", Summary: "print the records' front matter as a JSON array"}},
 	},
 	{

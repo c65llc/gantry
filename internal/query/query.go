@@ -10,16 +10,19 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/c65llc/gantry/internal/frontmatter"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/refs"
+	"github.com/c65llc/gantry/internal/schema"
 	"github.com/c65llc/gantry/internal/yamlschema"
 )
 
@@ -124,7 +127,8 @@ func frames(p *project.Project) []Record {
 // Run lists the records an expression selects, as their front-matter objects
 // sorted by ID. The expression is a kind (rulings, defects, passes or
 // frames) followed by any number of field=value terms, all of which must
-// hold. A scalar field matches when its text is the value; a list field
+// hold. A field the kind does not have is an error that lists the ones it
+// has; a defect's platform, app, ruling and frame stand for its lists. A scalar field matches when its text is the value; a list field
 // when any element is.
 func Run(p *project.Project, expr string) ([]any, error) {
 	words := strings.Fields(expr)
@@ -137,10 +141,17 @@ func Run(p *project.Project, expr string) ([]any, error) {
 	}
 	type term struct{ field, value string }
 	var terms []term
+	valid := fields(p, kind)
 	for _, w := range words[1:] {
 		field, value, ok := strings.Cut(w, "=")
 		if !ok || field == "" {
 			return nil, fmt.Errorf("term %q is not field=value", w)
+		}
+		if list, ok := aliases[kind][field]; ok {
+			field = list
+		}
+		if !slices.Contains(valid, field) {
+			return nil, fmt.Errorf("unknown field %s for %s; its fields are %s", field, words[0], strings.Join(valid, ", "))
 		}
 		terms = append(terms, term{field, value})
 	}
@@ -151,6 +162,34 @@ func Run(p *project.Project, expr string) ([]any, error) {
 		}
 	}
 	return out, nil
+}
+
+// aliases maps, by kind, a singular field name to the list field it stands
+// for: a defect's platform=ios is platforms=ios.
+var aliases = map[string]map[string]string{
+	Defect: {"platform": "platforms", "app": "apps", "ruling": "rulings", "frame": "frames"},
+}
+
+// fields is every field a record of kind can have, sorted: its schema's
+// properties, and for a ruling the profile fields rulings.required adds.
+func fields(p *project.Project, kind string) []string {
+	var props map[string]*jsonschema.Schema
+	switch kind {
+	case Ruling:
+		props = schema.Ruling().Properties
+	case Defect:
+		props = schema.Defect().Properties
+	case Pass:
+		props = schema.Pass().Properties
+	default: // Frame
+		props = schema.Manifest().Properties["frames"].Items2020.Properties
+	}
+	out := slices.Collect(maps.Keys(props))
+	if kind == Ruling {
+		out = append(out, slices.DeleteFunc(slices.Clone(p.Config.RequiredRulingFields), func(f string) bool { return f == "assertion" })...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // matches reports whether the front-matter value v is value, or holds it.
