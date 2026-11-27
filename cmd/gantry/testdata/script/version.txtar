@@ -1,0 +1,3 @@
+# version prints the build's version and needs no project.
+exec gantry version
+stdout '^gantry dev$'
