@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/frontmatter"
 	"github.com/c65llc/gantry/internal/project"
@@ -19,6 +20,7 @@ import (
 // historyRules are the history rung's rules: they compare the project with
 // itself at the --base ref, so they run only when --base is given.
 var historyRules = []Rule{
+	historyRule("baseline-grew", "The lint baseline has an entry the base's baseline lacks: the baseline may only shrink, so fix the finding instead.", ruleBaselineGrew),
 	historyRule("defect-id-collision", "A defect ID is on both sides with a different title: two branches took the same number. The finding carries the next free ID.", ruleDefectIDCollision),
 	historyRule("defect-id-removed", "A defect ID that exists at the base is gone: IDs are addresses, never deleted or renumbered.", ruleDefectIDRemoved),
 	historyRule("defect-id-suffix-new", "A new defect ID carries a letter suffix: suffixes only mark legacy duplicates, so a new defect takes the next number.", ruleDefectIDSuffixNew),
@@ -30,6 +32,43 @@ func historyRule(id, summary string, run func(*project.Project, *Context) ([]dia
 	r := correctness(diag.RungHistory, id, summary, run)
 	r.NeedsBase = true
 	return r
+}
+
+// ruleBaselineGrew reports each entry of the lint baseline that the base's
+// baseline lacks. A baseline that cannot be read is not judged here: lint
+// refuses to run on one.
+func ruleBaselineGrew(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	head, herr := loadBaseline(p)
+	was, werr := loadBaseline(ctx.Base)
+	if herr != nil || werr != nil {
+		return nil, 0
+	}
+	known := map[baseline.Entry]bool{}
+	for _, e := range was {
+		known[e] = true
+	}
+	var out []diag.Diagnostic
+	for i, e := range head {
+		if known[e] {
+			continue
+		}
+		where := e.File
+		if e.Path != "" {
+			where += " (" + e.Path + ")"
+		}
+		out = append(out, finding("baseline-grew", baseline.File, fmt.Sprintf("entries[%d]", i), 0, fmt.Sprintf(
+			"the baseline gained %s at %s: %s. The baseline may only shrink; fix the finding instead of baselining it",
+			e.Rule, where, e.Message)))
+	}
+	return out, len(head)
+}
+
+// loadBaseline is p's lint baseline; a project with no files has none.
+func loadBaseline(p *project.Project) ([]baseline.Entry, error) {
+	if p.FS == nil {
+		return nil, nil
+	}
+	return baseline.Load(p.FS)
 }
 
 // nextDefectNumber is one past the highest defect number in the projects.

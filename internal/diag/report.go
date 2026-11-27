@@ -12,7 +12,8 @@ import (
 
 // WriteText writes ds in sorted order, one per line, as
 // "file:line: severity rule: message (path)", then the tally, one row per
-// rule, as "rung rule: examined N, findings M". The ":line" part is left out
+// rule, as "rung rule: examined N, findings M", with " (+K baselined)" when
+// the baseline suppressed some. The ":line" part is left out
 // when the line is unknown, and " (path)" when the path is empty.
 func WriteText(w io.Writer, ds []Diagnostic, tally []TallyRow) {
 	var b strings.Builder
@@ -29,6 +30,9 @@ func WriteText(w io.Writer, ds []Diagnostic, tally []TallyRow) {
 	}
 	for _, r := range sortedTally(tally) {
 		fmt.Fprintf(&b, "%s %s: examined %d, findings %d", r.Rung, r.Rule, r.Examined, r.Findings)
+		if r.Baselined > 0 {
+			fmt.Fprintf(&b, " (+%d baselined)", r.Baselined)
+		}
 		if r.Skipped != "" {
 			fmt.Fprintf(&b, " (skipped: %s)", r.Skipped)
 		}

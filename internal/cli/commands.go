@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"text/tabwriter"
 
+	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
@@ -42,6 +43,7 @@ var Commands = []Command{
 			{Name: "format", Arg: "text|json|github", Summary: "print the report as text (the default), json, or github annotations and a summary table"},
 			{Name: "base", Arg: "REF", Summary: "also run the history rules against the project at git ref REF"},
 			{Name: "strict", Summary: "exit 1 on warnings as well as errors"},
+			{Name: "update-baseline", Summary: "write the current findings to " + baseline.File + " and exit 0; the history rules are not run"},
 		},
 	},
 	{
@@ -143,6 +145,10 @@ func runLint(inv *invocation) int {
 	case form != "text" && form != "json" && form != "github":
 		return inv.usageError("--format must be text, json or github, not %s", form)
 	}
+	update := *inv.bools["update-baseline"]
+	if update && inv.value("base") != "" {
+		return inv.usageError("--update-baseline cannot be combined with --base: the baseline records the findings of the working tree")
+	}
 	root, err := osfs.FindRoot(inv.dir)
 	if err != nil {
 		return inv.fail(err)
@@ -152,6 +158,9 @@ func runLint(inv *invocation) int {
 		return inv.fail(err)
 	}
 	defer func() { _ = dir.Close() }()
+	if update {
+		return updateBaseline(dir, inv.stdout, inv.stderr)
+	}
 	var base baseLoader
 	if ref := inv.value("base"); ref != "" {
 		base = gitBase(root, ref)
@@ -170,6 +179,10 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 		return ExitUsage
 	}
 	opts := lint.Options{Strict: strict, BaseRequested: base != nil}
+	if opts.Baseline, err = baseline.Load(fsys); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
 	if p != nil && base != nil {
 		info := base(p)
 		opts.Base, opts.Ancestor, opts.BaseEmpty = info.Base, info.Ancestor, info.Empty
@@ -198,6 +211,35 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 	if res.Errors > 0 || (strict && res.Warnings > 0) {
 		return ExitFindings
 	}
+	return ExitOK
+}
+
+// updateBaseline lints the project in fsys, without --base and without the
+// current baseline, and writes every finding but the history rung's (which
+// are never baselined) to the baseline file. It returns 0 once written, 1
+// when gantry.yaml does not load (there is nothing to baseline), and 2 when
+// the project cannot be read or the file cannot be written.
+func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
+	p, ds, err := project.Load(fsys)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	case p == nil:
+		diag.WriteText(stderr, ds, nil)
+		return ExitFindings
+	}
+	opts := lint.Options{}
+	if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	res := lint.Run(p, ds, opts)
+	if err := fsys.WriteFile(baseline.File, baseline.Encode(res.Diagnostics)); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	_, _ = fmt.Fprintf(stdout, "wrote %s\n", baseline.File)
 	return ExitOK
 }
 

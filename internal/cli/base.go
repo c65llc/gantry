@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path"
 
+	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/hostexec"
@@ -75,11 +76,11 @@ func gitBase(root, ref string) baseLoader {
 	}
 }
 
-// projectAt loads the project as it was at ref: gantry.yaml, then the
-// content directory it names. It is nil when there is no gantry.yaml at ref
+// projectAt loads the project as it was at ref: gantry.yaml and the lint
+// baseline, then the content directory gantry.yaml names. It is nil when there is no gantry.yaml at ref
 // that loads.
 func projectAt(root, ref string) (*project.Project, error) {
-	snap, err := hostexec.Snapshot(root, ref, []string{config.FileName})
+	snap, err := hostexec.Snapshot(root, ref, []string{config.FileName, baseline.File})
 	if err != nil {
 		return nil, err
 	}

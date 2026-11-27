@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/project"
@@ -72,6 +73,7 @@ func (r Rule) Kind() string {
 // generated-stale compares against; when it is nil that rule is skipped.
 // Symbols is the test-symbol index that assertion-unresolved resolves
 // against; when it is nil that rule and test-globs-empty are skipped.
+// Baseline holds the entries of the project's lint baseline.
 // Strict is for the caller, which treats warnings as failures; it does not
 // change severities.
 type Options struct {
@@ -84,6 +86,9 @@ type Options struct {
 	Generated map[string][]byte
 	Symbols   symbols.Index
 	Strict    bool
+	// Baseline is the findings to suppress: the project's lint baseline.
+	// History findings are never suppressed.
+	Baseline []baseline.Entry
 }
 
 // Result is a lint run's sorted diagnostics, one tally row per rule, and
@@ -181,11 +186,28 @@ func run(p *project.Project, loadDiags []diag.Diagnostic, rules []Rule, opts Opt
 		res.Tally = append(res.Tally, row)
 	}
 
-	findings := map[string]int{}
+	// A finding the baseline records is counted but not reported. History
+	// findings and findings of no known rule are always reported.
+	var live, baselinable []diag.Diagnostic
 	for _, d := range all {
+		switch r, known := byID[d.Rule]; {
+		case d.Severity == diag.Off:
+		case known && r.Rung != diag.RungHistory:
+			baselinable = append(baselinable, d)
+		default:
+			live = append(live, d)
+		}
+	}
+	kept, _ := baseline.Apply(baselinable, opts.Baseline)
+	findings, baselined := map[string]int{}, map[string]int{}
+	for _, d := range baselinable {
+		baselined[d.Rule]++
+	}
+	for _, d := range kept {
+		baselined[d.Rule]--
+	}
+	for _, d := range append(live, kept...) {
 		switch d.Severity {
-		case diag.Off:
-			continue
 		case diag.Error:
 			res.Errors++
 		case diag.Warn:
@@ -199,6 +221,7 @@ func run(p *project.Project, loadDiags []diag.Diagnostic, rules []Rule, opts Opt
 	}
 	for i := range res.Tally {
 		res.Tally[i].Findings = findings[res.Tally[i].Rule]
+		res.Tally[i].Baselined = baselined[res.Tally[i].Rule]
 	}
 	diag.Sort(res.Diagnostics)
 	return res
@@ -232,6 +255,12 @@ var dynamicSkip = map[string]func(Options) string{
 	"owes-unresolved":      noSymbols,
 	"test-globs-empty":     noSymbols,
 	"defect-id-suffix-new": func(o Options) string {
+		if o.BaseEmpty {
+			return "base has no gantry project"
+		}
+		return ""
+	},
+	"baseline-grew": func(o Options) string {
 		if o.BaseEmpty {
 			return "base has no gantry project"
 		}

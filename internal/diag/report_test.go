@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -36,6 +37,26 @@ func TestTextTallyNamesZeroExamined(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "schema ruling-cell-blank: examined 0, findings 0\n")
 	assert.Contains(t, out, "history baseline-grew: examined 0, findings 0 (skipped: no --base)\n")
+}
+
+func TestTextTallyShowsBaselined(t *testing.T) {
+	var buf bytes.Buffer
+	WriteText(&buf, nil, []TallyRow{
+		{Rung: RungRefs, Rule: "a", Examined: 5, Findings: 1, Baselined: 4},
+		{Rung: RungRefs, Rule: "b", Examined: 5, Baselined: 2, Skipped: "why"},
+	})
+	assert.Contains(t, buf.String(), "refs a: examined 5, findings 1 (+4 baselined)\n")
+	assert.Contains(t, buf.String(), "refs b: examined 5, findings 0 (+2 baselined) (skipped: why)\n")
+}
+
+func TestJSONTallyBaselined(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, WriteJSON(&buf, nil, []TallyRow{
+		{Rung: RungRefs, Rule: "a", Examined: 5, Baselined: 4},
+		{Rung: RungRefs, Rule: "b", Examined: 5},
+	}))
+	assert.Contains(t, buf.String(), `"baselined": 4`)
+	assert.Equal(t, 1, strings.Count(buf.String(), `"baselined"`), "zero is left out")
 }
 
 func TestTallyInRungOrder(t *testing.T) {
