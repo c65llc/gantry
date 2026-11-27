@@ -1,0 +1,542 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/c65llc/gantry/internal/baseline"
+	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/format"
+	"github.com/c65llc/gantry/internal/generate"
+	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/osfs"
+	"github.com/c65llc/gantry/internal/profile"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/query"
+	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/scaffold"
+	"github.com/c65llc/gantry/internal/schema"
+	"github.com/c65llc/gantry/internal/symbols"
+)
+
+// now is the host clock, which only the authoring commands read; a test
+// replaces it.
+var now = time.Now
+
+// today is the date amendments and passes carry.
+func today() string { return now().Format(time.DateOnly) }
+
+// staleNote is printed after every write that can make the generated pages
+// out of date.
+const staleNote = "generated pages may be stale; run gantry generate\n"
+
+// The flags the authoring commands share or repeat.
+var (
+	newDefectFlags = []Flag{
+		{Name: "title", Arg: "T", Summary: "the defect's title (required)"},
+		{Name: "class", Arg: "C", Summary: "the root-cause class"},
+		{Name: "severity", Arg: "S", Summary: "the severity"},
+		{Name: "ruling", Arg: "R", Repeat: true, Summary: "a ruling the defect breaks"},
+		{Name: "platform", Arg: "P", Repeat: true, Summary: "a platform it affects"},
+		{Name: "app", Arg: "A", Repeat: true, Summary: "an app it affects"},
+		{Name: "frame", Arg: "F", Repeat: true, Summary: "an evidence frame that shows it"},
+	}
+	amendFlags = []Flag{
+		{Name: "summary", Arg: "S", Summary: "what the amendment changes (required)"},
+		{Name: "replaces", Arg: "R", Summary: "<ruling:pass:section> it replaces, or none (required)"},
+		{Name: "change", Arg: "C", Summary: "answer, none or scope"},
+		{Name: "by", Arg: "B", Summary: "who ruled"},
+		{Name: "pass", Arg: "P", Summary: "the design pass it came from"},
+		{Name: "assertion", Arg: "kind:platform:symbol", Repeat: true, Summary: "an assertion that holds the new answer"},
+	}
+)
+
+// oneArg is the command's one argument, or a usage error.
+func (inv *invocation) oneArg() (string, bool) {
+	if len(inv.args) != 1 {
+		inv.usageError("%s takes one argument", inv.cmd.Name)
+		return "", false
+	}
+	return inv.args[0], true
+}
+
+// project opens the project the command is run in. The caller closes the
+// returned directory.
+func (inv *invocation) project() (*osfs.Dir, error) {
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return nil, err
+	}
+	return osfs.Open(root)
+}
+
+// withProject runs fn over the project's directory, closing it after.
+func (inv *invocation) withProject(fn func(project.WriteFS) int) int {
+	dir, err := inv.project()
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return fn(dir)
+}
+
+// ---- init ----
+
+func runInit(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	name := inv.value("profile")
+	if name == "" {
+		name = "minimal"
+	}
+	src, err := profile.Get(name)
+	if err != nil {
+		return inv.usageError("%v", err)
+	}
+	dir, err := osfs.Open(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return initProject(dir, src, inv.stdout, inv.stderr)
+}
+
+// initProject writes a new project into fsys: gantry.yaml from the profile
+// src, an empty directory for each kind of record (kept by a .gitkeep),
+// the .gitattributes lines, and the generated pages. It lists every file it
+// writes, and returns 1 without writing anything when gantry.yaml exists, 2
+// when it cannot write.
+func initProject(fsys project.WriteFS, src []byte, stdout, stderr io.Writer) int {
+	if _, err := fs.Stat(fsys, config.FileName); err == nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %s already exists; init does not overwrite a project\n", config.FileName)
+		return ExitFindings
+	}
+	formatted, err := format.File(config.FileName, src, nil)
+	cfg, _ := config.Load(src)
+	if err != nil || cfg == nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: the profile is not a valid %s: %v\n", config.FileName, err)
+		return ExitUsage
+	}
+	content := path.Clean(cfg.Content)
+	wrote := func(name string, data []byte) bool {
+		if err := fsys.WriteFile(name, data); err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+			return false
+		}
+		_, _ = fmt.Fprintln(stdout, name)
+		return true
+	}
+	if !wrote(config.FileName, formatted) {
+		return ExitUsage
+	}
+	for _, d := range []string{"rulings", "defects", "primers", "passes", "evidence/blobs"} {
+		keep := path.Join(content, d, ".gitkeep")
+		if _, err := fs.Stat(fsys, keep); err != nil && !wrote(keep, nil) {
+			return ExitUsage
+		}
+	}
+	if lines := missingAttributes(fsys, content); len(lines) > 0 {
+		have, _ := fs.ReadFile(fsys, ".gitattributes") // absent is empty
+		if len(have) > 0 && !strings.HasSuffix(string(have), "\n") {
+			have = append(have, '\n')
+		}
+		if !wrote(".gitattributes", append(have, strings.Join(lines, "\n")+"\n"...)) {
+			return ExitUsage
+		}
+	}
+	p, _, err := project.Load(fsys)
+	if err != nil || p == nil { // the profile's content path does not load
+		_, _ = fmt.Fprintf(stderr, "gantry: the new project does not load: %v\n", err)
+		return ExitUsage
+	}
+	files := generate.All(p)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if !wrote(name, files[name]) {
+			return ExitUsage
+		}
+	}
+	return ExitOK
+}
+
+// missingAttributes are the .gitattributes lines init writes that the file
+// does not have yet.
+func missingAttributes(fsys fs.FS, content string) []string {
+	have, _ := fs.ReadFile(fsys, ".gitattributes")
+	present := map[string]bool{}
+	for _, l := range strings.Split(string(have), "\n") {
+		present[strings.TrimSpace(l)] = true
+	}
+	var out []string
+	for _, l := range []string{
+		"* text=auto eol=lf",
+		content + "/generated/** -text",
+		content + "/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text",
+	} {
+		if !present[l] {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// ---- writing and re-linting ----
+
+// loadForWrite loads the project in fsys for a command that changes it. A
+// nil project comes with the exit status to return: 1 when gantry.yaml does
+// not load, 2 when the project cannot be read.
+func loadForWrite(fsys fs.FS, stderr io.Writer) (*project.Project, int) {
+	p, ds, err := project.Load(fsys)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return nil, ExitUsage
+	case p == nil:
+		diag.WriteText(stderr, ds, nil)
+		return nil, ExitFindings
+	}
+	return p, ExitOK
+}
+
+// writeAndReport writes file, lints the project as it now is, and prints the
+// findings that are in file. It returns them, and the exit status 2 when the
+// write or the lint could not run.
+func writeAndReport(fsys project.WriteFS, file string, data []byte, stdout, stderr io.Writer) ([]diag.Diagnostic, int) {
+	if err := fsys.WriteFile(file, data); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return nil, ExitUsage
+	}
+	_, _ = fmt.Fprintf(stdout, "wrote %s\n", file)
+	p, ds, err := project.Load(fsys)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return nil, ExitUsage
+	}
+	opts := lint.Options{Generated: generate.All(p)}
+	if opts.Baseline, err = baseline.Load(fsys); err == nil {
+		opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config))
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return nil, ExitUsage
+	}
+	var found []diag.Diagnostic
+	for _, d := range lint.Run(p, ds, opts).Diagnostics {
+		if d.File == file {
+			found = append(found, d)
+		}
+	}
+	diag.WriteText(stdout, found, nil)
+	_, _ = io.WriteString(stdout, staleNote)
+	return found, ExitOK
+}
+
+// ---- new ----
+
+func runNewRuling(inv *invocation) int {
+	id, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return newRuling(fsys, id, inv.value("noun"), inv.stdout, inv.stderr)
+	})
+}
+
+// newRuling writes the proposed stub of ruling id.
+func newRuling(fsys project.WriteFS, id, noun string, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	file, data, err := scaffold.NewRuling(p, id, noun)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	_, code = writeAndReport(fsys, file, data, stdout, stderr)
+	return code
+}
+
+func runNewDefect(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	opts := scaffold.DefectOpts{
+		Title: inv.value("title"), Class: inv.value("class"), Severity: inv.value("severity"),
+		Rulings: *inv.lists["ruling"], Platforms: *inv.lists["platform"],
+		Apps: *inv.lists["app"], Frames: *inv.lists["frame"],
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return newDefect(fsys, opts, inv.stdout, inv.stderr)
+	})
+}
+
+// newDefect writes an open defect under the next ID.
+func newDefect(fsys project.WriteFS, opts scaffold.DefectOpts, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	_, file, data, err := scaffold.NewDefect(p, opts)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	_, code = writeAndReport(fsys, file, data, stdout, stderr)
+	return code
+}
+
+func runNewPass(inv *invocation) int {
+	slug, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return newPass(fsys, slug, inv.value("title"), today(), inv.stdout, inv.stderr)
+	})
+}
+
+// newPass writes an open pass dated date under the next number.
+func newPass(fsys project.WriteFS, slug, title, date string, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	_, file, data, err := scaffold.NewPass(p, slug, title, date)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	_, code = writeAndReport(fsys, file, data, stdout, stderr)
+	return code
+}
+
+// ---- amend and close ----
+
+func runAmend(inv *invocation) int {
+	ruling, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	if inv.value("summary") == "" || inv.value("replaces") == "" {
+		return inv.usageError("--summary and --replaces are required")
+	}
+	if c := inv.value("change"); c != "" && !slices.Contains([]string{"answer", "none", "scope"}, c) {
+		return inv.usageError("--change must be answer, none or scope, not %s", c)
+	}
+	replaces, err := scaffold.ParseReplaces(inv.value("replaces"))
+	if err != nil {
+		return inv.usageError("%v", err)
+	}
+	a := records.Amendment{
+		Date: today(), Pass: inv.value("pass"), By: inv.value("by"), Summary: inv.value("summary"),
+		Change: inv.value("change"), Replaces: replaces,
+	}
+	for _, s := range *inv.lists["assertion"] {
+		as, err := scaffold.ParseAssertion(s)
+		if err != nil {
+			return inv.usageError("--assertion %q: %v", s, err)
+		}
+		a.Assertions = append(a.Assertions, as)
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return amendRuling(fsys, ruling, a, inv.stdout, inv.stderr)
+	})
+}
+
+// amendRuling appends a to the ruling's amendments.
+func amendRuling(fsys project.WriteFS, ruling string, a records.Amendment, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	file, data, err := scaffold.Amend(p, ruling, a)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	_, code = writeAndReport(fsys, file, data, stdout, stderr)
+	return code
+}
+
+func runClose(inv *invocation) int {
+	defect, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	var owes []records.Owe
+	for _, s := range *inv.lists["owes"] {
+		o, err := scaffold.ParseOwe(s)
+		if err != nil {
+			return inv.usageError("--owes: %v", err)
+		}
+		owes = append(owes, o)
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return closeDefect(fsys, defect, owes, inv.stdout, inv.stderr)
+	})
+}
+
+// closeDefect closes the defect and writes it even when it does not owe
+// enough; it then returns 1, naming what is missing. Without owes it keeps
+// the owes the defect has.
+func closeDefect(fsys project.WriteFS, defect string, owes []records.Owe, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	file, data, err := scaffold.Close(p, defect, owes)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	found, code := writeAndReport(fsys, file, data, stdout, stderr)
+	for _, d := range found {
+		if code == ExitOK && (d.Rule == "defect-closed-owing" || d.Rule == "owes-unresolved") {
+			code = ExitFindings
+		}
+	}
+	return code
+}
+
+// ---- show, query, explain, schema ----
+
+func runShow(inv *invocation) int {
+	ref, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return showRecord(fsys, ref, *inv.bools["json"], inv.stdout, inv.stderr)
+	})
+}
+
+// showRecord prints the record ref names: its file, or with asJSON an object
+// of its kind, ID, file, front matter and body.
+func showRecord(fsys fs.FS, ref string, asJSON bool, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	r, ok := query.Find(p, ref)
+	if !ok {
+		_, _ = fmt.Fprintf(stderr, "gantry: no record %s\n", ref)
+		return ExitUsage
+	}
+	if !asJSON {
+		_, _ = stdout.Write(r.Source)
+		return ExitOK
+	}
+	writeJSON(stdout, struct {
+		Kind  string         `json:"kind"`
+		ID    string         `json:"id"`
+		File  string         `json:"file"`
+		Front map[string]any `json:"front"`
+		Body  string         `json:"body"`
+	}{r.Kind, r.ID, r.File, r.Front, string(r.Body)})
+	return ExitOK
+}
+
+// writeJSON writes v as indented JSON.
+func writeJSON(w io.Writer, v any) {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v) // a write error is Run's to report
+}
+
+func runQuery(inv *invocation) int {
+	if len(inv.args) == 0 {
+		return inv.usageError("query takes an expression")
+	}
+	expr := strings.Join(inv.args, " ")
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return queryProject(fsys, expr, *inv.bools["json"], inv.stdout, inv.stderr)
+	})
+}
+
+// queryProject prints the records expr selects: one ID per line, or with
+// asJSON their front matter as an array.
+func queryProject(fsys fs.FS, expr string, asJSON bool, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	got, err := query.Run(p, expr)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	if asJSON {
+		writeJSON(stdout, got)
+		return ExitOK
+	}
+	for _, r := range got {
+		_, _ = fmt.Fprintln(stdout, r.(map[string]any)["id"])
+	}
+	return ExitOK
+}
+
+func runExplain(inv *invocation) int {
+	arg, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	if i := slices.IndexFunc(lint.Rules(), func(r lint.Rule) bool { return r.ID == arg }); i >= 0 {
+		r := lint.Rules()[i]
+		_, _ = fmt.Fprintf(inv.stdout, "%s (%s, %s, default %s)\n\n%s\n\nDocs: %s\n", r.ID, r.Rung, r.Kind(), r.Default, r.Summary, diag.DocsURL(r.ID))
+		return ExitOK
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		return explainRecord(fsys, arg, inv.stdout, inv.stderr)
+	})
+}
+
+// explainRecord prints the record ref names and every record that cites it.
+func explainRecord(fsys fs.FS, ref string, stdout, stderr io.Writer) int {
+	p, code := loadForWrite(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	r, ok := query.Find(p, ref)
+	if !ok {
+		_, _ = fmt.Fprintf(stderr, "gantry: %s is neither a lint rule nor a record\n", ref)
+		return ExitUsage
+	}
+	_, _ = fmt.Fprintf(stdout, "%s %s (%s)\n\n%s\n", r.Kind, r.ID, r.File, strings.TrimRight(string(r.Source), "\n"))
+	cited := query.CitedBy(p, r)
+	if len(cited) == 0 {
+		_, _ = fmt.Fprintf(stdout, "\nNo record cites %s %s.\n", r.Kind, r.ID)
+		return ExitOK
+	}
+	_, _ = fmt.Fprintf(stdout, "\nCited by:\n")
+	for _, c := range cited {
+		_, _ = fmt.Fprintf(stdout, "  %s %s (%s)\n", c.Kind, c.ID, c.File)
+	}
+	return ExitOK
+}
+
+func runSchema(inv *invocation) int {
+	kind, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	data, err := schema.Print(kind)
+	if err != nil {
+		return inv.usageError("%v", err)
+	}
+	_, _ = inv.stdout.Write(data)
+	return ExitOK
+}

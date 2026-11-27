@@ -1,0 +1,78 @@
+# query lists IDs, or front-matter JSON; show and explain read a record back.
+exec gantry init
+cp d1.md docs/design/defects/D-1.md
+cp d2.md docs/design/defects/D-2.md
+cp d3.md docs/design/defects/D-3.md
+cp tab-bar.md docs/design/rulings/tab-bar.md
+exec gantry generate
+
+exec gantry query defects status=open platforms=ios
+cmp stdout want-open-ios.txt
+exec gantry query 'defects status=closed'
+cmp stdout want-closed.txt
+exec gantry query rulings
+cmp stdout want-rulings.txt
+exec gantry query defects --json status=open platforms=web
+stdout '"id": "D-2"'
+! stdout 'D-1'
+exec gantry query frames
+! stdout .
+exits 2 gantry query widgets
+stderr 'unknown kind widgets'
+exits 2 gantry query 'defects status'
+stderr 'field=value'
+
+exec gantry show D-1
+stdout '^title: Tab bar clips$'
+exec gantry show @ruling:tab-bar --json
+stdout '"kind": "ruling"'
+stdout '"body": "Body text.\\n"'
+exits 2 gantry show nope
+stderr 'no record nope'
+-- want-open-ios.txt --
+D-1
+-- want-closed.txt --
+D-3
+-- want-rulings.txt --
+tab-bar
+-- tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: proposed
+owner: ""
+cells:
+  web: ""
+  ios: ""
+  android: ""
+---
+Body text.
+-- d1.md --
+---
+id: D-1
+title: Tab bar clips
+platforms: [ios]
+rulings: [tab-bar]
+class: contested
+status: open
+---
+-- d2.md --
+---
+id: D-2
+title: Web tab bar
+platforms: [web]
+rulings: [tab-bar]
+class: contested
+status: open
+---
+-- d3.md --
+---
+id: D-3
+title: Old
+platforms: [ios, web]
+rulings: [tab-bar]
+class: contested
+status: closed
+owes:
+  - {kind: amendment, ref: "tab-bar@2026-01-01"}
+---

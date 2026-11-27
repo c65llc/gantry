@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/c65llc/gantry/internal/baseline"
@@ -20,6 +21,7 @@ import (
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/schema"
 	"github.com/c65llc/gantry/internal/symbols"
 	"github.com/c65llc/gantry/internal/version"
 )
@@ -61,15 +63,74 @@ var Commands = []Command{
 		Summary: "List every lint rule: its ID, rung, kind, default severity and summary.",
 		Flags:   []Flag{{Name: "json", Summary: "print the rules as versioned JSON, each with its documentation page"}},
 	},
+	{
+		Name:    "init",
+		Summary: "Write gantry.yaml from a profile, the content directories and .gitattributes, then the generated pages.",
+		Flags:   []Flag{{Name: "profile", Arg: "reference|minimal", Summary: "the starting gantry.yaml (default: minimal)"}},
+	},
+	{
+		Name:    "new",
+		Summary: "Write a new ruling stub, defect or pass.",
+		Subcommands: []Command{
+			{Name: "ruling", Args: "<id>", Summary: "Write a proposed ruling stub.", Flags: []Flag{{Name: "noun", Arg: "N", Summary: "the pattern's name"}}},
+			{Name: "defect", Summary: "Write an open defect under the next ID.", Flags: newDefectFlags},
+			{Name: "pass", Args: "<slug>", Summary: "Write an open design pass under the next number.", Flags: []Flag{{Name: "title", Arg: "T", Summary: "the pass's title (required)"}}},
+		},
+	},
+	{
+		Name:    "amend",
+		Args:    "<ruling>",
+		Summary: "Append an amendment, dated today, to a ruling.",
+		Flags:   amendFlags,
+	},
+	{
+		Name:    "close",
+		Args:    "<defect>",
+		Summary: "Close a defect with the owes that discharge it; exit 1 when they are not enough.",
+		Flags: []Flag{{Name: "owes", Arg: "OWE", Repeat: true,
+			Summary: "assertion:<kind>:<platform>:<symbol>, primer:<platform>:<line-id>, gate:<gate>#<check> or amendment:<ruling>@<date>"}},
+	},
+	{
+		Name:    "show",
+		Args:    "<ref>",
+		Summary: "Print a ruling, defect, pass, primer or evidence frame.",
+		Flags:   []Flag{{Name: "json", Summary: "print an object with the record's kind, file, front matter and body"}},
+	},
+	{
+		Name:    "query",
+		Args:    "'<rulings|defects|passes|frames> [field=value]...'",
+		Summary: "List the IDs of the records that match; a list field matches by membership.",
+		Flags:   []Flag{{Name: "json", Summary: "print the records' front matter as a JSON array"}},
+	},
+	{
+		Name:    "explain",
+		Args:    "<rule-id|ref>",
+		Summary: "Say what a lint rule checks, or print a record and every record that cites it.",
+	},
+	{
+		Name:    "schema",
+		Args:    "<" + strings.Join(schema.Kinds, "|") + ">",
+		Summary: "Print the JSON Schema of a file kind.",
+	},
 }
 
 // handlers run each command by name.
 var handlers = map[string]func(*invocation) int{
-	"version":  runVersion,
-	"fmt":      runFmt,
-	"lint":     runLint,
-	"generate": runGenerate,
-	"rules":    runRules,
+	"version":    runVersion,
+	"fmt":        runFmt,
+	"lint":       runLint,
+	"generate":   runGenerate,
+	"rules":      runRules,
+	"init":       runInit,
+	"new ruling": runNewRuling,
+	"new defect": runNewDefect,
+	"new pass":   runNewPass,
+	"amend":      runAmend,
+	"close":      runClose,
+	"show":       runShow,
+	"query":      runQuery,
+	"explain":    runExplain,
+	"schema":     runSchema,
 }
 
 func runVersion(inv *invocation) int {

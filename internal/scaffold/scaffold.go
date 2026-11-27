@@ -327,7 +327,7 @@ func str(s string) *yaml.Node {
 // mapping is a block mapping of alternating keys and values.
 func mapping(kv ...any) *yaml.Node {
 	m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	for i := 0; i < len(kv); i += 2 {
+	for i := 0; i+1 < len(kv); i += 2 {
 		add(m, kv[i].(string), kv[i+1].(*yaml.Node))
 	}
 	return m
