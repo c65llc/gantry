@@ -15,7 +15,7 @@ import (
 func gateCommand(run string) *exec.Cmd {
 	cmd := exec.Command("cmd") //nolint:gosec // G204: running the project's own gate command is the point
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CmdLine:       "/C " + run,
+		CmdLine:       windowsCmdLine(run),
 		CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP,
 	}
 	return cmd

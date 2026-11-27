@@ -63,3 +63,7 @@ func RunGate(dir string, g config.Gate) (stdout []byte, exit int, err error) {
 		return out.Bytes(), 0, fmt.Errorf("running gate: %w", err)
 	}
 }
+
+// windowsCmdLine is the full command line Windows starts a gate with: Go uses
+// SysProcAttr.CmdLine verbatim, so it must begin with the program.
+func windowsCmdLine(run string) string { return "cmd /C " + run }

@@ -33,7 +33,13 @@ func TestRunGateTimeoutKillsChildren(t *testing.T) {
 	start := time.Now()
 	_, _, err := RunGate(t.TempDir(), config.Gate{Run: "sleep 5 & sleep 5; echo done", Timeout: 100 * time.Millisecond})
 	assert.ErrorIs(t, err, ErrTimeout)
-	assert.Less(t, time.Since(start), 2*time.Second)
+	// Killing only the shell would leave the background sleep holding the
+	// stdout pipe until WaitDelay (1s); a group kill returns at once.
+	assert.Less(t, time.Since(start), killDelay*9/10)
+}
+
+func TestWindowsCmdLineNamesTheProgram(t *testing.T) {
+	assert.Equal(t, "cmd /C echo hi", windowsCmdLine("echo hi"))
 }
 
 func TestRunGateNoTimeout(t *testing.T) {
