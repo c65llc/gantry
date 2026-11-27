@@ -169,16 +169,35 @@ func golden(t *testing.T, name string, got []byte) {
 	assert.Equal(t, string(want), string(got))
 }
 
+// exampleProject loads examples/reference-slice, the project the goldens are
+// written from, so that the examples and the generator cannot drift apart.
+func exampleProject(t *testing.T) *project.Project {
+	t.Helper()
+	p, ds, err := project.Load(os.DirFS(filepath.Join("..", "..", "examples", "reference-slice")))
+	require.NoError(t, err)
+	require.Empty(t, ds)
+	return p
+}
+
+func TestExampleIsCurrent(t *testing.T) {
+	p := exampleProject(t)
+	for name, want := range All(p) {
+		got, err := os.ReadFile(filepath.Join("..", "..", "examples", "reference-slice", filepath.FromSlash(name))) //nolint:gosec // a fixed example path
+		require.NoError(t, err, name)
+		assert.Equal(t, string(want), string(got), name)
+	}
+}
+
 func TestLedgerGolden(t *testing.T) {
-	golden(t, "ledger", All(loadFiles(t, sliceFiles(), false))["docs/design/generated/ledger.md"])
+	golden(t, "ledger", All(exampleProject(t))["docs/design/generated/ledger.md"])
 }
 
 func TestDefectsGolden(t *testing.T) {
-	golden(t, "defects", All(loadFiles(t, sliceFiles(), false))["docs/design/generated/defects.md"])
+	golden(t, "defects", All(exampleProject(t))["docs/design/generated/defects.md"])
 }
 
 func TestPlatformIOSGolden(t *testing.T) {
-	golden(t, "platform-ios", All(loadFiles(t, sliceFiles(), false))["docs/design/generated/platforms/ios.md"])
+	golden(t, "platform-ios", All(exampleProject(t))["docs/design/generated/platforms/ios.md"])
 }
 
 func TestFileSet(t *testing.T) {

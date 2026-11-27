@@ -6,31 +6,24 @@
 
 ### [Editability](../../rulings/editability.md)
 
-Tap to edit.
+Tap the text to edit it in place.
 
 ### [Mobile tab bar](../../rulings/mobile-tab-bar.md)
 
-Bottom tab bar, five items.
-
-- tasks: Bottom tab bar, four items.
+App-drawn capsule of five destinations, with the accent circle for New to its right.
 
 ### [Naming labels](../../rulings/naming-labels.md)
 
-Status: proposed.
-
-Spaced prose.
+Navigation titles use the short name, written as one word.
 
 ## Primer
 
 - **tab-bar-safe-area**
   - ❌ Pin the tab bar to the screen edge.
-  - ✅ Pin it to the safe area.
-  - Reference: shells/apple/Tabs.swift
-  - Why: The home indicator overlaps it.
-- **bare**
-  - ❌ Do the wrong thing.
-  - ✅ Do the right thing.
+  - ✅ Pin it to the bottom safe area.
+  - Reference: tests/ios/TabBarIOSTests.swift
+  - Why: The home indicator overlaps a bar pinned to the edge on a small phone.
 
 ## Open defects
 
-- [D-042](../../defects/D-042.md) · Tab bar clips on iPhone SE · ios · [mobile-tab-bar](../../rulings/mobile-tab-bar.md)
+No open defects.

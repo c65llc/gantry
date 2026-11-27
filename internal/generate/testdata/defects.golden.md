@@ -2,14 +2,4 @@
 
 # Defects
 
-## blocking
-
-### unruled
-
-- [D-042](../defects/D-042.md) · Tab bar clips on iPhone SE · ios · [mobile-tab-bar](../rulings/mobile-tab-bar.md)
-
-## polish
-
-### mistranslated
-
-- [D-043](../defects/D-043.md) · Label is lower case · ios, web · [naming-labels](../rulings/naming-labels.md) · fixed
+No open defects.

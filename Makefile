@@ -78,6 +78,12 @@ spdx: ## Fail if any Go or TypeScript file lacks the SPDX and copyright header
 build: ## Build the CLI to bin/gantry
 	go build -o bin/gantry ./cmd/gantry
 
-# Gets its content in plan 1, task 17, when the examples exist.
-examples-check: build ## Lint every project under examples/ with --strict (no examples yet)
-	@echo "examples-check: no examples yet"
+# Each example is a real project: it must lint clean under --strict and its
+# generated pages must be current.
+examples-check: build ## Lint --strict and generate --check every project under examples/
+	@set -euo pipefail; \
+	for d in examples/*/; do \
+		echo "examples-check: $$d"; \
+		./bin/gantry --dir "$$d" lint --strict > /dev/null || { ./bin/gantry --dir "$$d" lint --strict; exit 1; }; \
+		./bin/gantry --dir "$$d" generate --check; \
+	done

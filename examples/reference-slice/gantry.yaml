@@ -1,0 +1,56 @@
+# The reference profile, sliced: three rulings, one closed defect, one primer line
+# and one pass, with the test globs pointed at the tests/ tree here.
+version: 1
+content: docs/design
+platforms:
+  web:
+    label: Web
+  macos:
+    label: macOS
+    tests: ["tests/macos/**/*.swift"]
+  ios:
+    label: iOS
+    tests: ["tests/ios/**/*.swift"]
+  android:
+    label: Android
+  windows:
+    label: Windows
+appearances: [light, dark]
+ids:
+  defect:
+    prefix: "D-"
+    width: 3
+  pass:
+    width: 3
+rulings:
+  owners: [os, system, split]
+  required: [noun, owner, cells, assertion, box, states, touch, dark-edge, tokens]
+defects:
+  severities: [blocking, polish, future]
+  classes:
+    unruled:
+      owes:
+        anyOf: [amendment]
+    unread:
+      owes:
+        anyOf: [assertion]
+    mistranslated:
+      owes:
+        anyOf: [primer]
+    contested:
+      owes:
+        anyOf: [amendment]
+    unwired:
+      owes:
+        anyOf: [assertion]
+    unseen:
+      owes:
+        anyOf: [gate, assertion]
+        assertionKinds: [ui-test]
+    residue:
+      owes:
+        anyOf: [gate]
+apps: [slides, tasks, wiki, edit, drafts, review]
+evidence:
+  store:
+    backend: lfs
