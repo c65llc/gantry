@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -263,5 +264,135 @@ func TestFmtCommand(t *testing.T) {
 	assert.Equal(t, ExitUsage, code)
 	file := filepath.Join(dir, "gantry.yaml")
 	code, _, _ = run("--dir", file, "fmt")
+	assert.Equal(t, ExitUsage, code)
+}
+
+const lintConfig = "version: 1\nplatforms:\n  web: {}\n  ios: {}\n"
+
+const lintRuling = "---\nid: x\nnoun: X\nstatus: ruled\nowner: split\ncells:\n  web: w\n  ios: i\nassertions:\n  - {kind: ui-test, ref: T, platform: ios}\n---\nBody.\n"
+
+func lintFS() project.MemFS {
+	return project.MemFS{"gantry.yaml": []byte(lintConfig), "docs/design/rulings/x.md": []byte(lintRuling)}
+}
+
+// lintRun runs lintProject over fsys and returns its status and both streams.
+func lintRun(fsys project.MemFS, format string, strict bool) (int, string, string) {
+	var out, errb bytes.Buffer
+	code := lintProject(fsys, format, strict, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestLintProject(t *testing.T) {
+	code, out, errs := lintRun(lintFS(), "text", false)
+	assert.Equal(t, ExitOK, code)
+	assert.Empty(t, errs)
+	assert.Contains(t, out, "schema ruling-cell-blank: examined 1, findings 0\n")
+	assert.Contains(t, out, "(skipped: evidence rules land in plan 3)")
+	assert.True(t, strings.HasSuffix(out, "0 errors, 0 warnings, 0 infos\n"), out)
+
+	blank := lintFS()
+	blank["docs/design/rulings/x.md"] = []byte(strings.Replace(lintRuling, "  ios: i\n", "  ios: \"\"\n", 1))
+	code, out, _ = lintRun(blank, "text", false)
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "docs/design/rulings/x.md:8: error ruling-cell-blank: ")
+	assert.Contains(t, out, "1 error, 0 warnings, 0 infos\n")
+
+	code, out, _ = lintRun(blank, "json", false)
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, `"version": 1`)
+	assert.Contains(t, out, `"rule": "ruling-cell-blank"`)
+
+	code, out, _ = lintRun(blank, "github", false)
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "::error file=docs/design/rulings/x.md,line=8,title=ruling-cell-blank::")
+	assert.Contains(t, out, "| Rung | Rule |")
+}
+
+func TestLintStrict(t *testing.T) {
+	warn := lintFS()
+	warn["gantry.yaml"] = []byte(lintConfig + "lint:\n  rules:\n    sibling-unreadable: warn\n")
+	warn["starboard.yaml"] = []byte("content: [\n")
+	code, out, _ := lintRun(warn, "text", false)
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "0 errors, 1 warning, 0 infos\n")
+	code, _, _ = lintRun(warn, "text", true)
+	assert.Equal(t, ExitFindings, code)
+}
+
+func TestLintProjectFailures(t *testing.T) {
+	code, _, errs := lintRun(project.MemFS{}, "text", false)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, "no gantry.yaml")
+
+	code, out, _ := lintRun(project.MemFS{"gantry.yaml": []byte("version: [\n")}, "text", false)
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "gantry.yaml:1: error yaml-syntax")
+	assert.Contains(t, out, "(skipped: gantry.yaml did not load)")
+}
+
+func TestLintCommand(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gantry.yaml"), []byte(lintConfig), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs", "design", "rulings"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "docs", "design", "rulings", "x.md"), []byte(lintRuling), 0o600))
+
+	code, out, _ := run("--dir", dir, "lint")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "0 errors")
+	code, out, _ = run("--dir", dir, "lint", "--json")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, `"tally": [`)
+	code, out, _ = run("--dir", dir, "lint", "--format", "github", "--strict")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "| Rung | Rule |")
+	code, _, _ = run("--dir", dir, "lint", "--json", "--format", "json")
+	assert.Equal(t, ExitOK, code)
+
+	code, _, errs := run("--dir", dir, "lint", "--json", "--format", "text")
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, "--json and --format text disagree")
+	code, _, errs = run("--dir", dir, "lint", "--format", "xml")
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, "--format must be text, json or github")
+	code, _, errs = run("--dir", dir, "lint", "--base", "main")
+	assert.Equal(t, ExitUsage, code)
+	assert.Equal(t, "gantry: --base lands in a later build\n", errs)
+	code, _, errs = run("--dir", dir, "lint", "extra")
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, "takes no arguments")
+	code, _, _ = run("--dir", filepath.Join(dir, "missing"), "lint")
+	assert.Equal(t, ExitUsage, code)
+	code, _, _ = run("--dir", filepath.Join(dir, "gantry.yaml"), "lint")
+	assert.Equal(t, ExitUsage, code)
+}
+
+func TestRulesCommand(t *testing.T) {
+	code, out, errs := run("rules")
+	assert.Equal(t, ExitOK, code)
+	assert.Empty(t, errs)
+	assert.Regexp(t, `(?m)^RULE\s+RUNG\s+KIND\s+DEFAULT\s+SUMMARY$`, out)
+	assert.Regexp(t, `(?m)^ruling-cell-blank\s+schema\s+correctness\s+error\s+\S`, out)
+	assert.Regexp(t, `(?m)^sibling-unreadable\s+refs\s+quality\s+info\s+\S`, out)
+	assert.Less(t, strings.Index(out, "ruling-cell-blank"), strings.Index(out, "sibling-unreadable"), "by rung")
+
+	code, out, _ = run("rules", "--json")
+	assert.Equal(t, ExitOK, code)
+	var report struct {
+		Version int
+		Rules   []struct{ ID, Rung, Kind, Default, Summary, Docs, Skip string }
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &report))
+	assert.Equal(t, 1, report.Version)
+	require.NotEmpty(t, report.Rules)
+	assert.Equal(t, "https://gantry.c65llc.com/rules/"+report.Rules[0].ID+"/", report.Rules[0].Docs)
+	var skipped int
+	for _, r := range report.Rules {
+		if r.Skip != "" {
+			skipped++
+		}
+	}
+	assert.Equal(t, 4, skipped)
+
+	code, _, _ = run("rules", "extra")
 	assert.Equal(t, ExitUsage, code)
 }

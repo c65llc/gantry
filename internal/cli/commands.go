@@ -4,11 +4,16 @@
 package cli
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"text/tabwriter"
 
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
+	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/version"
@@ -28,12 +33,29 @@ var Commands = []Command{
 			{Name: "check", Summary: "write nothing; list the files that are not formatted and exit 1"},
 		},
 	},
+	{
+		Name:    "lint",
+		Summary: "Check the project and report its findings, then what each rule examined.",
+		Flags: []Flag{
+			{Name: "json", Summary: "print the report as versioned JSON (the same as --format json)"},
+			{Name: "format", Arg: "text|json|github", Summary: "print the report as text (the default), json, or github annotations and a summary table"},
+			{Name: "base", Arg: "REF", Summary: "also run the history rules against the project at git ref REF"},
+			{Name: "strict", Summary: "exit 1 on warnings as well as errors"},
+		},
+	},
+	{
+		Name:    "rules",
+		Summary: "List every lint rule: its ID, rung, kind, default severity and summary.",
+		Flags:   []Flag{{Name: "json", Summary: "print the rules as versioned JSON, each with its documentation page"}},
+	},
 }
 
 // handlers run each command by name.
 var handlers = map[string]func(*invocation) int{
 	"version": runVersion,
 	"fmt":     runFmt,
+	"lint":    runLint,
+	"rules":   runRules,
 }
 
 func runVersion(inv *invocation) int {
@@ -102,4 +124,116 @@ func formatProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) i
 		}
 	}
 	return status
+}
+
+// errBaseLater is the error for --base until the history rung lands.
+var errBaseLater = errors.New("--base lands in a later build")
+
+// runLint lints the project the command is run in.
+func runLint(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	form := inv.value("format")
+	switch {
+	case *inv.bools["json"] && form != "" && form != "json":
+		return inv.usageError("--json and --format %s disagree", form)
+	case *inv.bools["json"]:
+		form = "json"
+	case form == "":
+		form = "text"
+	case form != "text" && form != "json" && form != "github":
+		return inv.usageError("--format must be text, json or github, not %s", form)
+	}
+	if inv.value("base") != "" {
+		return inv.fail(errBaseLater)
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return lintProject(dir, form, *inv.bools["strict"], inv.stdout, inv.stderr)
+}
+
+// lintProject lints the project in fsys and writes the report to stdout in
+// form (text, json or github). It returns 1 when there is an error, or a
+// warning and strict is set; 2 when the project cannot be read; else 0.
+func lintProject(fsys fs.FS, form string, strict bool, stdout, stderr io.Writer) int {
+	p, ds, err := project.Load(fsys)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	res := lint.Run(p, ds, lint.Options{Strict: strict})
+	switch form {
+	case "json":
+		_ = diag.WriteJSON(stdout, res.Diagnostics, res.Tally) // a write error is Run's to report
+	case "github":
+		diag.WriteGitHub(stdout, res.Diagnostics, res.Tally)
+	default:
+		diag.WriteText(stdout, res.Diagnostics, res.Tally)
+		_, _ = fmt.Fprintf(stdout, "%s, %s, %s\n",
+			plural(res.Errors, "error"), plural(res.Warnings, "warning"), plural(res.Infos, "info"))
+	}
+	if res.Errors > 0 || (strict && res.Warnings > 0) {
+		return ExitFindings
+	}
+	return ExitOK
+}
+
+// plural is "1 error" or "n errors".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// ruleEntry is one rule in `gantry rules --json`.
+type ruleEntry struct {
+	ID      string        `json:"id"`
+	Rung    diag.Rung     `json:"rung"`
+	Kind    string        `json:"kind"`
+	Default diag.Severity `json:"default"`
+	Summary string        `json:"summary"`
+	Docs    string        `json:"docs"`
+	Skip    string        `json:"skip,omitempty"`
+}
+
+// runRules lists every lint rule, by rung then ID, as a table or, with
+// --json, as {"version":1,"rules":[…]}. It needs no project.
+func runRules(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	rules := lint.Rules()
+	if *inv.bools["json"] {
+		report := struct {
+			Version int         `json:"version"`
+			Rules   []ruleEntry `json:"rules"`
+		}{Version: 1, Rules: make([]ruleEntry, len(rules))}
+		for i, r := range rules {
+			report.Rules[i] = ruleEntry{
+				ID: r.ID, Rung: r.Rung, Kind: r.Kind(), Default: r.Default,
+				Summary: r.Summary, Docs: diag.DocsURL(r.ID), Skip: r.Skip,
+			}
+		}
+		enc := json.NewEncoder(inv.stdout)
+		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(report) // a write error is Run's to report
+		return ExitOK
+	}
+	tw := tabwriter.NewWriter(inv.stdout, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "RULE\tRUNG\tKIND\tDEFAULT\tSUMMARY")
+	for _, r := range rules {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.Rung, r.Kind(), r.Default, r.Summary)
+	}
+	_ = tw.Flush()
+	return ExitOK
 }

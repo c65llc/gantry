@@ -1,0 +1,57 @@
+# A clean project lints with no findings and prints the tally.
+exec gantry lint
+stdout '^schema ruling-cell-blank: examined 1, findings 0$'
+stdout '^evidence evidence-not-lfs: examined 0, findings 0 \(skipped: evidence rules land in plan 3\)$'
+stdout '^0 errors, 0 warnings, 0 infos$'
+! stderr .
+
+exec gantry lint --json
+stdout '"rule": "ruling-cell-blank"'
+
+# A blank cell is an error.
+cp blank.md docs/design/rulings/tab-bar.md
+exits 1 gantry lint
+stdout '^docs/design/rulings/tab-bar.md:8: error ruling-cell-blank: '
+stdout '^schema ruling-cell-blank: examined 1, findings 1$'
+
+exits 1 gantry lint --format github
+stdout '^::error file=docs/design/rulings/tab-bar.md,line=8,title=ruling-cell-blank::'
+
+# --base is not wired yet.
+exits 2 gantry lint --base main
+stderr '--base lands in a later build'
+
+exec gantry rules
+stdout '^ruling-cell-blank +schema +correctness +error '
+
+-- gantry.yaml --
+version: 1
+platforms:
+  web: {}
+  ios: {}
+-- docs/design/rulings/tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: w
+  ios: i
+assertions:
+  - {kind: ui-test, ref: T.a, platform: ios}
+---
+Body.
+-- blank.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: w
+  ios: ""
+assertions:
+  - {kind: ui-test, ref: T.a, platform: ios}
+---
+Body.

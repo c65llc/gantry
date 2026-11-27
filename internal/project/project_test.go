@@ -356,3 +356,15 @@ func TestLoadFromFstest(t *testing.T) {
 	assert.Empty(t, ds)
 	assert.Len(t, p.Rulings, 1)
 }
+
+func TestLoadKeepsEveryPass(t *testing.T) {
+	m := base()
+	m["docs/design/passes/001-again/pass.md"] = []byte(roundSrc)
+	p, ds, err := Load(m)
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	require.Len(t, p.PassList, 2, "a duplicate id stays in PassList")
+	assert.Equal(t, "docs/design/passes/001-again/pass.md", p.PassList[0].File)
+	assert.Equal(t, "docs/design/passes/001-first/pass.md", p.PassList[1].File)
+	assert.Equal(t, "docs/design/passes/001-again/pass.md", p.Passes["001"].File, "the map keeps the first")
+}

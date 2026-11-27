@@ -36,8 +36,10 @@ type WriteFS interface {
 // Project is a loaded project. Every map is non-nil and Manifest is never
 // nil: a missing evidence/manifest.yaml is an empty manifest. Rulings,
 // Defects and Passes are keyed by front-matter id, Primers by the platform
-// the file is named for. A record that failed to parse is absent from its
-// map (its diagnostics say why) but its file is still in RecordFiles. Sources
+// the file is named for; when two files share an id the map keeps the first.
+// PassList holds every pass that parsed, in directory order, duplicates
+// included. A record that failed to parse is absent from its map (its
+// diagnostics say why) but its file is still in RecordFiles. Sources
 // holds the raw bytes of gantry.yaml and every record file, keyed by slash
 // path from the project root.
 type Project struct {
@@ -47,6 +49,7 @@ type Project struct {
 	Defects  map[string]*records.Defect
 	Primers  map[string]*records.Primer
 	Passes   map[string]*records.Pass
+	PassList []*records.Pass
 	Manifest *records.Manifest
 	Siblings Siblings
 	Sources  map[string][]byte
@@ -266,6 +269,7 @@ func (p *Project) loadPasses(content string) ([]diag.Diagnostic, error) {
 		pass, pds := records.ParsePass(name, data)
 		ds = append(ds, pds...)
 		if pass != nil {
+			p.PassList = append(p.PassList, pass)
 			put(p.Passes, pass.ID, pass)
 		}
 	}

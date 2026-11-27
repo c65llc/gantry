@@ -77,7 +77,9 @@ The README.
 		Apps: []string{"edit"}, Platforms: []string{"ios"}, Appearances: []string{"light", "dark"},
 		Rulings: []string{"mobile-tab-bar"}, Defects: []string{"D-0042"},
 		Body: []byte("The README.\n"), File: "passes/037-editor-iphone/pass.md",
+		Lines: p.Lines,
 	}, *p)
+	assert.Equal(t, 5, p.Lines["apps[0]"])
 }
 
 func TestParsePassSchemaViolations(t *testing.T) {
