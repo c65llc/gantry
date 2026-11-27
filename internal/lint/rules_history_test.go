@@ -110,6 +110,28 @@ func TestDefectIDCollisionsGetDistinctFixes(t *testing.T) {
 	assert.Equal(t, "D-0004", got[1].Fix.Replace.Value)
 }
 
+func TestDefectIDCollisionSkipsAnUnloadedFilesNumber(t *testing.T) {
+	base := withDefects("D-0001", "A", "D-0003", "Three on main")
+	head := withDefects("D-0001", "A2")
+	// Neither file loads, but each holds its number by its name.
+	head["docs/design/defects/D-0005.md"] = []byte("---\nid: [\n---\n")
+	base["docs/design/defects/D-0006b.md"] = []byte("---\nid: [\n---\n")
+	got := only(lintFrom(t, head, base, clean()), "defect-id-collision")
+	require.Len(t, got, 1)
+	assert.Equal(t, "D-0007", got[0].Fix.Replace.Value)
+}
+
+func TestSortedDefectsIsNumeric(t *testing.T) {
+	m := withDefects("D-10", "Ten", "D-9", "Nine", "D-2b", "Two b", "D-2", "Two")
+	m["docs/design/defects/D-5_.md"] = titled("D-5_", "Odd")
+	p, _ := load(t, m)
+	var ids []string
+	for _, d := range sortedDefects(p) {
+		ids = append(ids, d.ID)
+	}
+	assert.Equal(t, []string{"D-2", "D-2b", "D-9", "D-10", "D-5_"}, ids)
+}
+
 func TestDefectIDRemoved(t *testing.T) {
 	base := withDefects("D-1", "One", "D-2", "Two")
 	head := withDefects("D-1", "One")

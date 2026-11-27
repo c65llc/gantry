@@ -368,3 +368,13 @@ func TestLoadKeepsEveryPass(t *testing.T) {
 	assert.Equal(t, "docs/design/passes/001-first/pass.md", p.PassList[1].File)
 	assert.Equal(t, "docs/design/passes/001-again/pass.md", p.Passes["001"].File, "the map keeps the first")
 }
+
+func TestDefectNames(t *testing.T) {
+	m := base()
+	m["docs/design/defects/D-0002.md"] = []byte("---\nid: D-0007\ntitle: T\nstatus: open\n---\n")
+	m["docs/design/defects/D-0012b.md"] = []byte("---\nid: [\n---\n")
+	m["docs/design/rulings/D-0099.md"] = []byte("not a defect\n")
+	p, _, err := Load(m)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"D-0001", "D-0002", "D-0007", "D-0012b"}, p.DefectNames())
+}

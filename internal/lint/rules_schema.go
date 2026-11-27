@@ -97,10 +97,12 @@ func sortedRulings(p *project.Project) []*records.Ruling {
 	return out
 }
 
-// sortedDefects returns p's defects sorted by ID.
+// sortedDefects returns p's defects in records.CompareDefectIDs order.
 func sortedDefects(p *project.Project) []*records.Defect {
 	out := make([]*records.Defect, 0, len(p.Defects))
-	for _, id := range slices.Sorted(maps.Keys(p.Defects)) {
+	for _, id := range slices.SortedFunc(maps.Keys(p.Defects), func(a, b string) int {
+		return records.CompareDefectIDs(a, b, p.Config.DefectID)
+	}) {
 		out = append(out, p.Defects[id])
 	}
 	return out

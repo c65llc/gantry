@@ -4,6 +4,7 @@
 package records
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 
@@ -40,4 +41,36 @@ func FormatDefectID(num int, f config.IDFormat) string {
 		n = strings.Repeat("0", pad) + n
 	}
 	return f.Prefix + n
+}
+
+// CompareDefectIDs orders two defect IDs: those that parse by number, then
+// suffix (D-2, D-2b, D-10), then text (D-0002 before D-2); every ID that does
+// not parse after all that do, by text. It is a total order, so sorting by it
+// is stable across any mix of IDs.
+func CompareDefectIDs(a, b string, f config.IDFormat) int {
+	an, as, aok := ParseDefectID(a, f)
+	bn, bs, bok := ParseDefectID(b, f)
+	switch {
+	case aok && bok:
+		return cmp.Or(cmp.Compare(an, bn), cmp.Compare(as, bs), cmp.Compare(a, b))
+	case aok:
+		return -1
+	case bok:
+		return 1
+	}
+	return cmp.Compare(a, b)
+}
+
+// NextDefectNumber is one past the highest number any of names carries (a
+// suffixed D-249b counts as 249), or 1 when none parses. names should hold
+// the loaded IDs and the stems of the defect files, so that a file that did
+// not load still holds its number.
+func NextDefectNumber(names []string, f config.IDFormat) int {
+	most := 0
+	for _, name := range names {
+		if n, _, ok := ParseDefectID(name, f); ok {
+			most = max(most, n)
+		}
+	}
+	return most + 1
 }

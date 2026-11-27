@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -63,6 +64,21 @@ func (p *Project) RecordFiles() []string {
 	out := slices.Clone(p.files)
 	slices.Sort(out)
 	return out
+}
+
+// DefectNames is every defect ID that loaded and the stem of every file in
+// the defects directory, sorted and without duplicates: a file that did not
+// load, or whose id differs from its name, still holds its number.
+func (p *Project) DefectNames() []string {
+	out := slices.Collect(maps.Keys(p.Defects))
+	dir := path.Join(p.Config.Content, "defects")
+	for name := range p.Sources {
+		if stem, ok := strings.CutSuffix(name, ".md"); ok && path.Dir(name) == dir {
+			out = append(out, path.Base(stem))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // Load reads the project at the root of fsys. A missing gantry.yaml returns

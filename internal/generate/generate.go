@@ -107,21 +107,13 @@ func sortedRulings(p *project.Project) []*records.Ruling {
 	return out
 }
 
-// sortedDefects is p's defects by number, then suffix, then ID; an ID that
-// does not parse sorts after those that do.
+// sortedDefects is p's defects in records.CompareDefectIDs order: by
+// number, then suffix, then ID; an ID that does not parse sorts after those
+// that do.
 func sortedDefects(p *project.Project) []*records.Defect {
 	out := slices.Collect(maps.Values(p.Defects))
-	key := func(d *records.Defect) (int, string) {
-		n, suffix, ok := records.ParseDefectID(d.ID, p.Config.DefectID)
-		if !ok {
-			return int(^uint(0) >> 1), ""
-		}
-		return n, suffix
-	}
 	slices.SortFunc(out, func(a, b *records.Defect) int {
-		an, as := key(a)
-		bn, bs := key(b)
-		return cmp.Or(cmp.Compare(an, bn), strings.Compare(as, bs), strings.Compare(a.ID, b.ID))
+		return records.CompareDefectIDs(a.ID, b.ID, p.Config.DefectID)
 	})
 	return out
 }

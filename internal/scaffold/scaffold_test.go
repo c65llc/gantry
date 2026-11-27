@@ -281,6 +281,13 @@ func TestNewDefectNeverOverwrites(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "D-0008", id)
 
+	// An unparsable file whose stem is above every loaded ID holds its
+	// number by its name alone, suffix and all.
+	fsys["docs/design/defects/D-0012b.md"] = []byte("---\nid: [\n---\n")
+	p = load(t, fsys)
+	id, _, _, err = NewDefect(p, DefectOpts{Title: "T"})
+	require.NoError(t, err)
+	assert.Equal(t, "D-0013", id)
 }
 
 func TestNewPassNeverOverwrites(t *testing.T) {

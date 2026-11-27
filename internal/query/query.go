@@ -74,16 +74,12 @@ func All(p *project.Project) []Record {
 	return out
 }
 
-// byID orders two records of one kind by ID. Defects go by parsed number,
-// then suffix (D-2, D-2b, D-10), as generate orders them; an ID that does not
-// parse, and every other kind, goes by text.
+// byID orders two records of one kind by ID. Defects go in
+// records.CompareDefectIDs order, as generate orders them; every other kind
+// goes by text.
 func byID(p *project.Project, a, b Record) int {
 	if a.Kind == Defect && b.Kind == Defect {
-		an, as, aok := records.ParseDefectID(a.ID, p.Config.DefectID)
-		bn, bs, bok := records.ParseDefectID(b.ID, p.Config.DefectID)
-		if aok && bok {
-			return cmp.Or(cmp.Compare(an, bn), cmp.Compare(as, bs), cmp.Compare(a.ID, b.ID))
-		}
+		return records.CompareDefectIDs(a.ID, b.ID, p.Config.DefectID)
 	}
 	return cmp.Compare(a.ID, b.ID)
 }

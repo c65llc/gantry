@@ -198,3 +198,15 @@ func TestQuerySingularListAliases(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"D-1"}, ids(t, got))
 }
+
+func TestQueryDefectOrderIsTotal(t *testing.T) {
+	fsys := project.MemFS{"gantry.yaml": []byte(cfg)}
+	for _, id := range []string{"D-10", "D-5_", "D-9", "D-2b", "D-2"} {
+		fsys["docs/design/defects/"+id+".md"] = []byte("---\nid: " + id + "\ntitle: T\nstatus: open\n---\n")
+	}
+	p, _, err := project.Load(fsys)
+	require.NoError(t, err)
+	got, err := Run(p, "defects")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"D-2", "D-2b", "D-9", "D-10", "D-5_"}, ids(t, got))
+}

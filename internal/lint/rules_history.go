@@ -91,17 +91,10 @@ func loadBaseline(p *project.Project) ([]baseline.Entry, error) {
 	return baseline.Load(p.FS)
 }
 
-// nextDefectNumber is one past the highest defect number in the projects.
+// nextDefectNumber is one past the highest defect number in the projects,
+// counting the files that did not load by their names.
 func nextDefectNumber(p, base *project.Project) int {
-	most := 0
-	for _, proj := range []*project.Project{p, base} {
-		for id := range proj.Defects {
-			if n, _, ok := records.ParseDefectID(id, p.Config.DefectID); ok {
-				most = max(most, n)
-			}
-		}
-	}
-	return most + 1
+	return records.NextDefectNumber(append(p.DefectNames(), base.DefectNames()...), p.Config.DefectID)
 }
 
 // startedAt reports whether the ancestor (nil is empty) has the defect.

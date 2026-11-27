@@ -83,21 +83,8 @@ func NewDefect(p *project.Project, o DefectOpts) (id, file string, data []byte, 
 	}
 	// A file that did not parse, or whose id differs from its name, still
 	// holds its number, so the next file is never one that exists.
-	dir := path.Join(p.Config.Content, "defects")
-	taken := slices.Collect(maps.Keys(p.Defects))
-	for name := range p.Sources {
-		if stem, ok := strings.CutSuffix(name, ".md"); ok && path.Dir(name) == dir {
-			taken = append(taken, path.Base(stem))
-		}
-	}
-	next := 1
-	for _, existing := range taken {
-		if n, _, ok := records.ParseDefectID(existing, p.Config.DefectID); ok && n >= next {
-			next = n + 1
-		}
-	}
-	id = records.FormatDefectID(next, p.Config.DefectID)
-	file = path.Join(dir, id+".md")
+	id = records.FormatDefectID(records.NextDefectNumber(p.DefectNames(), p.Config.DefectID), p.Config.DefectID)
+	file = path.Join(p.Config.Content, "defects", id+".md")
 	front := mapping("id", str(id), "title", str(o.Title))
 	addList(front, "platforms", o.Platforms)
 	addList(front, "apps", o.Apps)
