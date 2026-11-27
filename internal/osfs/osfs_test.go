@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/internal/project"
 )
 
 // sandbox returns a root directory and a sibling directory outside it.
@@ -289,4 +291,48 @@ func TestWriteFileAtReadOnlyDirectory(t *testing.T) {
 	ro := filepath.Join(root, "ro")
 	require.NoError(t, os.Mkdir(ro, 0o500)) //nolint:gosec // G301: a read-only directory
 	require.ErrorIs(t, WriteFileAt(filepath.Join(ro, "x.svg"), []byte("x")), fs.ErrPermission)
+}
+
+func TestFindRoot(t *testing.T) {
+	base := t.TempDir()
+	proj := filepath.Join(base, "proj")
+	deep := filepath.Join(proj, "a", "b")
+	require.NoError(t, os.MkdirAll(deep, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(proj, "gantry.yaml"), []byte("version: 1\n"), 0o600))
+	// A directory named gantry.yaml does not count.
+	require.NoError(t, os.Mkdir(filepath.Join(proj, "a", "gantry.yaml"), 0o750))
+
+	got, err := FindRoot(deep)
+	require.NoError(t, err)
+	assert.Equal(t, proj, got)
+
+	got, err = FindRoot(proj)
+	require.NoError(t, err)
+	assert.Equal(t, proj, got)
+
+	require.NoError(t, os.Mkdir(filepath.Join(base, "elsewhere"), 0o750))
+	_, err = FindRoot(filepath.Join(base, "elsewhere"))
+	require.ErrorIs(t, err, project.ErrNoProject)
+
+	t.Chdir(deep)
+	got, err = FindRoot(".")
+	require.NoError(t, err)
+	gotReal, err := filepath.EvalSymlinks(got)
+	require.NoError(t, err)
+	projReal, err := filepath.EvalSymlinks(proj)
+	require.NoError(t, err)
+	assert.Equal(t, projReal, gotReal)
+}
+
+func TestFindRootStatError(t *testing.T) {
+	base := t.TempDir()
+	file := filepath.Join(base, "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	_, err := FindRoot(file)
+	require.EqualError(t, err, file+" is not a directory")
+	require.NotErrorIs(t, err, project.ErrNoProject)
+
+	_, err = FindRoot(filepath.Join(base, "missing"))
+	require.ErrorIs(t, err, fs.ErrNotExist, "a missing start is an error, not ErrNoProject")
+	require.NotErrorIs(t, err, project.ErrNoProject)
 }

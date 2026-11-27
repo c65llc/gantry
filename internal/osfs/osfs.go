@@ -13,6 +13,7 @@ package osfs
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -20,6 +21,9 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+
+	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/project"
 )
 
 // Dir is an open directory tree. Create one with Open and Close it when done.
@@ -135,4 +139,36 @@ func WriteFileAt(path string, data []byte) error {
 		_ = os.Remove(tmp)
 	}
 	return err
+}
+
+// FindRoot walks up from start to the first directory holding a gantry.yaml
+// file and returns it. It returns project.ErrNoProject when it reaches the
+// file system root without finding one. A start that does not exist, or is
+// not a directory, is an error on every OS.
+func FindRoot(start string) (string, error) {
+	fi, err := os.Stat(start)
+	if err != nil {
+		return "", err
+	}
+	if !fi.IsDir() {
+		return "", fmt.Errorf("%s is not a directory", start)
+	}
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return "", err
+	}
+	for {
+		fi, err := os.Stat(filepath.Join(dir, config.FileName))
+		switch {
+		case err == nil && !fi.IsDir():
+			return dir, nil
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			return "", fmt.Errorf("looking for %s: %w", config.FileName, err)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", project.ErrNoProject
+		}
+		dir = parent
+	}
 }
