@@ -6,6 +6,7 @@ package records
 import (
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/schema"
+	"github.com/c65llc/gantry/internal/yamlschema"
 )
 
 // PrimerLine is one entry in a primer's "what keeps going wrong" list. The
@@ -13,12 +14,15 @@ import (
 type PrimerLine struct{ ID, Wrong, Right, Reference, Why, Defect string }
 
 // Primer is a platform's primer: free prose in Body, and the structured
-// lines in its front matter.
+// lines in its front matter. Positions maps a YAML path (lines[0].defect) to
+// its line in File.
 type Primer struct {
-	Platform string
-	Lines    []PrimerLine
-	Body     []byte `yaml:"-"`
-	File     string `yaml:"-"`
+	Platform  string
+	Lines     []PrimerLine
+	Body      []byte         `yaml:"-"`
+	BodyLine  int            `yaml:"-"` // the file line Body starts on
+	File      string         `yaml:"-"`
+	Positions map[string]int `yaml:"-"`
 }
 
 // ParsePrimer reads a primer (primers/<platform>.md). The Primer is nil when
@@ -27,7 +31,7 @@ func ParsePrimer(file string, src []byte) (*Primer, []diag.Diagnostic) {
 	doc := loadMarkdown(file, src, schema.Primer())
 	p, ds := decode[Primer](file, doc)
 	if p != nil {
-		p.Body, p.File = doc.body, file
+		p.Body, p.BodyLine, p.File, p.Positions = doc.body, doc.bodyLine, file, yamlschema.Lines(doc.root)
 	}
 	return p, ds
 }

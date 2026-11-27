@@ -62,6 +62,7 @@ type Defect struct {
 	Platforms, Apps, Rulings, Frames          []string
 	Owes                                      []Owe
 	Body                                      []byte         `yaml:"-"`
+	BodyLine                                  int            `yaml:"-"` // the file line Body starts on
 	File                                      string         `yaml:"-"`
 	Lines                                     map[string]int `yaml:"-"`
 }
@@ -72,7 +73,7 @@ func ParseDefect(file string, src []byte) (*Defect, []diag.Diagnostic) {
 	doc := loadMarkdown(file, src, schema.Defect())
 	d, ds := decode[Defect](file, doc)
 	if d != nil {
-		d.Body, d.File, d.Lines = doc.body, file, yamlschema.Lines(doc.root)
+		d.Body, d.BodyLine, d.File, d.Lines = doc.body, doc.bodyLine, file, yamlschema.Lines(doc.root)
 	}
 	return d, ds
 }

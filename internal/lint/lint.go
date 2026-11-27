@@ -91,14 +91,6 @@ const (
 // allRules is every rule, in no particular order; Rules sorts it.
 var allRules = slices.Concat(schemaRules, refsRules, evidenceRules)
 
-// refsRules are the refs rung's rules.
-var refsRules = []Rule{
-	{
-		ID: "sibling-unreadable", Rung: diag.RungRefs, Default: diag.Info,
-		Summary: "starboard.yaml or Starboard's screens.yaml cannot be read, so @screen references go unchecked.",
-	},
-}
-
 // correctness registers a correctness rule on rung.
 func correctness(rung diag.Rung, id, summary string, run func(*project.Project, *Context) ([]diag.Diagnostic, int)) Rule {
 	return Rule{ID: id, Rung: rung, Correctness: true, Default: diag.Error, Summary: summary, Run: run}

@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package lint
+
+import (
+	"bytes"
+	"fmt"
+	"io/fs"
+	"maps"
+	"slices"
+
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/refs"
+)
+
+// refsRules are the refs rung's rules: does every cross-reference resolve.
+var refsRules = []Rule{
+	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence or @screen reference, or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen region its screen lacks.", ruleRefUnresolved),
+	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
+	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),
+	correctness(diag.RungRefs, "unruled-without-stub", "A defect of class unruled cites no ruling with status proposed.", ruleUnruledWithoutStub),
+	correctness(diag.RungRefs, "primer-line-without-defect", "A primer line names no defect, a defect that does not exist, or one whose owes do not name that line.", rulePrimerLineWithoutDefect),
+	correctness(diag.RungRefs, "cell-platform-unknown", "A ruling's cells name a platform that gantry.yaml does not configure.", ruleCellPlatformUnknown),
+	{
+		ID: "ruling-retired-referenced", Rung: diag.RungRefs, Default: diag.Warn, Run: ruleRetiredReferenced,
+		Summary: "A live record cites a ruling that is retired or superseded.",
+	},
+	{
+		ID: "sibling-unchecked", Rung: diag.RungRefs, Default: diag.Info, Run: ruleSiblingUnchecked,
+		Summary: "@screen, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.",
+	},
+	{
+		ID: "sibling-unreadable", Rung: diag.RungRefs, Default: diag.Info,
+		Summary: "starboard.yaml or Starboard's screens.yaml cannot be read, so @screen references go unchecked.",
+	},
+}
+
+// cite is one cross-reference in a record: the reference, where it is
+// written, and whether the record that writes it is live (not a retired or
+// superseded ruling).
+type cite struct {
+	refs.Ref
+	file, path string
+	line       int
+	live       bool
+}
+
+// text is the reference as written.
+func (c cite) text() string {
+	s := "@" + c.Kind + ":" + c.ID
+	if c.Fragment != "" {
+		s += "#" + c.Fragment
+	}
+	return s
+}
+
+// citations returns every cross-reference in p's records: the @kind:id
+// references and bare defect IDs in each body and in a ruling's refs, and the
+// ruling and defect IDs that front matter lists (as ruling and defect
+// references). Records come in ID order, so the result is stable.
+func citations(p *project.Project) []cite {
+	var out []cite
+	prefix := p.Config.DefectID.Prefix
+	body := func(file string, text []byte, bodyLine int, live bool) {
+		for _, r := range refs.Find(text, prefix) {
+			line := bodyLine + bytes.Count(text[:r.Offset], []byte("\n"))
+			out = append(out, cite{Ref: r, file: file, line: line, live: live})
+		}
+	}
+	list := func(kind, file string, ids []string, key string, lines map[string]int, live bool) {
+		for i, id := range ids {
+			at := fmt.Sprintf("%s[%d]", key, i)
+			out = append(out, cite{Ref: refs.Ref{Kind: kind, ID: id}, file: file, path: at, line: lines[at], live: live})
+		}
+	}
+	for _, r := range sortedRulings(p) {
+		live := isLive(r)
+		for i, s := range r.Refs {
+			at := fmt.Sprintf("refs[%d]", i)
+			for _, ref := range refs.Find([]byte(s), prefix) {
+				out = append(out, cite{Ref: ref, file: r.File, path: at, line: r.Lines[at], live: live})
+			}
+		}
+		if r.SupersededBy != "" {
+			out = append(out, cite{Ref: refs.Ref{Kind: "ruling", ID: r.SupersededBy}, file: r.File, path: "supersededBy", line: r.Lines["supersededBy"], live: live})
+		}
+		body(r.File, r.Body, r.BodyLine, live)
+	}
+	for _, d := range sortedDefects(p) {
+		list("ruling", d.File, d.Rulings, "rulings", d.Lines, true)
+		body(d.File, d.Body, d.BodyLine, true)
+	}
+	for _, ps := range p.PassList {
+		list("ruling", ps.File, ps.Rulings, "rulings", ps.Lines, true)
+		list("defect", ps.File, ps.Defects, "defects", ps.Lines, true)
+		body(ps.File, ps.Body, ps.BodyLine, true)
+	}
+	for _, pr := range sortedPrimers(p) {
+		body(pr.File, pr.Body, pr.BodyLine, true)
+	}
+	return out
+}
+
+// isLive reports whether a ruling is neither retired nor superseded.
+func isLive(r *records.Ruling) bool { return r.Status != "retired" && r.Status != "superseded" }
+
+// sortedPrimers returns p's primers sorted by platform.
+func sortedPrimers(p *project.Project) []*records.Primer {
+	out := make([]*records.Primer, 0, len(p.Primers))
+	for _, pf := range slices.Sorted(maps.Keys(p.Primers)) {
+		out = append(out, p.Primers[pf])
+	}
+	return out
+}
+
+// Sibling kinds a reference can belong to when it cannot be checked here.
+const (
+	siblingNone = iota
+	siblingStarboard
+	siblingAirframe
+)
+
+// sibling is which sibling tool owns c's kind.
+func sibling(c cite) int {
+	switch c.Kind {
+	case "screen":
+		return siblingStarboard
+	case "component", "token":
+		return siblingAirframe
+	}
+	return siblingNone
+}
+
+// unchecked reports whether c belongs to a sibling whose references gantry
+// cannot check: no screens registry, or Airframe, which has no reader yet.
+func unchecked(p *project.Project, c cite) bool {
+	switch sibling(c) {
+	case siblingStarboard:
+		return p.Siblings.Screens == nil
+	case siblingAirframe:
+		return true
+	}
+	return false
+}
+
+// missing says what c names that does not exist, or "" when it resolves.
+// Callers pass only references that are not unchecked.
+func missing(p *project.Project, c cite) string {
+	switch c.Kind {
+	case "ruling":
+		if _, ok := p.Rulings[c.ID]; !ok {
+			return "there is no ruling " + c.ID
+		}
+	case "defect":
+		if _, ok := p.Defects[c.ID]; !ok {
+			return "there is no defect " + c.ID
+		}
+	case "pass":
+		if _, ok := p.Passes[c.ID]; !ok {
+			return "there is no pass " + c.ID
+		}
+	case "evidence":
+		if !hasFrame(p, c.ID) {
+			return "there is no frame " + c.ID + " in the evidence manifest"
+		}
+	case "screen":
+		regions, ok := p.Siblings.Screens[c.ID]
+		switch {
+		case !ok:
+			return "there is no screen " + c.ID
+		case c.Fragment != "" && !regions[c.Fragment]:
+			return fmt.Sprintf("screen %s has no region #%s", c.ID, c.Fragment)
+		}
+	}
+	return ""
+}
+
+// hasFrame reports whether the manifest has a frame with this ID.
+func hasFrame(p *project.Project, id string) bool {
+	return slices.ContainsFunc(p.Manifest.Frames, func(f records.Frame) bool { return f.ID == id })
+}
+
+// ruleRefUnresolved reports each reference that checks and fails.
+func ruleRefUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, c := range citations(p) {
+		if unchecked(p, c) {
+			continue
+		}
+		examined++
+		if why := missing(p, c); why != "" {
+			out = append(out, finding("ref-unresolved", c.file, c.path, c.line, c.text()+" does not resolve: "+why))
+		}
+	}
+	return out, examined
+}
+
+// ruleSiblingUnchecked reports, once per sibling, how many references it
+// could not check. It is info: the references are kept, never called clean.
+func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var screens, airframe int
+	for _, c := range citations(p) {
+		if unchecked(p, c) {
+			if sibling(c) == siblingStarboard {
+				screens++
+			} else {
+				airframe++
+			}
+		}
+	}
+	var out []diag.Diagnostic
+	if screens > 0 {
+		why := "no starboard.yaml"
+		if exists(p, "starboard.yaml") {
+			why = "no Starboard screens registry"
+		}
+		out = append(out, finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @screen refs unchecked (%s)", screens, why)))
+	}
+	if airframe > 0 {
+		why := "no airframe.yaml"
+		if p.Siblings.Airframe {
+			why = "airframe reader not available"
+		}
+		out = append(out, finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @component/@token refs unchecked (%s)", airframe, why)))
+	}
+	return out, screens + airframe
+}
+
+// exists reports whether name is a file in the project.
+func exists(p *project.Project, name string) bool {
+	_, err := fs.Stat(p.FS, name)
+	return err == nil
+}
+
+// ruleFrameUnresolved reports each defect frame and amendment evidence entry
+// that is not in the manifest.
+func ruleFrameUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	check := func(file, at string, line int, id string) {
+		examined++
+		if !hasFrame(p, id) {
+			out = append(out, finding("frame-unresolved", file, at, line,
+				fmt.Sprintf("frame %s is not in the evidence manifest", id)))
+		}
+	}
+	for _, r := range sortedRulings(p) {
+		for a, am := range r.Amendments {
+			for i, id := range am.Evidence {
+				at := fmt.Sprintf("amendments[%d].evidence[%d]", a, i)
+				check(r.File, at, r.Lines[at], id)
+			}
+		}
+	}
+	for _, d := range sortedDefects(p) {
+		for i, id := range d.Frames {
+			at := fmt.Sprintf("frames[%d]", i)
+			check(d.File, at, d.Lines[at], id)
+		}
+	}
+	return out, examined
+}
+
+// ruleDefectRulingMissing reports each defect that cites no ruling, unless it
+// is class unruled (which has no ruling yet, and ruleUnruledWithoutStub's own
+// requirement).
+func ruleDefectRulingMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	for _, d := range sortedDefects(p) {
+		if len(d.Rulings) == 0 && d.Class != "unruled" {
+			out = append(out, finding("defect-ruling-missing", d.File, "rulings", d.Lines["id"],
+				"a defect cites the ruling it breaks in rulings; if none exists yet, give it class unruled and a proposed stub ruling"))
+		}
+	}
+	return out, len(p.Defects)
+}
+
+// ruleUnruledWithoutStub reports each unruled defect that cites no proposed
+// ruling.
+func ruleUnruledWithoutStub(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, d := range sortedDefects(p) {
+		if d.Class != "unruled" {
+			continue
+		}
+		examined++
+		hasStub := slices.ContainsFunc(d.Rulings, func(id string) bool {
+			r := p.Rulings[id]
+			return r != nil && r.Status == "proposed"
+		})
+		if !hasStub {
+			out = append(out, finding("unruled-without-stub", d.File, "class", d.Lines["class"],
+				"an unruled defect cites the stub ruling created for it, with status proposed, in rulings"))
+		}
+	}
+	return out, examined
+}
+
+// ruleRetiredReferenced reports each live record's first citation of a
+// retired or superseded ruling.
+func ruleRetiredReferenced(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	seen := map[[2]string]bool{}
+	examined := 0
+	for _, c := range citations(p) {
+		r := p.Rulings[c.ID]
+		if c.Kind != "ruling" || !c.live || c.path == "supersededBy" || r == nil {
+			continue
+		}
+		examined++
+		key := [2]string{c.file, c.ID}
+		if isLive(r) || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, finding("ruling-retired-referenced", c.file, c.path, c.line,
+			fmt.Sprintf("cites ruling %s, which is %s", c.ID, r.Status)))
+	}
+	return out, examined
+}
+
+// rulePrimerLineWithoutDefect reports each primer line that does not name a
+// defect that owes it: the defect must exist, and one of its owes must be
+// this platform's line.
+func rulePrimerLineWithoutDefect(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, pr := range sortedPrimers(p) {
+		for i, l := range pr.Lines {
+			examined++
+			at := fmt.Sprintf("lines[%d]", i)
+			var msg string
+			switch d := p.Defects[l.Defect]; {
+			case l.Defect == "":
+				msg = fmt.Sprintf("primer line %s names no defect; a line is admitted by the defect that owes it", l.ID)
+			case d == nil:
+				at += ".defect"
+				msg = fmt.Sprintf("primer line %s: defect %s does not resolve", l.ID, l.Defect)
+			case !owesLine(d, pr.Platform, l.ID):
+				at += ".defect"
+				msg = fmt.Sprintf("primer line %s: defect %s does not owe %s line %s", l.ID, l.Defect, pr.Platform, l.ID)
+			default:
+				continue
+			}
+			out = append(out, finding("primer-line-without-defect", pr.File, at, pr.Positions[at], msg))
+		}
+	}
+	return out, examined
+}
+
+// owesLine reports whether d owes the primer line on platform.
+func owesLine(d *records.Defect, platform, line string) bool {
+	return slices.ContainsFunc(d.Owes, func(o records.Owe) bool {
+		return o.Kind == "primer" && o.Primer != nil && *o.Primer == records.PrimerRef{Platform: platform, Line: line}
+	})
+}
+
+// ruleCellPlatformUnknown reports each cell of a ruling whose platform
+// gantry.yaml does not configure.
+func ruleCellPlatformUnknown(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, r := range sortedRulings(p) {
+		for _, pf := range slices.Sorted(maps.Keys(r.Cells)) {
+			examined++
+			if _, ok := p.Config.Platforms[pf]; !ok {
+				at := "cells." + pf
+				out = append(out, finding("cell-platform-unknown", r.File, at, r.Lines[at],
+					fmt.Sprintf("%s is not a platform in gantry.yaml", pf)))
+			}
+		}
+	}
+	return out, examined
+}

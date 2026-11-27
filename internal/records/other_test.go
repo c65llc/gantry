@@ -76,7 +76,7 @@ The README.
 		ID: "037", Title: "Editor iPhone", Date: "2026-09-15", Status: "landed",
 		Apps: []string{"edit"}, Platforms: []string{"ios"}, Appearances: []string{"light", "dark"},
 		Rulings: []string{"mobile-tab-bar"}, Defects: []string{"D-0042"},
-		Body: []byte("The README.\n"), File: "passes/037-editor-iphone/pass.md",
+		Body: []byte("The README.\n"), BodyLine: 12, File: "passes/037-editor-iphone/pass.md",
 		Lines: p.Lines,
 	}, *p)
 	assert.Equal(t, 5, p.Lines["apps[0]"])

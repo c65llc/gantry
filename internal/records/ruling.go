@@ -85,6 +85,7 @@ type Ruling struct {
 	Refs                                  []string
 	Amendments                            []Amendment
 	Body                                  []byte
+	BodyLine                              int // the file line Body starts on
 	File                                  string
 	Lines                                 map[string]int
 }
@@ -133,7 +134,7 @@ func ParseRuling(file string, src []byte, profileFields []string) (*Ruling, []di
 	return &Ruling{
 		ID: raw.ID, Noun: raw.Noun, Status: raw.Status, SupersededBy: raw.SupersededBy, Owner: raw.Owner,
 		Apps: raw.Apps, Cells: raw.Cells, Fields: raw.Fields, Assertions: raw.Assertions, Refs: raw.Refs,
-		Amendments: raw.Amendments, Body: doc.body, File: file, Lines: yamlschema.Lines(doc.root),
+		Amendments: raw.Amendments, Body: doc.body, BodyLine: doc.bodyLine, File: file, Lines: yamlschema.Lines(doc.root),
 	}, nil
 }
 

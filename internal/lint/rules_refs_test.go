@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package lint
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/project"
+)
+
+// withBody is cleanRuling with body in place of its prose; the body starts on
+// line 12.
+func withBody(id, body string) string {
+	return strings.Replace(ruling(id, "N "+id), "Body.\n", body, 1)
+}
+
+// defectFile is a formatted defect with extra front-matter lines.
+func defectFile(id, extra, body string) []byte {
+	return []byte("---\nid: " + id + "\ntitle: T\nstatus: open\n" + extra + "---\n" + body)
+}
+
+// starboard adds a Starboard sibling with one screen, trip.timeline, whose
+// layout has a region named add.
+func starboard(m project.MemFS) project.MemFS {
+	m["starboard.yaml"] = []byte("content: docs/flows\n")
+	m["docs/flows/screens.yaml"] = []byte("screens:\n  trip.timeline:\n    layout:\n      - name: add\n")
+	return m
+}
+
+func TestRefUnresolvedInBodies(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar",
+		"fine @ruling:tab-bar and @defect:D-1 and @pass:001\n"+
+			"but @ruling:nope\nand @defect:D-9 plus @pass:002 `@ruling:in-code`\n"))
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "rulings: [tab-bar]\n", "x\n@ruling:gone\n")
+	m["docs/design/passes/001-x/pass.md"] = []byte("---\nid: \"001\"\ntitle: T\ndate: 2026-11-01\nstatus: open\n---\n@ruling:gone2\n")
+	m["docs/design/primers/web.md"] = []byte("---\nplatform: web\nlines: []\n---\n@pass:404\n")
+	res := lintFS(t, m)
+	got := only(res, "ref-unresolved")
+	type f struct {
+		file string
+		line int
+		msg  string
+	}
+	var have []f
+	for _, d := range got {
+		have = append(have, f{d.File, d.Line, d.Message})
+	}
+	assert.ElementsMatch(t, []f{
+		{"docs/design/rulings/tab-bar.md", 13, "@ruling:nope does not resolve: there is no ruling nope"},
+		{"docs/design/rulings/tab-bar.md", 14, "@defect:D-9 does not resolve: there is no defect D-9"},
+		{"docs/design/rulings/tab-bar.md", 14, "@pass:002 does not resolve: there is no pass 002"},
+		{"docs/design/defects/D-1.md", 8, "@ruling:gone does not resolve: there is no ruling gone"},
+		{"docs/design/passes/001-x/pass.md", 7, "@ruling:gone2 does not resolve: there is no ruling gone2"},
+		{"docs/design/primers/web.md", 5, "@pass:404 does not resolve: there is no pass 404"},
+	}, have)
+	assert.Equal(t, diag.Error, got[0].Severity)
+	assert.Greater(t, row(t, res, "ref-unresolved").Examined, 6)
+}
+
+func TestBareDefectIDInBody(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "see D-999 for why\n"))
+	got := only(lintFS(t, m), "ref-unresolved")
+	require.Len(t, got, 1)
+	assert.Equal(t, 12, got[0].Line)
+	assert.Contains(t, got[0].Message, "D-999")
+}
+
+func TestRefUnresolvedFrontMatter(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "assertions:",
+		"refs: [\"@ruling:tab-bar\", \"@ruling:ghost\"]\nsupersededBy: nowhere\nassertions:", 1))
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "rulings: [tab-bar, ghost2]\n", "")
+	m["docs/design/passes/001-x/pass.md"] = []byte("---\nid: \"001\"\ntitle: T\ndate: 2026-11-01\nstatus: open\nrulings: [ghost3]\ndefects: [D-77]\n---\n")
+	got := only(lintFS(t, m), "ref-unresolved")
+	type f struct {
+		file, path string
+		line       int
+	}
+	var have []f
+	for _, d := range got {
+		have = append(have, f{d.File, d.Path, d.Line})
+	}
+	assert.ElementsMatch(t, []f{
+		{"docs/design/rulings/tab-bar.md", "refs[1]", 9},
+		{"docs/design/rulings/tab-bar.md", "supersededBy", 10},
+		{"docs/design/defects/D-1.md", "rulings[1]", 5},
+		{"docs/design/passes/001-x/pass.md", "rulings[0]", 6},
+		{"docs/design/passes/001-x/pass.md", "defects[0]", 7},
+	}, have)
+}
+
+func TestScreenRegionResolves(t *testing.T) {
+	m := starboard(clean())
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar",
+		"ok @screen:trip.timeline and @screen:trip.timeline#add\n"+
+			"bad @screen:trip.timeline#nope and @screen:ghost.screen and @screen:ghost#add\n"))
+	res := lintFS(t, m)
+	got := only(res, "ref-unresolved")
+	require.Len(t, got, 3)
+	assert.Equal(t, 13, got[0].Line)
+	var msgs []string
+	for _, d := range got {
+		msgs = append(msgs, d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@screen:trip.timeline#nope does not resolve: screen trip.timeline has no region #nope",
+		"@screen:ghost.screen does not resolve: there is no screen ghost.screen",
+		"@screen:ghost#add does not resolve: there is no screen ghost",
+	}, msgs)
+	assert.Empty(t, only(res, "sibling-unchecked"), "screens are checked, not unchecked")
+}
+
+func TestSiblingUncheckedIsInfoOnce(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar",
+		"@component:a @component:b @token:c @screen:x.y @screen:x.z#r\n"))
+	res := lintFS(t, m)
+	got := only(res, "sibling-unchecked")
+	require.Len(t, got, 2)
+	assert.Equal(t, "2 @screen refs unchecked (no starboard.yaml)", got[0].Message)
+	assert.Equal(t, "3 @component/@token refs unchecked (no airframe.yaml)", got[1].Message)
+	for _, d := range got {
+		assert.Equal(t, diag.Info, d.Severity)
+		assert.Empty(t, d.File)
+	}
+	assert.Zero(t, res.Errors)
+	assert.Empty(t, only(res, "ref-unresolved"))
+	assert.Equal(t, 5, row(t, res, "sibling-unchecked").Examined)
+}
+
+func TestSiblingUncheckedWithSiblingConfigs(t *testing.T) {
+	m := clean()
+	m["airframe.yaml"] = []byte("version: 1\n")
+	m["starboard.yaml"] = []byte("content: docs/flows\n") // no screens.yaml
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@component:a @token:c @screen:x.y\n"))
+	got := only(lintFS(t, m), "sibling-unchecked")
+	require.Len(t, got, 2)
+	assert.Equal(t, "1 @screen refs unchecked (no Starboard screens registry)", got[0].Message)
+	assert.Equal(t, "2 @component/@token refs unchecked (airframe reader not available)", got[1].Message)
+
+	// No refs, no info.
+	assert.Empty(t, only(lintFS(t, clean()), "sibling-unchecked"))
+}
+
+func TestSiblingUncheckedIsConfigurable(t *testing.T) {
+	m := clean()
+	m["gantry.yaml"] = []byte(cleanConfig + "lint:\n  rules:\n    sibling-unchecked: off\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@component:a\n"))
+	res := lintFS(t, m)
+	assert.Empty(t, only(res, "sibling-unchecked"))
+	assert.Equal(t, "off in lint.rules", row(t, res, "sibling-unchecked").Skipped)
+}
+
+func TestFrameUnresolved(t *testing.T) {
+	m := clean()
+	m["docs/design/evidence/manifest.yaml"] = []byte("frames:\n  - id: f-1\n    sha256: " + strings.Repeat("a", 64) + "\n    mime: image/png\n    platform: web\n    pass: \"001\"\n    bytes: 1\n    width: 1\n    height: 1\n    commit: abc\n")
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "rulings: [tab-bar]\nframes: [f-1, f-2]\n", "@evidence:f-1 @evidence:f-3\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "---\nBody.", "amendments:\n  - date: 2026-11-01\n    summary: S\n    by: the owner\n    change: answer\n    replaces: none\n    evidence: [f-1, f-4]\n---\nBody.", 1))
+	res := lintFS(t, m)
+	require.Empty(t, only(res, "schema-invalid"))
+	got := only(res, "frame-unresolved")
+	require.Len(t, got, 2)
+	assert.Equal(t, "docs/design/defects/D-1.md", got[0].File)
+	assert.Equal(t, "frames[1]", got[0].Path)
+	assert.Equal(t, 6, got[0].Line)
+	assert.Contains(t, got[0].Message, "f-2")
+	assert.Equal(t, "docs/design/rulings/tab-bar.md", got[1].File)
+	assert.Equal(t, "amendments[0].evidence[1]", got[1].Path)
+	assert.Contains(t, got[1].Message, "f-4")
+	// the body @evidence ref is ref-unresolved's, and f-3 is the only miss.
+	ru := only(res, "ref-unresolved")
+	require.Len(t, ru, 1)
+	assert.Contains(t, ru[0].Message, "@evidence:f-3")
+	assert.Equal(t, 4, row(t, res, "frame-unresolved").Examined, "f-1 and f-2 in the defect, f-1 and f-4 in the amendment")
+}
+
+func TestDefectRulingMissing(t *testing.T) {
+	m := clean()
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "", "")
+	m["docs/design/defects/D-2.md"] = defectFile("D-2", "class: unruled\n", "")
+	m["docs/design/defects/D-3.md"] = defectFile("D-3", "rulings: [tab-bar]\n", "")
+	res := lintFS(t, m)
+	got := only(res, "defect-ruling-missing")
+	require.Len(t, got, 1)
+	assert.Equal(t, "docs/design/defects/D-1.md", got[0].File)
+	assert.Equal(t, 2, got[0].Line)
+	assert.Equal(t, 3, row(t, res, "defect-ruling-missing").Examined)
+}
+
+func TestUnruledWithoutStub(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/stub.md"] = []byte(strings.Replace(ruling("stub", "Stub"), "status: ruled", "status: proposed", 1))
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "class: unruled\n", "")
+	m["docs/design/defects/D-2.md"] = defectFile("D-2", "class: unruled\nrulings: [tab-bar]\n", "")
+	m["docs/design/defects/D-3.md"] = defectFile("D-3", "class: unruled\nrulings: [stub]\n", "")
+	m["docs/design/defects/D-4.md"] = defectFile("D-4", "class: unseen\nrulings: [tab-bar]\n", "")
+	res := lintFS(t, m)
+	got := only(res, "unruled-without-stub")
+	require.Len(t, got, 2)
+	assert.Equal(t, "docs/design/defects/D-1.md", got[0].File)
+	assert.Equal(t, "docs/design/defects/D-2.md", got[1].File)
+	assert.Equal(t, 3, row(t, res, "unruled-without-stub").Examined)
+}
+
+func TestRulingRetiredReferenced(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/old.md"] = []byte(strings.Replace(ruling("old", "Old"), "status: ruled", "status: retired", 1))
+	m["docs/design/rulings/gone.md"] = []byte(strings.Replace(strings.Replace(ruling("gone", "Gone"), "status: ruled", "status: superseded\nsupersededBy: tab-bar", 1), "Body.", "mentions @ruling:old\n", 1))
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "uses @ruling:old twice @ruling:old and @ruling:gone\n"))
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "rulings: [old, tab-bar]\n", "")
+	m["docs/design/passes/001-x/pass.md"] = []byte("---\nid: \"001\"\ntitle: T\ndate: 2026-11-01\nstatus: open\nrulings: [gone]\n---\n")
+	res := lintFS(t, m)
+	got := only(res, "ruling-retired-referenced")
+	type f struct {
+		file string
+		line int
+		msg  string
+	}
+	var have []f
+	for _, d := range got {
+		assert.Equal(t, diag.Warn, d.Severity)
+		have = append(have, f{d.File, d.Line, d.Message})
+	}
+	assert.ElementsMatch(t, []f{
+		{"docs/design/rulings/tab-bar.md", 12, "cites ruling old, which is retired"},
+		{"docs/design/rulings/tab-bar.md", 12, "cites ruling gone, which is superseded"},
+		{"docs/design/defects/D-1.md", 5, "cites ruling old, which is retired"},
+		{"docs/design/passes/001-x/pass.md", 6, "cites ruling gone, which is superseded"},
+	}, have)
+
+	m["gantry.yaml"] = []byte(cleanConfig + "lint:\n  rules:\n    ruling-retired-referenced: off\n")
+	assert.Empty(t, only(lintFS(t, m), "ruling-retired-referenced"))
+}
+
+func TestPrimerLineWithoutDefect(t *testing.T) {
+	m := clean()
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "rulings: [tab-bar]\nowes:\n  - kind: primer\n    ref: {platform: web, line: ok}\n  - kind: primer\n    ref: {platform: ios, line: other}\n", "")
+	m["docs/design/primers/web.md"] = []byte("---\nplatform: web\nlines:\n" +
+		"  - {id: ok, wrong: a, right: b, defect: D-1}\n" +
+		"  - {id: nodefect, wrong: a, right: b}\n" +
+		"  - {id: ghost, wrong: a, right: b, defect: D-9}\n" +
+		"  - {id: unowed, wrong: a, right: b, defect: D-1}\n" +
+		"  - {id: other, wrong: a, right: b, defect: D-1}\n---\n")
+	res := lintFS(t, m)
+	got := only(res, "primer-line-without-defect")
+	require.Len(t, got, 4)
+	assert.Equal(t, 5, got[0].Line)
+	assert.Equal(t, "lines[1]", got[0].Path)
+	assert.Contains(t, got[0].Message, "nodefect")
+	assert.Contains(t, got[0].Message, "names no defect")
+	assert.Contains(t, got[1].Message, "D-9 does not resolve")
+	assert.Equal(t, "lines[2].defect", got[1].Path)
+	assert.Contains(t, got[2].Message, "D-1 does not owe web line unowed")
+	assert.Contains(t, got[3].Message, "D-1 does not owe web line other")
+	assert.Equal(t, 5, row(t, res, "primer-line-without-defect").Examined)
+}
+
+func TestCellPlatformUnknown(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "  ios: i\n", "  ios: i\n  tv: t\n", 1))
+	res := lintFS(t, m)
+	got := only(res, "cell-platform-unknown")
+	require.Len(t, got, 1)
+	assert.Equal(t, "cells.tv", got[0].Path)
+	assert.Equal(t, 9, got[0].Line)
+	assert.Contains(t, got[0].Message, "tv is not a platform in gantry.yaml")
+	assert.Equal(t, diag.Error, got[0].Severity)
+	assert.Equal(t, 3, row(t, res, "cell-platform-unknown").Examined)
+}
+
+func TestRefsRungRegistered(t *testing.T) {
+	var ids []string
+	for _, r := range Rules() {
+		if r.Rung == diag.RungRefs {
+			ids = append(ids, r.ID)
+		}
+	}
+	assert.Equal(t, []string{
+		"cell-platform-unknown", "defect-ruling-missing", "frame-unresolved", "primer-line-without-defect",
+		"ref-unresolved", "ruling-retired-referenced", "sibling-unchecked", "sibling-unreadable", "unruled-without-stub",
+	}, ids)
+}

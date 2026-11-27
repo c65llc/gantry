@@ -30,7 +30,9 @@ const schemaInvalid = "schema-invalid"
 type document struct {
 	root *yaml.Node
 	body []byte
-	ds   []diag.Diagnostic
+	// bodyLine is the file line the body starts on.
+	bodyLine int
+	ds       []diag.Diagnostic
 }
 
 // ok reports whether the record may be decoded into its struct.
@@ -39,13 +41,13 @@ func (d *document) ok() bool { return len(d.ds) == 0 }
 // loadMarkdown splits a Markdown record, rejects aliases, and validates the
 // front matter against s.
 func loadMarkdown(file string, src []byte, s *jsonschema.Schema) *document {
-	root, body, _, err := frontmatter.Split(src)
+	root, body, bodyLine, err := frontmatter.Split(src)
 	if err != nil {
 		var fe *frontmatter.Error
 		errors.As(err, &fe) // Split only returns *Error
 		return &document{ds: []diag.Diagnostic{yamlschema.Problem(fe.Rule, file, fe.Line, "", fe.Msg)}}
 	}
-	d := &document{root: root, body: body}
+	d := &document{root: root, body: body, bodyLine: bodyLine}
 	if d.ds = aliases(file, root); len(d.ds) > 0 {
 		return d
 	}

@@ -16,6 +16,7 @@ type Pass struct {
 	ID, Title, Date, Status                        string
 	Apps, Platforms, Appearances, Rulings, Defects []string
 	Body                                           []byte         `yaml:"-"`
+	BodyLine                                       int            `yaml:"-"` // the file line Body starts on
 	File                                           string         `yaml:"-"`
 	Lines                                          map[string]int `yaml:"-"`
 }
@@ -25,7 +26,7 @@ func ParsePass(file string, src []byte) (*Pass, []diag.Diagnostic) {
 	doc := loadMarkdown(file, src, schema.Pass())
 	p, ds := decode[Pass](file, doc)
 	if p != nil {
-		p.Body, p.File, p.Lines = doc.body, file, yamlschema.Lines(doc.root)
+		p.Body, p.BodyLine, p.File, p.Lines = doc.body, doc.bodyLine, file, yamlschema.Lines(doc.root)
 	}
 	return p, ds
 }
