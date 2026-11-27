@@ -52,6 +52,15 @@ var Commands = []Command{
 		},
 	},
 	{
+		Name:    "sweep",
+		Summary: "Run the project's gates and fail on any that finds something, reads nothing or cannot prove itself.",
+		Flags: []Flag{
+			{Name: "gate", Arg: "ID", Repeat: true, Summary: "run only this gate (default: every gate, in ID order)"},
+			{Name: "json", Summary: "print the report as versioned JSON (the same as --format json)"},
+			{Name: "format", Arg: "text|json|github", Summary: "print the report as text (the default), json, or github annotations and a summary table"},
+		},
+	},
+	{
 		Name:    "generate",
 		Summary: "Write the generated ledger, defects and per-platform pages.",
 		Flags: []Flag{
@@ -119,6 +128,7 @@ var handlers = map[string]func(*invocation) int{
 	"version":    runVersion,
 	"fmt":        runFmt,
 	"lint":       runLint,
+	"sweep":      runSweep,
 	"generate":   runGenerate,
 	"rules":      runRules,
 	"init":       runInit,
@@ -274,16 +284,9 @@ func runLint(inv *invocation) int {
 	if !inv.noArgs() {
 		return ExitUsage
 	}
-	form := inv.value("format")
-	switch {
-	case *inv.bools["json"] && form != "" && form != "json":
-		return inv.usageError("--json and --format %s disagree", form)
-	case *inv.bools["json"]:
-		form = "json"
-	case form == "":
-		form = "text"
-	case form != "text" && form != "json" && form != "github":
-		return inv.usageError("--format must be text, json or github, not %s", form)
+	form, status := inv.reportForm()
+	if status != ExitOK {
+		return status
 	}
 	update := *inv.bools["update-baseline"]
 	if update && inv.value("base") != "" {
@@ -306,6 +309,36 @@ func runLint(inv *invocation) int {
 		base = gitBase(root, ref)
 	}
 	return lintProject(dir, form, *inv.bools["strict"], base, inv.stdout, inv.stderr)
+}
+
+// reportForm is the report format the --json and --format flags ask for:
+// text, json or github. A usage error is reported, and its status returned.
+func (inv *invocation) reportForm() (string, int) {
+	form := inv.value("format")
+	switch {
+	case *inv.bools["json"] && form != "" && form != "json":
+		return "", inv.usageError("--json and --format %s disagree", form)
+	case *inv.bools["json"]:
+		form = "json"
+	case form == "":
+		form = "text"
+	case form != "text" && form != "json" && form != "github":
+		return "", inv.usageError("--format must be text, json or github, not %s", form)
+	}
+	return form, ExitOK
+}
+
+// writeReport writes ds and the tally in form, as lint and sweep both do.
+func writeReport(stdout io.Writer, form string, ds []diag.Diagnostic, tally []diag.TallyRow, errs, warns, infos int) {
+	switch form {
+	case "json":
+		_ = diag.WriteJSON(stdout, ds, tally) // a write error is Run's to report
+	case "github":
+		diag.WriteGitHub(stdout, ds, tally)
+	default:
+		diag.WriteText(stdout, ds, tally)
+		_, _ = fmt.Fprintf(stdout, "%s, %s, %s\n", plural(errs, "error"), plural(warns, "warning"), plural(infos, "info"))
+	}
 }
 
 // lintProject lints the project in fsys and writes the report to stdout in
@@ -341,16 +374,7 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 		}
 	}
 	res := lint.Run(p, ds, opts)
-	switch form {
-	case "json":
-		_ = diag.WriteJSON(stdout, res.Diagnostics, res.Tally) // a write error is Run's to report
-	case "github":
-		diag.WriteGitHub(stdout, res.Diagnostics, res.Tally)
-	default:
-		diag.WriteText(stdout, res.Diagnostics, res.Tally)
-		_, _ = fmt.Fprintf(stdout, "%s, %s, %s\n",
-			plural(res.Errors, "error"), plural(res.Warnings, "warning"), plural(res.Infos, "info"))
-	}
+	writeReport(stdout, form, res.Diagnostics, res.Tally, res.Errors, res.Warnings, res.Infos)
 	if res.Errors > 0 || (strict && res.Warnings > 0) {
 		return ExitFindings
 	}

@@ -1,0 +1,40 @@
+# sweep runs each gate and judges its report. The clean gate passes; the one
+# that read nothing is refused by name.
+exec gantry sweep --gate good
+stdout '^gates good: examined 5, findings 0$'
+stdout '^0 errors, 0 warnings, 0 infos$'
+
+exits 1 gantry sweep
+stdout 'gate-empty-scan: gate empty: scanned no items'
+stdout '^gates empty: examined 0, findings 2$'
+stdout '^gates good: examined 5, findings 0$'
+stderr 'gate diagnostics stay visible'
+
+exits 1 gantry sweep --json
+stdout '"rule": "gate-empty-scan"'
+
+exits 1 gantry sweep --format github
+stdout '^::error file=gantry.yaml,title=gate-empty-scan::'
+
+exits 2 gantry sweep --gate nope
+stderr 'no gate nope'
+
+exits 2 gantry sweep --json --format github
+exits 2 gantry sweep extra
+
+exec gantry rules
+stdout '^gate-empty-scan +gates +correctness +error '
+stdout '^gate-failed +gates +correctness +error '
+stdout '^gate-selftest-missing +gates +correctness +error '
+
+-- gantry.yaml --
+version: 1
+platforms:
+  web: {}
+gates:
+  good: { run: "sh good.sh", checks: [one] }
+  empty: { run: "sh empty.sh; echo 'gate diagnostics stay visible' >&2", checks: [one] }
+-- good.sh --
+echo '{"gate":"good","checks":[{"id":"one","scanned":5}],"selftest":{"flagged":1,"ignored":1,"ok":true},"scanned":{"files":2,"items":5}}'
+-- empty.sh --
+echo '{"gate":"empty","checks":[{"id":"one","scanned":0}],"selftest":{"flagged":1,"ignored":1,"ok":true},"scanned":{"files":0,"items":0}}'

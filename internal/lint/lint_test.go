@@ -317,3 +317,12 @@ func TestUnregisteredLoadDiagnosticPassesThrough(t *testing.T) {
 	assert.Equal(t, 1, res.Warnings)
 	assert.Empty(t, res.Tally)
 }
+
+func TestGateRulesReportedSkipped(t *testing.T) {
+	res := lintFS(t, clean())
+	for _, id := range []string{"gate-empty-scan", "gate-failed", "gate-selftest-missing"} {
+		r := row(t, res, id)
+		assert.Equal(t, diag.RungGates, r.Rung, id)
+		assert.Equal(t, "run by gantry sweep", r.Skipped, id)
+	}
+}

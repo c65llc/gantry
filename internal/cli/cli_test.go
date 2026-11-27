@@ -431,7 +431,7 @@ func TestRulesCommand(t *testing.T) {
 			skipped++
 		}
 	}
-	assert.Equal(t, 4, skipped)
+	assert.Equal(t, 7, skipped, "the four evidence rules and the three gate rules")
 
 	code, _, _ = run("rules", "extra")
 	assert.Equal(t, ExitUsage, code)
