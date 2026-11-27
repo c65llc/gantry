@@ -61,7 +61,7 @@ var (
 		sep:    ".",
 	}
 	typescript = lang{
-		scopes: []*regexp.Regexp{regexp.MustCompile("(?:^|[^.\\w])describe\\(\\s*(?:'([^'\\n]+)'|\"([^\"\\n]+)\"|`([^`\\n]+)`)")},
+		scopes: []*regexp.Regexp{regexp.MustCompile("\\bdescribe\\(\\s*(?:'([^'\\n]+)'|\"([^\"\\n]+)\"|`([^`\\n]+)`)")},
 		tests:  []*regexp.Regexp{regexp.MustCompile("(?:^|[^.\\w])(?:it|test)\\(\\s*(?:'([^'\\n]+)'|\"([^\"\\n]+)\"|`([^`\\n]+)`)")},
 		sep:    " › ",
 	}
@@ -140,8 +140,8 @@ func (l *lang) scan(src string) []string {
 	var scopes []scope
 	for _, re := range l.scopes {
 		for _, m := range re.FindAllStringSubmatchIndex(src, -1) {
-			if name, _ := firstGroup(src, m); name != "" && !notScopes[name] {
-				scopes = append(scopes, scope{off: m[0], indent: indentAt(src, m[0]), name: name})
+			if name, at := firstGroup(src, m); name != "" && !notScopes[name] {
+				scopes = append(scopes, scope{off: at, indent: indentAt(src, at), name: name})
 			}
 		}
 	}

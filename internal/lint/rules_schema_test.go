@@ -115,17 +115,17 @@ func TestRulingFieldMissing(t *testing.T) {
 	m["docs/design/rulings/stub.md"] = []byte("---\nid: stub\nstatus: proposed\n---\n")
 	res := lintFS(t, m)
 	fm := only(res, "ruling-field-missing")
-	require.Len(t, fm, 8)
-	for _, d := range fm[:5] {
+	require.Len(t, fm, 6)
+	for _, d := range fm[:4] {
 		assert.Equal(t, "docs/design/rulings/bare.md", d.File)
 	}
-	assert.Equal(t, []string{"assertion", "cells", "noun", "owner", "touch"}, paths(fm[:5]))
-	assert.Equal(t, 4, fm[4].Line, "a null profile field is missing, at its key")
-	for _, d := range fm[5:] {
+	assert.Equal(t, []string{"cells", "noun", "owner", "touch"}, paths(fm[:4]))
+	assert.Equal(t, 4, fm[3].Line, "a null profile field is missing, at its key")
+	for _, d := range fm[4:] {
 		assert.Equal(t, "docs/design/rulings/tab-bar.md", d.File)
 	}
-	assert.Equal(t, []string{"assertion", "owner", "noun"}, paths(fm[5:]))
-	assert.Equal(t, 3, fm[7].Line, "a blank noun is missing, at its key")
+	assert.Equal(t, []string{"owner", "noun"}, paths(fm[4:]))
+	assert.Equal(t, 3, fm[5].Line, "a blank noun is missing, at its key")
 	assert.Equal(t, 2, row(t, res, "ruling-field-missing").Examined, "the proposed stub owes nothing")
 }
 

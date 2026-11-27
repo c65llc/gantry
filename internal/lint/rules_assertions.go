@@ -49,7 +49,11 @@ func ruleAssertionMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, in
 		}
 		examined++
 		if len(r.Assertions) == 0 {
-			out = append(out, finding("ruling-assertion-missing", r.File, "assertions", r.Lines["assertions"],
+			line, ok := r.Lines["assertions"]
+			if !ok {
+				line = r.Lines["id"]
+			}
+			out = append(out, finding("ruling-assertion-missing", r.File, "assertions", line,
 				"a ruled ruling needs an assertion: the test, gate check or function that holds it"))
 		}
 	}

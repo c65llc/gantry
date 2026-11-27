@@ -206,17 +206,17 @@ func ruleFieldMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 		}
 		examined++
 		for _, field := range p.Config.RequiredRulingFields {
-			key := field
 			if field == "assertion" {
-				key = "assertions"
+				continue // ruling-assertion-missing owns a missing assertions key
 			}
+			key := field
 			line, present := r.Lines[key]
 			switch key {
 			case "noun":
 				present = present && strings.TrimSpace(r.Noun) != ""
 			case "owner":
 				present = present && strings.TrimSpace(r.Owner) != ""
-			case "cells", "assertions":
+			case "cells":
 			default:
 				if v, ok := r.Fields[key]; ok && v == nil {
 					present = false

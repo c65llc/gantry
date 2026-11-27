@@ -67,6 +67,8 @@ func TestTSDescribeIt(t *testing.T) {
 		assert.True(t, got[want], want)
 	}
 	assert.False(t, got["rail › top level"])
+	pw := build(t, "a.spec.ts", "test.describe('rail', () => {\n  test('places', async () => {})\n})\n")
+	assert.True(t, pw["rail › places"])
 	assert.True(t, build(t, "a.tsx", "it('x', f)")["x"])
 	assert.True(t, build(t, "a.js", "test('y', f)")["y"])
 }

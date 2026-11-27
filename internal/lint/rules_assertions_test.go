@@ -228,3 +228,14 @@ func TestAssertionUnknownKindIgnored(t *testing.T) {
 	assert.Empty(t, got)
 	assert.Equal(t, 1, examined)
 }
+
+// One omission, one finding: a ruled ruling with no assertions key gets
+// ruling-assertion-missing and not ruling-field-missing.
+func TestMissingAssertionsKeyReportedOnce(t *testing.T) {
+	res := lintWithSymbols(t, assertFS(assertConfig, assertRuling("ruled", bothCells, "")))
+	got := only(res, "ruling-assertion-missing")
+	require.Len(t, got, 1)
+	assert.Equal(t, 2, got[0].Line)
+	assert.Empty(t, only(res, "ruling-field-missing"))
+	assert.Equal(t, 1, row(t, res, "ruling-field-missing").Examined)
+}
