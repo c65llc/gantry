@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Package symbols indexes the test declarations in a project's test files, so
+// that lint can prove a ruling's named test still exists. It is a regular
+// expression scan, not a parser: a declaration is found by its shape, and its
+// scope (the class, describe block or module around it) is the nearest
+// preceding scope written at a lower indentation. That approximation is what
+// the spec permits (§7); it can miss a test that is built at run time and
+// can be fooled by a declaration inside a comment or string.
+package symbols
+
+import (
+	"fmt"
+	"io/fs"
+	"maps"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/bmatcuk/doublestar/v4"
+)
+
+// Index maps a platform to the set of test symbols found in its test globs.
+// A platform whose globs match no file has an empty, non-nil set.
+type Index map[string]map[string]bool
+
+// maxFileBytes is the largest file Build reads; a bigger one is not a test
+// file worth scanning and is skipped.
+const maxFileBytes = 2 << 20
+
+// scope is a class, struct, describe block or module: where it starts, how
+// far its line is indented, and its name.
+type scope struct {
+	off, indent int
+	name        string
+}
+
+// lang is how one source language declares scopes and tests.
+type lang struct {
+	scopes []*regexp.Regexp // each has the scope's name in its first non-empty group
+	tests  []*regexp.Regexp // each has the test's name in its first non-empty group
+	sep    string           // joins a scope to a test name
+	chain  bool             // every enclosing scope counts, not just the nearest
+}
+
+var (
+	swift = lang{
+		scopes: []*regexp.Regexp{regexp.MustCompile(`\b(?:class|struct)\s+(\w+)`)},
+		tests: []*regexp.Regexp{
+			regexp.MustCompile(`\bfunc\s+(test\w*)\s*\(`),
+			regexp.MustCompile(`@Test\b[\s\S]*?\bfunc\s+(\w+)`),
+		},
+		sep: ".",
+	}
+	kotlin = lang{
+		scopes: []*regexp.Regexp{regexp.MustCompile(`\bclass\s+(\w+)`)},
+		tests:  []*regexp.Regexp{regexp.MustCompile("@Test\\b[\\s\\S]*?\\bfun\\s+(?:`([^`]+)`|(\\w+))\\s*\\(")},
+		sep:    ".",
+	}
+	typescript = lang{
+		scopes: []*regexp.Regexp{regexp.MustCompile("(?:^|[^.\\w])describe\\(\\s*(?:'([^'\\n]+)'|\"([^\"\\n]+)\"|`([^`\\n]+)`)")},
+		tests:  []*regexp.Regexp{regexp.MustCompile("(?:^|[^.\\w])(?:it|test)\\(\\s*(?:'([^'\\n]+)'|\"([^\"\\n]+)\"|`([^`\\n]+)`)")},
+		sep:    " › ",
+	}
+	csharp = lang{
+		scopes: []*regexp.Regexp{regexp.MustCompile(`\bclass\s+(\w+)`)},
+		tests:  []*regexp.Regexp{regexp.MustCompile(`\[(?:TestMethod|Fact|Theory|Test)\][\s\S]*?\s(\w+)\s*\(`)},
+		sep:    ".",
+	}
+	rust = lang{
+		scopes: []*regexp.Regexp{regexp.MustCompile(`\bmod\s+(\w+)`)},
+		tests:  []*regexp.Regexp{regexp.MustCompile(`#\[test\][\s\S]*?\bfn\s+(\w+)`)},
+		sep:    "::",
+		chain:  true,
+	}
+	// notScopes are keywords that follow class or struct without naming one,
+	// as in Swift's `class func`.
+	notScopes = map[string]bool{"func": true, "var": true, "let": true}
+)
+
+// langs is the language of each source extension.
+var langs = map[string]*lang{
+	".swift": &swift, ".kt": &kotlin,
+	".ts": &typescript, ".tsx": &typescript, ".js": &typescript,
+	".cs": &csharp, ".rs": &rust,
+}
+
+// Build indexes, for each platform, the test files its globs match. Each
+// file is read once however many platforms match it. A file over 2 MiB, one
+// that is not valid UTF-8, one that cannot be read, or one with an extension
+// no language claims is skipped. A malformed glob is an error.
+func Build(fsys fs.FS, platforms map[string][]string) (Index, error) {
+	idx := Index{}
+	cache := map[string][]string{}
+	for _, platform := range slices.Sorted(maps.Keys(platforms)) {
+		set := map[string]bool{}
+		idx[platform] = set
+		for _, glob := range platforms[platform] {
+			files, err := doublestar.Glob(fsys, glob, doublestar.WithFilesOnly())
+			if err != nil {
+				return nil, fmt.Errorf("test glob %q of %s: %w", glob, platform, err)
+			}
+			for _, f := range files {
+				syms, seen := cache[f]
+				if !seen {
+					syms = scanFile(fsys, f)
+					cache[f] = syms
+				}
+				for _, s := range syms {
+					set[s] = true
+				}
+			}
+		}
+	}
+	return idx, nil
+}
+
+// scanFile returns the symbols declared in file f, or nil when f is skipped.
+func scanFile(fsys fs.FS, f string) []string {
+	l := langs[path.Ext(f)]
+	if l == nil {
+		return nil
+	}
+	if info, err := fs.Stat(fsys, f); err != nil || info.Size() > maxFileBytes {
+		return nil
+	}
+	src, err := fs.ReadFile(fsys, f)
+	if err != nil || len(src) > maxFileBytes || !utf8.Valid(src) {
+		return nil
+	}
+	return l.scan(string(src))
+}
+
+// scan returns every test symbol in src: each test's bare name, and, when it
+// sits in a scope, its name qualified by the scope.
+func (l *lang) scan(src string) []string {
+	var scopes []scope
+	for _, re := range l.scopes {
+		for _, m := range re.FindAllStringSubmatchIndex(src, -1) {
+			if name, _ := firstGroup(src, m); name != "" && !notScopes[name] {
+				scopes = append(scopes, scope{off: m[0], indent: indentAt(src, m[0]), name: name})
+			}
+		}
+	}
+	slices.SortFunc(scopes, func(a, b scope) int { return a.off - b.off })
+	var out []string
+	for _, re := range l.tests {
+		for _, m := range re.FindAllStringSubmatchIndex(src, -1) {
+			name, off := firstGroup(src, m)
+			out = append(out, name)
+			if enc := l.enclosing(src, scopes, off); len(enc) > 0 {
+				out = append(out, strings.Join(enc, l.sep)+l.sep+name)
+			}
+		}
+	}
+	return out
+}
+
+// firstGroup is the text and offset of the first non-empty capture group in
+// match m.
+func firstGroup(src string, m []int) (string, int) {
+	for g := 2; g+1 < len(m); g += 2 {
+		if m[g] >= 0 && m[g+1] > m[g] {
+			return src[m[g]:m[g+1]], m[g]
+		}
+	}
+	return "", 0
+}
+
+// enclosing returns the names of the scopes around the declaration at off,
+// outermost first: the nearest preceding scope that is on the same line or
+// less indented, and, for a language whose scopes chain, those around it.
+func (l *lang) enclosing(src string, scopes []scope, off int) []string {
+	lineOf := func(o int) int { return strings.LastIndexByte(src[:o], '\n') }
+	curOff, curIndent := off, indentAt(src, off)
+	var names []string
+	for i := len(scopes) - 1; i >= 0; i-- {
+		s := scopes[i]
+		if s.off >= curOff || (lineOf(s.off) != lineOf(curOff) && s.indent >= curIndent) {
+			continue
+		}
+		names = append([]string{s.name}, names...)
+		if !l.chain {
+			break
+		}
+		curOff, curIndent = s.off, s.indent
+	}
+	return names
+}
+
+// indentAt is how many leading spaces or tabs the line containing off has.
+func indentAt(src string, off int) int {
+	start := strings.LastIndexByte(src[:off], '\n') + 1
+	n := 0
+	for start+n < len(src) && (src[start+n] == ' ' || src[start+n] == '\t') {
+		n++
+	}
+	return n
+}

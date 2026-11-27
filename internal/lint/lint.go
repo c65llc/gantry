@@ -20,6 +20,7 @@ import (
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/symbols"
 	"github.com/c65llc/gantry/internal/yamlschema"
 )
 
@@ -29,6 +30,9 @@ type Context struct {
 	Base *project.Project
 	// Generated is every file generate would write, as Options gives it.
 	Generated map[string][]byte
+	// Symbols is the test-symbol index of every platform's test globs; nil
+	// when the caller built none.
+	Symbols symbols.Index
 }
 
 // Rule is one registered check on one rung. A correctness rule is always an
@@ -63,12 +67,15 @@ func (r Rule) Kind() string {
 // says --base was given, so that a base that could not be loaded is not
 // mistaken for no --base. Generated is the freshly generated output that
 // generated-stale compares against; when it is nil that rule is skipped.
+// Symbols is the test-symbol index that assertion-unresolved resolves
+// against; when it is nil that rule and test-globs-empty are skipped.
 // Strict is for the caller, which treats warnings as failures; it does not
 // change severities.
 type Options struct {
 	Base          *project.Project
 	BaseRequested bool
 	Generated     map[string][]byte
+	Symbols       symbols.Index
 	Strict        bool
 }
 
@@ -89,7 +96,7 @@ const (
 )
 
 // allRules is every rule, in no particular order; Rules sorts it.
-var allRules = slices.Concat(schemaRules, refsRules, evidenceRules)
+var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, evidenceRules)
 
 // correctness registers a correctness rule on rung.
 func correctness(rung diag.Rung, id, summary string, run func(*project.Project, *Context) ([]diag.Diagnostic, int)) Rule {
@@ -148,7 +155,7 @@ func run(p *project.Project, loadDiags []diag.Diagnostic, rules []Rule, opts Opt
 	}
 
 	res := Result{Diagnostics: []diag.Diagnostic{}, Tally: []diag.TallyRow{}}
-	ctx := &Context{Base: opts.Base, Generated: opts.Generated}
+	ctx := &Context{Base: opts.Base, Generated: opts.Generated, Symbols: opts.Symbols}
 	for _, r := range rules {
 		row := diag.TallyRow{Rung: r.Rung, Rule: r.ID, Skipped: skipReason(p, r, opts)}
 		switch {
@@ -214,12 +221,22 @@ func skipReason(p *project.Project, r Rule, opts Options) string {
 // dynamicSkip gives, by rule ID, a reason a rule does not run that depends
 // on the options.
 var dynamicSkip = map[string]func(Options) string{
+	"assertion-unresolved": noSymbols,
+	"test-globs-empty":     noSymbols,
 	"generated-stale": func(o Options) string {
 		if o.Generated == nil {
 			return "generate lands in Task 13"
 		}
 		return ""
 	},
+}
+
+// noSymbols is the skip reason of a rule that needs the test-symbol index.
+func noSymbols(o Options) string {
+	if o.Symbols == nil {
+		return skipNoSymbols
+	}
+	return ""
 }
 
 // severity is r's effective severity in p.

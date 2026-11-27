@@ -11,11 +11,13 @@ import (
 	"io/fs"
 	"text/tabwriter"
 
+	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/symbols"
 	"github.com/c65llc/gantry/internal/version"
 )
 
@@ -169,7 +171,14 @@ func lintProject(fsys fs.FS, form string, strict bool, stdout, stderr io.Writer)
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	res := lint.Run(p, ds, lint.Options{Strict: strict})
+	opts := lint.Options{Strict: strict}
+	if p != nil {
+		if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+			return ExitUsage
+		}
+	}
+	res := lint.Run(p, ds, opts)
 	switch form {
 	case "json":
 		_ = diag.WriteJSON(stdout, res.Diagnostics, res.Tally) // a write error is Run's to report
@@ -184,6 +193,18 @@ func lintProject(fsys fs.FS, form string, strict bool, stdout, stderr io.Writer)
 		return ExitFindings
 	}
 	return ExitOK
+}
+
+// testGlobs is each platform's test globs, with core's under "core".
+func testGlobs(cfg *config.Config) map[string][]string {
+	globs := map[string][]string{}
+	for name, pf := range cfg.Platforms {
+		globs[name] = pf.Tests
+	}
+	if cfg.Core != nil {
+		globs["core"] = cfg.Core.Tests
+	}
+	return globs
 }
 
 // plural is "1 error" or "n errors".

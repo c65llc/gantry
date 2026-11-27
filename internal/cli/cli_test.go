@@ -267,12 +267,17 @@ func TestFmtCommand(t *testing.T) {
 	assert.Equal(t, ExitUsage, code)
 }
 
-const lintConfig = "version: 1\nplatforms:\n  web: {}\n  ios: {}\n"
+const lintConfig = "version: 1\nplatforms:\n  web: {}\n  ios:\n    tests: [\"ios/**/*.swift\"]\ncore:\n  tests: [\"core/**/*.rs\"]\n"
 
-const lintRuling = "---\nid: x\nnoun: X\nstatus: ruled\nowner: split\ncells:\n  web: w\n  ios: i\nassertions:\n  - {kind: ui-test, ref: T, platform: ios}\n---\nBody.\n"
+const lintRuling = "---\nid: x\nnoun: X\nstatus: ruled\nowner: split\ncells:\n  web: \"n/a: none\"\n  ios: i\nassertions:\n  - {kind: ui-test, ref: T.testX, platform: ios}\n---\nBody.\n"
 
 func lintFS() project.MemFS {
-	return project.MemFS{"gantry.yaml": []byte(lintConfig), "docs/design/rulings/x.md": []byte(lintRuling)}
+	return project.MemFS{
+		"gantry.yaml":              []byte(lintConfig),
+		"docs/design/rulings/x.md": []byte(lintRuling),
+		"ios/T.swift":              []byte("class T { func testX() {} }\n"),
+		"core/lib.rs":              []byte("#[test]\nfn t() {}\n"),
+	}
 }
 
 // lintRun runs lintProject over fsys and returns its status and both streams.
@@ -319,6 +324,21 @@ func TestLintStrict(t *testing.T) {
 	assert.Equal(t, ExitFindings, code)
 }
 
+func TestLintBuildsSymbolIndex(t *testing.T) {
+	gone := lintFS()
+	delete(gone, "ios/T.swift")
+	code, out, _ := lintRun(gone, "text", false)
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "docs/design/rulings/x.md:10: error assertion-unresolved: ")
+	assert.Contains(t, out, "info test-globs-empty: ios: no file matches")
+
+	bad := lintFS()
+	bad["gantry.yaml"] = []byte(strings.Replace(lintConfig, "ios/**/*.swift", "[x", 1))
+	code, _, errs := lintRun(bad, "text", false)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, `test glob "[x" of ios`)
+}
+
 func TestLintProjectFailures(t *testing.T) {
 	code, _, errs := lintRun(project.MemFS{}, "text", false)
 	assert.Equal(t, ExitUsage, code)
@@ -335,6 +355,8 @@ func TestLintCommand(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "gantry.yaml"), []byte(lintConfig), 0o600))
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs", "design", "rulings"), 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "docs", "design", "rulings", "x.md"), []byte(lintRuling), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "ios"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ios", "T.swift"), []byte("class T { func testX() {} }\n"), 0o600))
 
 	code, out, _ := run("--dir", dir, "lint")
 	assert.Equal(t, ExitOK, code)

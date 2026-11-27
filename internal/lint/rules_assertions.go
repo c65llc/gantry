@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package lint
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/yamlschema"
+)
+
+// assertionsRules are the assertions rung's rules: does the test, gate check
+// or function a ruling names still exist.
+var assertionsRules = []Rule{
+	correctness(diag.RungAssertions, "ruling-assertion-missing", "A ruling with status ruled has no assertions.", ruleAssertionMissing),
+	correctness(diag.RungAssertions, "assertion-unresolved", "An assertion names a test that is not in its platform's test globs, a gate check the gate does not declare, or core when gantry.yaml configures no core tests.", ruleAssertionUnresolved),
+	{
+		ID: "cell-unasserted", Rung: diag.RungAssertions, Default: diag.Warn, Run: ruleCellUnasserted,
+		Summary: "A ruled ruling has an answer for a platform (not n/a) and no assertion on that platform.",
+	},
+	{
+		ID: "test-globs-empty", Rung: diag.RungAssertions, Default: diag.Info, Run: ruleTestGlobsEmpty,
+		Summary: "A test glob in gantry.yaml matches no file, so an assertion on that platform cannot resolve.",
+	},
+}
+
+// skipNoSymbols is why the rules that need the test-symbol index do not run
+// when the caller built none.
+const skipNoSymbols = "no test-symbol index"
+
+// ruleAssertionMissing reports each ruled ruling that lists no assertion. A
+// proposed stub owes none.
+func ruleAssertionMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, r := range sortedRulings(p) {
+		if r.Status != "ruled" {
+			continue
+		}
+		examined++
+		if len(r.Assertions) == 0 {
+			out = append(out, finding("ruling-assertion-missing", r.File, "assertions", r.Lines["assertions"],
+				"a ruled ruling needs an assertion: the test, gate check or function that holds it"))
+		}
+	}
+	return out, examined
+}
+
+// ruleCellUnasserted warns, for each ruled ruling, of a cell that is not n/a
+// on a platform that none of the ruling's assertions (its own or an
+// amendment's) names.
+func ruleCellUnasserted(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, r := range sortedRulings(p) {
+		if r.Status != "ruled" {
+			continue
+		}
+		asserted := map[string]bool{}
+		for _, a := range allAssertions(r) {
+			asserted[a.Platform] = true
+		}
+		for _, pf := range slices.Sorted(maps.Keys(r.Cells)) {
+			examined++
+			if cellIsNA(r.Cells[pf]) || asserted[pf] {
+				continue
+			}
+			at := "cells." + pf
+			line, ok := r.Lines[at]
+			if !ok {
+				line = r.Lines["cells"]
+			}
+			out = append(out, finding("cell-unasserted", r.File, at, line,
+				fmt.Sprintf("the %s cell has an answer and no assertion names platform %s", pf, pf)))
+		}
+	}
+	return out, examined
+}
+
+// cellIsNA reports whether a cell answers n/a everywhere: its default is n/a
+// and no app overrides it.
+func cellIsNA(c records.Cell) bool {
+	if !strings.HasPrefix(c.Default, "n/a") {
+		return false
+	}
+	for _, v := range c.Apps {
+		if !strings.HasPrefix(v, "n/a") {
+			return false
+		}
+	}
+	return true
+}
+
+// allAssertions is a ruling's assertions followed by each amendment's.
+func allAssertions(r *records.Ruling) []records.Assertion {
+	out := slices.Clone(r.Assertions)
+	for _, am := range r.Amendments {
+		out = append(out, am.Assertions...)
+	}
+	return out
+}
+
+// ruleAssertionUnresolved checks every assertion of every ruling, whatever
+// its status, and of every amendment, against the test-symbol index and the
+// gates in gantry.yaml. A ui-test, unit-test or geometry-fn must be in the
+// index of its own platform: a test that exists only under another
+// platform's globs does not count. An assertion of an unknown kind is
+// schema-invalid's, so it is not examined here.
+func ruleAssertionUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	for _, r := range sortedRulings(p) {
+		check := func(at string, a records.Assertion) {
+			var msg string
+			switch a.Kind {
+			case "ui-test", "unit-test", "geometry-fn":
+				msg = unresolvedTest(p, ctx, a)
+			case "gate-check":
+				msg = unresolvedGateCheck(p, a)
+			default:
+				return
+			}
+			examined++
+			if msg != "" {
+				out = append(out, finding("assertion-unresolved", r.File, at, r.Lines[at], msg))
+			}
+		}
+		for i, a := range r.Assertions {
+			check(fmt.Sprintf("assertions[%d]", i), a)
+		}
+		for n, am := range r.Amendments {
+			for i, a := range am.Assertions {
+				check(fmt.Sprintf("amendments[%d].assertions[%d]", n, i), a)
+			}
+		}
+	}
+	return out, examined
+}
+
+// unresolvedTest is why a test-like assertion does not resolve, or "".
+func unresolvedTest(p *project.Project, ctx *Context, a records.Assertion) string {
+	var tests []string
+	switch pf, ok := p.Config.Platforms[a.Platform]; {
+	case a.Platform == "core":
+		if p.Config.Core == nil {
+			return "no core: tests configured in " + config.FileName
+		}
+		tests = p.Config.Core.Tests
+	case !ok:
+		return fmt.Sprintf("%s is not a configured platform", a.Platform)
+	default:
+		tests = pf.Tests
+	}
+	if len(tests) == 0 {
+		return fmt.Sprintf("%s configures no test globs in %s, so %s cannot resolve", a.Platform, config.FileName, a.Ref)
+	}
+	if ctx.Symbols[a.Platform][a.Ref] {
+		return ""
+	}
+	return fmt.Sprintf("%s %s is not declared in the %s test files (%s)", a.Kind, a.Ref, a.Platform, strings.Join(tests, ", "))
+}
+
+// unresolvedGateCheck is why a gate-check assertion does not resolve, or "".
+func unresolvedGateCheck(p *project.Project, a records.Assertion) string {
+	gate, check, ok := strings.Cut(a.Ref, "#")
+	if !ok || gate == "" || check == "" {
+		return fmt.Sprintf("a gate-check ref is <gate>#<check>, not %q", a.Ref)
+	}
+	g, ok := p.Config.Gates[gate]
+	switch {
+	case !ok:
+		return fmt.Sprintf("there is no gate %s in %s", gate, config.FileName)
+	case !slices.Contains(g.Checks, check):
+		return fmt.Sprintf("gate %s declares no check %s", gate, check)
+	}
+	return ""
+}
+
+// ruleTestGlobsEmpty reports, as info, each test glob of a platform (or
+// core) that matches no file, so an empty scan is never silently clean.
+func ruleTestGlobsEmpty(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	examined := 0
+	var root *yaml.Node
+	check := func(name string, loc []string, tests []string) {
+		for i, glob := range tests {
+			examined++
+			// A malformed glob already failed the index build.
+			if files, _ := doublestar.Glob(p.FS, glob, doublestar.WithFilesOnly()); len(files) > 0 {
+				continue
+			}
+			if root == nil {
+				root, _ = yamlschema.Decode(config.FileName, p.Sources[config.FileName])
+			}
+			_, line := yamlschema.Locate(root, append(slices.Clone(loc), fmt.Sprint(i)))
+			out = append(out, finding("test-globs-empty", config.FileName, fmt.Sprintf("%s[%d]", strings.Join(loc, "."), i), line,
+				fmt.Sprintf("%s: no file matches %q", name, glob)))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Config.Platforms)) {
+		check(name, []string{"platforms", name, "tests"}, p.Config.Platforms[name].Tests)
+	}
+	if p.Config.Core != nil {
+		check("core", []string{"core", "tests"}, p.Config.Core.Tests)
+	}
+	return out, examined
+}

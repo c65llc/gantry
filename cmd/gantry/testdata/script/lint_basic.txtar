@@ -28,7 +28,8 @@ stdout '^ruling-cell-blank +schema +correctness +error '
 version: 1
 platforms:
   web: {}
-  ios: {}
+  ios:
+    tests: ["ios/**/*.swift"]
 -- docs/design/rulings/tab-bar.md --
 ---
 id: tab-bar
@@ -36,12 +37,14 @@ noun: Tab bar
 status: ruled
 owner: split
 cells:
-  web: w
+  web: "n/a: none"
   ios: i
 assertions:
-  - {kind: ui-test, ref: T.a, platform: ios}
+  - {kind: ui-test, ref: T.testA, platform: ios}
 ---
 Body.
+-- ios/T.swift --
+class T { func testA() {} }
 -- blank.md --
 ---
 id: tab-bar
@@ -49,9 +52,9 @@ noun: Tab bar
 status: ruled
 owner: split
 cells:
-  web: w
+  web: "n/a: none"
   ios: ""
 assertions:
-  - {kind: ui-test, ref: T.a, platform: ios}
+  - {kind: ui-test, ref: T.testA, platform: ios}
 ---
 Body.

@@ -25,7 +25,7 @@ noun: Tab bar
 status: ruled
 owner: split
 cells:
-  web: w
+  web: "n/a: web has no tab bar"
   ios: i
 assertions:
   - {kind: ui-test, ref: T.a, platform: ios}
