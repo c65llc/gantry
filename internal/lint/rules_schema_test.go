@@ -70,7 +70,7 @@ func TestNotFormattedCoversEveryRecordKind(t *testing.T) {
 
 func TestGeneratedStale(t *testing.T) {
 	res := lintFS(t, clean())
-	assert.Equal(t, diag.TallyRow{Rung: diag.RungSchema, Rule: "generated-stale", Skipped: "generate lands in Task 13"},
+	assert.Equal(t, diag.TallyRow{Rung: diag.RungSchema, Rule: "generated-stale", Skipped: "no generated output to compare"},
 		row(t, res, "generated-stale"))
 
 	m := clean()
@@ -89,6 +89,23 @@ func TestGeneratedStale(t *testing.T) {
 	assert.Equal(t, "docs/design/generated/missing.md", gs[1].File)
 	assert.Contains(t, gs[1].Message, "missing")
 	assert.Equal(t, diag.TallyRow{Rung: diag.RungSchema, Rule: "generated-stale", Examined: 3, Findings: 2}, row(t, res, "generated-stale"))
+}
+
+func TestGeneratedStaleOrphans(t *testing.T) {
+	m := clean()
+	m["docs/design/generated/ledger.md"] = []byte("x\n")
+	m["docs/design/generated/platforms/gone.md"] = []byte("old\n")
+	m["docs/design/generated/notes.txt"] = []byte("old\n")
+	m["docs/design/elsewhere.md"] = []byte("not generated\n")
+	p, ds := load(t, m)
+	res := Run(p, ds, Options{Generated: map[string][]byte{"docs/design/generated/ledger.md": []byte("x\n")}})
+	gs := only(res, "generated-stale")
+	require.Len(t, gs, 2)
+	assert.Equal(t, "docs/design/generated/notes.txt", gs[0].File)
+	assert.Contains(t, gs[0].Message, "is not written by gantry generate")
+	assert.Equal(t, "docs/design/generated/platforms/gone.md", gs[1].File)
+	assert.Equal(t, "run gantry generate", gs[1].Fix.Description)
+	assert.Equal(t, 3, row(t, res, "generated-stale").Examined)
 }
 
 func TestRulingDuplicateNoun(t *testing.T) {

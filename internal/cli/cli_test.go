@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/project"
 )
 
@@ -280,8 +281,19 @@ func lintFS() project.MemFS {
 	}
 }
 
+// refreshGenerated writes the generated pages of fsys into it, so that a
+// test about another rule does not see generated-stale.
+func refreshGenerated(fsys project.MemFS) {
+	if p, _, err := project.Load(fsys); err == nil && p != nil {
+		for name, data := range generate.All(p) {
+			fsys[name] = data
+		}
+	}
+}
+
 // lintRun runs lintProject over fsys and returns its status and both streams.
 func lintRun(fsys project.MemFS, format string, strict bool) (int, string, string) {
+	refreshGenerated(fsys)
 	var out, errb bytes.Buffer
 	code := lintProject(fsys, format, strict, nil, &out, &errb)
 	return code, out.String(), errb.String()
@@ -359,6 +371,12 @@ func TestLintCommand(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ios", "T.swift"), []byte("class T { func testX() {} }\n"), 0o600))
 
 	code, out, _ := run("--dir", dir, "lint")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "generated-stale")
+	code, out, _ = run("--dir", dir, "generate")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "docs/design/generated/ledger.md\n")
+	code, out, _ = run("--dir", dir, "lint")
 	assert.Equal(t, ExitOK, code)
 	assert.Contains(t, out, "0 errors")
 	code, out, _ = run("--dir", dir, "lint", "--json")

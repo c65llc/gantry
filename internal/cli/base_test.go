@@ -60,23 +60,23 @@ func gitRepo(t *testing.T, files map[string]string) string {
 
 func TestLintBaseCatchesAnUnamendedEdit(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"gantry.yaml": baseConfig, "docs/design/rulings/x.md": baseRuling})
-	code, out, errs := run("--dir", dir, "lint", "--base", "main")
+	code, out, errs := lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitOK, code, out+errs)
 	assert.Contains(t, out, "history ruling-edited-without-amendment: examined 1, findings 0")
 
 	put(t, dir, "docs/design/rulings/x.md", "---\nid: x\nnoun: X\nstatus: ruled\nowner: split\ncells:\n  ios: changed\nassertions:\n  - {kind: ui-test, ref: T.testA, platform: ios}\n---\n")
-	code, out, _ = run("--dir", dir, "lint", "--base", "main")
+	code, out, _ = lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, out, "docs/design/rulings/x.md:6: error ruling-edited-without-amendment: ")
 
-	code, out, _ = run("--dir", dir, "lint", "--base", "main", "--json")
+	code, out, _ = lintIn(dir, "--base", "main", "--json")
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, out, `"rule": "ruling-edited-without-amendment"`)
 }
 
 func TestLintBaseUnavailable(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"gantry.yaml": baseConfig, "docs/design/rulings/x.md": baseRuling})
-	code, out, errs := run("--dir", dir, "lint", "--base", "origin/nope")
+	code, out, errs := lintIn(dir, "--base", "origin/nope")
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, errs, "gantry: cannot read --base origin/nope: ")
 	assert.Contains(t, errs, "fetch-depth: 0")
@@ -88,7 +88,7 @@ func TestLintBaseWithNoProjectAtTheRef(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"README.md": "hi\n"})
 	put(t, dir, "gantry.yaml", baseConfig)
 	put(t, dir, "docs/design/rulings/x.md", baseRuling)
-	code, out, errs := run("--dir", dir, "lint", "--base", "main")
+	code, out, errs := lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitOK, code, out+errs)
 	assert.Contains(t, out, "info base-empty: main has no gantry.yaml that loads")
 	assert.Contains(t, out, "0 errors, 0 warnings, 1 info")
@@ -99,7 +99,7 @@ func TestLintBaseWithABrokenConfigAtTheRef(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"gantry.yaml": "version: [\n"})
 	put(t, dir, "gantry.yaml", baseConfig)
 	put(t, dir, "docs/design/rulings/x.md", baseRuling)
-	code, out, _ := run("--dir", dir, "lint", "--base", "main")
+	code, out, _ := lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitOK, code)
 	assert.Contains(t, out, "info base-empty: ")
 }
@@ -107,7 +107,7 @@ func TestLintBaseWithABrokenConfigAtTheRef(t *testing.T) {
 func TestLintBaseWithNoContentAtTheRef(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"gantry.yaml": baseConfig})
 	put(t, dir, "docs/design/rulings/x.md", baseRuling)
-	code, out, errs := run("--dir", dir, "lint", "--base", "main")
+	code, out, errs := lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitOK, code, out+errs)
 	assert.NotContains(t, out, "base-unavailable")
 	assert.Contains(t, out, "history defect-id-removed: examined 0, findings 0")
@@ -116,7 +116,14 @@ func TestLintBaseWithNoContentAtTheRef(t *testing.T) {
 func TestLintBaseWhenHeadConfigDoesNotLoad(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"gantry.yaml": baseConfig})
 	put(t, dir, "gantry.yaml", "version: [\n")
-	code, out, _ := run("--dir", dir, "lint", "--base", "main")
+	code, out, _ := lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, out, "yaml-syntax")
+}
+
+// lintIn regenerates the pages of the project in dir, so that generated-stale
+// is not what a test sees, then runs `gantry lint` with args.
+func lintIn(dir string, args ...string) (int, string, string) {
+	run("--dir", dir, "generate")
+	return run(append([]string{"--dir", dir, "lint"}, args...)...)
 }

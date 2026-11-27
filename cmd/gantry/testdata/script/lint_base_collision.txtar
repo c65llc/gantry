@@ -5,6 +5,7 @@
 env GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 exec git init -q -b main
+exec gantry generate
 exec git add gantry.yaml docs ios
 exec git commit -q -m fork
 exec git checkout -q -b feature
@@ -23,6 +24,7 @@ cp branch-one.md docs/design/defects/D-0001.md
 exec git add docs
 exec git commit -q -m 'branch work'
 
+exec gantry generate
 exits 1 gantry lint --base main
 stdout 'D-0002.md:2: error defect-id-collision: D-0002 is "Two on main" at the base but "Two on the branch" here'
 stdout 'renumber this defect to D-0003'

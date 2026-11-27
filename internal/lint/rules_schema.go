@@ -15,6 +15,7 @@ import (
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
+	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -150,8 +151,9 @@ func ruleNotFormatted(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 }
 
 // ruleGeneratedStale reports each file in Context.Generated that is missing
-// or differs from what generate would write. A CRLF-only difference is not
-// stale.
+// or differs from what generate would write, and each file under
+// <content>/generated/ that generate would not write (an orphan). A
+// CRLF-only difference is not stale.
 func ruleGeneratedStale(p *project.Project, c *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	for _, name := range slices.Sorted(maps.Keys(c.Generated)) {
@@ -171,7 +173,13 @@ func ruleGeneratedStale(p *project.Project, c *Context) ([]diag.Diagnostic, int)
 		d.Fix = &diag.Fix{Description: "run gantry generate"}
 		out = append(out, d)
 	}
-	return out, len(c.Generated)
+	orphans := generate.Orphans(p, c.Generated)
+	for _, name := range orphans {
+		d := finding("generated-stale", name, "", 0, name+" is not written by gantry generate")
+		d.Fix = &diag.Fix{Description: "run gantry generate"}
+		out = append(out, d)
+	}
+	return out, len(c.Generated) + len(orphans)
 }
 
 // ruleDuplicateNoun reports every ruling whose noun, trimmed and folded to

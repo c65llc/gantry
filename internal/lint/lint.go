@@ -268,7 +268,7 @@ var dynamicSkip = map[string]func(Options) string{
 	},
 	"generated-stale": func(o Options) string {
 		if o.Generated == nil {
-			return "generate lands in Task 13"
+			return "no generated output to compare"
 		}
 		return ""
 	},

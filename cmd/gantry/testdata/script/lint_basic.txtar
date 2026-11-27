@@ -1,4 +1,5 @@
 # A clean project lints with no findings and prints the tally.
+exec gantry generate
 exec gantry lint
 stdout '^schema ruling-cell-blank: examined 1, findings 0$'
 stdout '^evidence evidence-not-lfs: examined 0, findings 0 \(skipped: evidence rules land in plan 3\)$'
@@ -10,6 +11,7 @@ stdout '"rule": "ruling-cell-blank"'
 
 # A blank cell is an error.
 cp blank.md docs/design/rulings/tab-bar.md
+exec gantry generate
 exits 1 gantry lint
 stdout '^docs/design/rulings/tab-bar.md:8: error ruling-cell-blank: '
 stdout '^schema ruling-cell-blank: examined 1, findings 1$'

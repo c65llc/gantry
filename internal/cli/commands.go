@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"slices"
 	"text/tabwriter"
 
 	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
+	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
@@ -47,6 +50,13 @@ var Commands = []Command{
 		},
 	},
 	{
+		Name:    "generate",
+		Summary: "Write the generated ledger, defects and per-platform pages.",
+		Flags: []Flag{
+			{Name: "check", Summary: "write nothing; list the generated files that are stale and exit 1"},
+		},
+	},
+	{
 		Name:    "rules",
 		Summary: "List every lint rule: its ID, rung, kind, default severity and summary.",
 		Flags:   []Flag{{Name: "json", Summary: "print the rules as versioned JSON, each with its documentation page"}},
@@ -55,10 +65,11 @@ var Commands = []Command{
 
 // handlers run each command by name.
 var handlers = map[string]func(*invocation) int{
-	"version": runVersion,
-	"fmt":     runFmt,
-	"lint":    runLint,
-	"rules":   runRules,
+	"version":  runVersion,
+	"fmt":      runFmt,
+	"lint":     runLint,
+	"generate": runGenerate,
+	"rules":    runRules,
 }
 
 func runVersion(inv *invocation) int {
@@ -129,6 +140,74 @@ func formatProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) i
 	return status
 }
 
+// runGenerate generates the pages of the project the command is run in.
+func runGenerate(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return generateProject(dir, *inv.bools["check"], inv.stdout, inv.stderr)
+}
+
+// generateProject writes the generated pages of the project in fsys, and
+// removes the files under generated/ that generate would not write. Each
+// file written (or, with check, found stale: missing, different or orphaned)
+// is listed on stdout, and a removed file as "removed <path>". It returns 0
+// when nothing is stale or everything has been written, 1 when check finds a
+// stale file or gantry.yaml does not load, and 2 when the project cannot be
+// read or written. A CRLF-only difference is current.
+func generateProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) int {
+	p, ds, err := project.Load(fsys)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	case p == nil: // gantry.yaml does not parse
+		diag.WriteText(stderr, ds, nil)
+		return ExitFindings
+	}
+	files := generate.All(p)
+	if files == nil { // the content root is not a valid path
+		diag.WriteText(stderr, ds, nil)
+		return ExitFindings
+	}
+	status := ExitOK
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if have, err := fs.ReadFile(fsys, name); err == nil && format.Equal(have, files[name]) {
+			continue
+		}
+		_, _ = fmt.Fprintln(stdout, name)
+		if check {
+			status = ExitFindings
+		} else if err := fsys.WriteFile(name, files[name]); err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+			return ExitUsage
+		}
+	}
+	for _, name := range generate.Orphans(p, files) {
+		switch {
+		case check:
+			_, _ = fmt.Fprintln(stdout, name)
+			status = ExitFindings
+		default:
+			if err := fsys.Remove(name); err != nil {
+				_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+				return ExitUsage
+			}
+			_, _ = fmt.Fprintf(stdout, "removed %s\n", name)
+		}
+	}
+	return status
+}
+
 // runLint lints the project the command is run in.
 func runLint(inv *invocation) int {
 	if !inv.noArgs() {
@@ -179,6 +258,9 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 		return ExitUsage
 	}
 	opts := lint.Options{Strict: strict, BaseRequested: base != nil}
+	if p != nil {
+		opts.Generated = generate.All(p)
+	}
 	if opts.Baseline, err = baseline.Load(fsys); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage

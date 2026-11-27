@@ -1,5 +1,6 @@
 # An existing backlog is adopted with --update-baseline; CI then blocks only new violations.
 cp blank.md docs/design/rulings/tab-bar.md
+exec gantry generate
 exits 1 gantry lint
 stdout '^schema ruling-cell-blank: examined 1, findings 1$'
 
@@ -21,6 +22,7 @@ cmp .gantry/lint.baseline.json first.json
 
 # A new violation is not in the baseline.
 cp second.md docs/design/rulings/second.md
+exec gantry generate
 exits 1 gantry lint
 stdout '^docs/design/rulings/second.md:'
 stdout '^schema ruling-cell-blank: examined 2, findings 1 \(\+1 baselined\)$'

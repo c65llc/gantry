@@ -97,20 +97,20 @@ func TestLintUpdateBaselineCommand(t *testing.T) {
 	for name, data := range blankFS() {
 		put(t, dir, name, string(data))
 	}
-	code, out, errs := run("--dir", dir, "lint", "--update-baseline")
+	code, out, errs := lintIn(dir, "--update-baseline")
 	assert.Equal(t, ExitOK, code, out+errs)
 	data, err := os.ReadFile(filepath.Join(dir, ".gantry", "lint.baseline.json")) //nolint:gosec // G304: a file in the test's own temp dir
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "ruling-cell-blank")
 
-	code, out, _ = run("--dir", dir, "lint")
+	code, out, _ = lintIn(dir)
 	assert.Equal(t, ExitOK, code)
 	assert.Contains(t, out, "(+1 baselined)")
 
-	code, _, errs = run("--dir", dir, "lint", "--update-baseline", "--base", "main")
+	code, _, errs = lintIn(dir, "--update-baseline", "--base", "main")
 	assert.Equal(t, ExitUsage, code)
 	assert.Contains(t, errs, "--update-baseline")
-	code, _, _ = run("--dir", dir, "lint", "--update-baseline", "extra")
+	code, _, _ = lintIn(dir, "--update-baseline", "extra")
 	assert.Equal(t, ExitUsage, code)
 	code, _, _ = run("--dir", filepath.Join(dir, "missing"), "lint", "--update-baseline")
 	assert.Equal(t, ExitUsage, code)
@@ -118,12 +118,12 @@ func TestLintUpdateBaselineCommand(t *testing.T) {
 
 func TestLintBaseCatchesAGrownBaseline(t *testing.T) {
 	dir := gitRepo(t, map[string]string{"gantry.yaml": baseConfig, "docs/design/rulings/x.md": baseRuling})
-	code, out, errs := run("--dir", dir, "lint", "--base", "main")
+	code, out, errs := lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitOK, code, out+errs)
 	assert.Contains(t, out, "history baseline-grew: examined 0, findings 0")
 
 	put(t, dir, baseline.File, `{"version":1,"entries":[{"rule":"r","file":"a.md","path":"","message":"m"}]}`)
-	code, out, _ = run("--dir", dir, "lint", "--base", "main")
+	code, out, _ = lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, out, ".gantry/lint.baseline.json: error baseline-grew: ")
 
@@ -131,7 +131,7 @@ func TestLintBaseCatchesAGrownBaseline(t *testing.T) {
 	gitIn(t, dir, "add", ".")
 	gitIn(t, dir, "commit", "-q", "-m", "baseline")
 	gitIn(t, dir, "branch", "-f", "main", "HEAD")
-	code, out, _ = run("--dir", dir, "lint", "--base", "main")
+	code, out, _ = lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitOK, code, out)
 	assert.Contains(t, out, "history baseline-grew: examined 1, findings 0")
 }
@@ -141,7 +141,7 @@ func TestLintBaseFirstPRMayCarryABaseline(t *testing.T) {
 	put(t, dir, "gantry.yaml", baseConfig)
 	put(t, dir, "docs/design/rulings/x.md", baseRuling)
 	put(t, dir, baseline.File, `{"version":1,"entries":[{"rule":"r","file":"a.md","path":"","message":"m"}]}`)
-	code, out, errs := run("--dir", dir, "lint", "--base", "main")
+	code, out, errs := lintIn(dir, "--base", "main")
 	assert.Equal(t, ExitOK, code, out+errs)
 	assert.Contains(t, out, "history baseline-grew: examined 0, findings 0 (skipped: base has no gantry project)")
 }
