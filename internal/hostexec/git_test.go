@@ -138,3 +138,38 @@ func TestUntarRejectsBadArchives(t *testing.T) {
 	truncated := buf.Bytes()[:514]
 	require.Error(t, untar(truncated, project.MemFS{}), "a body cut short")
 }
+
+func TestMergeBase(t *testing.T) {
+	dir := repo(t)
+	git(t, dir, "checkout", "-q", "-b", "side", "HEAD~1")
+	write(t, dir, "s.txt", "s")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "side")
+	want, err := MergeBase(dir, "main", "side")
+	require.NoError(t, err)
+	assert.Len(t, want, 40)
+	first, err := MergeBase(dir, "HEAD~1", "side")
+	require.NoError(t, err)
+	assert.Equal(t, want, first)
+
+	_, err = MergeBase(dir, "origin/nope", "side")
+	require.ErrorIs(t, err, ErrRefUnavailable)
+}
+
+func TestMergeBaseUnrelated(t *testing.T) {
+	dir := repo(t)
+	git(t, dir, "checkout", "-q", "--orphan", "other")
+	git(t, dir, "rm", "-rq", "--cached", ".")
+	write(t, dir, "o.txt", "o")
+	git(t, dir, "add", "o.txt")
+	git(t, dir, "commit", "-q", "-m", "orphan")
+	_, err := MergeBase(dir, "main", "other")
+	require.ErrorIs(t, err, ErrNoMergeBase)
+}
+
+func TestMergeBaseNoGit(t *testing.T) {
+	t.Setenv("PATH", "")
+	_, err := MergeBase(t.TempDir(), "a", "b")
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrRefUnavailable)
+}

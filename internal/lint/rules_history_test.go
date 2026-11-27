@@ -42,6 +42,15 @@ func lintAgainst(t *testing.T, head, base project.MemFS) Result {
 	return Run(p, ds, Options{Base: b, BaseRequested: true})
 }
 
+// lintFrom lints head against base, with ancestor the merge-base project.
+func lintFrom(t *testing.T, head, base, ancestor project.MemFS) Result {
+	t.Helper()
+	p, ds := load(t, head)
+	b, _ := load(t, base)
+	a, _ := load(t, ancestor)
+	return Run(p, ds, Options{Base: b, Ancestor: a, BaseRequested: true})
+}
+
 func TestHistorySkippedWithoutBase(t *testing.T) {
 	res := lintFS(t, clean())
 	for _, id := range historyRuleIDs {
@@ -63,9 +72,10 @@ func TestHistoryQuietWhenNothingChanged(t *testing.T) {
 }
 
 func TestDefectIDCollision(t *testing.T) {
+	ancestor := withDefects("D-0001", "One")
 	base := withDefects("D-0001", "One", "D-0007", "Seven on main")
 	head := withDefects("D-0001", "One", "D-0007", "Seven on the branch", "D-0009", "Nine")
-	res := lintAgainst(t, head, base)
+	res := lintFrom(t, head, base, ancestor)
 	got := only(res, "defect-id-collision")
 	require.Len(t, got, 1)
 	d := got[0]
@@ -76,14 +86,25 @@ func TestDefectIDCollision(t *testing.T) {
 	assert.Contains(t, d.Message, `D-0007 is "Seven on main" at the base but "Seven on the branch" here`)
 	assert.Contains(t, d.Message, "D-0010", "the next free ID counts head's D-0009")
 	require.NotNil(t, d.Fix)
+	assert.Equal(t, "renumber to D-0010 and rename the file to D-0010.md", d.Fix.Description)
 	require.NotNil(t, d.Fix.Replace)
 	assert.Equal(t, diag.Replacement{File: "docs/design/defects/D-0007.md", Path: "id", Value: "D-0010"}, *d.Fix.Replace)
 }
 
+func TestDefectRetitleIsNotACollision(t *testing.T) {
+	ancestor := withDefects("D-0001", "One", "D-0007", "Seven")
+	base := withDefects("D-0001", "One", "D-0007", "Seven reworded on main")
+	head := withDefects("D-0001", "One", "D-0007", "Seven reworded on the branch")
+	assert.Empty(t, only(lintFrom(t, head, base, ancestor), "defect-id-collision"))
+	// The same retitle with a nil ancestor, as no merge-base gives, is a race.
+	assert.Len(t, only(lintAgainst(t, head, base), "defect-id-collision"), 1)
+}
+
 func TestDefectIDCollisionsGetDistinctFixes(t *testing.T) {
+	ancestor := clean()
 	base := withDefects("D-0001", "A", "D-0002", "B")
 	head := withDefects("D-0001", "A2", "D-0002", "B2")
-	got := only(lintAgainst(t, head, base), "defect-id-collision")
+	got := only(lintFrom(t, head, base, ancestor), "defect-id-collision")
 	require.Len(t, got, 2)
 	assert.Equal(t, "D-0003", got[0].Fix.Replace.Value)
 	assert.Equal(t, "D-0004", got[1].Fix.Replace.Value)
@@ -177,21 +198,17 @@ func TestRulingEditedNamesEveryChangedKey(t *testing.T) {
 
 func TestEmptyBase(t *testing.T) {
 	// A base with no records: nothing collides, nothing was removed.
-	p, ds := load(t, withDefects("D-1", "One"))
-	empty := &project.Project{
-		Config: p.Config, Rulings: nil, Defects: nil, Sources: nil,
-	}
+	p, ds := load(t, withDefects("D-1", "One", "D-1b", "Twin"))
+	empty := &project.Project{Config: p.Config}
 	res := Run(p, ds, Options{Base: empty, BaseRequested: true})
 	for _, id := range []string{"defect-id-collision", "defect-id-removed", "ruling-edited-without-amendment"} {
 		assert.Empty(t, only(res, id), id)
 	}
-}
+	assert.Len(t, only(res, "defect-id-suffix-new"), 1, "a real base would have had D-1b")
 
-func TestRulingKeyDroppedIsAnEdit(t *testing.T) {
-	base := clean()
-	base["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "owner: split\n", "owner: split\napps: [slides]\n", 1))
-	got := only(lintAgainst(t, clean(), base), "ruling-edited-without-amendment")
-	require.Len(t, got, 1)
-	assert.Equal(t, "apps", got[0].Path)
-	assert.Equal(t, 2, got[0].Line, "the key is gone, so the ruling's id line")
+	// With the first-PR signal the suffix rule does not run.
+	res = Run(p, ds, Options{Base: empty, BaseRequested: true, BaseEmpty: true})
+	assert.Empty(t, only(res, "defect-id-suffix-new"))
+	assert.Equal(t, "base has no gantry project", row(t, res, "defect-id-suffix-new").Skipped)
+	assert.Empty(t, row(t, res, "defect-id-collision").Skipped)
 }

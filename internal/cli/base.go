@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"path"
 
@@ -14,9 +15,18 @@ import (
 	"github.com/c65llc/gantry/internal/records"
 )
 
-// baseLoader loads the --base project for lint. It returns the project, nil
-// when the ref cannot be read, and the diagnostics that say so.
-type baseLoader func(head *project.Project) (*project.Project, []diag.Diagnostic)
+// baseInfo is what loading --base yields: the project at the ref, the
+// project at the merge-base of the ref and HEAD (what the branch started
+// from), whether the base holds no gantry project at all, and the findings.
+type baseInfo struct {
+	Base, Ancestor *project.Project
+	Empty          bool
+	Diags          []diag.Diagnostic
+}
+
+// baseLoader loads the --base projects for lint. Base is nil when the ref
+// cannot be read.
+type baseLoader func(head *project.Project) baseInfo
 
 // Rule IDs the CLI itself reports while loading the base. They are not
 // rules: they say the history rules could not run, or ran against nothing.
@@ -25,32 +35,68 @@ const (
 	ruleBaseEmpty       = "base-empty"
 )
 
-// gitBase loads the project at ref in the git repository at root. A ref that
-// cannot be read is base-unavailable, an error. A ref that holds no loadable
-// gantry.yaml (a new project's first PR) gives an empty base and an info
-// finding, base-empty, so that the history rules have nothing to compare and
-// nothing fails.
+// gitBase loads the project at ref in the git repository at root, and the
+// project at the merge-base of ref and HEAD. A ref that cannot be read is
+// base-unavailable, an error. A ref that holds no loadable gantry.yaml (a new
+// project's first PR) gives an empty base and an info finding, base-empty, so
+// that the history rules have nothing to compare and nothing fails. With no
+// merge-base (unrelated histories) the ancestor is empty.
 func gitBase(root, ref string) baseLoader {
-	return func(head *project.Project) (*project.Project, []diag.Diagnostic) {
-		snap, err := hostexec.Snapshot(root, ref, []string{config.FileName})
+	return func(head *project.Project) baseInfo {
+		base, err := projectAt(root, ref)
 		if err != nil {
-			return nil, unavailable(ref, err)
+			return baseInfo{Diags: unavailable(ref, err)}
 		}
-		cfg, _ := config.Load(snap[config.FileName])
-		if cfg == nil {
-			return emptyBase(head, ref, "has no gantry.yaml that loads")
+		info := baseInfo{Base: base}
+		if base == nil {
+			info.Base, info.Empty = emptyProject(head), true
+			info.Diags = []diag.Diagnostic{{
+				Rule: ruleBaseEmpty, Severity: diag.Info, File: config.FileName,
+				Message: ref + " has no gantry.yaml that loads, so the history rules compared against an empty base",
+			}}
 		}
-		more, err := hostexec.Snapshot(root, ref, []string{path.Clean(cfg.Content)})
+		sha, err := hostexec.MergeBase(root, ref, "HEAD")
+		if errors.Is(err, hostexec.ErrNoMergeBase) {
+			info.Ancestor = emptyProject(head)
+			return info
+		}
 		if err != nil {
-			return nil, unavailable(ref, err)
+			return baseInfo{Diags: unavailable(ref, err)}
 		}
-		for name, data := range more {
-			snap[name] = data
+		anc, err := projectAt(root, sha)
+		if err != nil {
+			return baseInfo{Diags: unavailable(ref, err)}
 		}
-		// The config loaded and the snapshot is memory, so Load cannot fail.
-		base, _, _ := project.Load(snap)
-		return base, nil
+		if anc == nil {
+			anc = emptyProject(head)
+		}
+		info.Ancestor = anc
+		return info
 	}
+}
+
+// projectAt loads the project as it was at ref: gantry.yaml, then the
+// content directory it names. It is nil when there is no gantry.yaml at ref
+// that loads.
+func projectAt(root, ref string) (*project.Project, error) {
+	snap, err := hostexec.Snapshot(root, ref, []string{config.FileName})
+	if err != nil {
+		return nil, err
+	}
+	cfg, _ := config.Load(snap[config.FileName])
+	if cfg == nil {
+		return nil, nil
+	}
+	more, err := hostexec.Snapshot(root, ref, []string{path.Clean(cfg.Content)})
+	if err != nil {
+		return nil, err
+	}
+	for name, data := range more {
+		snap[name] = data
+	}
+	// The config loaded and the snapshot is memory, so Load cannot fail.
+	p, _, _ := project.Load(snap)
+	return p, nil
 }
 
 // unavailable is the base-unavailable finding for a ref git could not read.
@@ -61,10 +107,9 @@ func unavailable(ref string, err error) []diag.Diagnostic {
 	}}
 }
 
-// emptyBase is a project with no records, and the base-empty finding that
-// says why the base is empty.
-func emptyBase(head *project.Project, ref, why string) (*project.Project, []diag.Diagnostic) {
-	empty := &project.Project{
+// emptyProject is a project with no records.
+func emptyProject(head *project.Project) *project.Project {
+	return &project.Project{
 		Config:   head.Config,
 		Rulings:  map[string]*records.Ruling{},
 		Defects:  map[string]*records.Defect{},
@@ -73,10 +118,6 @@ func emptyBase(head *project.Project, ref, why string) (*project.Project, []diag
 		Manifest: &records.Manifest{},
 		Sources:  map[string][]byte{},
 	}
-	return empty, []diag.Diagnostic{{
-		Rule: ruleBaseEmpty, Severity: diag.Info, File: config.FileName,
-		Message: fmt.Sprintf("%s %s, so the history rules compared against an empty base", ref, why),
-	}}
 }
 
 // baseFailed reports whether ds holds the base-unavailable finding.

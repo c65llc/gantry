@@ -171,10 +171,10 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 	}
 	opts := lint.Options{Strict: strict, BaseRequested: base != nil}
 	if p != nil && base != nil {
-		var extra []diag.Diagnostic
-		opts.Base, extra = base(p)
-		ds = append(ds, extra...)
-		if msg, failed := baseFailed(extra); failed {
+		info := base(p)
+		opts.Base, opts.Ancestor, opts.BaseEmpty = info.Base, info.Ancestor, info.Empty
+		ds = append(ds, info.Diags...)
+		if msg, failed := baseFailed(info.Diags); failed {
 			_, _ = fmt.Fprintf(stderr, "gantry: %s\n", msg)
 		}
 	}

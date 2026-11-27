@@ -28,6 +28,9 @@ import (
 type Context struct {
 	// Base is the project at the --base ref; nil when there is no --base.
 	Base *project.Project
+	// Ancestor is the project at the merge-base of --base and HEAD, what the
+	// branch started from; nil is the same as an empty project.
+	Ancestor *project.Project
 	// Generated is every file generate would write, as Options gives it.
 	Generated map[string][]byte
 	// Symbols is the test-symbol index of every platform's test globs; nil
@@ -74,9 +77,13 @@ func (r Rule) Kind() string {
 type Options struct {
 	Base          *project.Project
 	BaseRequested bool
-	Generated     map[string][]byte
-	Symbols       symbols.Index
-	Strict        bool
+	// Ancestor is the project at the merge-base of the base and HEAD.
+	Ancestor *project.Project
+	// BaseEmpty says the base holds no gantry project: a new project's first PR.
+	BaseEmpty bool
+	Generated map[string][]byte
+	Symbols   symbols.Index
+	Strict    bool
 }
 
 // Result is a lint run's sorted diagnostics, one tally row per rule, and
@@ -155,7 +162,7 @@ func run(p *project.Project, loadDiags []diag.Diagnostic, rules []Rule, opts Opt
 	}
 
 	res := Result{Diagnostics: []diag.Diagnostic{}, Tally: []diag.TallyRow{}}
-	ctx := &Context{Base: opts.Base, Generated: opts.Generated, Symbols: opts.Symbols}
+	ctx := &Context{Base: opts.Base, Ancestor: opts.Ancestor, Generated: opts.Generated, Symbols: opts.Symbols}
 	for _, r := range rules {
 		row := diag.TallyRow{Rung: r.Rung, Rule: r.ID, Skipped: skipReason(p, r, opts)}
 		switch {
@@ -224,6 +231,12 @@ var dynamicSkip = map[string]func(Options) string{
 	"assertion-unresolved": noSymbols,
 	"owes-unresolved":      noSymbols,
 	"test-globs-empty":     noSymbols,
+	"defect-id-suffix-new": func(o Options) string {
+		if o.BaseEmpty {
+			return "base has no gantry project"
+		}
+		return ""
+	},
 	"generated-stale": func(o Options) string {
 		if o.Generated == nil {
 			return "generate lands in Task 13"

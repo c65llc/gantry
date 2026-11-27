@@ -23,6 +23,7 @@ exec git add gantry.yaml docs
 exec gantry lint --base first
 stdout 'info base-empty: first has no gantry.yaml that loads'
 stdout '^0 errors, 0 warnings, 1 info$'
+stdout '^history defect-id-suffix-new: examined 0, findings 0 \(skipped: base has no gantry project\)$'
 
 -- gantry.yaml --
 version: 1
@@ -41,5 +42,12 @@ assertions:
   - {kind: ui-test, ref: T.testA, platform: ios}
 ---
 Body.
+-- docs/design/defects/D-0001b.md --
+---
+id: D-0001b
+title: A legacy twin
+rulings: [tab-bar]
+status: open
+---
 -- ios/T.swift --
 class T { func testA() {} }

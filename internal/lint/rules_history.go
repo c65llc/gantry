@@ -45,9 +45,19 @@ func nextDefectNumber(p, base *project.Project) int {
 	return most + 1
 }
 
+// startedAt reports whether the ancestor (nil is empty) has the defect.
+func startedAt(ancestor *project.Project, id string) bool {
+	if ancestor == nil {
+		return false
+	}
+	_, ok := ancestor.Defects[id]
+	return ok
+}
+
 // ruleDefectIDCollision reports a defect whose ID is on both sides with a
-// different title: the parallel-branch race, where two branches each took
-// the next number. The suggested ID is the first free one over both sides,
+// different title, and was not at the merge-base: the parallel-branch race,
+// where two branches each took the next number. An ID the branch started
+// with and retitled is an edit, not a collision. The suggested ID is the first free one over both sides,
 // and a second collision in the same run takes the one after.
 func ruleDefectIDCollision(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
@@ -59,7 +69,7 @@ func ruleDefectIDCollision(p *project.Project, ctx *Context) ([]diag.Diagnostic,
 			continue
 		}
 		examined++
-		if was.Title == d.Title {
+		if startedAt(ctx.Ancestor, d.ID) || was.Title == d.Title {
 			continue
 		}
 		free := records.FormatDefectID(next, p.Config.DefectID)
@@ -68,7 +78,7 @@ func ruleDefectIDCollision(p *project.Project, ctx *Context) ([]diag.Diagnostic,
 			"%s is %q at the base but %q here: another branch took this number; renumber this defect to %s",
 			d.ID, was.Title, d.Title, free))
 		f.Fix = &diag.Fix{
-			Description: "renumber to " + free,
+			Description: fmt.Sprintf("renumber to %s and rename the file to %s.md", free, free),
 			Replace:     &diag.Replacement{File: d.File, Path: "id", Value: free},
 		}
 		out = append(out, f)

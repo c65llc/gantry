@@ -62,6 +62,27 @@ func Snapshot(dir, ref string, paths []string) (project.MemFS, error) {
 	return snap, nil
 }
 
+// ErrNoMergeBase is returned by MergeBase when the two commits share no
+// history.
+var ErrNoMergeBase = errors.New("no merge base")
+
+// MergeBase returns the commit SHA that a and b last had in common, from the
+// repository containing dir. Unrelated histories are ErrNoMergeBase, and a
+// ref git cannot resolve is ErrRefUnavailable.
+func MergeBase(dir, a, b string) (string, error) {
+	out, err := runGit(dir, "merge-base", a, b)
+	var ge *gitError
+	switch {
+	case errors.As(err, &ge) && strings.TrimSpace(ge.stderr) == "":
+		return "", ErrNoMergeBase
+	case errors.As(err, &ge):
+		return "", &refError{err.Error()}
+	case err != nil:
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // gitError is git exiting non-zero; stderr is what it said.
 type gitError struct {
 	args   string

@@ -1,0 +1,88 @@
+# Two branches that each add the same defect ID collide; a retitle of an ID
+# the branch started with does not.
+[!exec:git] skip
+
+env GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+exec git init -q -b main
+exec git add gantry.yaml docs ios
+exec git commit -q -m fork
+exec git checkout -q -b feature
+
+# main moves on: it adds D-0002 and rewords D-0001.
+exec git checkout -q main
+cp main-two.md docs/design/defects/D-0002.md
+cp main-one.md docs/design/defects/D-0001.md
+exec git add docs
+exec git commit -q -m 'main work'
+
+# The branch adds its own D-0002 and rewords D-0001 differently.
+exec git checkout -q feature
+cp branch-two.md docs/design/defects/D-0002.md
+cp branch-one.md docs/design/defects/D-0001.md
+exec git add docs
+exec git commit -q -m 'branch work'
+
+exits 1 gantry lint --base main
+stdout 'D-0002.md:2: error defect-id-collision: D-0002 is "Two on main" at the base but "Two on the branch" here'
+stdout 'renumber this defect to D-0003'
+! stdout 'D-0001.md.*defect-id-collision'
+stdout '^history defect-id-collision: examined 2, findings 1$'
+
+exits 1 gantry lint --base main --json
+stdout '"description": "renumber to D-0003 and rename the file to D-0003.md"'
+
+-- gantry.yaml --
+version: 1
+platforms:
+  ios:
+    tests: ["ios/**/*.swift"]
+-- docs/design/defects/D-0001.md --
+---
+id: D-0001
+title: One
+rulings: [tab-bar]
+status: open
+---
+-- main-one.md --
+---
+id: D-0001
+title: One on main
+rulings: [tab-bar]
+status: open
+---
+-- branch-one.md --
+---
+id: D-0001
+title: One on the branch
+rulings: [tab-bar]
+status: open
+---
+-- main-two.md --
+---
+id: D-0002
+title: Two on main
+rulings: [tab-bar]
+status: open
+---
+-- branch-two.md --
+---
+id: D-0002
+title: Two on the branch
+rulings: [tab-bar]
+status: open
+---
+-- docs/design/rulings/tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  ios: i
+assertions:
+  - {kind: ui-test, ref: T.testA, platform: ios}
+---
+Body.
+-- ios/T.swift --
+class T { func testA() {} }
