@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package query
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/internal/project"
+)
+
+const cfg = "version: 1\nplatforms:\n  web: {}\n  ios: {}\n"
+
+func fixture(t *testing.T) *project.Project {
+	t.Helper()
+	fsys := project.MemFS{
+		"gantry.yaml":                          []byte(cfg),
+		"docs/design/rulings/tab-bar.md":       []byte("---\nid: tab-bar\nnoun: Tab bar\nstatus: ruled\nowner: split\ncells:\n  web: w\n  ios: i\nrefs: [\"@defect:D-2\"]\namendments:\n  - {date: 2026-11-27, summary: s, pass: \"001\", replaces: {ruling: old, pass: \"001\"}, evidence: [f-a]}\n---\nSee D-1 and @pass:001.\n"),
+		"docs/design/rulings/old.md":           []byte("---\nid: old\nnoun: Old\nstatus: retired\nsupersededBy: tab-bar\n---\n"),
+		"docs/design/defects/D-1.md":           []byte("---\nid: D-1\ntitle: One\nstatus: open\nplatforms: [ios, web]\nseverity: blocking\nrulings: [tab-bar]\nissue: 12\n---\n"),
+		"docs/design/defects/D-2.md":           []byte("---\nid: D-2\ntitle: Two\nstatus: open\nplatforms: [web]\nlegacyDuplicateOf: D-1\n---\n"),
+		"docs/design/defects/D-10.md":          []byte("---\nid: D-10\ntitle: Ten\nstatus: closed\nplatforms: [ios]\nowes:\n  - kind: amendment\n    ref: tab-bar@2026-11-27\n---\n"),
+		"docs/design/passes/001-first/pass.md": []byte("---\nid: \"001\"\ntitle: First\ndate: 2026-11-04\nstatus: open\ndefects: [D-1]\n---\n"),
+		"docs/design/primers/ios.md":           []byte("---\nplatform: ios\nlines:\n  - {id: l1, wrong: a, right: b, defect: D-2}\n---\n"),
+		"docs/design/evidence/manifest.yaml":   []byte("frames:\n  - {id: f-b, sha256: \"aa\", bytes: 1, mime: image/png, platform: ios, pass: \"001\"}\n  - {id: f-a, sha256: \"bb\", bytes: 2, mime: image/png, platform: web}\n"),
+	}
+	p, _, err := project.Load(fsys)
+	require.NoError(t, err)
+	require.NotNil(t, p)
+	return p
+}
+
+func ids(t *testing.T, got []any) []string {
+	t.Helper()
+	var out []string
+	for _, g := range got {
+		out = append(out, g.(map[string]any)["id"].(string))
+	}
+	return out
+}
+
+func TestQueryDefectsOpenIOS(t *testing.T) {
+	got, err := Run(fixture(t), "defects status=open platforms=ios")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"D-1"}, ids(t, got))
+}
+
+func TestQueryKinds(t *testing.T) {
+	p := fixture(t)
+	cases := map[string][]string{
+		"defects":                       {"D-1", "D-10", "D-2"},
+		"defects status=open":           {"D-1", "D-2"},
+		"defects platforms=web":         {"D-1", "D-2"},
+		"defects issue=12":              {"D-1"},
+		"defects rulings=tab-bar":       {"D-1"},
+		"defects status=open nope=x":    nil,
+		"rulings":                       {"old", "tab-bar"},
+		"rulings status=ruled":          {"tab-bar"},
+		"rulings owner=split noun=Nope": nil,
+		"passes":                        {"001"},
+		"passes date=2026-11-04":        {"001"},
+		"frames":                        {"f-a", "f-b"},
+		"frames platform=ios":           {"f-b"},
+		"  defects   status=closed  ":   {"D-10"},
+	}
+	for expr, want := range cases {
+		got, err := Run(p, expr)
+		require.NoError(t, err, expr)
+		assert.Equal(t, want, ids(t, got), expr)
+	}
+}
+
+func TestQueryJSONShape(t *testing.T) {
+	got, err := Run(fixture(t), "passes")
+	require.NoError(t, err)
+	data, err := json.Marshal(got)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"id":"001","title":"First","date":"2026-11-04","status":"open","defects":["D-1"]}]`, string(data))
+}
+
+func TestQueryErrors(t *testing.T) {
+	p := fixture(t)
+	for expr, msg := range map[string]string{
+		"":               "expected a query",
+		"widgets":        "unknown kind widgets",
+		"defects status": "field=value",
+		"defects =open":  "field=value",
+	} {
+		_, err := Run(p, expr)
+		assert.ErrorContains(t, err, msg, expr)
+	}
+}
+
+func TestFind(t *testing.T) {
+	p := fixture(t)
+	for ref, want := range map[string]string{
+		"tab-bar": "ruling:tab-bar", "@ruling:tab-bar": "ruling:tab-bar", "ruling:tab-bar": "ruling:tab-bar",
+		"D-1": "defect:D-1", "@defect:D-1": "defect:D-1", "001": "pass:001", "@pass:001": "pass:001",
+		"f-a": "frame:f-a", "@evidence:f-a": "frame:f-a", "ios": "primer:ios",
+	} {
+		r, ok := Find(p, ref)
+		require.True(t, ok, ref)
+		assert.Equal(t, want, r.Kind+":"+r.ID, ref)
+	}
+	for _, ref := range []string{"nope", "@defect:nope", "@ruling:D-1", "@widget:x"} {
+		_, ok := Find(p, ref)
+		assert.False(t, ok, ref)
+	}
+	r, _ := Find(p, "D-1")
+	assert.Equal(t, "docs/design/defects/D-1.md", r.File)
+	assert.Contains(t, string(r.Source), "title: One")
+	r, _ = Find(p, "tab-bar")
+	assert.Equal(t, "See D-1 and @pass:001.\n", string(r.Body))
+	r, _ = Find(p, "f-a")
+	assert.Equal(t, "docs/design/evidence/manifest.yaml", r.File)
+	assert.Equal(t, "bb", r.Front["sha256"])
+	assert.Contains(t, string(r.Source), "id: f-a")
+}
+
+func TestCitedBy(t *testing.T) {
+	p := fixture(t)
+	keys := func(ref string) []string {
+		r, ok := Find(p, ref)
+		require.True(t, ok, ref)
+		var out []string
+		for _, c := range CitedBy(p, r) {
+			out = append(out, c.Kind+":"+c.ID)
+		}
+		return out
+	}
+	// A defect is cited by a ruling's body and refs, a pass's defects and a primer line.
+	assert.Equal(t, []string{"defect:D-2", "pass:001", "ruling:tab-bar"}, keys("D-1"))
+	assert.Equal(t, []string{"primer:ios", "ruling:tab-bar"}, keys("D-2"))
+	// A ruling is cited by a defect's rulings and by an amendment owe.
+	assert.Equal(t, []string{"defect:D-1", "defect:D-10", "ruling:old"}, keys("tab-bar"))
+	assert.Equal(t, []string{"ruling:tab-bar"}, keys("old"), "a replaced ruling is cited by the amendment that replaces it")
+	// A pass is cited by its frames and by a body ref.
+	assert.Equal(t, []string{"frame:f-b", "ruling:tab-bar"}, keys("001"))
+	assert.Equal(t, []string{"ruling:tab-bar"}, keys("f-a"))
+}
+
+func TestNoManifest(t *testing.T) {
+	p, _, err := project.Load(project.MemFS{"gantry.yaml": []byte(cfg)})
+	require.NoError(t, err)
+	got, err := Run(p, "frames")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.NotNil(t, got, "an empty result is an empty list, not null")
+}

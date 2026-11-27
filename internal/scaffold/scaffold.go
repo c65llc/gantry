@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Package scaffold writes records without hand-editing YAML: new rulings,
+// defects and passes, an amendment appended to a ruling, and a defect
+// closed with the owes that discharge it. Every function returns the file's
+// project-relative path and its canonical bytes (they have been through
+// format.File) and writes nothing: the caller writes, then re-lints. None
+// reads the clock; a date is the caller's to supply.
+package scaffold
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/c65llc/gantry/internal/format"
+	"github.com/c65llc/gantry/internal/frontmatter"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
+)
+
+var (
+	kebab        = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	assertKinds  = []string{"ui-test", "unit-test", "gate-check", "geometry-fn"}
+	assertGrammr = "assertion:<kind>:<platform>:<symbol>"
+)
+
+// NewRuling is the stub of a ruling: status proposed, the noun, every
+// configured platform's cell empty, and an empty value for each required
+// field. A proposed ruling owes nothing, so the stub lints clean until it is
+// ruled.
+func NewRuling(p *project.Project, id, noun string) (file string, data []byte, err error) {
+	if !kebab.MatchString(id) {
+		return "", nil, fmt.Errorf("ruling id %q must be kebab-case: lower-case words joined by -", id)
+	}
+	file = path.Join(p.Config.Content, "rulings", id+".md")
+	if _, taken := p.Rulings[id]; taken || p.Sources[file] != nil {
+		return "", nil, fmt.Errorf("ruling %s already exists", id)
+	}
+	front := mapping("id", str(id), "noun", str(noun), "status", str("proposed"))
+	if slices.Contains(p.Config.RequiredRulingFields, "owner") {
+		add(front, "owner", str(""))
+	}
+	cells := mapping()
+	for _, pf := range p.Config.PlatformOrder {
+		add(cells, pf, str(""))
+	}
+	add(front, "cells", cells)
+	for _, field := range p.Config.RequiredRulingFields {
+		switch field {
+		case "noun", "owner", "cells":
+		case "assertion":
+			add(front, "assertions", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle})
+		default:
+			add(front, field, str(""))
+		}
+	}
+	data, err = render(p, file, front, nil)
+	return file, data, err
+}
+
+// DefectOpts is what NewDefect writes.
+type DefectOpts struct {
+	Title, Class, Severity           string
+	Rulings, Platforms, Apps, Frames []string
+}
+
+// NewDefect writes an open defect under the next ID: one more than the
+// largest number any existing defect ID carries (a letter suffix such as
+// D-249b counts as 249), zero-padded to the configured width. Existing IDs
+// are never re-padded.
+func NewDefect(p *project.Project, o DefectOpts) (id, file string, data []byte, err error) {
+	if strings.TrimSpace(o.Title) == "" {
+		return "", "", nil, errors.New("a defect needs a title")
+	}
+	next := 1
+	for existing := range p.Defects {
+		if n, _, ok := records.ParseDefectID(existing, p.Config.DefectID); ok && n >= next {
+			next = n + 1
+		}
+	}
+	id = records.FormatDefectID(next, p.Config.DefectID)
+	file = path.Join(p.Config.Content, "defects", id+".md")
+	front := mapping("id", str(id), "title", str(o.Title))
+	addList(front, "platforms", o.Platforms)
+	addList(front, "apps", o.Apps)
+	addList(front, "rulings", o.Rulings)
+	addIf(front, "severity", o.Severity)
+	addIf(front, "class", o.Class)
+	add(front, "status", str("open"))
+	addList(front, "frames", o.Frames)
+	data, err = render(p, file, front, nil)
+	return id, file, data, err
+}
+
+// NewPass writes an open pass dated date (YYYY-MM-DD) under the next
+// number, padded to ids.pass.width, in the directory <id>-<slug>.
+func NewPass(p *project.Project, slug, title, date string) (id, file string, data []byte, err error) {
+	if !kebab.MatchString(slug) {
+		return "", "", nil, fmt.Errorf("pass slug %q must be kebab-case: lower-case words joined by -", slug)
+	}
+	if strings.TrimSpace(title) == "" {
+		return "", "", nil, errors.New("a pass needs a title")
+	}
+	next := 1
+	for existing := range p.Passes {
+		if n, err := strconv.Atoi(existing); err == nil && n >= next {
+			next = n + 1
+		}
+	}
+	id = strconv.Itoa(next)
+	if pad := p.Config.PassWidth - len(id); pad > 0 {
+		id = strings.Repeat("0", pad) + id
+	}
+	file = path.Join(p.Config.Content, "passes", id+"-"+slug, "pass.md")
+	front := mapping("id", str(id), "title", str(title), "date", str(date), "status", str("open"))
+	data, err = render(p, file, front, nil)
+	return id, file, data, err
+}
+
+// Amend appends a to the ruling's amendments. Empty optional fields are
+// left out.
+func Amend(p *project.Project, rulingID string, a records.Amendment) (file string, data []byte, err error) {
+	r, ok := p.Rulings[rulingID]
+	if !ok {
+		return "", nil, fmt.Errorf("no ruling %s", rulingID)
+	}
+	file = r.File
+	node := mapping("date", str(a.Date))
+	addIf(node, "pass", a.Pass)
+	addIf(node, "by", a.By)
+	add(node, "summary", str(a.Summary))
+	addIf(node, "change", a.Change)
+	switch {
+	case a.Replaces.None:
+		add(node, "replaces", str("none"))
+	case a.Replaces != (records.Replaces{}):
+		rep := mapping("ruling", str(a.Replaces.Ruling), "pass", str(a.Replaces.Pass))
+		addIf(rep, "section", a.Replaces.Section)
+		add(node, "replaces", rep)
+	}
+	if len(a.Assertions) > 0 {
+		list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		for _, as := range a.Assertions {
+			list.Content = append(list.Content, assertionNode(as))
+		}
+		add(node, "assertions", list)
+	}
+	addList(node, "evidence", a.Evidence)
+	data, err = edit(p, file, func(root *yaml.Node) error {
+		cur := value(root, "amendments")
+		switch {
+		case cur == nil:
+			add(root, "amendments", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{node}})
+		case cur.Kind == yaml.SequenceNode:
+			cur.Style &^= yaml.FlowStyle
+			cur.Content = append(cur.Content, node)
+		default:
+			return errors.New("amendments is not a list")
+		}
+		return nil
+	})
+	return file, data, err
+}
+
+// Close sets the defect's status to closed and replaces its owes with owes.
+// A nil owes leaves the defect's existing owes alone.
+func Close(p *project.Project, defectID string, owes []records.Owe) (file string, data []byte, err error) {
+	d, ok := p.Defects[defectID]
+	if !ok {
+		return "", nil, fmt.Errorf("no defect %s", defectID)
+	}
+	file = d.File
+	data, err = edit(p, file, func(root *yaml.Node) error {
+		set(root, "status", str("closed"))
+		if owes != nil {
+			list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+			for _, o := range owes {
+				list.Content = append(list.Content, oweNode(o))
+			}
+			set(root, "owes", list)
+		}
+		return nil
+	})
+	return file, data, err
+}
+
+// ParseOwe reads one --owes value: assertion:<kind>:<platform>:<symbol>,
+// primer:<platform>:<line-id>, gate:<gate>#<check> or
+// amendment:<ruling>@<date>.
+func ParseOwe(s string) (records.Owe, error) {
+	kind, rest, _ := strings.Cut(s, ":")
+	switch kind {
+	case "assertion":
+		a, err := ParseAssertion(rest)
+		if err != nil {
+			return records.Owe{}, fmt.Errorf("owe %q is not %s: %w", s, assertGrammr, err)
+		}
+		return records.Owe{Kind: kind, Assertion: &a}, nil
+	case "primer":
+		parts := strings.Split(rest, ":")
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return records.Owe{}, fmt.Errorf("owe %q is not primer:<platform>:<line-id>", s)
+		}
+		return records.Owe{Kind: kind, Primer: &records.PrimerRef{Platform: parts[0], Line: parts[1]}}, nil
+	case "gate":
+		gate, check, ok := strings.Cut(rest, "#")
+		if !ok || gate == "" || check == "" {
+			return records.Owe{}, fmt.Errorf("owe %q is not gate:<gate>#<check>", s)
+		}
+		return records.Owe{Kind: kind, Gate: rest}, nil
+	case "amendment":
+		ruling, date, ok := strings.Cut(rest, "@")
+		if !ok || ruling == "" || date == "" {
+			return records.Owe{}, fmt.Errorf("owe %q is not amendment:<ruling>@<date>", s)
+		}
+		return records.Owe{Kind: kind, Amendment: rest}, nil
+	}
+	if !strings.Contains(s, ":") {
+		return records.Owe{}, fmt.Errorf("unknown owe %q; use %s, primer:<platform>:<line-id>, gate:<gate>#<check> or amendment:<ruling>@<date>", s, assertGrammr)
+	}
+	return records.Owe{}, fmt.Errorf("unknown owe kind %s in %q; use assertion, primer, gate or amendment", kind, s)
+}
+
+// ParseAssertion reads <kind>:<platform>:<symbol>. The symbol may itself
+// hold colons.
+func ParseAssertion(s string) (records.Assertion, error) {
+	parts := strings.SplitN(s, ":", 3)
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return records.Assertion{}, errors.New("an assertion is <kind>:<platform>:<symbol>")
+	}
+	if !slices.Contains(assertKinds, parts[0]) {
+		return records.Assertion{}, fmt.Errorf("assertion kind %s is not one of %s", parts[0], strings.Join(assertKinds, ", "))
+	}
+	return records.Assertion{Kind: parts[0], Platform: parts[1], Ref: parts[2]}, nil
+}
+
+// ParseReplaces reads <ruling:pass:section> (the section is optional) or
+// none.
+func ParseReplaces(s string) (records.Replaces, error) {
+	if s == "none" {
+		return records.Replaces{None: true}, nil
+	}
+	parts := strings.Split(s, ":")
+	if len(parts) < 2 || len(parts) > 3 || parts[0] == "" || parts[1] == "" || (len(parts) == 3 && parts[2] == "") {
+		return records.Replaces{}, fmt.Errorf("replaces %q is not <ruling:pass:section> or none", s)
+	}
+	r := records.Replaces{Ruling: parts[0], Pass: parts[1]}
+	if len(parts) == 3 {
+		r.Section = parts[2]
+	}
+	return r, nil
+}
+
+// assertionNode is {kind, ref, platform}.
+func assertionNode(a records.Assertion) *yaml.Node {
+	return mapping("kind", str(a.Kind), "ref", str(a.Ref), "platform", str(a.Platform))
+}
+
+// oweNode is {kind, ref}.
+func oweNode(o records.Owe) *yaml.Node {
+	var ref *yaml.Node
+	switch o.Kind {
+	case "assertion":
+		ref = assertionNode(*o.Assertion)
+	case "primer":
+		ref = mapping("platform", str(o.Primer.Platform), "line", str(o.Primer.Line))
+	case "gate":
+		ref = str(o.Gate)
+	default:
+		ref = str(o.Amendment)
+	}
+	return mapping("kind", str(o.Kind), "ref", ref)
+}
+
+// render encodes a new record's front matter, with body after it, in its
+// canonical form.
+func render(p *project.Project, file string, front *yaml.Node, body []byte) ([]byte, error) {
+	src := append([]byte("---\n"), encode(front)...)
+	src = append(src, "---\n"...)
+	return format.File(file, append(src, body...), p.Config)
+}
+
+// edit applies change to the front matter of the record file, leaving its
+// comments and body, and returns it in canonical form.
+func edit(p *project.Project, file string, change func(root *yaml.Node) error) ([]byte, error) {
+	src := p.Sources[file]
+	_, body, line, err := frontmatter.Split(src)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	// Split guarantees the closing fence is on line-1: the front matter is
+	// lines 2 through line-2.
+	text := strings.ReplaceAll(strings.TrimPrefix(string(src), "\xef\xbb\xbf"), "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(strings.Join(lines[1:line-2], "\n")), &doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	if err := change(doc.Content[0]); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	res := append([]byte("---\n"), encode(&doc)...)
+	res = append(res, "---\n"...)
+	return format.File(file, append(res, body...), p.Config)
+}
+
+// encode is n as YAML. A node this package builds or reads always encodes;
+// format.File, which every result goes through, sets the indentation.
+func encode(n *yaml.Node) []byte {
+	out, _ := yaml.Marshal(n)
+	return out
+}
+
+// str is a string scalar, quoted when YAML would read it as another type.
+func str(s string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s}
+}
+
+// mapping is a block mapping of alternating keys and values.
+func mapping(kv ...any) *yaml.Node {
+	m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for i := 0; i < len(kv); i += 2 {
+		add(m, kv[i].(string), kv[i+1].(*yaml.Node))
+	}
+	return m
+}
+
+func add(m *yaml.Node, key string, v *yaml.Node) {
+	m.Content = append(m.Content, str(key), v)
+}
+
+func addIf(m *yaml.Node, key, v string) {
+	if v != "" {
+		add(m, key, str(v))
+	}
+}
+
+func addList(m *yaml.Node, key string, l []string) {
+	if len(l) == 0 {
+		return
+	}
+	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for _, s := range l {
+		seq.Content = append(seq.Content, str(s))
+	}
+	add(m, key, seq)
+}
+
+// value is the value of key in the mapping m, or nil.
+func value(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// set replaces the value of key, or adds the key; a replaced value's
+// comments move to its successor.
+func set(m *yaml.Node, key string, v *yaml.Node) {
+	if old := value(m, key); old != nil {
+		v.HeadComment, v.LineComment, v.FootComment = old.HeadComment, old.LineComment, old.FootComment
+		*old = *v
+		return
+	}
+	add(m, key, v)
+}
