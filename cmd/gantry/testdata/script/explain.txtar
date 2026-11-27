@@ -1,0 +1,45 @@
+# explain prints a lint rule's summary and docs page, or a record and every
+# record that cites it. TestExplainRule.
+exec gantry explain ruling-cell-blank
+stdout '^ruling-cell-blank \(schema, correctness, default error\)$'
+stdout 'cell for a configured platform is blank'
+stdout '^## Why$'
+! stdout '^---$'
+stdout '^Docs: https://gantry.c65llc.com/rules/ruling-cell-blank/$'
+exec gantry explain base-unavailable
+stdout '^base-unavailable \(history, correctness, default error\)$'
+stdout 'fetch-depth: 0'
+exits 2 gantry explain not-a-rule-or-record
+stderr 'no gantry.yaml found'
+
+exec gantry init
+cp tab-bar.md docs/design/rulings/tab-bar.md
+cp d1.md docs/design/defects/D-1.md
+exec gantry explain tab-bar
+stdout '^ruling tab-bar \(docs/design/rulings/tab-bar.md\)$'
+stdout '^Cited by:$'
+stdout '^  defect D-1 \(docs/design/defects/D-1.md\)$'
+exec gantry explain D-1
+stdout 'No record cites defect D-1.'
+exits 2 gantry explain nope
+stderr 'nope is neither a lint rule nor a record'
+-- tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: proposed
+owner: ""
+cells:
+  web: ""
+  ios: ""
+  android: ""
+---
+-- d1.md --
+---
+id: D-1
+title: Tab bar clips
+platforms: [ios]
+rulings: [tab-bar]
+class: contested
+status: open
+---

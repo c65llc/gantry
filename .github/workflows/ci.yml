@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# CI. The test and lint jobs are the Go gate `make ci` runs: tests with the
+# race detector on all three platforms, then lint, gofmt, SPDX headers, the
+# 95% per-package coverage floor, a tidy, committed go.mod and go.sum, and
+# clean example projects on Linux. Actions are pinned to a full commit SHA.
+# `CI Gate` is the one job to mark as a required status check: it passes only
+# when every other job passed, so adding a matrix entry never means editing
+# the ruleset.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test -race
+        run: go test -race ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Installs the pinned release binary on PATH; `make lint` then runs it,
+      # so CI and a local `make lint` use the same command.
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          install-only: true
+      - name: Lint, format, SPDX and coverage
+        run: make lint fmt-check spdx cover
+      - name: Every example project lints clean with --strict
+        run: make examples-check
+      - name: go.mod and go.sum are tidy and committed
+        run: make tidy-check
+
+  # The ONLY job to list as a required status check: it passes only when
+  # every other job passed. It gives the ruleset one stable check name across
+  # matrix changes.
+  ci-gate:
+    name: CI Gate
+    needs: [test, lint]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }}
+        run: |
+          set -euo pipefail
+          echo "Job results: $LANE_RESULTS"
+          for r in $LANE_RESULTS; do
+            if [ "$r" != success ]; then
+              echo "::error::A CI job did not succeed: $LANE_RESULTS"
+              exit 1
+            fi
+          done

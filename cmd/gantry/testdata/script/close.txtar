@@ -1,0 +1,82 @@
+# close writes the defect closed, then exits 1 when what it owes is not enough
+# for its class. TestCloseUnseenWithPrimerExits1: an unseen defect owes an
+# assertion of kind ui-test (or a gate), and a primer line is neither.
+exec gantry init
+cp tab-bar.md docs/design/rulings/tab-bar.md
+cp ios-primer.md docs/design/primers/ios.md
+cp unseen.md docs/design/defects/D-1.md
+cp unruled.md docs/design/defects/D-2.md
+mkdir iosUITests
+cp T.swift iosUITests/T.swift
+exec gantry generate
+
+exits 1 gantry close D-1 --owes primer:ios:l1
+stdout '^wrote docs/design/defects/D-1.md$'
+stdout 'error defect-closed-owing'
+grep '^status: closed$' docs/design/defects/D-1.md
+grep 'kind: primer' docs/design/defects/D-1.md
+
+# An assertion that resolves discharges it.
+exec gantry close D-1 --owes assertion:ui-test:ios:T.testBar
+! stdout 'error'
+grep '^status: closed$' docs/design/defects/D-1.md
+! grep 'kind: primer' docs/design/defects/D-1.md
+
+# An owe that names nothing is owes-unresolved, and exits 1.
+exits 1 gantry close D-1 --owes assertion:ui-test:ios:T.testGone
+stdout 'error owes-unresolved'
+
+# An amendment owe resolves against the ruling's amendment dates, so a date
+# that is not there is unresolved.
+exits 1 gantry close D-2 --owes amendment:tab-bar@1999-01-01
+stdout 'error owes-unresolved'
+
+# A malformed owe is a usage error, and writes nothing.
+cp docs/design/defects/D-2.md before.md
+exits 2 gantry close D-2 --owes gate:chrome
+stderr 'gate:<gate>#<check>'
+cmp docs/design/defects/D-2.md before.md
+exits 2 gantry close D-9 --owes 'gate:chrome#x'
+stderr 'no defect D-9'
+
+-- tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: "n/a: none"
+  ios: i
+  android: "n/a: none"
+assertions:
+  - {kind: ui-test, ref: T.testBar, platform: ios}
+---
+-- ios-primer.md --
+---
+platform: ios
+lines:
+  - {id: l1, wrong: a, right: b, defect: D-1}
+---
+-- unseen.md --
+---
+id: D-1
+title: Tab bar clips
+platforms: [ios]
+rulings: [tab-bar]
+severity: blocking
+class: unseen
+status: open
+---
+-- unruled.md --
+---
+id: D-2
+title: Tab bar is wrong
+platforms: [ios]
+rulings: [tab-bar]
+severity: polish
+class: unruled
+status: open
+---
+-- T.swift --
+class T { func testBar() {} }

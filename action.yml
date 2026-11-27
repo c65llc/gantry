@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# Gantry as a GitHub Action: download one released, checksummed binary for
+# this runner, verify it against the release's checksums.txt, and run it.
+# Works on Linux, macOS and Windows runners (x64 and arm64); every step is
+# bash (Git Bash on Windows). Inputs reach the scripts only through env:, never
+# by ${{ }} interpolation into a script.
+#
+#   - uses: c65llc/gantry@v0
+#     with:
+#       version: v0.1.0
+#       args: lint --format github --base origin/main
+#
+# When args contains `--format github`, the output is also appended to the
+# job's step summary ($GITHUB_STEP_SUMMARY); the exit status is gantry's.
+name: Gantry
+description: Run the Gantry CLI (lint, sweep, generate --check) on the repository.
+author: C65 LLC
+branding:
+  icon: map
+  color: blue
+
+inputs:
+  version:
+    description: The exact Gantry release to run, as vX.Y.Z (for example v0.1.0).
+    required: true
+  args:
+    description: >-
+      Arguments for gantry, on a single line, such as `lint --strict`,
+      `sweep` or `generate --check`. Split on whitespace (no shell quoting,
+      globbing or expansion), so an argument cannot itself contain a space; a
+      multi-line value is an error. When it contains `--format github`, the
+      output is also appended to the step summary.
+    required: false
+    default: lint
+  working-directory:
+    description: Directory to run gantry in.
+    required: false
+    default: .
+
+outputs:
+  path:
+    description: The path of the verified gantry binary.
+    value: ${{ steps.install.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install gantry
+      id: install
+      shell: bash
+      env:
+        GANTRY_VERSION: ${{ inputs.version }}
+        GANTRY_OS: ${{ runner.os }}
+        GANTRY_ARCH: ${{ runner.arch }}
+        GANTRY_RELEASES: https://github.com/c65llc/gantry/releases/download
+      run: |
+        set -euo pipefail
+
+        # 1. Validate the version before anything is downloaded.
+        if [[ ! "$GANTRY_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::gantry: version must be an exact release such as v0.1.0, got '$GANTRY_VERSION'"
+          exit 1
+        fi
+
+        # 2. Map the runner to the archive GoReleaser publishes.
+        case "$GANTRY_OS" in
+          Linux)   os=linux;   ext=tar.gz; exe=gantry ;;
+          macOS)   os=darwin;  ext=tar.gz; exe=gantry ;;
+          Windows) os=windows; ext=zip;    exe=gantry.exe ;;
+          *) echo "::error::gantry: unsupported runner OS '$GANTRY_OS'"; exit 1 ;;
+        esac
+        case "$GANTRY_ARCH" in
+          X64)   arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::gantry: unsupported runner architecture '$GANTRY_ARCH'"; exit 1 ;;
+        esac
+        archive="gantry_${GANTRY_VERSION#v}_${os}_${arch}.${ext}"
+
+        # 3. Download the archive and checksums.txt into a fresh directory.
+        temp="$RUNNER_TEMP"
+        if [ "$os" = windows ]; then temp=$(cygpath -u "$RUNNER_TEMP"); fi # D:\a\_temp -> /d/a/_temp
+        dir="$temp/gantry-${GANTRY_VERSION}-${os}-${arch}"
+        rm -rf "$dir"
+        mkdir -p "$dir/bin"
+        # action-test.yml only: serve a local snapshot build from a file:// URL.
+        # checksums.txt then comes from the same place as the archive, so the
+        # check below proves nothing about where the archive came from.
+        if [ -n "${GANTRY_ACTION_TEST_RELEASES_DIR:-}" ]; then
+          if [[ "$GANTRY_ACTION_TEST_RELEASES_DIR" != file://* ]]; then
+            echo "::error::gantry: GANTRY_ACTION_TEST_RELEASES_DIR must start with file://, got '$GANTRY_ACTION_TEST_RELEASES_DIR'"
+            exit 1
+          fi
+          echo "::warning::gantry: GANTRY_ACTION_TEST_RELEASES_DIR is set; checksums.txt is read from the same base, so verification is NOT independent"
+          GANTRY_RELEASES="$GANTRY_ACTION_TEST_RELEASES_DIR"
+        fi
+        base="$GANTRY_RELEASES/$GANTRY_VERSION"
+        curl -fsSL --retry 3 -o "$dir/$archive" "$base/$archive"
+        curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/checksums.txt"
+
+        # 4. Verify the SHA-256 before extracting or running anything.
+        expected=$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1 }' "$dir/checksums.txt")
+        if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "::error::gantry: checksums.txt has no single SHA-256 entry for $archive"
+          exit 1
+        fi
+        case "$os" in
+          darwin) actual=$(shasum -a 256 "$dir/$archive" | awk '{ print $1 }') ;;
+          *)      actual=$(sha256sum "$dir/$archive" | awk '{ print $1 }') ;; # Git Bash ships sha256sum on Windows
+        esac
+        if [ "$actual" != "$expected" ]; then
+          echo "::error::gantry: checksum mismatch for $archive (expected $expected, got $actual)"
+          exit 1
+        fi
+        echo "gantry: $archive sha256 $actual verified"
+
+        # 5. Extract into $RUNNER_TEMP.
+        if [ "$ext" = zip ]; then
+          # shellcheck disable=SC2016 # $env:… is PowerShell's to expand, not bash's
+          GANTRY_ZIP=$(cygpath -w "$dir/$archive") GANTRY_DEST=$(cygpath -w "$dir/bin") pwsh -NoProfile -NonInteractive -Command \
+            'Expand-Archive -LiteralPath $env:GANTRY_ZIP -DestinationPath $env:GANTRY_DEST -Force'
+        else
+          tar -xzf "$dir/$archive" -C "$dir/bin"
+        fi
+        if [ ! -f "$dir/bin/$exe" ]; then
+          echo "::error::gantry: $archive does not contain $exe"
+          exit 1
+        fi
+        chmod +x "$dir/bin/$exe" || true
+        echo "path=$dir/bin/$exe" >> "$GITHUB_OUTPUT"
+
+    - name: Run gantry
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GANTRY_BIN: ${{ steps.install.outputs.path }}
+        GANTRY_ARGS: ${{ inputs.args }}
+      run: |
+        set -euo pipefail
+        # One line, split on whitespace only: no quoting, globbing or expansion.
+        # `read` stops at a newline, so a multi-line value is refused rather
+        # than silently cut short.
+        if [[ "$GANTRY_ARGS" == *$'\n'* || "$GANTRY_ARGS" == *$'\r'* ]]; then
+          echo "::error::gantry: args must be a single line (whitespace-split), got a multi-line value"
+          exit 1
+        fi
+        read -ra args <<< "$GANTRY_ARGS"
+        if [[ " ${args[*]-} " == *" --format github "* || " ${args[*]-} " == *" --format=github "* ]]; then
+          # Annotations stay on stdout; the same text lands in the step summary.
+          set +e
+          "$GANTRY_BIN" ${args[@]+"${args[@]}"} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          exit "${PIPESTATUS[0]}"
+        fi
+        "$GANTRY_BIN" ${args[@]+"${args[@]}"}

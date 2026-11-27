@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Package refs finds the @kind:id references a record's prose makes to other
+// records, and the bare defect IDs it mentions.
+package refs
+
+import (
+	"bytes"
+	"regexp"
+)
+
+// Ref is one reference found in a text. Kind is the record kind (ruling,
+// defect, pass, evidence, screen, component or token), ID names the record,
+// Fragment is what follows a "#" and Offset is the byte offset in the text
+// where the reference starts.
+type Ref struct {
+	Kind, ID, Fragment string
+	Offset             int
+}
+
+// name is an ID or fragment: it starts and ends with a letter, digit or
+// underscore, so a sentence's closing "." or "," is not part of it.
+const name = `[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?`
+
+var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|component|token):(` + name + `)(?:#(` + name + `))?`)
+
+// Find returns the references in text in the order they appear. Code spans
+// and fenced code blocks are ignored. A bare defect ID is the defect prefix
+// followed by digits and an optional letter b to z (the form legacy
+// duplicates take); it counts as a defect reference.
+func Find(text []byte, defectPrefix string) []Ref {
+	masked := maskCode(text)
+	var out []Ref
+	var spans [][2]int // the byte range of each typed ref
+	for _, m := range typed.FindAllSubmatchIndex(masked, -1) {
+		spans = append(spans, [2]int{m[0], m[1]})
+		r := Ref{Kind: string(masked[m[2]:m[3]]), ID: string(masked[m[4]:m[5]]), Offset: m[0]}
+		if m[6] >= 0 {
+			r.Fragment = string(masked[m[6]:m[7]])
+		}
+		out = append(out, r)
+	}
+	bare := regexp.MustCompile(regexp.QuoteMeta(defectPrefix) + `[0-9]+[b-z]?`)
+	for _, m := range bare.FindAllIndex(masked, -1) {
+		if isWordByte(masked, m[0]-1) || isWordByte(masked, m[1]) || insideTyped(spans, m[0]) {
+			continue
+		}
+		out = append(out, Ref{Kind: "defect", ID: string(masked[m[0]:m[1]]), Offset: m[0]})
+	}
+	sortByOffset(out)
+	return out
+}
+
+// insideTyped reports whether offset falls inside a typed reference, so
+// @defect:D-42 is one reference and not two.
+func insideTyped(spans [][2]int, offset int) bool {
+	for _, s := range spans {
+		if offset >= s[0] && offset < s[1] {
+			return true
+		}
+	}
+	return false
+}
+
+// isWordByte reports whether text[i] exists and is a letter or digit.
+func isWordByte(text []byte, i int) bool {
+	if i < 0 || i >= len(text) {
+		return false
+	}
+	c := text[i]
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// sortByOffset is an insertion sort: the two passes each produce an ordered
+// list, so the merge is nearly sorted already.
+func sortByOffset(rs []Ref) {
+	for i := 1; i < len(rs); i++ {
+		for j := i; j > 0 && rs[j].Offset < rs[j-1].Offset; j-- {
+			rs[j], rs[j-1] = rs[j-1], rs[j]
+		}
+	}
+}
+
+// maskCode returns a copy of text, the same length, in which fenced code
+// blocks and inline code spans are blanked, so offsets still point into text.
+func maskCode(text []byte) []byte {
+	out := bytes.Clone(text)
+	var (
+		fenceCh  byte
+		fenceLen int
+		para     = -1 // start of the current paragraph's prose, or -1
+	)
+	flush := func(end int) {
+		if para >= 0 {
+			maskSpans(out, para, end)
+			para = -1
+		}
+	}
+	for pos := 0; pos < len(text); {
+		end := bytes.IndexByte(text[pos:], '\n')
+		next := len(text)
+		if end >= 0 {
+			end += pos
+			next = end + 1
+		} else {
+			end = len(text)
+		}
+		line := text[pos:end]
+		switch ch, n := fenceOf(line); {
+		case fenceCh != 0:
+			blank(out, pos, end)
+			if ch == fenceCh && n >= fenceLen && len(bytes.TrimLeft(bytes.TrimSpace(line), string(ch))) == 0 {
+				fenceCh = 0
+			}
+		case ch != 0:
+			flush(pos)
+			blank(out, pos, end)
+			fenceCh, fenceLen = ch, n
+		case len(bytes.TrimSpace(line)) == 0:
+			flush(pos)
+		default:
+			if para < 0 {
+				para = pos
+			}
+		}
+		pos = next
+	}
+	flush(len(text))
+	return out
+}
+
+// fenceOf returns the fence character and run length when line opens or
+// closes a fenced block: up to three spaces, then three or more backticks or
+// tildes. It returns 0 otherwise.
+func fenceOf(line []byte) (byte, int) {
+	s := bytes.TrimLeft(line, " ")
+	if len(line)-len(s) > 3 || len(s) < 3 || (s[0] != '`' && s[0] != '~') {
+		return 0, 0
+	}
+	n := len(s) - len(bytes.TrimLeft(s, string(s[0])))
+	if n < 3 {
+		return 0, 0
+	}
+	return s[0], n
+}
+
+// maskSpans blanks the inline code spans in out[start:end]: a run of N
+// backticks up to the next run of exactly N. An unmatched run is literal.
+func maskSpans(out []byte, start, end int) {
+	for i := start; i < end; {
+		if out[i] != '`' {
+			i++
+			continue
+		}
+		n := runLen(out[:end], i)
+		closeAt := -1
+		for j := i + n; j < end; {
+			if out[j] != '`' {
+				j++
+				continue
+			}
+			m := runLen(out[:end], j)
+			if m == n {
+				closeAt = j
+				break
+			}
+			j += m
+		}
+		if closeAt < 0 {
+			i += n
+			continue
+		}
+		blank(out, i, closeAt+n)
+		i = closeAt + n
+	}
+}
+
+// runLen is the length of the run of backticks that starts at out[i].
+func runLen(out []byte, i int) int {
+	n := 0
+	for i+n < len(out) && out[i+n] == '`' {
+		n++
+	}
+	return n
+}
+
+// blank overwrites out[from:to] with spaces, keeping newlines.
+func blank(out []byte, from, to int) {
+	for i := from; i < to; i++ {
+		if out[i] != '\n' {
+			out[i] = ' '
+		}
+	}
+}

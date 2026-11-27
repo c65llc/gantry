@@ -1,0 +1,48 @@
+# init writes gantry.yaml, the content directories and the .gitattributes lines,
+# then the generated pages, so a fresh project lints clean; a second init
+# refuses.
+exec gantry init
+stdout '^gantry.yaml$'
+stdout '^docs/design/rulings/.gitkeep$'
+stdout '^docs/design/evidence/blobs/.gitkeep$'
+stdout '^docs/design/generated/ledger.md$'
+exists gantry.yaml
+exists docs/design/defects/.gitkeep
+exists docs/design/primers/.gitkeep
+exists docs/design/passes/.gitkeep
+grep '^\* text=auto eol=lf$' .gitattributes
+grep '^docs/design/generated/\*\* -text$' .gitattributes
+grep '^docs/design/evidence/blobs/\*\* filter=lfs diff=lfs merge=lfs -text$' .gitattributes
+exec gantry lint
+stdout '^0 errors, 0 warnings, '
+exec gantry fmt --check
+! stdout .
+
+# A fresh project has no gates, so a sweep of it checked nothing: not clean.
+exits 1 gantry sweep
+stdout '^gantry.yaml: error gate-empty-scan: no gates configured: sweep checked nothing \(gates\)$'
+stdout '^1 error, 0 warnings, 0 infos$'
+
+# A second init exits 1 and leaves the project as it was.
+cp gantry.yaml before.yaml
+exits 1 gantry init
+stderr 'gantry.yaml already exists'
+cmp gantry.yaml before.yaml
+
+# An existing .gitattributes keeps its lines and gains only the missing ones.
+mkdir other
+cp keep.attrs other/.gitattributes
+exec gantry --dir other init --profile reference
+grep -count=1 '^\* text=auto eol=lf$' other/.gitattributes
+grep '^\*.png binary$' other/.gitattributes
+grep 'platforms:' other/gantry.yaml
+grep 'macos:' other/gantry.yaml
+
+# Unknown profiles are a usage error.
+mkdir third
+exits 2 gantry --dir third init --profile nope
+stderr 'unknown profile "nope"'
+! exists third/gantry.yaml
+-- keep.attrs --
+*.png binary
+* text=auto eol=lf

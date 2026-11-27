@@ -1,0 +1,47 @@
+# amend appends a dated amendment to a ruling and re-lints it.
+exec gantry init
+cp tab-bar.md docs/design/rulings/tab-bar.md
+mkdir iosUITests
+cp T.swift iosUITests/T.swift
+exec gantry generate
+exec gantry lint
+stdout '^0 errors, 0 warnings, '
+
+exec gantry amend tab-bar --summary 'Tab bar is 49pt' --replaces none --change answer --by don --pass 001 --assertion ui-test:ios:T.testBar
+stdout '^wrote docs/design/rulings/tab-bar.md$'
+grep '^amendments:$' docs/design/rulings/tab-bar.md
+grep '^  - date: "20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]"$' docs/design/rulings/tab-bar.md
+grep '^    summary: Tab bar is 49pt$' docs/design/rulings/tab-bar.md
+grep '^    replaces: none$' docs/design/rulings/tab-bar.md
+grep '^Body text.$' docs/design/rulings/tab-bar.md
+exec gantry fmt --check
+! stdout .
+
+# replaces takes ruling:pass:section.
+exec gantry amend tab-bar --summary 'Again' --replaces tab-bar:001:geometry
+grep -count=2 'summary:' docs/design/rulings/tab-bar.md
+grep 'replaces: {ruling: tab-bar, pass: "001", section: geometry}' docs/design/rulings/tab-bar.md
+
+# The usage errors and an unknown ruling.
+exits 2 gantry amend tab-bar --summary 'No replaces'
+stderr '--summary and --replaces are required'
+exits 2 gantry amend tab-bar --summary S --replaces nonsense
+stderr '<ruling:pass:section> or none'
+exits 2 gantry amend nope --summary S --replaces none
+stderr 'no ruling nope'
+-- tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: "n/a: none"
+  ios: i
+  android: "n/a: none"
+assertions:
+  - {kind: ui-test, ref: T.testBar, platform: ios}
+---
+Body text.
+-- T.swift --
+class T { func testBar() {} }

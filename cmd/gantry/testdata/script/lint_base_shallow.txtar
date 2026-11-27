@@ -1,0 +1,54 @@
+# A ref the clone does not hold (a shallow CI checkout) is an error that says
+# how to fix the checkout, not a silent pass.
+[!exec:git] skip
+
+env GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+exec git init -q -b main
+exec gantry generate
+exec git add .
+exec git commit -q -m base
+
+exits 1 gantry lint --base origin/nope
+stderr 'cannot read --base origin/nope'
+stderr 'fetch-depth: 0'
+stdout 'error base-unavailable: '
+stdout '\(skipped: --base did not load\)'
+
+# A project's first PR: main has no gantry.yaml yet, so the base is empty.
+exec git checkout -q -b first
+exec git rm -q -r --cached gantry.yaml docs
+exec git commit -q -m nothing
+exec git checkout -q -b newwork
+exec git add gantry.yaml docs
+exec gantry lint --base first
+stdout 'info base-empty: first has no gantry.yaml that loads'
+stdout '^0 errors, 0 warnings, 1 info$'
+stdout '^history defect-id-suffix-new: examined 0, findings 0 \(skipped: base has no gantry project\)$'
+
+-- gantry.yaml --
+version: 1
+platforms:
+  ios:
+    tests: ["ios/**/*.swift"]
+-- docs/design/rulings/tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  ios: i
+assertions:
+  - {kind: ui-test, ref: T.testA, platform: ios}
+---
+Body.
+-- docs/design/defects/D-0001b.md --
+---
+id: D-0001b
+title: A legacy twin
+rulings: [tab-bar]
+status: open
+---
+-- ios/T.swift --
+class T { func testA() {} }

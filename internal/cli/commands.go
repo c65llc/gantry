@@ -1,0 +1,511 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"slices"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/c65llc/gantry/internal/baseline"
+	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/format"
+	"github.com/c65llc/gantry/internal/generate"
+	"github.com/c65llc/gantry/internal/hostexec"
+	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/osfs"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/schema"
+	"github.com/c65llc/gantry/internal/symbols"
+	"github.com/c65llc/gantry/internal/version"
+)
+
+// Commands is every command, in the order the usage lists them. Each later
+// command is appended here and given a handler below.
+var Commands = []Command{
+	{
+		Name:    "version",
+		Summary: "Print gantry's version.",
+	},
+	{
+		Name:    "fmt",
+		Summary: "Rewrite gantry.yaml and the records into their canonical form.",
+		Flags: []Flag{
+			{Name: "check", Summary: "write nothing; list the files that are not formatted and exit 1"},
+		},
+	},
+	{
+		Name:    "lint",
+		Summary: "Check the project and report its findings, then what each rule examined.",
+		Flags: []Flag{
+			{Name: "json", Summary: "print the report as versioned JSON (the same as --format json)"},
+			{Name: "format", Arg: "text|json|github", Summary: "print the report as text (the default), json, or github annotations and a summary table"},
+			{Name: "base", Arg: "REF", Summary: "also run the history rules against the project at git ref REF"},
+			{Name: "strict", Summary: "exit 1 on warnings as well as errors"},
+			{Name: "update-baseline", Summary: "write the current findings to " + baseline.File + " and exit 0; the history rules are not run, and load failures and generated-stale are never baselined"},
+		},
+	},
+	{
+		Name:    "sweep",
+		Summary: "Run the project's gates and fail on any that finds something, reads nothing or cannot prove itself.",
+		Flags: []Flag{
+			{Name: "gate", Arg: "ID", Repeat: true, Summary: "run only this gate (default: every gate, in ID order)"},
+			{Name: "json", Summary: "print the report as versioned JSON (the same as --format json)"},
+			{Name: "format", Arg: "text|json|github", Summary: "print the report as text (the default), json, or github annotations and a summary table"},
+		},
+	},
+	{
+		Name:    "generate",
+		Summary: "Write the generated ledger, defects and per-platform pages.",
+		Flags: []Flag{
+			{Name: "check", Summary: "write nothing; list the generated files that are stale and exit 1"},
+		},
+	},
+	{
+		Name:    "rules",
+		Summary: "List every lint rule: its ID, rung, kind, default severity and summary.",
+		Flags:   []Flag{{Name: "json", Summary: "print the rules as versioned JSON, each with its documentation page"}},
+	},
+	{
+		Name:    "init",
+		Summary: "Write gantry.yaml from a profile, the content directories and .gitattributes, then the generated pages.",
+		Flags:   []Flag{{Name: "profile", Arg: "reference|minimal", Summary: "the starting gantry.yaml (default: minimal)"}},
+	},
+	{
+		Name:    "new",
+		Summary: "Write a new ruling stub, defect or pass.",
+		Subcommands: []Command{
+			{Name: "ruling", Args: "<id>", Summary: "Write a proposed ruling stub.", Flags: []Flag{{Name: "noun", Arg: "N", Summary: "the pattern's name"}}},
+			{Name: "defect", Summary: "Write an open defect under the next ID.", Flags: newDefectFlags},
+			{Name: "pass", Args: "<slug>", Summary: "Write an open design pass under the next number.", Flags: []Flag{{Name: "title", Arg: "T", Summary: "the pass's title (required)"}}},
+		},
+	},
+	{
+		Name:    "amend",
+		Args:    "<ruling>",
+		Summary: "Append an amendment, dated today, to a ruling.",
+		Flags:   amendFlags,
+	},
+	{
+		Name:    "close",
+		Args:    "<defect>",
+		Summary: "Close a defect with the owes that discharge it; exit 1 when they are not enough.",
+		Flags: []Flag{{Name: "owes", Arg: "OWE", Repeat: true,
+			Summary: "assertion:<kind>:<platform>:<symbol>, primer:<platform>:<line-id>, gate:<gate>#<check> or amendment:<ruling>@<date>"}},
+	},
+	{
+		Name:    "show",
+		Args:    "<ref>",
+		Summary: "Print a ruling, defect, pass, primer or evidence frame.",
+		Flags:   []Flag{{Name: "json", Summary: "print an object with the record's kind, file, front matter and body"}},
+	},
+	{
+		Name:    "query",
+		Args:    "'<rulings|defects|passes|frames> [field=value]...'",
+		Summary: "List the IDs of the records that match; a list field matches by membership, and an unknown field is an error.",
+		Flags:   []Flag{{Name: "json", Summary: "print the records' front matter as a JSON array"}},
+	},
+	{
+		Name:    "explain",
+		Args:    "<rule-id|ref>",
+		Summary: "Say what a lint rule checks, or print a record and every record that cites it.",
+	},
+	{
+		Name:    "doctor",
+		Summary: "Check the environment: git, the work tree, gantry.yaml, .gitattributes and git-lfs.",
+	},
+	{
+		Name:    "schema",
+		Args:    "<" + strings.Join(schema.Kinds, "|") + ">",
+		Summary: "Print the JSON Schema of a file kind.",
+	},
+}
+
+// handlers run each command by name.
+var handlers = map[string]func(*invocation) int{
+	"version":    runVersion,
+	"fmt":        runFmt,
+	"lint":       runLint,
+	"sweep":      runSweep,
+	"generate":   runGenerate,
+	"rules":      runRules,
+	"init":       runInit,
+	"new ruling": runNewRuling,
+	"new defect": runNewDefect,
+	"new pass":   runNewPass,
+	"amend":      runAmend,
+	"close":      runClose,
+	"show":       runShow,
+	"query":      runQuery,
+	"explain":    runExplain,
+	"schema":     runSchema,
+	"doctor":     runDoctor,
+}
+
+// runDoctor prints one line per environment check, "ok   <name>  <detail>" or
+// "FAIL <name>  <detail>", and exits 1 when any check failed.
+func runDoctor(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	status := ExitOK
+	for _, c := range hostexec.Doctor(inv.dir) {
+		mark := "ok  "
+		if !c.OK {
+			mark, status = "FAIL", ExitFindings
+		}
+		_, _ = fmt.Fprintf(inv.stdout, "%s %s  %s\n", mark, c.Name, c.Detail)
+	}
+	return status
+}
+
+func runVersion(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	_, _ = fmt.Fprintf(inv.stdout, "gantry %s\n", version.String())
+	return ExitOK
+}
+
+// runFmt formats the project the command is run in.
+func runFmt(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return formatProject(dir, *inv.bools["check"], inv.stdout, inv.stderr)
+}
+
+// formatProject formats gantry.yaml and every record file of the project in
+// fsys and returns the exit status: 0 when every file is formatted (or has
+// been rewritten), 1 when a file is not formatted and check is set or when a
+// file cannot be formatted, and 2 when the project cannot be read or written.
+// Each file that is, or was, not formatted is listed on stdout. A file that
+// cannot be formatted is named on stderr with the reason, and is never
+// rewritten. A CRLF-only or BOM-only difference counts as formatted.
+func formatProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) int {
+	p, ds, err := project.Load(fsys)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	case p == nil: // gantry.yaml does not parse, so the records cannot be located
+		diag.WriteText(stderr, ds, nil)
+		return ExitFindings
+	}
+	status := ExitOK
+	for _, name := range append([]string{"gantry.yaml"}, p.RecordFiles()...) {
+		src := p.Sources[name]
+		got, err := format.File(name, src, p.Config)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "%s: %v\n", name, err)
+			status = ExitFindings
+			continue
+		}
+		if format.Equal(got, src) {
+			continue
+		}
+		_, _ = fmt.Fprintln(stdout, name)
+		switch {
+		case check:
+			status = ExitFindings
+		default:
+			if err := fsys.WriteFile(name, got); err != nil {
+				_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+				return ExitUsage
+			}
+		}
+	}
+	return status
+}
+
+// runGenerate generates the pages of the project the command is run in.
+func runGenerate(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return generateProject(dir, *inv.bools["check"], inv.stdout, inv.stderr)
+}
+
+// generateProject writes the generated pages of the project in fsys, and
+// removes the files under generated/ that generate would not write. Each
+// file written (or, with check, found stale: missing, different or orphaned)
+// is listed on stdout, and a removed file as "removed <path>". It returns 0
+// when nothing is stale or everything has been written, 1 when check finds a
+// stale file or gantry.yaml does not load, and 2 when the project cannot be
+// read or written. A CRLF-only difference is current.
+func generateProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) int {
+	p, ds, err := project.Load(fsys)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	case p == nil: // gantry.yaml does not parse
+		diag.WriteText(stderr, ds, nil)
+		return ExitFindings
+	}
+	files := generate.All(p)
+	if files == nil { // the content root is not a valid path
+		diag.WriteText(stderr, ds, nil)
+		return ExitFindings
+	}
+	status := ExitOK
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if have, err := fs.ReadFile(fsys, name); err == nil && format.Equal(have, files[name]) {
+			continue
+		}
+		_, _ = fmt.Fprintln(stdout, name)
+		if check {
+			status = ExitFindings
+		} else if err := fsys.WriteFile(name, files[name]); err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+			return ExitUsage
+		}
+	}
+	for _, name := range generate.Orphans(p, files) {
+		switch {
+		case check:
+			_, _ = fmt.Fprintln(stdout, name)
+			status = ExitFindings
+		default:
+			if err := fsys.Remove(name); err != nil {
+				_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+				return ExitUsage
+			}
+			_, _ = fmt.Fprintf(stdout, "removed %s\n", name)
+		}
+	}
+	return status
+}
+
+// runLint lints the project the command is run in.
+func runLint(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	form, status := inv.reportForm()
+	if status != ExitOK {
+		return status
+	}
+	update := *inv.bools["update-baseline"]
+	if update && inv.value("base") != "" {
+		return inv.usageError("--update-baseline cannot be combined with --base: the baseline records the findings of the working tree")
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	if update {
+		return updateBaseline(dir, inv.stdout, inv.stderr)
+	}
+	var base baseLoader
+	if ref := inv.value("base"); ref != "" {
+		base = gitBase(root, ref)
+	}
+	return lintProject(dir, form, *inv.bools["strict"], base, inv.stdout, inv.stderr)
+}
+
+// reportForm is the report format the --json and --format flags ask for:
+// text, json or github. A usage error is reported, and its status returned.
+func (inv *invocation) reportForm() (string, int) {
+	form := inv.value("format")
+	switch {
+	case *inv.bools["json"] && form != "" && form != "json":
+		return "", inv.usageError("--json and --format %s disagree", form)
+	case *inv.bools["json"]:
+		form = "json"
+	case form == "":
+		form = "text"
+	case form != "text" && form != "json" && form != "github":
+		return "", inv.usageError("--format must be text, json or github, not %s", form)
+	}
+	return form, ExitOK
+}
+
+// writeReport writes ds and the tally in form, as lint and sweep both do.
+func writeReport(stdout io.Writer, form string, ds []diag.Diagnostic, tally []diag.TallyRow, errs, warns, infos int) {
+	switch form {
+	case "json":
+		_ = diag.WriteJSON(stdout, ds, tally) // a write error is Run's to report
+	case "github":
+		diag.WriteGitHub(stdout, ds, tally)
+	default:
+		diag.WriteText(stdout, ds, tally)
+		_, _ = fmt.Fprintf(stdout, "%s, %s, %s\n", plural(errs, "error"), plural(warns, "warning"), plural(infos, "info"))
+	}
+}
+
+// lintProject lints the project in fsys and writes the report to stdout in
+// form (text, json or github). A non-nil base loads the --base project for
+// the history rules. It returns 1 when there is an error, or a warning and
+// strict is set; 2 when the project cannot be read; else 0.
+func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, stderr io.Writer) int {
+	p, ds, err := project.Load(fsys)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	opts := lint.Options{Strict: strict, BaseRequested: base != nil}
+	if p != nil {
+		opts.Generated = generate.All(p)
+	}
+	if opts.Baseline, err = baseline.Load(fsys); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	if p != nil && base != nil {
+		info := base(p)
+		opts.Base, opts.Ancestor, opts.BaseEmpty = info.Base, info.Ancestor, info.Empty
+		ds = append(ds, info.Diags...)
+		if msg, failed := baseFailed(info.Diags); failed {
+			_, _ = fmt.Fprintf(stderr, "gantry: %s\n", msg)
+		}
+	}
+	if p != nil {
+		if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+			return ExitUsage
+		}
+	}
+	res := lint.Run(p, ds, opts)
+	writeReport(stdout, form, res.Diagnostics, res.Tally, res.Errors, res.Warnings, res.Infos)
+	if res.Errors > 0 || (strict && res.Warnings > 0) {
+		return ExitFindings
+	}
+	return ExitOK
+}
+
+// updateBaseline lints the project in fsys, without --base and without the
+// current baseline, and writes every finding to the baseline file but those
+// of a lint.NeverBaselined rule, which it lists on stderr: lint still fails
+// on them. It returns 0 once written, 1
+// when gantry.yaml does not load (there is nothing to baseline), and 2 when
+// the project cannot be read or the file cannot be written.
+func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
+	p, ds, err := project.Load(fsys)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	case p == nil:
+		diag.WriteText(stderr, ds, nil)
+		return ExitFindings
+	}
+	opts := lint.Options{}
+	if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	res := lint.Run(p, ds, opts)
+	var kept, live []diag.Diagnostic
+	for _, d := range res.Diagnostics {
+		if lint.NeverBaselined(d.Rule) {
+			live = append(live, d)
+		} else {
+			kept = append(kept, d)
+		}
+	}
+	if err := fsys.WriteFile(baseline.File, baseline.Encode(kept)); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	_, _ = fmt.Fprintf(stdout, "wrote %s\n", baseline.File)
+	if len(live) > 0 {
+		_, _ = fmt.Fprintf(stderr, "gantry: %s never baselined; lint still reports:\n", plural(len(live), "finding"))
+		diag.WriteText(stderr, live, nil)
+	}
+	return ExitOK
+}
+
+// testGlobs is each platform's test globs, with core's under "core".
+func testGlobs(cfg *config.Config) map[string][]string {
+	globs := map[string][]string{}
+	for name, pf := range cfg.Platforms {
+		globs[name] = pf.Tests
+	}
+	if cfg.Core != nil {
+		globs["core"] = cfg.Core.Tests
+	}
+	return globs
+}
+
+// plural is "1 error" or "n errors".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// ruleEntry is one rule in `gantry rules --json`.
+type ruleEntry struct {
+	ID      string        `json:"id"`
+	Rung    diag.Rung     `json:"rung"`
+	Kind    string        `json:"kind"`
+	Default diag.Severity `json:"default"`
+	Summary string        `json:"summary"`
+	Docs    string        `json:"docs"`
+	Skip    string        `json:"skip,omitempty"`
+}
+
+// runRules lists every lint rule, by rung then ID, as a table or, with
+// --json, as {"version":1,"rules":[…]}. It needs no project.
+func runRules(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	rules := lint.Rules()
+	if *inv.bools["json"] {
+		report := struct {
+			Version int         `json:"version"`
+			Rules   []ruleEntry `json:"rules"`
+		}{Version: 1, Rules: make([]ruleEntry, len(rules))}
+		for i, r := range rules {
+			report.Rules[i] = ruleEntry{
+				ID: r.ID, Rung: r.Rung, Kind: r.Kind(), Default: r.Default,
+				Summary: r.Summary, Docs: diag.DocsURL(r.ID), Skip: r.Skip,
+			}
+		}
+		enc := json.NewEncoder(inv.stdout)
+		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(report) // a write error is Run's to report
+		return ExitOK
+	}
+	tw := tabwriter.NewWriter(inv.stdout, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "RULE\tRUNG\tKIND\tDEFAULT\tSUMMARY")
+	for _, r := range rules {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.Rung, r.Kind(), r.Default, r.Summary)
+	}
+	_ = tw.Flush()
+	return ExitOK
+}

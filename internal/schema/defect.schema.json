@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gantry.c65llc.com/schema/v1/defect.json",
+  "title": "A Gantry defect",
+  "description": "The front matter of a defect record.",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "platforms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/name"
+      },
+      "uniqueItems": true
+    },
+    "apps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "rulings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "severity": {
+      "description": "One of defects.severities.",
+      "type": "string"
+    },
+    "class": {
+      "description": "One of defects.classes.",
+      "type": "string"
+    },
+    "status": {
+      "description": "fixed means the code landed; closed means the owes are discharged.",
+      "enum": [
+        "open",
+        "fixed",
+        "closed",
+        "wontfix"
+      ]
+    },
+    "wontfixReason": {
+      "type": "string"
+    },
+    "legacyDuplicateOf": {
+      "description": "The defect a legacy letter-suffixed ID duplicates.",
+      "type": "string"
+    },
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "issue": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "owes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ref"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "gate",
+              "primer",
+              "assertion",
+              "amendment"
+            ]
+          },
+          "ref": true
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "assertion"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "ref": {
+                  "$ref": "#/$defs/assertion"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "primer"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "ref": {
+                  "$ref": "#/$defs/primerRef"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "gate"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "amendment"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "assertion": {
+      "description": "A test, check or function that holds a ruling or discharges a defect. It is named, never run, by lint.",
+      "type": "object",
+      "required": [
+        "kind",
+        "ref",
+        "platform"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "ui-test",
+            "unit-test",
+            "gate-check",
+            "geometry-fn"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "description": "A configured platform, or core.",
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "primerRef": {
+      "type": "object",
+      "required": [
+        "platform",
+        "line"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "$ref": "#/$defs/name"
+        },
+        "line": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

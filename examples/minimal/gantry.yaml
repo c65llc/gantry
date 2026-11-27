@@ -1,0 +1,52 @@
+# The minimal profile: three platforms, no apps and no core, the seven
+# root-cause classes, and the four fields every ruling needs.
+version: 1
+content: docs/design
+platforms:
+  web:
+    label: Web
+    tests: ["tests/web/**/*.test.ts"]
+  ios:
+    label: iOS
+    tests: ["**/*UITests*/**/*.swift"]
+  android:
+    label: Android
+    tests: ["**/src/*Test/**/*.kt"]
+appearances: [light, dark]
+ids:
+  defect:
+    prefix: "D-"
+    width: 4
+  pass:
+    width: 3
+rulings:
+  owners: [os, system, split]
+  required: [noun, owner, cells, assertion]
+defects:
+  severities: [blocking, polish, future]
+  classes:
+    unruled:
+      owes:
+        anyOf: [amendment]
+    unread:
+      owes:
+        anyOf: [assertion]
+    mistranslated:
+      owes:
+        anyOf: [primer]
+    contested:
+      owes:
+        anyOf: [amendment]
+    unwired:
+      owes:
+        anyOf: [assertion]
+    unseen:
+      owes:
+        anyOf: [gate, assertion]
+        assertionKinds: [ui-test]
+    residue:
+      owes:
+        anyOf: [gate]
+evidence:
+  store:
+    backend: lfs

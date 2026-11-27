@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package refs
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestFind(t *testing.T) {
+	text := "see @screen:trip.timeline#add and D-42, not `@ruling:x`"
+	got := Find([]byte(text), "D-")
+	assert.Equal(t, []Ref{
+		{Kind: "screen", ID: "trip.timeline", Fragment: "add", Offset: 4},
+		{Kind: "defect", ID: "D-42", Offset: 34},
+	}, got)
+	assert.Equal(t, "@screen", text[got[0].Offset:got[0].Offset+7])
+	assert.Equal(t, "D-42", text[got[1].Offset:got[1].Offset+4])
+}
+
+func TestFindKinds(t *testing.T) {
+	text := "@ruling:a @defect:D-0042 @pass:037 @evidence:037-ios-01 @component:tab-bar @token:accent-ink @nope:x @ruling:"
+	var kinds []string
+	for _, r := range Find([]byte(text), "D-") {
+		kinds = append(kinds, r.Kind+"="+r.ID)
+	}
+	assert.Equal(t, []string{
+		"ruling=a", "defect=D-0042", "pass=037", "evidence=037-ios-01", "component=tab-bar", "token=accent-ink",
+	}, kinds)
+}
+
+func TestFindTrimsSentencePunctuation(t *testing.T) {
+	got := Find([]byte("See @ruling:mobile-tab-bar. Or (@defect:D-7), @pass:12b#top."), "D-")
+	assert.Equal(t, "mobile-tab-bar", got[0].ID)
+	assert.Equal(t, "D-7", got[1].ID)
+	assert.Equal(t, "12b", got[2].ID)
+	assert.Equal(t, "top", got[2].Fragment)
+}
+
+func TestFindBareDefects(t *testing.T) {
+	text := "D-10 D-0042 D-249b D-249a xD-5 D-7. (D-8) D-9bc D-"
+	var ids []string
+	for _, r := range Find([]byte(text), "D-") {
+		ids = append(ids, r.ID)
+	}
+	assert.Equal(t, []string{"D-10", "D-0042", "D-249b", "D-7", "D-8"}, ids)
+}
+
+func TestFindHonoursThePrefix(t *testing.T) {
+	got := Find([]byte("DEF-12 and D-12"), "DEF-")
+	assert.Equal(t, []Ref{{Kind: "defect", ID: "DEF-12"}}, got)
+}
+
+func TestFindIgnoresCode(t *testing.T) {
+	text := "a `@ruling:one` b ``@ruling:two ` still`` c @ruling:three\n" +
+		"```swift\n@ruling:four D-4\n```\n" +
+		"~~~\n@ruling:five\n~~~\n" +
+		"  ````\n@ruling:six\n```\nstill fenced @ruling:seven\n````\n" +
+		"after @ruling:eight\n" +
+		"an `unclosed span @ruling:nine\n\n" +
+		"new paragraph @ruling:ten `x` D-11 `D-12`\n"
+	var ids []string
+	for _, r := range Find([]byte(text), "D-") {
+		ids = append(ids, r.ID)
+	}
+	assert.Equal(t, []string{"three", "eight", "nine", "ten", "D-11"}, ids)
+}
+
+func TestFindUnclosedFenceRunsToTheEnd(t *testing.T) {
+	assert.Empty(t, Find([]byte("```\n@ruling:a\n@ruling:b\n"), "D-"))
+}
+
+func TestFindOffsetsSurviveMasking(t *testing.T) {
+	text := "`code` @ruling:a"
+	got := Find([]byte(text), "D-")
+	assert.Equal(t, 7, got[0].Offset)
+}
+
+func TestFindEmpty(t *testing.T) {
+	assert.Empty(t, Find(nil, "D-"))
+}

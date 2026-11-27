@@ -1,0 +1,90 @@
+# fmt rewrites records into their canonical form; --check only reports.
+exec gantry fmt --check
+! stdout .
+
+cp rulings.bad docs/design/rulings/tab-bar.md
+exits 1 gantry fmt --check
+stdout 'docs/design/rulings/tab-bar.md'
+! stderr .
+
+exec gantry fmt
+stdout 'docs/design/rulings/tab-bar.md'
+cmp docs/design/rulings/tab-bar.md rulings.good
+exec gantry fmt --check
+! stdout .
+exec gantry fmt
+! stdout .
+
+# A CRLF-only difference counts as formatted.
+crlf docs/design/rulings/tab-bar.md gantry.yaml
+exec gantry fmt --check
+! stdout .
+
+# A file that does not parse is reported, never rewritten.
+cp broken.md docs/design/defects/D-0001.md
+exits 1 gantry fmt --check
+stderr 'docs/design/defects/D-0001.md'
+exits 1 gantry fmt
+stderr 'docs/design/defects/D-0001.md'
+cmp docs/design/defects/D-0001.md broken.md
+
+# The project is found from a subdirectory.
+rm docs/design/defects/D-0001.md
+cd docs
+exec gantry fmt --check
+cd ..
+
+# Extra arguments and a missing directory are usage errors.
+exits 2 gantry fmt extra
+exits 2 gantry --dir /nonexistent fmt
+
+-- gantry.yaml --
+version: 1
+platforms:
+  web: {}
+  ios: {}
+-- docs/design/rulings/tab-bar.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: w
+  ios: i
+assertions:
+  - {kind: ui-test, ref: T.a, platform: ios}
+---
+Body.
+-- rulings.bad --
+---
+noun: Tab bar
+id: tab-bar
+status: ruled
+owner: split
+cells:
+  ios: i
+  web: w
+assertions:
+  - { kind: ui-test, ref: T.a, platform: ios }
+---
+Body.   
+-- rulings.good --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: w
+  ios: i
+assertions:
+  - {kind: ui-test, ref: T.a, platform: ios}
+---
+Body.
+-- broken.md --
+---
+id: D-0001
+title: [
+---
+-- docs/design/defects/.keep --

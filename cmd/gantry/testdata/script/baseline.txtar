@@ -1,0 +1,69 @@
+# An existing backlog is adopted with --update-baseline; CI then blocks only new violations.
+cp blank.md docs/design/rulings/tab-bar.md
+exec gantry generate
+exits 1 gantry lint
+stdout '^schema ruling-cell-blank: examined 1, findings 1$'
+
+exec gantry lint --update-baseline
+stdout '^wrote .gantry/lint.baseline.json$'
+grep '"rule": "ruling-cell-blank"' .gantry/lint.baseline.json
+
+# The backlog is baselined: a re-run exits 0 and says how many it hid.
+exec gantry lint
+stdout '^schema ruling-cell-blank: examined 1, findings 0 \(\+1 baselined\)$'
+stdout '^0 errors, 0 warnings, 0 infos$'
+exec gantry lint --json
+stdout '"baselined": 1'
+
+# Updating again changes nothing.
+cp .gantry/lint.baseline.json first.json
+exec gantry lint --update-baseline
+cmp .gantry/lint.baseline.json first.json
+
+# A new violation is not in the baseline.
+cp second.md docs/design/rulings/second.md
+exec gantry generate
+exits 1 gantry lint
+stdout '^docs/design/rulings/second.md:'
+stdout '^schema ruling-cell-blank: examined 2, findings 1 \(\+1 baselined\)$'
+
+# The baseline cannot be combined with --base.
+! exec gantry lint --update-baseline --base main
+stderr '--update-baseline cannot be combined with --base'
+
+-- gantry.yaml --
+version: 1
+platforms:
+  web: {}
+  ios:
+    tests: ["ios/**/*.swift"]
+-- docs/design/rulings/tab-bar.md --
+placeholder
+-- blank.md --
+---
+id: tab-bar
+noun: Tab bar
+status: ruled
+owner: split
+cells:
+  web: "n/a: none"
+  ios: ""
+assertions:
+  - {kind: ui-test, ref: T.testA, platform: ios}
+---
+Body.
+-- second.md --
+---
+id: second
+noun: Second
+status: ruled
+owner: split
+cells:
+  web: "n/a: none"
+  ios: ""
+assertions:
+  - {kind: ui-test, ref: T.testA, platform: ios}
+---
+Body.
+-- ios/T.swift --
+class T { func testA() {} }

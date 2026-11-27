@@ -1,0 +1,34 @@
+# new writes a proposed ruling stub that lints clean, an open defect under the
+# next ID, and a pass under the next number.
+exec gantry init
+exec gantry new ruling tab-bar --noun 'Tab bar'
+stdout '^wrote docs/design/rulings/tab-bar.md$'
+stdout 'generated pages may be stale'
+grep '^status: proposed$' docs/design/rulings/tab-bar.md
+grep '^noun: Tab bar$' docs/design/rulings/tab-bar.md
+exec gantry generate
+exec gantry lint
+stdout '^0 errors, 0 warnings, '
+
+# A second stub of the same ID is refused.
+! exec gantry new ruling tab-bar --noun 'Tab bar'
+stderr 'ruling tab-bar already exists'
+
+exec gantry new defect --title 'Tab bar clips' --class unruled --severity blocking --ruling tab-bar --platform ios --platform web --frame f1
+stdout '^wrote docs/design/defects/D-0001.md$'
+grep '^id: D-0001$' docs/design/defects/D-0001.md
+grep '^status: open$' docs/design/defects/D-0001.md
+exec gantry new defect --title 'Second'
+stdout '^wrote docs/design/defects/D-0002.md$'
+
+exec gantry new pass slides-v2 --title 'Slides V2'
+stdout '^wrote docs/design/passes/001-slides-v2/pass.md$'
+grep '^status: open$' docs/design/passes/001-slides-v2/pass.md
+exec gantry new pass second --title 'Second'
+stdout '^wrote docs/design/passes/002-second/pass.md$'
+
+# A defect needs a title; a ruling ID is kebab-case.
+! exec gantry new defect --class unruled
+stderr 'needs a title'
+! exec gantry new ruling 'Not Kebab' --noun N
+stderr 'kebab-case'
