@@ -18,6 +18,7 @@ import (
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/generate"
+	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
@@ -117,6 +118,10 @@ var Commands = []Command{
 		Summary: "Say what a lint rule checks, or print a record and every record that cites it.",
 	},
 	{
+		Name:    "doctor",
+		Summary: "Check the environment: git, the work tree, gantry.yaml, .gitattributes and git-lfs.",
+	},
+	{
 		Name:    "schema",
 		Args:    "<" + strings.Join(schema.Kinds, "|") + ">",
 		Summary: "Print the JSON Schema of a file kind.",
@@ -141,6 +146,24 @@ var handlers = map[string]func(*invocation) int{
 	"query":      runQuery,
 	"explain":    runExplain,
 	"schema":     runSchema,
+	"doctor":     runDoctor,
+}
+
+// runDoctor prints one line per environment check, "ok   <name>  <detail>" or
+// "FAIL <name>  <detail>", and exits 1 when any check failed.
+func runDoctor(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	status := ExitOK
+	for _, c := range hostexec.Doctor(inv.dir) {
+		mark := "ok  "
+		if !c.OK {
+			mark, status = "FAIL", ExitFindings
+		}
+		_, _ = fmt.Fprintf(inv.stdout, "%s %s  %s\n", mark, c.Name, c.Detail)
+	}
+	return status
 }
 
 func runVersion(inv *invocation) int {

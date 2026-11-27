@@ -1,0 +1,29 @@
+# doctor checks the environment: git, the work tree, gantry.yaml,
+# .gitattributes and git-lfs. It exits 1 on any FAIL and keeps checking after one.
+[!exec:git] skip
+[!exec:git-lfs] skip
+
+exec git init -q
+exec gantry init
+exec gantry doctor
+stdout '^ok   git  git version'
+stdout '^ok   work tree  '
+stdout '^ok   gantry.yaml  '
+stdout '^ok   \.gitattributes  '
+stdout '^ok   git-lfs  '
+! stdout FAIL
+
+# Without the LFS-independent lines, a missing .gitattributes line is named.
+rm .gitattributes
+exits 1 gantry doctor
+stdout '^FAIL \.gitattributes  missing `\* text=auto eol=lf`'
+stdout '^ok   git-lfs  '
+
+# Outside a work tree every check that needs one fails, and the rest still run.
+mkdir outside
+env GIT_CEILING_DIRECTORIES=$WORK
+exits 1 gantry --dir outside doctor
+stdout '^ok   git  '
+stdout '^FAIL work tree  not a git work tree$'
+stdout '^FAIL gantry.yaml  not a git work tree$'
+stdout '^FAIL \.gitattributes  not a git work tree$'
