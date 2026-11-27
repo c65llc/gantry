@@ -309,3 +309,22 @@ func TestPassDirMismatch(t *testing.T) {
 	assert.Equal(t, 2, pd[2].Line)
 	assert.Equal(t, 5, row(t, res, "pass-dir-mismatch").Examined)
 }
+
+// A defect or pass on a platform gantry.yaml does not configure would drop out
+// of every per-platform page while lint stayed clean.
+func TestRecordPlatformUnknown(t *testing.T) {
+	m := clean()
+	m["docs/design/defects/D-1.md"] = []byte("---\nid: D-1\ntitle: T\nplatforms: [ios, iso]\nstatus: open\n---\n")
+	m["docs/design/passes/001-x/pass.md"] = []byte("---\nid: \"001\"\ntitle: T\ndate: 2026-11-01\nstatus: open\nplatforms: [andriod]\n---\n")
+	res := lintFS(t, m)
+	got := only(res, "record-platform-unknown")
+	require.Len(t, got, 2)
+	assert.Equal(t, "docs/design/defects/D-1.md", got[0].File)
+	assert.Equal(t, "platforms[1]", got[0].Path)
+	assert.Equal(t, 4, got[0].Line)
+	assert.Contains(t, got[0].Message, "iso is not a platform in gantry.yaml")
+	assert.Equal(t, diag.Error, got[0].Severity)
+	assert.Equal(t, "docs/design/passes/001-x/pass.md", got[1].File)
+	assert.Equal(t, "platforms[0]", got[1].Path)
+	assert.Equal(t, 2, row(t, res, "record-platform-unknown").Examined)
+}

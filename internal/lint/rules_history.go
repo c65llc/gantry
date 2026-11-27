@@ -138,12 +138,24 @@ func ruleDefectIDCollision(p *project.Project, ctx *Context) ([]diag.Diagnostic,
 	return out, examined
 }
 
-// ruleDefectIDRemoved reports a defect at the base that is gone. A defect
-// whose file is still there but did not parse is not gone: its own finding
-// says why.
+// forkPoint is the project this branch started from: the merge-base when the
+// caller loaded one, else the base. What this branch removed or edited is
+// judged from there, so work that landed on the base after the fork is never
+// charged to the branch.
+func forkPoint(ctx *Context) *project.Project {
+	if ctx.Ancestor != nil {
+		return ctx.Ancestor
+	}
+	return ctx.Base
+}
+
+// ruleDefectIDRemoved reports a defect the branch started with that is gone.
+// A defect whose file is still there but did not parse is not gone: its own
+// finding says why.
 func ruleDefectIDRemoved(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
-	for _, was := range sortedDefects(ctx.Base) {
+	from := forkPoint(ctx)
+	for _, was := range sortedDefects(from) {
 		if _, here := p.Defects[was.ID]; here {
 			continue
 		}
@@ -153,7 +165,7 @@ func ruleDefectIDRemoved(p *project.Project, ctx *Context) ([]diag.Diagnostic, i
 		out = append(out, finding("defect-id-removed", was.File, "id", 0, fmt.Sprintf(
 			"%s is at the base and gone here: an ID is an address, so keep the defect and mark it wontfix", was.ID)))
 	}
-	return out, len(ctx.Base.Defects)
+	return out, len(from.Defects)
 }
 
 // ruleDefectIDSuffixNew reports a suffixed defect ID the base does not have.
@@ -190,16 +202,17 @@ func answerKeys(src []byte) map[string]any {
 }
 
 // ruleRulingEditedWithoutAmendment reports a ruling whose answer changed
-// since the base while its amendments did not grow.
+// since the fork point while its amendments did not grow.
 func ruleRulingEditedWithoutAmendment(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
+	from := forkPoint(ctx)
 	for _, r := range sortedRulings(p) {
-		was, ok := ctx.Base.Rulings[r.ID]
+		was, ok := from.Rulings[r.ID]
 		if !ok {
 			continue // a new ruling is not an edit
 		}
-		before, after := answerKeys(ctx.Base.Sources[was.File]), answerKeys(p.Sources[r.File])
+		before, after := answerKeys(from.Sources[was.File]), answerKeys(p.Sources[r.File])
 		examined++
 		var changed []string
 		for _, key := range slices.Sorted(maps.Keys(mergeKeys(before, after))) {

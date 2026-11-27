@@ -9,7 +9,7 @@ default: error
 
 ## What it catches
 
-A ruling's front matter, apart from its amendments and refs, differs from the base, and no amendment was added.
+A ruling's front matter, apart from its amendments and refs, differs from where this branch forked from the base (the merge-base), and no amendment was added. A ruling amended on the base after the fork is not this branch's edit.
 
 ## Why
 

@@ -243,3 +243,30 @@ func TestRulingKeyDroppedIsAnEdit(t *testing.T) {
 	assert.Equal(t, "apps", got[0].Path)
 	assert.Equal(t, 2, got[0].Line, "the key is gone, so the ruling's id line")
 }
+
+// A branch is judged against where it forked, not the base tip: work that
+// landed on the base after the fork is not this branch's removal or edit.
+func TestDefectAddedOnBaseSinceTheForkIsNotRemovedHere(t *testing.T) {
+	ancestor := withDefects("D-1", "One")
+	base := withDefects("D-1", "One", "D-2", "Two") // D-2 landed on main after the fork
+	head := withDefects("D-1", "One")
+	assert.Empty(t, only(lintFrom(t, head, base, ancestor), "defect-id-removed"))
+
+	// A defect the branch did start with and then deleted is still caught.
+	head = clean()
+	got := only(lintFrom(t, head, base, ancestor), "defect-id-removed")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "D-1 is at the base and gone here")
+}
+
+func TestRulingAmendedOnBaseSinceTheForkIsNotAnEditHere(t *testing.T) {
+	amended := []byte(strings.Replace(editedCell(), "---\nBody.", amendedTail+"---\nBody.", 1))
+	ancestor, head := clean(), clean()
+	base := clean()
+	base["docs/design/rulings/tab-bar.md"] = amended // amended on main after the fork
+	assert.Empty(t, only(lintFrom(t, head, base, ancestor), "ruling-edited-without-amendment"))
+
+	// An edit the branch itself made since the fork, with no amendment, is caught.
+	head["docs/design/rulings/tab-bar.md"] = []byte(editedCell())
+	assert.Len(t, only(lintFrom(t, head, clean(), ancestor), "ruling-edited-without-amendment"), 1)
+}

@@ -141,7 +141,7 @@ func TestDoctorSubdirProject(t *testing.T) {
 
 	cs := doctor(sub, run)
 	assert.True(t, cs[2].OK)
-	assert.Equal(t, filepath.Join(sub, "gantry.yaml"), cs[2].Detail)
+	assert.Equal(t, filepath.ToSlash(filepath.Join(sub, "gantry.yaml")), cs[2].Detail)
 	assert.False(t, cs[3].OK)
 
 	write(t, root, "sub/.gitattributes", "kb/generated/** -text\n")

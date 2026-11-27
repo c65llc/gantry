@@ -9,7 +9,7 @@ default: error
 
 ## What it catches
 
-A defect ID that exists at the base is gone: IDs are addresses, never deleted or renumbered.
+A defect ID that existed where this branch forked from the base (the merge-base) is gone: IDs are addresses, never deleted or renumbered. A defect added on the base after the fork was never this branch's to remove.
 
 ## Why
 

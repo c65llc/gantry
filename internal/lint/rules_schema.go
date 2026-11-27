@@ -39,6 +39,7 @@ var schemaRules = []Rule{
 	correctness(diag.RungSchema, "ruling-field-missing", "A ruled ruling lacks a field rulings.required lists (the pattern box).", ruleFieldMissing),
 	correctness(diag.RungSchema, "ruling-cell-blank", "A ruled ruling's cell for a configured platform is blank, an n/a has no reason, or a per-app value names an app that is not configured.", ruleCellBlank),
 	correctness(diag.RungSchema, "unknown-app", "A ruling, defect or pass names an app that gantry.yaml does not list.", ruleUnknownApp),
+	correctness(diag.RungSchema, "record-platform-unknown", "A defect or pass names a platform that gantry.yaml does not configure.", ruleRecordPlatformUnknown),
 	correctness(diag.RungSchema, "unknown-class", "A defect's class is not one of defects.classes.", ruleUnknownClass),
 	correctness(diag.RungSchema, "unknown-severity", "A defect's severity is not one of defects.severities.", ruleUnknownSeverity),
 	correctness(diag.RungSchema, "unknown-owner", "A ruling's owner is not one of rulings.owners.", ruleUnknownOwner),
@@ -328,6 +329,28 @@ func ruleUnknownApp(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 		check(ps.File, ps.Apps, ps.Lines)
 	}
 	return out, len(p.Rulings) + len(p.Defects) + len(p.PassList)
+}
+
+// ruleRecordPlatformUnknown reports each defect or pass platform that is not
+// configured. Such a record would drop out of every per-platform page.
+func ruleRecordPlatformUnknown(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	var out []diag.Diagnostic
+	check := func(file string, platforms []string, lines map[string]int) {
+		for i, name := range platforms {
+			if _, ok := p.Config.Platforms[name]; !ok {
+				at := fmt.Sprintf("platforms[%d]", i)
+				out = append(out, finding("record-platform-unknown", file, at, lines[at],
+					fmt.Sprintf("%s is not a platform in %s", name, config.FileName)))
+			}
+		}
+	}
+	for _, d := range sortedDefects(p) {
+		check(d.File, d.Platforms, d.Lines)
+	}
+	for _, ps := range p.PassList {
+		check(ps.File, ps.Platforms, ps.Lines)
+	}
+	return out, len(p.Defects) + len(p.PassList)
 }
 
 // ruleUnknownClass reports each defect whose class is not configured.
