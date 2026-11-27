@@ -10,9 +10,12 @@
 #   - uses: c65llc/gantry@v0
 #     with:
 #       version: v0.1.0
-#       args: lint --json
+#       args: lint --format github --base origin/main
+#
+# When args contains `--format github`, the output is also appended to the
+# job's step summary ($GITHUB_STEP_SUMMARY); the exit status is gantry's.
 name: Gantry
-description: Run the Gantry CLI (lint, sweep) on the repository.
+description: Run the Gantry CLI (lint, sweep, generate --check) on the repository.
 author: C65 LLC
 branding:
   icon: map
@@ -24,9 +27,11 @@ inputs:
     required: true
   args:
     description: >-
-      Arguments for gantry, on a single line. Split on whitespace (no shell
-      quoting, globbing or expansion), so an argument cannot itself contain a
-      space; a multi-line value is an error.
+      Arguments for gantry, on a single line, such as `lint --strict`,
+      `sweep` or `generate --check`. Split on whitespace (no shell quoting,
+      globbing or expansion), so an argument cannot itself contain a space; a
+      multi-line value is an error. When it contains `--format github`, the
+      output is also appended to the step summary.
     required: false
     default: lint
   working-directory:
@@ -41,40 +46,42 @@ runs:
       id: install
       shell: bash
       env:
-        SB_VERSION: ${{ inputs.version }}
-        SB_OS: ${{ runner.os }}
-        SB_ARCH: ${{ runner.arch }}
-        SB_RELEASES: https://github.com/c65llc/gantry/releases/download
+        GANTRY_VERSION: ${{ inputs.version }}
+        GANTRY_OS: ${{ runner.os }}
+        GANTRY_ARCH: ${{ runner.arch }}
+        # GANTRY_TEST_RELEASES is for action-test.yml only: it points the
+        # download at a local snapshot build. Leave it unset everywhere else.
+        GANTRY_RELEASES: ${{ env.GANTRY_TEST_RELEASES || 'https://github.com/c65llc/gantry/releases/download' }}
       run: |
         set -euo pipefail
 
         # 1. Validate the version before anything is downloaded.
-        if [[ ! "$SB_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "::error::gantry: version must be an exact release such as v0.1.0, got '$SB_VERSION'"
+        if [[ ! "$GANTRY_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::gantry: version must be an exact release such as v0.1.0, got '$GANTRY_VERSION'"
           exit 1
         fi
 
         # 2. Map the runner to the archive GoReleaser publishes.
-        case "$SB_OS" in
+        case "$GANTRY_OS" in
           Linux)   os=linux;   ext=tar.gz; exe=gantry ;;
           macOS)   os=darwin;  ext=tar.gz; exe=gantry ;;
           Windows) os=windows; ext=zip;    exe=gantry.exe ;;
-          *) echo "::error::gantry: unsupported runner OS '$SB_OS'"; exit 1 ;;
+          *) echo "::error::gantry: unsupported runner OS '$GANTRY_OS'"; exit 1 ;;
         esac
-        case "$SB_ARCH" in
+        case "$GANTRY_ARCH" in
           X64)   arch=amd64 ;;
           ARM64) arch=arm64 ;;
-          *) echo "::error::gantry: unsupported runner architecture '$SB_ARCH'"; exit 1 ;;
+          *) echo "::error::gantry: unsupported runner architecture '$GANTRY_ARCH'"; exit 1 ;;
         esac
-        archive="gantry_${SB_VERSION#v}_${os}_${arch}.${ext}"
+        archive="gantry_${GANTRY_VERSION#v}_${os}_${arch}.${ext}"
 
         # 3. Download the archive and checksums.txt into a fresh directory.
         temp="$RUNNER_TEMP"
         if [ "$os" = windows ]; then temp=$(cygpath -u "$RUNNER_TEMP"); fi # D:\a\_temp -> /d/a/_temp
-        dir="$temp/gantry-${SB_VERSION}-${os}-${arch}"
+        dir="$temp/gantry-${GANTRY_VERSION}-${os}-${arch}"
         rm -rf "$dir"
         mkdir -p "$dir/bin"
-        base="$SB_RELEASES/$SB_VERSION"
+        base="$GANTRY_RELEASES/$GANTRY_VERSION"
         curl -fsSL --retry 3 -o "$dir/$archive" "$base/$archive"
         curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/checksums.txt"
 
@@ -97,8 +104,8 @@ runs:
         # 5. Extract into $RUNNER_TEMP.
         if [ "$ext" = zip ]; then
           # shellcheck disable=SC2016 # $env:… is PowerShell's to expand, not bash's
-          SB_ZIP=$(cygpath -w "$dir/$archive") SB_DEST=$(cygpath -w "$dir/bin") pwsh -NoProfile -NonInteractive -Command \
-            'Expand-Archive -LiteralPath $env:SB_ZIP -DestinationPath $env:SB_DEST -Force'
+          GANTRY_ZIP=$(cygpath -w "$dir/$archive") GANTRY_DEST=$(cygpath -w "$dir/bin") pwsh -NoProfile -NonInteractive -Command \
+            'Expand-Archive -LiteralPath $env:GANTRY_ZIP -DestinationPath $env:GANTRY_DEST -Force'
         else
           tar -xzf "$dir/$archive" -C "$dir/bin"
         fi
@@ -113,16 +120,22 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        SB_BIN: ${{ steps.install.outputs.path }}
-        SB_ARGS: ${{ inputs.args }}
+        GANTRY_BIN: ${{ steps.install.outputs.path }}
+        GANTRY_ARGS: ${{ inputs.args }}
       run: |
         set -euo pipefail
         # One line, split on whitespace only: no quoting, globbing or expansion.
         # `read` stops at a newline, so a multi-line value is refused rather
         # than silently cut short.
-        if [[ "$SB_ARGS" == *$'\n'* || "$SB_ARGS" == *$'\r'* ]]; then
+        if [[ "$GANTRY_ARGS" == *$'\n'* || "$GANTRY_ARGS" == *$'\r'* ]]; then
           echo "::error::gantry: args must be a single line (whitespace-split), got a multi-line value"
           exit 1
         fi
-        read -ra args <<< "$SB_ARGS"
-        "$SB_BIN" ${args[@]+"${args[@]}"}
+        read -ra args <<< "$GANTRY_ARGS"
+        if [[ " ${args[*]-} " == *" --format github "* || " ${args[*]-} " == *" --format=github "* ]]; then
+          # Annotations stay on stdout; the same text lands in the step summary.
+          set +e
+          "$GANTRY_BIN" ${args[@]+"${args[@]}"} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          exit "${PIPESTATUS[0]}"
+        fi
+        "$GANTRY_BIN" ${args[@]+"${args[@]}"}

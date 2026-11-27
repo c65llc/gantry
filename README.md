@@ -1,0 +1,119 @@
+# Gantry
+
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
+**Design decisions, defects and the loop that connects them, kept as plain
+text in your repo — so every platform follows one ruling per pattern, and CI
+tells you when the loop's own rules are broken.**
+
+Teams that ship one product on several platforms tend to run a loop: capture
+the UI, read it, file a defect, fix it, and prevent the next one. The records
+(a ledger of rulings, a defect log, platform primers, design passes) are
+Markdown that people read before they touch the UI, held together by
+discipline. Gantry puts that loop under enforcement:
+
+- **Typed records** in your repo: rulings (the current answer for a pattern,
+  per platform), defects, primers and design passes, with cross-references
+  that must resolve.
+- **A linter with stable rule IDs** for the rules a loop states in prose: a
+  ruling has an answer on every platform and an assertion that holds it; a
+  closed defect owes a gate, a primer line, an assertion or an amendment;
+  published IDs are never renumbered.
+- **Gates**: `gantry sweep` runs the project's own checks and fails when one
+  finds something, reads nothing, or cannot prove itself.
+- **Generated pages**: the ledger index people open first, the defect index
+  and a page per platform, rewritten by `gantry generate`.
+
+Everything is files in git. There is no server.
+
+> **Status:** pre-release. The design is in
+> [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
+> Evidence (screenshots, the content-addressed store) and the editing surfaces
+> arrive in later releases: their rules are listed by `gantry rules` and
+> reported as skipped until then.
+
+## Install
+
+Gantry is one static binary for macOS, Linux and Windows, on amd64 and arm64.
+
+**Binary download.** Each [release](https://github.com/c65llc/gantry/releases)
+has `gantry_<version>_<os>_<arch>.tar.gz` (`.zip` for Windows) and a
+`checksums.txt` of SHA-256 sums. Verify before you run it:
+
+```bash
+v=0.1.0 os=linux arch=amd64   # os: linux | darwin | windows; arch: amd64 | arm64
+base="https://github.com/c65llc/gantry/releases/download/v$v"
+curl -fsSLO "$base/gantry_${v}_${os}_${arch}.tar.gz"
+curl -fsSLO "$base/checksums.txt"
+sha256sum -c --ignore-missing checksums.txt   # macOS: shasum -a 256 -c --ignore-missing checksums.txt
+tar -xzf "gantry_${v}_${os}_${arch}.tar.gz" gantry && ./gantry version
+```
+
+**Go.** With Go installed:
+
+```bash
+go install github.com/c65llc/gantry/cmd/gantry@v0.1.0
+```
+
+## Use it
+
+```bash
+gantry init --profile minimal   # gantry.yaml, the content directories, .gitattributes, generated pages
+gantry lint --strict            # check the project; warnings fail too
+gantry generate                 # rewrite the generated pages (--check to verify only)
+gantry --help                   # every command and flag
+gantry rules                    # every lint rule: ID, rung, kind, default severity
+gantry explain <rule-id>        # what a rule checks, why, and how to fix it
+```
+
+`gantry --help` and `gantry rules` are the reference for the commands and the
+rules; this README does not repeat them. Each command exits 0 when clean, 1 on
+findings and 2 on a usage error or when there is no project.
+
+`lint` runs its rules in rung order, `schema`, `refs`, `assertions`, `owes`,
+`history`, and then prints a tally naming every rule with what it examined and
+what it found. A rule that did not run is shown as skipped, with the reason:
+a clean result that read nothing is a failure, so it is never silent. The
+`history` rules need `--base <ref>` (the base branch, with full history);
+`gantry sweep` runs the `gates` rung.
+
+Two projects to start from are in [`examples/`](examples/): `minimal` and
+`reference-slice`.
+
+## In CI
+
+The recommended pull-request job:
+
+```yaml
+- uses: actions/checkout@v7
+  with: { fetch-depth: 0 }      # --base needs history; LFS not needed for lint
+- uses: c65llc/gantry@v0
+  with: { version: v0.1.0, args: "lint --format github --base origin/${{ github.base_ref }}" }
+```
+
+With `--format github` the findings become annotations on the pull request,
+and the action also appends the output to the job's step summary. The action
+downloads the release, verifies its SHA-256 against `checksums.txt` and runs
+the binary; see [`docs/reference/github-action.md`](docs/reference/github-action.md).
+
+## Documentation
+
+- [`docs/rules/`](docs/rules/): one page for every lint rule, named by its ID.
+  `gantry explain <rule-id>` prints the same page.
+- [`docs/reference/github-action.md`](docs/reference/github-action.md): the
+  GitHub Action.
+- [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md):
+  the design.
+- [`docs/releasing.md`](docs/releasing.md): how a release is cut.
+
+## Development
+
+```bash
+make ci   # format, SPDX headers, lint, tests with the race detector, the 95% per-package coverage floor, tidy go.mod, and the examples
+```
+
+`make help` lists every target.
+
+## License
+
+[AGPL-3.0-only](LICENSE). Copyright 2026 C65 LLC.

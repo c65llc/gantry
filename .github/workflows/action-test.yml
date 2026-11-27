@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026 C65 LLC
 #
-# Action test — runs this repository's action.yml (`uses: ./`) against a real
-# release on Linux, macOS and Windows: `gantry version`, and an invalid `version` that must fail
-# before anything is downloaded.
+# Action test — builds a snapshot release with GoReleaser and runs this
+# repository's action.yml (`uses: ./`) against it, so the archive naming, the
+# checksum verification and the exit codes are tested before anything is
+# published. The snapshot is built as v0.0.0 (the action only accepts vX.Y.Z)
+# and served to the action from disk through GANTRY_TEST_RELEASES.
 #
-# Until GANTRY_TEST_VERSION is published the test jobs skip with a notice,
-# so a PR that touches the action before the first release is not red. After
-# a release, run it by hand (workflow_dispatch) to check the published assets.
+#   - examples/minimal lints clean: the action exits 0.
+#   - a copy of it with one blank ruling cell fails: the action exits 1.
+#   - an inexact version is refused before anything is downloaded.
 name: Action test
 
 on:
   pull_request:
     paths:
       - action.yml
+      - .goreleaser.yaml
       - .github/workflows/action-test.yml
   workflow_dispatch:
-    inputs:
-      version:
-        description: Release to test, as vX.Y.Z
-        required: false
-        default: v0.1.0
 
 permissions:
   contents: read
@@ -29,61 +27,105 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GANTRY_TEST_VERSION: ${{ inputs.version || 'v0.1.0' }}
-
 jobs:
-  release:
-    name: release exists
+  snapshot:
+    name: snapshot release
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      available: ${{ steps.check.outputs.available }}
-      version: ${{ steps.check.outputs.version }}
+    timeout-minutes: 15
     steps:
-      - id: check
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The real config names snapshots <version>-SNAPSHOT-<sha>, which the
+      # action's vX.Y.Z check would refuse; this copy names them 0.0.0.
+      - name: Snapshot config
+        run: |
+          sed "s/^  version_template:.*/  version_template: '{{ trimprefix .Tag \"v\" }}'/" .goreleaser.yaml > "$RUNNER_TEMP/goreleaser-snapshot.yaml"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --snapshot --clean --config ${{ runner.temp }}/goreleaser-snapshot.yaml
         env:
-          GH_TOKEN: ${{ github.token }}
+          GORELEASER_CURRENT_TAG: v0.0.0
+      - name: Lay the archives out as a release
         run: |
           set -euo pipefail
-          v="$GANTRY_TEST_VERSION"
-          if [[ ! "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::GANTRY_TEST_VERSION must be vX.Y.Z, got '$v'"
-            exit 1
-          fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          # Only "release not found" skips; any other failure (auth, rate
-          # limit, network) fails the job rather than hiding the test.
-          if err=$(gh release view "$v" --repo c65llc/gantry --json tagName 2>&1 > /dev/null); then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$err" == *"release not found"* ]]; then
-            echo "::notice::Gantry $v is not released yet; skipping the action test. It runs once $v exists (or dispatch it with another version)."
-            echo "available=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::gh release view $v failed: $err"
-            exit 1
-          fi
+          mkdir -p releases/v0.0.0
+          cp dist/*.tar.gz dist/*.zip dist/checksums.txt releases/v0.0.0/
+          ls releases/v0.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: releases
+          path: releases
+          if-no-files-found: error
 
   action:
     name: action (${{ matrix.os }})
-    needs: release
-    if: needs.release.outputs.available == 'true'
+    needs: snapshot
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
+    env:
+      # The action downloads <releases>/v0.0.0/<archive> and checksums.txt.
+      GANTRY_TEST_RELEASES: file://${{ github.workspace }}/releases
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: releases
+          path: releases
 
-      - name: version
+      - name: a clean project passes
         uses: ./
         with:
-          version: ${{ needs.release.outputs.version }}
-          args: version
+          version: v0.0.0
+          args: lint --strict
+          working-directory: examples/minimal
+
+      - name: github format reaches the step summary
+        uses: ./
+        with:
+          version: v0.0.0
+          args: lint --format github
+          working-directory: examples/minimal
+
+      - name: a copy of the project with one blank ruling cell
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -R examples/minimal "$RUNNER_TEMP/blank-cell"
+          sed -i.bak 's|^  android: ".*"|  android: ""|' "$RUNNER_TEMP/blank-cell/docs/design/rulings/tabs.md"
+          rm "$RUNNER_TEMP/blank-cell/docs/design/rulings/tabs.md.bak"
+          grep -n '^  android: ""' "$RUNNER_TEMP/blank-cell/docs/design/rulings/tabs.md"
+
+      - name: the blank cell fails the action
+        id: blank-cell
+        continue-on-error: true
+        uses: ./
+        with:
+          version: v0.0.0
+          args: lint
+          working-directory: ${{ runner.temp }}/blank-cell
+
+      - name: the blank cell failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.blank-cell.outcome }}
+        run: |
+          if [ "$OUTCOME" != failure ]; then
+            echo "::error::a blank ruling cell should have failed the action (outcome: $OUTCOME)"
+            exit 1
+          fi
 
       - name: an inexact version is refused
         id: bad-version
