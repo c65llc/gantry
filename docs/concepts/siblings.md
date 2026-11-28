@@ -56,8 +56,8 @@ per sibling, as an info:
 
 ```console
 $ gantry lint
-: info sibling-unchecked: 1 @component/@token refs unchecked (no airframe.yaml)
-: info sibling-unchecked: 1 @screen refs unchecked (no starboard.yaml)
+info sibling-unchecked: 1 @component/@token refs unchecked (no airframe.yaml)
+info sibling-unchecked: 1 @screen refs unchecked (no starboard.yaml)
 …
 ```
 
