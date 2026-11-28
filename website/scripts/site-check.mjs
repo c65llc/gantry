@@ -54,7 +54,7 @@ import { fileURLToPath } from 'node:url';
 
 import { siteVersion } from './version.mjs';
 
-const SITE = 'https://gantry.c65llc.com';
+const SITE = 'https://gantry.uijig.com';
 const GITHUB = 'https://github.com/c65llc/gantry';
 const websiteDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(websiteDir, '..');

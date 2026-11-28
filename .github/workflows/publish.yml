@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026 C65 LLC
 #
-# Publish the website (gantry.c65llc.com): build it and move the `live`
+# Publish the website (gantry.uijig.com): build it and move the `live`
 # branch, which Cloudflare Workers Builds deploys. Ported from Starboard's
 # publish.yml, guards in full.
 #
@@ -41,7 +41,7 @@
 #            byte for byte the reviewed one (both pinned by SHA-256); a wrangler.jsonc with any key but name,
 #            compatibility_date, routes, workers_dev and assets (directory,
 #            not_found_handling, html_handling), each at its required value:
-#            the `gantry` Worker, the custom domain gantry.c65llc.com alone,
+#            the `gantry` Worker, the two Gantry custom domains,
 #            workers.dev off, ./public; a live root holding anything but
 #            those files and public/; or a site missing a file it needs. Write access to `live` is
 #            deploy access (docs/releasing.md, "Who can deploy"): these
@@ -294,11 +294,11 @@ jobs:
           # Workers Builds deploys whatever directory wrangler.jsonc names.
           [ "$(jq -r '.assets.directory' <<< "$config")" = ./public ] \
             || fail "website/deploy/wrangler.jsonc does not serve ./public; refusing to publish"
-          # The route is pinned: exactly one, the custom domain
-          # gantry.c65llc.com, and no other route, zone or workers.dev.
-          jq -e '.routes == [{"pattern": "gantry.c65llc.com", "custom_domain": true}]
+          # Keep the canonical host and the legacy host used by the redirect.
+          # Both must be custom domains. No additional routes are allowed.
+          jq -e '.routes == [{"pattern": "gantry.uijig.com", "custom_domain": true}, {"pattern": "gantry.c65llc.com", "custom_domain": true}]
                  and (has("route") | not) and .workers_dev == false' >/dev/null <<< "$config" \
-            || fail "website/deploy/wrangler.jsonc routes somewhere other than the custom domain gantry.c65llc.com alone; refusing to publish"
+            || fail "website/deploy/wrangler.jsonc routes outside the two Gantry custom domains; refusing to publish"
           # Nothing else: no `main` (a Worker script), no `build`, no
           # bindings, and only these assets settings, at these values.
           jq -e '(keys - ["name", "compatibility_date", "routes", "workers_dev", "assets"]) == []

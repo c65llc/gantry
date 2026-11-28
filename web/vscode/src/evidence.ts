@@ -26,7 +26,7 @@ export const ADD_EVIDENCE_COMMAND = "gantry.addEvidence";
 export const CLI_PATH_SETTING = "gantry.cliPath";
 
 /** Where the CLI's install instructions are. */
-export const INSTALL_URL = "https://gantry.c65llc.com/";
+export const INSTALL_URL = "https://gantry.uijig.com/";
 
 /** What a run of the CLI printed. */
 export interface RunOutput {

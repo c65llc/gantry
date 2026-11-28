@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn anywhere_else_is_refused() {
         for url in [
-            "https://gantry.c65llc.com/rules/ruling-cell-blank/",
+            "https://gantry.uijig.com/rules/ruling-cell-blank/",
             "https://github.com/c65llc/gantry",
             "http://localhost:4321/",
             "tauri://evil.example/",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gantry.c65llc.com/schema/v1/primer.json",
+  "$id": "https://gantry.uijig.com/schema/v1/primer.json",
   "title": "A Gantry primer",
   "description": "The front matter of a platform primer: the structured list of what keeps going wrong. A line must cite a defect whose owes names it.",
   "type": "object",

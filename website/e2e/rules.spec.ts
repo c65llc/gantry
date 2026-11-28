@@ -33,7 +33,7 @@ test("a rule page is titled by its ID and described by its summary", async ({ pa
 
 test("a finding's docs URL is a page on the site", async ({ request }) => {
   const docs = new URL(rule.docs);
-  expect(docs.origin).toBe("https://gantry.c65llc.com");
+  expect(docs.origin).toBe("https://gantry.uijig.com");
   expect((await request.get(docs.pathname)).status()).toBe(200);
 });
 

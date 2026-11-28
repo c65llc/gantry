@@ -424,7 +424,7 @@ func TestRulesCommand(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &report))
 	assert.Equal(t, 1, report.Version)
 	require.NotEmpty(t, report.Rules)
-	assert.Equal(t, "https://gantry.c65llc.com/rules/"+report.Rules[0].ID+"/", report.Rules[0].Docs)
+	assert.Equal(t, "https://gantry.uijig.com/rules/"+report.Rules[0].ID+"/", report.Rules[0].Docs)
 	var skipped int
 	for _, r := range report.Rules {
 		if r.Skip != "" {

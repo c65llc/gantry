@@ -5,7 +5,7 @@ stdout '^ruling-cell-blank \(schema, correctness, default error\)$'
 stdout 'cell for a configured platform is blank'
 stdout '^## Why$'
 ! stdout '^---$'
-stdout '^Docs: https://gantry.c65llc.com/rules/ruling-cell-blank/$'
+stdout '^Docs: https://gantry.uijig.com/rules/ruling-cell-blank/$'
 exec gantry explain base-unavailable
 stdout '^base-unavailable \(history, correctness, default error\)$'
 stdout 'fetch-depth: 0'

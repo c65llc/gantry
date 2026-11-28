@@ -10,7 +10,7 @@ import (
 )
 
 func TestDocsURL(t *testing.T) {
-	assert.Equal(t, "https://gantry.c65llc.com/rules/ruling-cell-blank/", DocsURL("ruling-cell-blank"))
+	assert.Equal(t, "https://gantry.uijig.com/rules/ruling-cell-blank/", DocsURL("ruling-cell-blank"))
 }
 
 func TestSortStable(t *testing.T) {

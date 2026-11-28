@@ -50,7 +50,7 @@ describe("diagnostics as you type (Review Focus 1)", () => {
     assert.equal(d.severity, vscode.DiagnosticSeverity.Error);
     assert.equal(d.range.start.line, IOS_CELL_LINE);
     assert.ok(typeof d.code === "object");
-    assert.equal(d.code.target.toString(), "https://gantry.c65llc.com/rules/ruling-cell-blank/");
+    assert.equal(d.code.target.toString(), "https://gantry.uijig.com/rules/ruling-cell-blank/");
     assert.equal(readFileSync(ruling.fsPath, "utf8"), disk, "the disk is untouched");
   });
 

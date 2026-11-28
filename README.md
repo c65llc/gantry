@@ -26,7 +26,7 @@ discipline. Gantry puts that loop under enforcement:
 
 Everything is files in git. There is no server.
 
-The website, [gantry.c65llc.com](https://gantry.c65llc.com), has the docs:
+The website, [gantry.uijig.com](https://gantry.uijig.com), has the docs:
 getting started, the concepts, the guides and the reference. Its source is
 [`website/`](website/), built from [`docs/`](docs/) by `make site`.
 

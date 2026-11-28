@@ -30,9 +30,9 @@ const model = {
 
 describe("ExternalLink", () => {
   it("is a new-tab link in a browser", () => {
-    render(h(ExternalLink, { href: "https://gantry.c65llc.com", class: "x", children: "Docs" }), document.body);
+    render(h(ExternalLink, { href: "https://gantry.uijig.com", class: "x", children: "Docs" }), document.body);
     const a = document.body.querySelector("a");
-    expect(a?.getAttribute("href")).toBe("https://gantry.c65llc.com");
+    expect(a?.getAttribute("href")).toBe("https://gantry.uijig.com");
     expect(a?.getAttribute("target")).toBe("_blank");
     expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(a?.className).toBe("x");
@@ -40,11 +40,11 @@ describe("ExternalLink", () => {
 
   it("is text naming its URL in the desktop app", () => {
     w["__TAURI_INTERNALS__"] = {};
-    render(h(ExternalLink, { href: "https://gantry.c65llc.com", class: "x", children: "Docs" }), document.body);
+    render(h(ExternalLink, { href: "https://gantry.uijig.com", class: "x", children: "Docs" }), document.body);
     expect(document.body.querySelector("a")).toBeNull();
     const span = document.body.querySelector(".external-link--text");
     expect(span?.classList.contains("x")).toBe(true);
-    expect(span?.textContent).toBe("Docs (https://gantry.c65llc.com)");
+    expect(span?.textContent).toBe("Docs (https://gantry.uijig.com)");
   });
 });
 
@@ -53,18 +53,18 @@ describe("Markdown in the desktop app", () => {
     w["__TAURI_INTERNALS__"] = {};
     const box = document.createElement("div");
     box.append(
-      renderMarkdown("See @ruling:tabs, [docs](https://gantry.c65llc.com/rules/x/) and [mail](mailto:a@example.com).", model),
+      renderMarkdown("See @ruling:tabs, [docs](https://gantry.uijig.com/rules/x/) and [mail](mailto:a@example.com).", model),
     );
     const links = [...box.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(links).toHaveLength(1);
     expect(links[0]?.startsWith("#")).toBe(true);
-    expect(box.textContent).toContain("docs (https://gantry.c65llc.com/rules/x/)");
+    expect(box.textContent).toContain("docs (https://gantry.uijig.com/rules/x/)");
     expect(box.textContent).toContain("mail (mailto:a@example.com)");
   });
 
   it("leaves outside links as links in a browser", () => {
     const box = document.createElement("div");
-    box.append(renderMarkdown("[docs](https://gantry.c65llc.com)", model));
+    box.append(renderMarkdown("[docs](https://gantry.uijig.com)", model));
     expect(box.querySelector("a")?.getAttribute("target")).toBe("_blank");
   });
 });

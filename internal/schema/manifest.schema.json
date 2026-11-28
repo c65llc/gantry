@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gantry.c65llc.com/schema/v1/manifest.json",
+  "$id": "https://gantry.uijig.com/schema/v1/manifest.json",
   "title": "A Gantry evidence manifest",
   "description": "evidence/manifest.yaml: one entry per captured frame, keyed by content hash.",
   "type": "object",

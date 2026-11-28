@@ -25,12 +25,12 @@ var kinds = map[string]struct {
 	url  string
 	data []byte
 }{
-	"config":   {"https://gantry.c65llc.com/schema/v1/config.json", configSchema},
-	"defect":   {"https://gantry.c65llc.com/schema/v1/defect.json", defectSchema},
-	"manifest": {"https://gantry.c65llc.com/schema/v1/manifest.json", manifestSchema},
-	"pass":     {"https://gantry.c65llc.com/schema/v1/pass.json", passSchema},
-	"primer":   {"https://gantry.c65llc.com/schema/v1/primer.json", primerSchema},
-	"ruling":   {"https://gantry.c65llc.com/schema/v1/ruling.json", rulingSchema},
+	"config":   {"https://gantry.uijig.com/schema/v1/config.json", configSchema},
+	"defect":   {"https://gantry.uijig.com/schema/v1/defect.json", defectSchema},
+	"manifest": {"https://gantry.uijig.com/schema/v1/manifest.json", manifestSchema},
+	"pass":     {"https://gantry.uijig.com/schema/v1/pass.json", passSchema},
+	"primer":   {"https://gantry.uijig.com/schema/v1/primer.json", primerSchema},
+	"ruling":   {"https://gantry.uijig.com/schema/v1/ruling.json", rulingSchema},
 }
 
 //go:embed config.schema.json

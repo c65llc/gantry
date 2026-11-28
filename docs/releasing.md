@@ -11,8 +11,8 @@ builds, checksums and publishes everything; nobody uploads anything by hand.
 | [`release-drafter.yml`](../.github/workflows/release-drafter.yml) + [config](../.github/release-drafter.yml) | On every push to `main`, keeps one **draft** release named after the next version (`vX.Y.Z`) with notes from the merged PRs, grouped by their Conventional Commit type. On PRs it labels them from their title. |
 | [`.goreleaser.yaml`](../.goreleaser.yaml) | GoReleaser v2.20.3 (`release.extra_files` uploads the `.vsix`, the desktop bundles and their checksums): builds `cmd/gantry` for darwin, linux and windows on amd64 and arm64 (`CGO_ENABLED=0`, version injected into `internal/version.Version`), archives them as `gantry_<version>_<os>_<arch>.tar.gz` (`.zip` on windows) and writes `checksums.txt` (SHA-256). Its own changelog is off. |
 | [`release.yml`](../.github/workflows/release.yml) | On a `vX.Y.Z` tag push. Job `verify` (read-only token, no persisted credentials) checks the tag is on `main` and runs `make ci`. Job `vscode-package` (read-only token, after `verify`) builds the VS Code extension with `make vscode-package VERSION=<tag without the v>`, checks it with `scripts/check-vsix.sh`, and uploads the `.vsix` and its SHA-256 as an artifact: building it runs third-party JavaScript (pnpm's dependencies, esbuild, vsce), which therefore never runs beside the write token. Job `desktop-bundle` (read-only token, after `verify`, a matrix of macOS, Windows and Linux runners) builds the desktop app's unsigned bundle for its OS with `make desktop-bundle BUNDLES=<dmg|nsis|appimage> VERSION=<tag without the v>` (tauri's `--config` overrides the version, so nothing is committed to bump it), stages it as `Gantry_<version>_aarch64.dmg`, `Gantry_<version>_x64-setup.exe` or `Gantry_<version>_amd64.AppImage`, checks it with `scripts/check-desktop-bundles.sh` and uploads it as an artifact. Job `release` (holds `contents: write`, needs all three, and runs no tests and no JavaScript) downloads the extension into `web/vscode/`, where `release.extra_files` globs it, checks it against its SHA-256, downloads the three bundles into `web/desktop/bundles/`, asserts that set is exactly the expected one (`scripts/check-desktop-bundles.sh`), writes `gantry-desktop.sha256` over it, and runs GoReleaser, which adopts the draft of the same name, keeps its notes, attaches the six archives and `checksums.txt` the VS Code extension (`gantry-vscode-<version>.vsix` and `gantry-vscode.sha256`) and the desktop bundles with `gantry-desktop.sha256`, and publishes it; then it moves the floating tags, handing the token to git only for that push. The `.vsix` and the bundles are attached by GoReleaser in the same publish, because a published release is immutable and nothing can be attached after it. Job `site` then calls `publish.yml` with `contents: write` as its ceiling; only `publish.yml`'s `publish` job uses it, to push `live`. No Cloudflare secret is passed: Cloudflare deploys `live` itself. |
-| [`publish.yml`](../.github/workflows/publish.yml) | Publishes the website, <https://gantry.c65llc.com/>: builds it with [`site.yml`](../.github/workflows/site.yml) and moves the `live` branch, which Cloudflare Workers Builds deploys to the `gantry` Worker. `release.yml`'s `site` job calls it after a stable release; see [Publishing the website](#publishing-the-website). |
-| [`website/deploy/`](../website/deploy/) | The `gantry` Worker's deploy project, copied to the root of `live`: [`wrangler.jsonc`](../website/deploy/wrangler.jsonc) (static assets only, from `./public`, on the custom domain `gantry.c65llc.com`) and wrangler, pinned with every dependency by its `pnpm-lock.yaml` (3-day `minimumReleaseAge`, no install scripts), so nothing is resolved at deploy time. |
+| [`publish.yml`](../.github/workflows/publish.yml) | Publishes the website, <https://gantry.uijig.com/>: builds it with [`site.yml`](../.github/workflows/site.yml) and moves the `live` branch, which Cloudflare Workers Builds deploys to the `gantry` Worker. `release.yml`'s `site` job calls it after a stable release; see [Publishing the website](#publishing-the-website). |
+| [`website/deploy/`](../website/deploy/) | The `gantry` Worker's deploy project, copied to the root of `live`: [`wrangler.jsonc`](../website/deploy/wrangler.jsonc) (static assets only, from `./public`, on the custom domain `gantry.uijig.com`) and wrangler, pinned with every dependency by its `pnpm-lock.yaml` (3-day `minimumReleaseAge`, no install scripts), so nothing is resolved at deploy time. |
 | [`action.yml`](../action.yml) | The GitHub Action. It downloads a release's archive and `checksums.txt`, verifies the SHA-256 and only then runs the binary. |
 | [`action-test.yml`](../.github/workflows/action-test.yml) | On pull requests, builds a snapshot release (as `v0.0.0`), runs the action against it from disk on Linux and macOS, and checks that `examples/minimal` passes and a copy with a blank ruling cell fails. |
 
@@ -89,7 +89,7 @@ into the published release and delete the draft.
 
 ## Publishing the website
 
-<https://gantry.c65llc.com/> is the landing page, the docs (getting started,
+<https://gantry.uijig.com/> is the landing page, the docs (getting started,
 concepts, reference, a page per lint rule at `/rules/<id>/`, guides and the
 examples), the JSON Schemas at their `$id` (`/schema/v1/<kind>.json`) and the
 web app at `/app/`. [`website/`](../website/) builds it; `make site` builds
@@ -100,7 +100,7 @@ CI runs.
 
 The site is served by a Cloudflare **Worker with static assets** named
 `gantry`. It has no script: it serves the built site on the custom domain
-`gantry.c65llc.com`, with `workers.dev` off. The Worker is connected to this
+`gantry.uijig.com`, with `workers.dev` off. The Worker is connected to this
 repository with **Workers Builds**, whose production branch is `live`.
 `live` holds **one orphan commit** whose tree is a complete Wrangler
 project:
@@ -167,7 +167,7 @@ Pages → `gantry` → Deployments.
        (`directory`, `not_found_handling`, `html_handling`), so no `main`
        script and no `build`, or one that does not name the `gantry` Worker,
        serves assets from anywhere but `./public`, routes anywhere but the
-       one custom domain `gantry.c65llc.com`, or turns on `workers.dev`;
+       one custom domain `gantry.uijig.com`, or turns on `workers.dev`;
      - anything at `live`'s root but those files and `public/`;
      - any `.git*` path in the tree, in any case;
      - a site lacking a file it needs (`index.html`, `404.html`, a rendered
@@ -205,7 +205,7 @@ commit, which must be the newest stable release.
 
 `live` is a **deploy trigger**: Cloudflare checks out every new `live`
 commit and runs what its root holds with the Workers Builds API token. So
-**write access to `live` is deploy access to gantry.c65llc.com.**
+**write access to `live` is deploy access to gantry.uijig.com.**
 `publish`'s guards cover only the path through `publish.yml`; anyone who can
 push to `live` another way bypasses them. No ruleset may block the bot's
 forced push to `live`: the `main` ruleset must target `main` only. In
@@ -234,7 +234,7 @@ each release and nothing serves it.
 4. **Build variables:** at most `WRANGLER_SEND_METRICS` = `false`. Do not
    set `NODE_VERSION`, `PNPM_VERSION` or `SKIP_DEPENDENCY_INSTALL`: `live`'s
    `.nvmrc` and `packageManager` decide them.
-5. **Add the custom domain `gantry.c65llc.com`** to the Worker (Settings →
+5. **Add the custom domain `gantry.uijig.com`** to the Worker (Settings →
    Domains & Routes). `wrangler.jsonc` declares the same route, so the first
    deploy claims it too.
 
@@ -253,7 +253,7 @@ forward with a release.
 ### After a release: check the site
 
 ```bash
-site=https://gantry.c65llc.com
+site=https://gantry.uijig.com
 for p in / /app/ /getting-started/install/ /rules/ruling-cell-blank/ /schema/v1/ruling.json; do
   printf '%s %s\n' "$(curl -s -o /dev/null -w '%{http_code}' "$site$p")" "$p"
 done

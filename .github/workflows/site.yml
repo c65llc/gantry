@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026 C65 LLC
 #
-# The website (gantry.c65llc.com): build it as it will be deployed and check
+# The website (gantry.uijig.com): build it as it will be deployed and check
 # it against the binary and the repository it documents. Ported from
 # Starboard's site.yml; `make site-test` runs the same steps locally.
 #

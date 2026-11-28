@@ -19,7 +19,7 @@
 # release leg is proven before a tag. It runs when a pull request touches
 # web/desktop, web/app, the release or CI workflow or the Makefile (the
 # changes job says which), and on every push to main. The site job
-# (site.yml) builds and checks gantry.c65llc.com, when the change touches
+# (site.yml) builds and checks gantry.uijig.com, when the change touches
 # anything the site is built from (the changes job decides too). Actions are
 # pinned to a full commit SHA.
 # `CI Gate` is the one job to mark as a required status check: it passes only

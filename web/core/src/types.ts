@@ -42,7 +42,7 @@ export interface Diagnostic {
   line?: number;
   message: string;
   fix?: Fix;
-  /** The rule's documentation page, https://gantry.c65llc.com/rules/<rule>/. Lint always sets it. */
+  /** The rule's documentation page, https://gantry.uijig.com/rules/<rule>/. Lint always sets it. */
   docs: string;
 }
 

@@ -5,7 +5,7 @@
 // check-links.mjs — every internal link and image in the built site
 // resolves. It reads each HTML page under website/dist and checks every
 // href, src and srcset that points into the site (a relative or root path,
-// or an absolute https://gantry.c65llc.com URL): the target must be a
+// or an absolute https://gantry.uijig.com URL): the target must be a
 // file in dist (a path ending in / is its index.html), and a #fragment on a
 // page must name an id on that page. CSS files' url() references are
 // checked the same way. A link into this repository on GitHub
@@ -21,7 +21,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SITE_ORIGIN = 'https://gantry.c65llc.com';
+const SITE_ORIGIN = 'https://gantry.uijig.com';
 const REPO_LINK = /^https:\/\/github\.com\/c65llc\/gantry\/(blob|edit|tree)\/main\/([^?#]+)/;
 const websiteDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(websiteDir, '..');

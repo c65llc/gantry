@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 //
-// gantry.c65llc.com: the landing page (src/pages/index.astro), the docs
+// gantry.uijig.com: the landing page (src/pages/index.astro), the docs
 // (Starlight, from the repository's docs/ by scripts/sync-content.sh), a page
 // per lint rule, the example projects' generated pages, the JSON Schemas,
 // the community and licence pages and, under /app/, the web app.
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-const site = 'https://gantry.c65llc.com';
+const site = 'https://gantry.uijig.com';
 const github = 'https://github.com/c65llc/gantry';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 

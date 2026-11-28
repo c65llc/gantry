@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gantry.c65llc.com/schema/v1/pass.json",
+  "$id": "https://gantry.uijig.com/schema/v1/pass.json",
   "title": "A Gantry pass",
   "description": "The front matter of a design pass's pass.md.",
   "type": "object",
