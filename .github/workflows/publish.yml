@@ -33,11 +33,16 @@
 #            refuses a tree holding any `.git*` path (in any case); a
 #            website/deploy/ tracking anything but wrangler.jsonc,
 #            package.json, pnpm-lock.yaml and pnpm-workspace.yaml (each a
-#            regular file) or missing one of them, or a missing .nvmrc; a
-#            package.json with a `scripts` key; a wrangler.jsonc that is not
-#            the `gantry` Worker, routes anywhere but the custom domain
-#            gantry.c65llc.com, or serves assets from anywhere but ./public;
-#            or a site missing a file it needs. Write access to `live` is
+#            regular file) or missing one of them, or a missing .nvmrc; and
+#            every deploy file is an ALLOW-list: a package.json with any key
+#            but its seven, a `scripts` key, or any dependency but the pinned
+#            wrangler; a pnpm-workspace.yaml that is not byte for byte the
+#            reviewed one; a wrangler.jsonc with any key but name,
+#            compatibility_date, routes, workers_dev and assets (directory,
+#            not_found_handling, html_handling), each at its required value:
+#            the `gantry` Worker, the custom domain gantry.c65llc.com alone,
+#            workers.dev off, ./public; a live root holding anything but
+#            those files and public/; or a site missing a file it needs. Write access to `live` is
 #            deploy access (docs/releasing.md, "Who can deploy"): these
 #            guards cover only this workflow's path. Then it replaces `live`
 #            with ONE orphan commit holding exactly that tree (so `live`
@@ -232,11 +237,36 @@ jobs:
           for f in wrangler.jsonc package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc; do
             [ -f "site/$f" ] || fail "the deploy files have no $f (website/deploy/); refusing to publish"
           done
-          # Cloudflare's install runs package.json's lifecycle scripts with
-          # the Workers Builds token; live's package.json declares none.
-          # (jq only parses the file; it runs nothing from it.)
+          # Every deploy file is held to an ALLOW-list: Workers Builds runs or
+          # serves whatever they say (a `main` script, a `build` command, a
+          # lifecycle script, a dependency), so a key nobody expected fails
+          # the publish rather than reaching Cloudflare. jq only parses the
+          # files; it runs nothing from them. Raising wrangler, or editing
+          # website/deploy/pnpm-workspace.yaml, changes the pins just below
+          # in the same pull request (scripts/test-publish-guards.sh checks
+          # the repository's own website/deploy/ passes them).
+          wrangler_version='4.167.0'
+          workspace_sha256='3926485bdced9b960a9aa75ca32b17641e11627be85194b197b771fc48a3664d'
+
+          # package.json: Cloudflare's install runs its lifecycle scripts with
+          # the Workers Builds token, and installs what it names. Exactly
+          # these keys, no `scripts`, and one dependency: the pinned wrangler.
           jq -e 'has("scripts") | not' site/package.json >/dev/null \
             || fail "website/deploy/package.json has a scripts key (or is not JSON); refusing to publish"
+          jq -e '(keys - ["name", "private", "license", "description", "packageManager", "engines", "devDependencies"]) == []
+                 and .private == true and ((.engines | objects | keys) // []) == ["node"]
+                 and (.packageManager | test("^pnpm@[0-9]+\\.[0-9]+\\.[0-9]+\\+sha512\\.[0-9a-f]{128}$"))' site/package.json >/dev/null \
+            || fail "website/deploy/package.json has a key outside its allow-list (name, private, license, description, packageManager, engines, devDependencies), or an unexpected value; refusing to publish"
+          jq -e --arg v "$wrangler_version" '.devDependencies == {"wrangler": $v}' site/package.json >/dev/null \
+            || fail "website/deploy/package.json's devDependencies are not exactly wrangler $wrangler_version; refusing to publish"
+          # pnpm-workspace.yaml: settings for the install (the age rule, no
+          # install scripts), byte for byte the reviewed file.
+          [ "$(sha256sum site/pnpm-workspace.yaml | cut -d' ' -f1)" = "$workspace_sha256" ] \
+            || fail "website/deploy/pnpm-workspace.yaml is not the reviewed file (sha256 $workspace_sha256); refusing to publish"
+          # .nvmrc: a Node version, nothing else.
+          grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' site/.nvmrc \
+            || fail "website/.nvmrc is not a Node version (X.Y.Z); refusing to publish"
+
           # wrangler.jsonc is JSON with comments, which jq cannot read, so
           # its comment lines are dropped first; a value holding `//` (a URL)
           # would break that, and none may appear (the route is a bare host).
@@ -255,6 +285,14 @@ jobs:
           jq -e '.routes == [{"pattern": "gantry.c65llc.com", "custom_domain": true}]
                  and (has("route") | not) and .workers_dev == false' >/dev/null <<< "$config" \
             || fail "website/deploy/wrangler.jsonc routes somewhere other than the custom domain gantry.c65llc.com alone; refusing to publish"
+          # Nothing else: no `main` (a Worker script), no `build`, no
+          # bindings, and only these assets settings, at these values.
+          jq -e '(keys - ["name", "compatibility_date", "routes", "workers_dev", "assets"]) == []
+                 and (.compatibility_date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+                 and (((.assets | objects | keys) // ["(not an object)"]) - ["directory", "not_found_handling", "html_handling"]) == []
+                 and .assets.not_found_handling == "404-page"
+                 and .assets.html_handling == "auto-trailing-slash"' >/dev/null <<< "$config" \
+            || fail "website/deploy/wrangler.jsonc has a key outside its allow-list (name, compatibility_date, routes, workers_dev, assets: directory, not_found_handling, html_handling), or an unexpected value; refusing to publish"
 
           # The tree is data, never git metadata: a .git directory or file
           # would be git config (hooks, fsmonitor) in the one job that can
@@ -268,6 +306,17 @@ jobs:
           # harmless.
           n=$(find site -iname '.git*' | wc -l | tr -d ' ')
           [ "$n" -eq 0 ] || fail "the tree holds $n .git* path(s); refusing to publish"
+          # live's root holds exactly the deploy files and public/, nothing
+          # else (a stray file there is in the Wrangler project Cloudflare
+          # runs).
+          while IFS= read -r -d '' entry; do
+            name=${entry#site/}
+            case "$name" in
+              public) [ -d "$entry" ] && [ ! -L "$entry" ] || fail "live's public is not a directory; refusing to publish" ;;
+              wrangler.jsonc | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | .nvmrc) ;;
+              *) fail "live's root would hold $name, which is neither a deploy file nor public/; refusing to publish" ;;
+            esac
+          done < <(find site -mindepth 1 -maxdepth 1 -print0)
           for f in index.html 404.html _headers app/index.html app/sw.js app/core/gantry.wasm \
                    rules/ruling-cell-blank/index.html \
                    schema/v1/config.json schema/v1/defect.json schema/v1/manifest.json \

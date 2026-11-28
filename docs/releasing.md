@@ -152,11 +152,19 @@ Pages → `gantry` → Deployments.
        `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml` (each a
        regular file, not a symlink), or lacks one of them, or a missing
        `website/.nvmrc`;
-     - a `package.json` with a `scripts` key (Cloudflare's install would run
-       lifecycle scripts);
-     - a `wrangler.jsonc` that does not name the `gantry` Worker, serves
-       assets from anywhere but `./public`, routes anywhere but the one
-       custom domain `gantry.c65llc.com`, or turns on `workers.dev`;
+     - any deploy file that strays from its **allow-list**, since
+       Cloudflare runs or serves whatever they say: a `package.json` with a
+       key beyond its seven (`scripts` above all: Cloudflare's install would
+       run lifecycle scripts) or any dependency but the pinned wrangler; a
+       `pnpm-workspace.yaml` that is not byte for byte the reviewed file
+       (its SHA-256 is pinned in `publish.yml`); a `.nvmrc` that is not a
+       Node version; a `wrangler.jsonc` with any key but `name`,
+       `compatibility_date`, `routes`, `workers_dev` and `assets`
+       (`directory`, `not_found_handling`, `html_handling`), so no `main`
+       script and no `build`, or one that does not name the `gantry` Worker,
+       serves assets from anywhere but `./public`, routes anywhere but the
+       one custom domain `gantry.c65llc.com`, or turns on `workers.dev`;
+     - anything at `live`'s root but those files and `public/`;
      - any `.git*` path in the tree, in any case;
      - a site lacking a file it needs (`index.html`, `404.html`, a rendered
        `_headers`, `app/index.html`, `app/sw.js`, `app/core/gantry.wasm`, a
@@ -175,7 +183,11 @@ Pages → `gantry` → Deployments.
   starts no workflow, so `release: published` alone would never fire for a
   normal release. [`scripts/test-publish-guards.sh`](../scripts/test-publish-guards.sh)
   runs `resolve`'s and `publish`'s guards, cut from `publish.yml` as they
-  stand, against fixture trees: each guard must refuse its bad fixture.
+  stand, against fixture trees: each guard must refuse its bad fixture, and
+  the repository's own `website/deploy/` must pass. **Raising wrangler or
+  editing `website/deploy/pnpm-workspace.yaml` means updating the pins at
+  the top of `publish.yml`'s guards in the same pull request**; that test
+  fails until you do.
 
 Nothing else moves `live` but **Publish site** run by hand (Actions →
 Publish site → Run workflow, on `main`): with `tag` empty it publishes `main`
