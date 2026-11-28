@@ -51,7 +51,8 @@ type Context struct {
 // rule need not. A rule with no Run is found while loading the project and
 // reaches lint as a load diagnostic. A NeedsBase rule runs only against a
 // --base project, and a rule with Skip set does not run at all: Skip is the
-// reason its tally row gives.
+// reason its tally row gives. CLI marks a finding the CLI reports itself
+// (CLIFindings), with no rule behind it: Listed lists it, lint never runs it.
 type Rule struct {
 	ID          string
 	Rung        diag.Rung
@@ -61,6 +62,7 @@ type Rule struct {
 	Run         func(*project.Project, *Context) (findings []diag.Diagnostic, examined int)
 	NeedsBase   bool
 	Skip        string
+	CLI         bool
 }
 
 // Kind is "correctness" or "quality".
@@ -146,6 +148,17 @@ func Rules() []Rule {
 	return out
 }
 
+// Listed is every finding ID a user can meet, in Rules order: the rules
+// lint runs and the CLIFindings. It is what `gantry rules` lists, so that
+// every finding a run can print is in the listing and has a page.
+func Listed() []Rule {
+	out := append(Rules(), CLIFindings...)
+	slices.SortFunc(out, func(a, b Rule) int {
+		return cmp.Or(cmp.Compare(rungIndex(a.Rung), rungIndex(b.Rung)), strings.Compare(a.ID, b.ID))
+	})
+	return out
+}
+
 // Rule IDs of the findings the CLI reports itself while loading --base.
 const (
 	BaseUnavailable = "base-unavailable"
@@ -154,11 +167,11 @@ const (
 
 // CLIFindings are the findings the CLI reports without a lint rule behind
 // them: the history rules could not run, or ran against an empty base. They
-// are listed here, not in Rules, so that each has a documentation page.
+// are not in Rules, which lint runs; Listed adds them for `gantry rules`.
 var CLIFindings = []Rule{
-	{ID: BaseUnavailable, Rung: diag.RungHistory, Correctness: true, Default: diag.Error,
+	{ID: BaseUnavailable, Rung: diag.RungHistory, Correctness: true, Default: diag.Error, CLI: true,
 		Summary: "The --base ref cannot be read, so the history rules cannot run."},
-	{ID: BaseEmpty, Rung: diag.RungHistory, Default: diag.Info,
+	{ID: BaseEmpty, Rung: diag.RungHistory, Default: diag.Info, CLI: true,
 		Summary: "The --base ref holds no gantry project, so the history rules compared against an empty base."},
 }
 
@@ -359,6 +372,8 @@ func checkRuleConfig(p *project.Project, byID map[string]Rule) []diag.Diagnostic
 	for _, id := range slices.Sorted(maps.Keys(p.Config.Rules)) {
 		var msg string
 		switch r, ok := byID[id]; {
+		case !ok && slices.ContainsFunc(CLIFindings, func(f Rule) bool { return f.ID == id && f.CLI }):
+			msg = fmt.Sprintf("%s is reported by the CLI while reading --base, not by a lint rule; its severity cannot be set", id)
 		case !ok:
 			msg = fmt.Sprintf("unknown rule %s; `gantry rules` lists them", id)
 		case r.Correctness:

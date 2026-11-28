@@ -54,6 +54,8 @@ describe("LintPanel", () => {
       "defect-id-suffix-new",
       "ruling-edited-without-amendment",
     ]);
+    // The CLI's own --base findings are listed with the history rung, but never run, so never skipped.
+    expect(rules.filter((r) => r.cli).map((r) => r.id)).toEqual(["base-empty", "base-unavailable"]);
     const { lint } = await show(kb());
     const skippedInTally = lint.tally.filter((t) => t.skipped === "no --base").map((t) => t.rule);
     expect(skippedInTally).toEqual(history);

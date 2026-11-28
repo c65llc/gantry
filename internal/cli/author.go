@@ -487,7 +487,7 @@ func runExplain(inv *invocation) int {
 	if !ok {
 		return ExitUsage
 	}
-	all := append(lint.Rules(), lint.CLIFindings...)
+	all := lint.Listed()
 	if i := slices.IndexFunc(all, func(r lint.Rule) bool { return r.ID == arg }); i >= 0 {
 		r := all[i]
 		_, _ = fmt.Fprintf(inv.stdout, "%s (%s, %s, default %s)\n\n", r.ID, r.Rung, r.Kind(), r.Default)

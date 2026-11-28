@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { CLI_FINDINGS, catches, rulePage, writeRulePages } from './rule-pages.mjs';
+import { rulePage, writeRulePages } from './rule-pages.mjs';
 
 const page = (id) => `---
 id: ${id}
@@ -43,9 +43,8 @@ test('a listed rule takes its ID as title and the summary as description', () =>
   assert.doesNotMatch(out, /^# base-empty$/m);
 });
 
-test('a page gantry rules does not list is described by its first "What it catches" paragraph', () => {
-  assert.equal(catches(page('x').split('---\n')[2]), 'The --base ref holds no project that loads.');
-  assert.match(rulePage('x', page('x'), undefined), /\ndescription: "The --base ref holds no project that loads\."\n/);
+test('a page with no summary from gantry rules is refused', () => {
+  assert.throws(() => rulePage('x', page('x'), undefined), /docs\/rules\/x\.md: `gantry rules` gives it no summary/);
 });
 
 test('a page whose front matter names another rule is refused', () => {
@@ -68,27 +67,28 @@ function setUp(ids, rules) {
   return p;
 }
 
-test('writes a page for every listed rule and every CLI finding', () => {
-  const p = setUp(['a-rule', ...CLI_FINDINGS], ['a-rule']);
+test('writes a page for every listed rule', () => {
+  const ids = ['a-rule', 'base-empty', 'base-unavailable'];
+  const p = setUp(ids, ids);
   try {
-    assert.deepEqual(writeRulePages(p), { pages: 3, listed: 1 });
-    assert.deepEqual(readdirSync(p.out).sort(), ['a-rule.md', ...CLI_FINDINGS.map((id) => `${id}.md`)].sort());
+    assert.deepEqual(writeRulePages(p), { pages: 3, listed: 3 });
+    assert.deepEqual(readdirSync(p.out).sort(), ids.map((id) => `${id}.md`));
   } finally {
     rmSync(p.dir, { recursive: true, force: true });
   }
 });
 
-test('a stray page, neither a rule nor a CLI finding, fails the build', () => {
-  const p = setUp(['a-rule', 'old-rule', ...CLI_FINDINGS], ['a-rule']);
+test('a stray page, for a rule gantry rules does not list, fails the build', () => {
+  const p = setUp(['a-rule', 'old-rule', 'base-empty'], ['a-rule']);
   try {
-    assert.throws(() => writeRulePages(p), /docs\/rules\/old-rule\.md: not a rule `gantry rules` lists, nor a CLI finding/);
+    assert.throws(() => writeRulePages(p), /docs\/rules\/base-empty\.md, docs\/rules\/old-rule\.md: not a rule `gantry rules` lists/);
   } finally {
     rmSync(p.dir, { recursive: true, force: true });
   }
 });
 
-test('a listed rule, or a CLI finding, with no page fails the build', () => {
-  const p = setUp(['a-rule', 'base-empty'], ['a-rule', 'b-rule']);
+test('a listed rule with no page fails the build', () => {
+  const p = setUp(['a-rule'], ['a-rule', 'b-rule', 'base-unavailable']);
   try {
     assert.throws(() => writeRulePages(p), /b-rule, base-unavailable: no page under docs\/rules\//);
   } finally {

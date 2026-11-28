@@ -217,6 +217,7 @@ export const RULE_INFO: Fields<RuleInfo> = {
   default: true,
   summary: true,
   docs: true,
+  cli: false,
 };
 
 export const CAPTURE: Fields<CaptureResult> = { files: true, blobs: true, frames: true, warnings: true };

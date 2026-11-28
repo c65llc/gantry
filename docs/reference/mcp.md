@@ -200,7 +200,8 @@ run here.
 ### `gantry_rules`
 
 No arguments. Returns what `gantry rules --json` prints: every rule's ID, rung,
-kind, default severity, summary and documentation page.
+kind, default severity, summary and documentation page. `base-empty` and
+`base-unavailable`, which the CLI reports while reading `--base`, are listed too.
 
 ### `gantry_evidence_list`
 

@@ -587,7 +587,7 @@ func plural(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// runRules lists every lint rule, by rung then ID, as a table or, with
+// runRules lists every lint rule and CLI finding (lint.Listed), by rung then ID, as a table or, with
 // --json, as {"version":1,"rules":[…]}. It needs no project.
 func runRules(inv *invocation) int {
 	if !inv.noArgs() {
@@ -597,7 +597,7 @@ func runRules(inv *invocation) int {
 		_ = lint.WriteRulesJSON(inv.stdout) // a write error is Run's to report
 		return ExitOK
 	}
-	rules := lint.Rules()
+	rules := lint.Listed()
 	tw := tabwriter.NewWriter(inv.stdout, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "RULE\tRUNG\tKIND\tDEFAULT\tSUMMARY")
 	for _, r := range rules {

@@ -23,12 +23,15 @@ func TestWriteRulesJSON(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(b.Bytes(), &got))
 	assert.Equal(t, 1, got.Version)
-	rules := Rules()
-	require.Len(t, got.Rules, len(rules))
+	rules := Listed()
+	require.Len(t, got.Rules, len(Rules())+len(CLIFindings), "every rule and every CLI finding")
 	for i, r := range rules {
 		assert.Equal(t, r.ID, got.Rules[i].ID)
 		assert.Equal(t, r.Kind(), got.Rules[i].Kind)
 		assert.Equal(t, diag.DocsURL(r.ID), got.Rules[i].Docs)
+		assert.Equal(t, r.CLI, got.Rules[i].CLI)
 	}
+	assert.NotContains(t, b.String(), `"cli": false`, "cli is left out for a rule lint runs")
+	assert.Contains(t, b.String(), `"cli": true`)
 	assert.Contains(t, b.String(), "\n  \"rules\": [", "indented as the CLI prints it")
 }

@@ -413,6 +413,11 @@ export interface RuleInfo {
   default: Severity;
   summary: string;
   docs: string;
+  /**
+   * True for a finding the CLI reports itself while reading --base
+   * (base-empty, base-unavailable): no lint rule runs for it. Absent otherwise.
+   */
+  cli?: boolean;
 }
 
 /**
