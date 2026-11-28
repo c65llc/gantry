@@ -5,16 +5,18 @@
 // running the gantry CLI (`gantry evidence add`), which hashes, stores and
 // declares it; core cannot, since it writes no blobs. The image comes from
 // the explorer's context menu or a file picker, and must be inside the
-// project. The CLI is run with execFile and an argument list, never a
+// project, symbolic links resolved. The CLI is run with execFile and an argument list, never a
 // shell, in the project's root. A workspace that is not trusted cannot run
 // it: the command is disabled there, and refuses if called anyway.
 
 import { execFile } from "node:child_process";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, relative, sep } from "node:path";
 
 import * as vscode from "vscode";
 
-import type { Ui } from "./commands.ts";
-import { toUri } from "./commands.ts";
+import { toUri } from "./ui.ts";
+import type { Ui } from "./ui.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import type { Project, Projects } from "./projects.ts";
 
@@ -73,6 +75,24 @@ export function evidenceArgs(rel: string, c: EvidenceChoice): string[] {
 }
 
 /**
+ * resolvesInside reports whether the file at file, once every symbolic
+ * link on its path and on root's is resolved, is under root: compared
+ * segment by segment, so /a/bc is not under /a/b. A file that does not
+ * exist, or cannot be resolved, is not.
+ */
+export async function resolvesInside(file: string, root: string): Promise<boolean> {
+  let realFile: string;
+  let realRoot: string;
+  try {
+    [realFile, realRoot] = await Promise.all([realpath(file), realpath(root)]);
+  } catch {
+    return false;
+  }
+  const rel = relative(realRoot, realFile);
+  return rel !== "" && !isAbsolute(rel) && rel.split(sep).every((s) => s !== "..");
+}
+
+/**
  * insideRoot reports whether rel, a slash path relative to a project's
  * root, names a file under it: not empty, and no segment empty, "." or
  * "..", which a URI need not have resolved.
@@ -120,7 +140,9 @@ export class Evidence implements vscode.Disposable {
       project = this.projects.projectFor(uri);
     }
     const rel = project && uri.scheme === "file" ? this.projects.relativePath(project, uri) : "";
-    if (!project || !insideRoot(rel)) {
+    // The path names a file under the root, and so does what it resolves to: a
+    // symbolic link inside the project cannot lead the CLI outside it.
+    if (!project || !insideRoot(rel) || !(await resolvesInside(uri.fsPath, project.root.fsPath))) {
       void this.ui.error(`${uri.scheme === "file" ? uri.fsPath : uri.toString()} is not inside a Gantry project, so it cannot be its evidence.`);
       return;
     }

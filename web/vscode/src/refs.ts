@@ -15,6 +15,8 @@ import * as vscode from "vscode";
 
 import type { Frame, Model, Ref } from "@c65llc/gantry-core";
 
+import { DONE } from "../../app/src/model/defects.ts";
+
 import { platformsFor } from "./glob.ts";
 import type { TestGlobs } from "./glob.ts";
 import { CONFIG_GLOB } from "./projects.ts";
@@ -31,8 +33,6 @@ export const OPEN_FILE_COMMAND = "gantry.openFile";
 const AMEND_COMMAND = "gantry.amendRuling";
 const CLOSE_COMMAND = "gantry.closeDefect";
 
-/** A defect with one of these statuses is done with: the rest are open. */
-const DONE = new Set(["closed", "wontfix"]);
 
 /** The most open defects a ruling's card lists. */
 const MAX_LISTED = 5;

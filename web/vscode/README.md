@@ -51,13 +51,19 @@ its first line, and in a reference's hover card. Before anything is
 written, each command shows the change as a diff, with lint's findings in
 the changed files, and asks to apply it. Applying edits the open buffers,
 then saves them: an unsaved change of yours is kept, never overwritten,
-and nothing is written behind it.
+and nothing is written behind it. A new file is written with LF line
+ends, as the CLI writes it, whatever `files.eol` says.
+
+A message that quotes a record, the CLI or an error shows that text as
+text: a Markdown link in it is not made live. Each message is also written
+whole to the Gantry output channel, and an error offers **Show output**.
 
 ## Adding evidence
 
 **Add Evidence**, on an image's context menu in the explorer or from the
 Command Palette, records an image inside the project as an evidence frame,
-by running `gantry evidence add` in the project's root. It asks for the
+by running `gantry evidence add` in the project's root. An image reached
+through a symbolic link that leads outside the project is refused. It asks for the
 platform, the appearance and, optionally, the pass. It needs the
 [gantry CLI](https://gantry.c65llc.com/): set `gantry.cliPath` if it is
 not on your `PATH`. The CLI is run directly, never through a shell.

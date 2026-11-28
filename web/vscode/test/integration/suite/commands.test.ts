@@ -3,13 +3,14 @@
 
 // New defect, amend and close, run in the editor with a scripted Ui on
 // the workspace the new-defect golden was made from (fixtures.edits). New
-// defect writes the golden's bytes; a close applies to a dirty buffer and
-// reaches the disk only by its save; a close that still owes is refused.
-// The tests run in order: the close tests close the defect the first one
-// files.
+// defect writes the golden's bytes, whatever files.eol says; a close
+// applies to a dirty buffer and reaches the disk only by its save; a close
+// that still owes is refused. Each test files the defect it needs, and
+// afterEach puts the project back as it was, so the tests stand alone,
+// but for one: the CRLF test needs D-043 never opened, so it runs first.
 
 import * as assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import * as vscode from "vscode";
@@ -25,6 +26,9 @@ const root = process.env["GANTRY_WORKSPACE"] ?? "";
 // Bundled into dist-test/suite/, so the repository is four folders up.
 const golden = JSON.parse(readFileSync(goldenPath(resolve(__dirname, "../../../../examples")), "utf8")) as NewDefectGolden;
 const defect = fileIn(root, golden.file);
+const RULING = "docs/design/rulings/mobile-tab-bar.md";
+const DEFECTS = "docs/design/defects";
+const CLOSE_ANSWERS = ["add", "assertion", "ui-test", "ios", "TabBarIOSTests.testBarClearsTheHomeIndicator", "done"];
 
 function disk(uri: vscode.Uri): string {
   return readFileSync(uri.fsPath, "utf8");
@@ -38,17 +42,60 @@ function goldenAnswers(): Answer[] {
 
 describe("commands", () => {
   let gantry: GantryApi;
+  let defectsBefore: string[];
+  let rulingBefore: string;
 
   before(async () => {
     gantry = await api();
+    defectsBefore = readdirSync(fileIn(root, DEFECTS).fsPath);
+    rulingBefore = disk(fileIn(root, RULING));
   });
 
-  it("new defect writes the Go golden's bytes, after a preview with core's findings", async () => {
+  /** Back to the project as the suite found it: no editor open, no defect filed, the ruling unamended. */
+  afterEach(async () => {
+    for (const doc of vscode.workspace.textDocuments.filter((d) => d.isDirty)) {
+      await vscode.window.showTextDocument(doc);
+      await vscode.commands.executeCommand("workbench.action.files.revert");
+    }
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    for (const name of readdirSync(fileIn(root, DEFECTS).fsPath)) {
+      if (!defectsBefore.includes(name)) rmSync(fileIn(root, `${DEFECTS}/${name}`).fsPath);
+    }
+    if (disk(fileIn(root, RULING)) !== rulingBefore) writeFileSync(fileIn(root, RULING).fsPath, rulingBefore);
+    for (const p of gantry.projects.all()) gantry.projects.invalidate(p);
+    await gantry.diagnostics.settled();
+  });
+
+  /** fileGolden files the golden's defect through the command, and returns the Script that answered. */
+  async function fileGolden(): Promise<Script> {
     const script = new Script([...goldenAnswers(), true]);
     gantry.commands.ui = script;
     await vscode.commands.executeCommand("gantry.newDefect");
     assert.equal(script.left, 0);
     assert.deepEqual(script.errors, []);
+    return script;
+  }
+
+  it("new defect writes LF line ends, as the CLI does, when files.eol is CRLF", async () => {
+    // A document VS Code still holds for the file keeps its own line ends, and
+    // the editor holds a closed one for a while: this test must create
+    // D-043 fresh, so it comes first, and says so if it does not.
+    assert.ok(
+      !vscode.workspace.textDocuments.some((d) => d.uri.toString() === defect.toString()),
+      "D-043 was opened before this test: run it first",
+    );
+    const files = vscode.workspace.getConfiguration("files");
+    await files.update("eol", "\r\n", vscode.ConfigurationTarget.Global);
+    try {
+      await fileGolden();
+      assert.equal(disk(defect), golden.want);
+    } finally {
+      await files.update("eol", undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  it("new defect writes the Go golden's bytes, after a preview with core's findings", async () => {
+    const script = await fileGolden();
     assert.equal(disk(defect), golden.want);
     const [confirm] = script.confirms;
     assert.ok(confirm);
@@ -63,8 +110,9 @@ describe("commands", () => {
   });
 
   it("cancelling the preview writes nothing", async () => {
+    await fileGolden();
     const before = disk(defect);
-    const script = new Script(["add", "assertion", "ui-test", "ios", "TabBarIOSTests.testBarClearsTheHomeIndicator", "done", false]);
+    const script = new Script([...CLOSE_ANSWERS, false]);
     gantry.commands.ui = script;
     await vscode.commands.executeCommand("gantry.closeDefect", defect);
     assert.equal(script.left, 0);
@@ -73,6 +121,7 @@ describe("commands", () => {
   });
 
   it("a close that still owes is refused, naming what it owes, and writes nothing", async () => {
+    await fileGolden();
     const before = disk(defect);
     // Class unread owes an assertion; a primer line does not pay it.
     const script = new Script(["add", "primer", "primer:ios:tab-bar-safe-area", "done"]);
@@ -86,6 +135,7 @@ describe("commands", () => {
   });
 
   it("close on a dirty defect buffer changes the buffer; the disk changes only when it is saved", async () => {
+    await fileGolden();
     const before = disk(defect);
     assert.ok(!before.includes("status: closed"));
     const doc = await open(defect);
@@ -102,12 +152,7 @@ describe("commands", () => {
     });
     try {
       const script = new Script([
-        "add",
-        "assertion",
-        "ui-test",
-        "ios",
-        "TabBarIOSTests.testBarClearsTheHomeIndicator",
-        "done",
+        ...CLOSE_ANSWERS,
         (detail) => {
           // The preview is up: the disk and the buffer are as they were.
           assert.equal(disk(defect), before);
@@ -135,7 +180,7 @@ describe("commands", () => {
   });
 
   it("amend adds a dated amendment with its evidence", async () => {
-    const ruling = fileIn(root, "docs/design/rulings/mobile-tab-bar.md");
+    const ruling = fileIn(root, RULING);
     const script = new Script([
       "The bar's labels wrap at the largest text size",
       "none",

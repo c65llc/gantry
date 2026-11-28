@@ -203,8 +203,35 @@ export class MarkdownString {
 /** The URIs window.showTextDocument was asked to open. */
 export const shown: string[] = [];
 
+/** Each notification window showed: its kind, its text and its buttons. */
+export const notifications: { kind: "info" | "error"; message: string; items: string[] }[] = [];
+
+/** The button the next notifications are answered with; undefined dismisses them. */
+export const answer: { item: string | undefined } = { item: undefined };
+
 export const window = {
   showTextDocument: async (uri: Uri) => {
     shown.push(uri.toString());
   },
+  showInformationMessage: async (message: string, ...items: string[]) => {
+    notifications.push({ kind: "info", message, items });
+    return answer.item;
+  },
+  showErrorMessage: async (message: string, ...items: string[]) => {
+    notifications.push({ kind: "error", message, items });
+    return answer.item;
+  },
 };
+
+/** The commands registered, by ID. */
+export const registered = new Map<string, (...args: unknown[]) => unknown>();
+
+export const commands = {
+  registerCommand: (id: string, fn: (...args: unknown[]) => unknown) => {
+    registered.set(id, fn);
+    return { dispose: () => registered.delete(id) };
+  },
+};
+
+// Whether the workspace is trusted: the tests set it.
+Object.assign(workspace, { isTrusted: true });

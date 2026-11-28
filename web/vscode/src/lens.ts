@@ -14,6 +14,8 @@ import * as vscode from "vscode";
 
 import type { Model, TestSymbol } from "@c65llc/gantry-core";
 
+import { DONE } from "../../app/src/model/defects.ts";
+
 import { platformsFor } from "./glob.ts";
 import { OPEN_COMMAND } from "./refs.ts";
 import type { Project, Projects } from "./projects.ts";
@@ -21,8 +23,6 @@ import type { Project, Projects } from "./projects.ts";
 /** commands.ts's amend and close, which a record file's own lens runs. */
 const AMEND_COMMAND = "gantry.amendRuling";
 const CLOSE_COMMAND = "gantry.closeDefect";
-/** A defect with one of these statuses is done with: it has no close lens. */
-const DONE = new Set(["closed", "wontfix"]);
 
 /**
  * recordLens is the lens a record's own file gets, over its first line:

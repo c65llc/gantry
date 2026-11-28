@@ -4,10 +4,11 @@
 // Add evidence, run in the editor with a scripted Ui on a project holding
 // an image (fixtures.evidence). gantry.cliPath points at a stub script
 // that records the arguments it was run with and where; a path to nothing
-// gets the install message; a file outside the project is refused.
+// gets the install message; a file outside the project, or reached
+// through a symbolic link that leads outside it, is refused.
 
 import * as assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -135,6 +136,27 @@ describe("add evidence", () => {
       assert.deepEqual(script.asked, []);
     }
     assert.throws(() => readFileSync(s.argv), "the CLI never ran");
+  });
+
+  it("refuses a file reached through a symlinked folder inside the project that leads outside it", async function () {
+    if (process.platform === "win32") this.skip();
+    const s = stub("gantry-linked", 0, "ran");
+    await setCliPath(s.cli);
+    const away = mkdtempSync(join(tmpdir(), "gantry-away-"));
+    try {
+      writeFileSync(join(away, "elsewhere.png"), "");
+      symlinkSync(away, join(root, "linked"), "dir");
+      const script = new Script([]);
+      gantry.evidence.ui = script;
+      await vscode.commands.executeCommand("gantry.addEvidence", fileIn(root, "linked/elsewhere.png"));
+      assert.equal(script.errors.length, 1);
+      assert.ok(script.errors[0]?.message.includes("is not inside a Gantry project"), script.errors[0]?.message);
+      assert.deepEqual(script.asked, []);
+      assert.throws(() => readFileSync(s.argv), "the CLI never ran");
+    } finally {
+      rmSync(join(root, "linked"), { force: true });
+      rmSync(away, { recursive: true, force: true });
+    }
   });
 
   it("picks the image with a file picker when none is given", async () => {

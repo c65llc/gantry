@@ -8,13 +8,14 @@
 
 import * as vscode from "vscode";
 
-import { Commands, windowUi } from "./commands.ts";
+import { Commands } from "./commands.ts";
 import { createCore } from "./core.ts";
 import { Diagnostics } from "./diagnostics.ts";
 import { Evidence } from "./evidence.ts";
 import { CONFIG_GLOB, Projects } from "./projects.ts";
 import { registerLens } from "./lens.ts";
 import { registerRefs } from "./refs.ts";
+import { windowUi } from "./ui.ts";
 
 /** What activate returns, so the integration tests can see inside. */
 export interface GantryApi {
@@ -33,8 +34,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Gantry
     log: (message) => output.appendLine(message),
   });
 
-  const commands = new Commands(projects, windowUi());
-  const evidence = new Evidence(projects, diagnostics, windowUi());
+  const ui = windowUi(output);
+  const commands = new Commands(projects, ui);
+  const evidence = new Evidence(projects, diagnostics, ui);
 
   // A gantry.yaml created or deleted, or a folder added to the workspace,
   // can add or remove a project.

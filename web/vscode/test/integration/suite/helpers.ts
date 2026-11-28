@@ -6,7 +6,7 @@
 
 import * as vscode from "vscode";
 
-import type { Choice, InputOptions, PickOptions, Ui } from "../../../src/commands.ts";
+import type { Choice, InputOptions, PickOptions, Ui } from "../../../src/ui.ts";
 import type { GantryApi } from "../../../src/extension.ts";
 
 /** api activates the extension, if it is not yet, and waits for its first lint of every project. */

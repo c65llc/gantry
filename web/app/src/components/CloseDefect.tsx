@@ -17,14 +17,11 @@ import type { Defect, Model } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { saveMode } from "../model/amend.ts";
-import { ASSERTION_KINDS, OWE_KINDS, oweOf, oweString, stillOwed } from "../model/defects.ts";
+import { ASSERTION_KINDS, BLOCKING_RULES, OWE_KINDS, oweOf, oweString, stillOwed } from "../model/defects.ts";
 import type { OweKind, OwePick } from "../model/defects.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
-
-/** The findings that keep Save disabled: the close does not pay what is owed. */
-export const BLOCKING_RULES: ReadonlySet<string> = new Set(["defect-closed-owing", "owes-unresolved"]);
 
 interface Props {
   model: Model;

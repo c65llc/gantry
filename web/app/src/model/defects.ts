@@ -17,6 +17,14 @@ export const STATUSES = ["open", "fixed", "closed", "wontfix"] as const;
 /** The statuses a defect is done in: it is not offered for closing. */
 export const DONE: ReadonlySet<string> = new Set(["closed", "wontfix"]);
 
+/**
+ * The findings that refuse a close: the close does not pay what the class
+ * owes (defect-closed-owing), or an owe names nothing that exists
+ * (owes-unresolved). The app's close dialog and the editor's command both
+ * refuse on them.
+ */
+export const BLOCKING_RULES: ReadonlySet<string> = new Set(["defect-closed-owing", "owes-unresolved"]);
+
 export interface Column {
   status: string;
   defects: Defect[];

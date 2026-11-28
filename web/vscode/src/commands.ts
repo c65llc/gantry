@@ -11,154 +11,27 @@
 //
 // The ops are built by the web app's own pure helpers (newDefectOp,
 // amendOp, oweString, stillOwed), so the editor and the app file the same
-// bytes; they hold only type imports, so no Preact comes with them.
+// bytes; they hold only type imports, so no Preact comes with them. The
+// questions and messages are ui.ts's; the diff is preview.ts's.
 
 import * as vscode from "vscode";
 
 import type { Defect, Diagnostic as Finding, EditOp, EditResult, Model, Ruling } from "@c65llc/gantry-core";
 
 import { amendOp, emptyDraft, localDate, replacesOptions } from "../../app/src/model/amend.ts";
-import { ASSERTION_KINDS, DONE, newDefectOp, oweOf, oweString, stillOwed } from "../../app/src/model/defects.ts";
+import { ASSERTION_KINDS, BLOCKING_RULES, DONE, newDefectOp, oweOf, oweString, stillOwed } from "../../app/src/model/defects.ts";
 import type { OweKind } from "../../app/src/model/defects.ts";
 import { evidencePasses } from "../../app/src/model/evidence.ts";
 
+import { Previews } from "./preview.ts";
 import type { Project, Projects } from "./projects.ts";
+import { toUri } from "./ui.ts";
+import type { Choice, Ui } from "./ui.ts";
 
 export const NEW_DEFECT_COMMAND = "gantry.newDefect";
 export const AMEND_COMMAND = "gantry.amendRuling";
 export const CLOSE_COMMAND = "gantry.closeDefect";
 
-/** The scheme of the preview's virtual documents: the files as the edit would leave them. */
-export const PREVIEW_SCHEME = "gantry-preview";
-
-/** The findings that refuse a close: the close does not pay what the class owes, or an owe names nothing. */
-export const BLOCKING_RULES: ReadonlySet<string> = new Set(["defect-closed-owing", "owes-unresolved"]);
-
-// ---------------------------------------------------------------------
-// The questions a command asks, behind an interface the tests script.
-
-/** One choice in a quick pick, carrying the value it stands for. */
-export interface Choice<T = string> extends vscode.QuickPickItem {
-  value: T;
-}
-
-export interface PickOptions {
-  title: string;
-  placeHolder?: string;
-}
-
-export interface InputOptions {
-  title: string;
-  prompt: string;
-  value?: string;
-  /** An error message for a value that will not do, or undefined. */
-  validate?: (value: string) => string | undefined;
-}
-
-/** The editor's dialogs, as the commands use them. */
-export interface Ui {
-  /** pickOne is the choice picked, or undefined when the pick was dismissed. */
-  pickOne<T>(items: Choice<T>[], opts: PickOptions): Promise<Choice<T> | undefined>;
-  /**
-   * pickMany is the choices picked, in the order they were picked (items
-   * marked picked come first), or undefined when the pick was dismissed.
-   */
-  pickMany<T>(items: Choice<T>[], opts: PickOptions): Promise<Choice<T>[] | undefined>;
-  input(opts: InputOptions): Promise<string | undefined>;
-  /** confirm asks, modally, whether to apply; true is Apply. */
-  confirm(message: string, detail: string): Promise<boolean>;
-  /** chooseFile asks for one file, starting in dir. */
-  chooseFile(dir: vscode.Uri, title: string): Promise<vscode.Uri | undefined>;
-  info(message: string): void;
-  /** error shows message with actions as buttons, and resolves with the one clicked. */
-  error(message: string, ...actions: string[]): Promise<string | undefined>;
-}
-
-/** windowUi is the Ui of vscode.window. */
-export function windowUi(): Ui {
-  return {
-    pickOne: async (items, opts) =>
-      vscode.window.showQuickPick(items, { title: opts.title, ignoreFocusOut: true, ...(opts.placeHolder ? { placeHolder: opts.placeHolder } : {}) }),
-    pickMany: (items, opts) => pickInOrder(items, opts),
-    input: async (opts) =>
-      vscode.window.showInputBox({
-        title: opts.title,
-        prompt: opts.prompt,
-        ignoreFocusOut: true,
-        ...(opts.value !== undefined ? { value: opts.value } : {}),
-        ...(opts.validate ? { validateInput: opts.validate } : {}),
-      }),
-    confirm: async (message, detail) =>
-      (await vscode.window.showInformationMessage(message, { modal: true, detail }, "Apply")) === "Apply",
-    chooseFile: async (dir, title) =>
-      (await vscode.window.showOpenDialog({ defaultUri: dir, canSelectMany: false, canSelectFolders: false, title }))?.[0],
-    info: (message) => void vscode.window.showInformationMessage(message),
-    error: async (message, ...actions) => vscode.window.showErrorMessage(message, ...actions),
-  };
-}
-
-/**
- * pickInOrder is a many-pick that keeps the order the choices were
- * checked in, as the web app's form does (a defect's apps are written in
- * the order given); showQuickPick would return them in list order.
- */
-function pickInOrder<T>(items: Choice<T>[], opts: PickOptions): Promise<Choice<T>[] | undefined> {
-  return new Promise((resolve) => {
-    const qp = vscode.window.createQuickPick<Choice<T>>();
-    qp.title = opts.title;
-    qp.placeholder = opts.placeHolder;
-    qp.canSelectMany = true;
-    qp.ignoreFocusOut = true;
-    qp.items = items;
-    let order = items.filter((i) => i.picked);
-    qp.selectedItems = order;
-    let done = false;
-    qp.onDidChangeSelection((selected) => {
-      order = order.filter((i) => selected.includes(i));
-      for (const i of selected) if (!order.includes(i)) order.push(i);
-    });
-    qp.onDidAccept(() => {
-      done = true;
-      resolve(order);
-      qp.hide();
-    });
-    qp.onDidHide(() => {
-      if (!done) resolve(undefined);
-      qp.dispose();
-    });
-    qp.show();
-  });
-}
-
-// ---------------------------------------------------------------------
-// The preview.
-
-/** The preview's virtual documents, by URI. */
-class PreviewDocs implements vscode.TextDocumentContentProvider {
-  private readonly texts = new Map<string, string>();
-  private n = 0;
-
-  /** add holds text as the preview of path and returns its URI. */
-  add(path: string, text: string): vscode.Uri {
-    const uri = vscode.Uri.from({ scheme: PREVIEW_SCHEME, path: `/${path}`, query: String(++this.n) });
-    this.texts.set(uri.toString(), text);
-    return uri;
-  }
-
-  provideTextDocumentContent(uri: vscode.Uri): string {
-    return this.texts.get(uri.toString()) ?? "";
-  }
-
-  /** forget drops uris and closes any tab still showing one. */
-  async forget(uris: vscode.Uri[]): Promise<void> {
-    const keys = new Set(uris.map((u) => u.toString()));
-    for (const k of keys) this.texts.delete(k);
-    const tabs = vscode.window.tabGroups.all
-      .flatMap((g) => g.tabs)
-      .filter((t) => t.input instanceof vscode.TabInputTextDiff && keys.has(t.input.modified.toString()));
-    if (tabs.length > 0) await vscode.window.tabGroups.close(tabs);
-  }
-}
 
 /** The project as the edit read it, and what core made of the ops. */
 interface Worked {
@@ -194,19 +67,6 @@ function fileUri(project: Project, path: string): vscode.Uri {
   return vscode.Uri.joinPath(project.root, ...path.split("/"));
 }
 
-/** toUri is a command's argument as a URI: a Uri (a context menu's) or a URI string (a hover link's or a lens's). */
-export function toUri(arg: unknown): vscode.Uri | undefined {
-  if (arg instanceof vscode.Uri) return arg;
-  if (typeof arg === "string" && arg !== "") {
-    try {
-      return vscode.Uri.parse(arg, true);
-    } catch {
-      return undefined;
-    }
-  }
-  return undefined;
-}
-
 // ---------------------------------------------------------------------
 // The commands.
 
@@ -214,14 +74,14 @@ export class Commands implements vscode.Disposable {
   /** The dialogs; the integration tests swap in scripted ones. */
   ui: Ui;
   private readonly projects: Projects;
-  private readonly previews = new PreviewDocs();
+  private readonly previews = new Previews();
   private readonly registration: vscode.Disposable;
 
   constructor(projects: Projects, ui: Ui) {
     this.projects = projects;
     this.ui = ui;
     this.registration = vscode.Disposable.from(
-      vscode.workspace.registerTextDocumentContentProvider(PREVIEW_SCHEME, this.previews),
+      this.previews,
       vscode.commands.registerCommand(NEW_DEFECT_COMMAND, (arg: unknown) => this.newDefect(arg)),
       vscode.commands.registerCommand(AMEND_COMMAND, (arg: unknown) => this.amendRuling(arg)),
       vscode.commands.registerCommand(CLOSE_COMMAND, (arg: unknown) => this.closeDefect(arg)),
@@ -568,8 +428,12 @@ export class Commands implements vscode.Disposable {
       void this.ui.error(refusal);
       return undefined;
     }
-    const shown = await this.preview(worked);
+    const shown: vscode.Uri[] = [];
     try {
+      await this.previews.show(
+        Object.entries(worked.result.files).map(([path, after]) => ({ path, uri: fileUri(project, path), before: worked.before.get(path), after })),
+        shown,
+      );
       const paths = Object.keys(worked.result.files).sort();
       const ok = await this.ui.confirm(`${what}: write ${paths.join(", ")}?`, describe(worked.result.diagnostics));
       if (!ok) return undefined;
@@ -579,23 +443,10 @@ export class Commands implements vscode.Disposable {
     return (await this.write(worked)) ? worked : undefined;
   }
 
-  /** preview opens a diff of each changed file against the edit's result, and returns the virtual documents. */
-  private async preview(w: Worked): Promise<vscode.Uri[]> {
-    const shown: vscode.Uri[] = [];
-    for (const [path, text] of Object.entries(w.result.files).sort(([a], [b]) => a.localeCompare(b))) {
-      const after = this.previews.add(path, text);
-      shown.push(after);
-      const exists = w.before.get(path) !== undefined;
-      const left = exists ? fileUri(w.project, path) : this.previews.add(path, "");
-      if (!exists) shown.push(left);
-      await vscode.commands.executeCommand("vscode.diff", left, after, `${path} (Gantry preview)`, { preview: true });
-    }
-    return shown;
-  }
-
   /**
    * write applies the edit as one WorkspaceEdit, the full text of each
-   * changed file replaced and each new file created then filled, and saves
+   * changed file replaced and each new file created then filled (with LF
+   * line ends, as the CLI writes it), and saves
    * exactly those documents. A file that changed since the edit read it
    * stops the write, so a change made while the preview was open is never
    * overwritten.
@@ -612,8 +463,9 @@ export class Commands implements vscode.Disposable {
         return false;
       }
       if (was === undefined) {
+        // A new file is LF whatever files.eol says, as the CLI writes it.
         edit.createFile(uri, { ignoreIfExists: false });
-        edit.insert(uri, new vscode.Position(0, 0), text);
+        edit.set(uri, [vscode.TextEdit.setEndOfLine(vscode.EndOfLine.LF), vscode.TextEdit.insert(new vscode.Position(0, 0), text)]);
       } else {
         const doc = await vscode.workspace.openTextDocument(uri);
         edit.replace(uri, new vscode.Range(new vscode.Position(0, 0), doc.lineAt(doc.lineCount - 1).range.end), text);
