@@ -26,6 +26,7 @@ import {
   DIAGNOSTIC,
   EDIT,
   FIX,
+  FRAME,
   GENERATE,
   keysMatch,
   LINT,
@@ -80,20 +81,22 @@ function readAll(dir: string): Files {
 
 /**
  * scoped reads dir as a host does: it lists every file with only
- * gantry.yaml and starboard.yaml read, asks scope which to read, and reads
- * those alone.
+ * gantry.yaml, starboard.yaml and the evidence manifest read, asks scope
+ * which to read, reads those in full, and reads only the first 1024 bytes
+ * of each of its heads.
  */
 async function scoped(core: GantryCore, dir: string): Promise<Files> {
   const all = readAll(dir);
   const listing: Files = {};
   for (const name of Object.keys(all)) listing[name] = "";
-  for (const name of ["gantry.yaml", "starboard.yaml"]) {
+  for (const name of ["gantry.yaml", "starboard.yaml", "docs/design/evidence/manifest.yaml"]) {
     const data = all[name];
     if (data !== undefined) listing[name] = data;
   }
-  const { read } = await core.scope(listing);
+  const { read, heads } = await core.scope(listing);
   const out: Files = {};
   for (const name of read) out[name] = all[name] ?? "";
+  for (const name of heads) out[name] = (all[name] ?? "").slice(0, 1024);
   return out;
 }
 
@@ -281,6 +284,25 @@ describe("gantry.wasm", () => {
     expect(keysMatch(await core.scope(files), SCOPE)).toEqual(none);
     expect(keysMatch(await core.generate(files), GENERATE)).toEqual(none);
     for (const r of await core.rules()) expect(keysMatch(r, RULE_INFO)).toEqual(none);
+  });
+
+  it("evidence frames match keys: each frame carries its state", async () => {
+    const none = { unknown: [], missing: [] };
+    const oid = "a".repeat(64);
+    const manifest = "docs/design/evidence/manifest.yaml";
+    const files: Files = {
+      ...readAll(join(examples, "minimal")),
+      [manifest]: `frames:\n  - {id: f-missing, sha256: ${"b".repeat(64)}, bytes: 3, mime: image/png}\n  - {id: f-pointer, sha256: ${oid}, bytes: 99, mime: image/png}\n`,
+      [`docs/design/evidence/blobs/aa/${oid}.png`]: `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 99\n`,
+    };
+    const { heads } = await core.scope(files);
+    expect(heads).toEqual([`docs/design/evidence/blobs/aa/${oid}.png`]);
+    const model = await core.model(files);
+    expect(model.frames.map((f) => [f.id, f.state])).toEqual([
+      ["f-missing", "missing"],
+      ["f-pointer", "pointer"],
+    ]);
+    for (const f of model.frames) expect(keysMatch(f, FRAME)).toEqual(none);
   });
 
   it("edit then lint: a new defect, closed in the same batch, is one closed file", async () => {

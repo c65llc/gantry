@@ -24,6 +24,7 @@ import (
 	. "github.com/c65llc/gantry/core" //nolint:revive // the tests read as core's own
 	"github.com/c65llc/gantry/internal/cli"
 	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/evidence"
 )
 
 // readTree reads every file under dir as Files.
@@ -61,8 +62,9 @@ func writeTree(t *testing.T, f Files) string {
 }
 
 // scoped reads dir as a host would: it lists every file with only
-// gantry.yaml and starboard.yaml read, asks Scope which to read, and reads
-// those alone.
+// gantry.yaml, starboard.yaml and the evidence manifest read, asks Scope
+// which to read, reads those in full, and reads each of its Heads only as
+// far as evidence.HeadSize bytes.
 func scoped(t *testing.T, dir string) Files {
 	t.Helper()
 	all := readTree(t, dir)
@@ -70,7 +72,7 @@ func scoped(t *testing.T, dir string) Files {
 	for name := range all {
 		listing[name] = ""
 	}
-	for _, name := range []string{"gantry.yaml", "starboard.yaml"} {
+	for _, name := range []string{"gantry.yaml", "starboard.yaml", "docs/design/evidence/manifest.yaml"} {
 		if data, ok := all[name]; ok {
 			listing[name] = data
 		}
@@ -80,6 +82,9 @@ func scoped(t *testing.T, dir string) Files {
 	f := Files{}
 	for _, name := range sc.Read {
 		f[name] = all[name]
+	}
+	for _, name := range sc.Heads {
+		f[name] = all[name][:min(len(all[name]), evidence.HeadSize)]
 	}
 	return f
 }

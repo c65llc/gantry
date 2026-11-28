@@ -13,7 +13,9 @@ import (
 
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/query"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -186,6 +188,9 @@ type Frame struct {
 	Width      int    `json:"width"`
 	Height     int    `json:"height"`
 	Dirty      bool   `json:"dirty"`
+	// State is where the frame's blob stands: pulled (the real file),
+	// pointer (a Git LFS pointer, not yet pulled) or missing (no file).
+	State string `json:"state"`
 }
 
 // Model returns f as a ModelResult, as far as it loaded: a record that does not parse is
@@ -194,7 +199,7 @@ type Frame struct {
 // empty model with LoadErrors set. Only ErrInvalidPath and ErrNoProject
 // are errors.
 func Model(f Files) (ModelResult, error) {
-	_, p, ds, err := load(f)
+	fsys, p, ds, err := load(f)
 	if err != nil {
 		return ModelResult{}, err
 	}
@@ -233,10 +238,8 @@ func Model(f Files) (ModelResult, error) {
 		m.Primers = append(m.Primers, primerOf(pr))
 	}
 	slices.SortFunc(m.Primers, func(a, b Primer) int { return cmp.Compare(a.Platform, b.Platform) })
-	if p.Manifest != nil {
-		for _, fr := range p.Manifest.Frames {
-			m.Frames = append(m.Frames, Frame(fr))
-		}
+	for _, fr := range p.Manifest.Frames {
+		m.Frames = append(m.Frames, frameOf(fsys, p.Config.Content, fr))
 	}
 	exists := func(ref string) bool {
 		kind, id, _ := strings.Cut(ref, ":")
@@ -259,6 +262,17 @@ func Model(f Files) (ModelResult, error) {
 		}
 	}
 	return m, nil
+}
+
+// frameOf is fr with the state of its blob in fsys, as lint reads it: no
+// more than its first evidence.HeadSize bytes. MemFS reads never fail.
+func frameOf(fsys project.MemFS, content string, fr records.Frame) Frame {
+	st, _, _ := evidence.Inspect(fsys, evidence.BlobPath(content, fr))
+	return Frame{
+		ID: fr.ID, SHA256: fr.SHA256, MIME: fr.MIME, Platform: fr.Platform, Device: fr.Device,
+		Appearance: fr.Appearance, App: fr.App, Pass: fr.Pass, Commit: fr.Commit, Note: fr.Note,
+		Bytes: fr.Bytes, Width: fr.Width, Height: fr.Height, Dirty: fr.Dirty, State: string(st),
+	}
 }
 
 func modelConfig(c *config.Config) ModelConfig {

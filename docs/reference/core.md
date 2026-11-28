@@ -64,8 +64,9 @@ project-relative path to file contents (UTF-8 text).
   function refuses it, since a host passes them only the scoped files.
 - `Files` must hold `gantry.yaml`, or the call fails with
   `no gantry.yaml found`.
-- A file outside the project's scope (an evidence blob, `node_modules/`) is
-  ignored. The result is the same as with only the scoped files.
+- A file outside the project's scope (a blob no manifest frame names,
+  `node_modules/`) is ignored. The result is the same as with only the
+  scoped files.
 
 ## Reading a project: list, scope, read, call
 
@@ -73,19 +74,31 @@ A host does not read a whole folder. It reads only what the project uses, in
 two steps:
 
 1. **List** the folder: every file path, each with `""` as its contents,
-   except `gantry.yaml` and, when present, `starboard.yaml`, which it reads.
+   except `gantry.yaml` and, when present, `starboard.yaml` and the evidence
+   manifest (`<content>/evidence/manifest.yaml`), which it reads.
 2. **Scope**: call `scope` on that listing. Its `read` is every file the
-   project uses.
-3. **Read** those files, and only those.
+   project uses, and its `heads` the evidence blobs present.
+3. **Read** those files, and only those: each of `read` in full, and the
+   first 1024 bytes of each of `heads`.
 4. **Call** `lint`, `model` or any other function with the files read.
 
 ```ts
 const listing = Object.fromEntries(paths.map((p) => [p, ""]));
 listing["gantry.yaml"] = await readText("gantry.yaml");
-const { read } = await core.scope(listing);
-const files = Object.fromEntries(await Promise.all(read.map(async (p) => [p, await readText(p)])));
+listing["docs/design/evidence/manifest.yaml"] = await readText("docs/design/evidence/manifest.yaml"); // when present
+const { read, heads } = await core.scope(listing);
+const files = Object.fromEntries([
+  ...(await Promise.all(read.map(async (p) => [p, await readText(p)]))),
+  ...(await Promise.all(heads.map(async (p) => [p, await readHead(p, 1024)]))),
+]);
 const result = await core.lint(files);
 ```
+
+A blob may be passed truncated to its first 1024 bytes; core reads only LFS
+pointers from it. That is enough to tell a Git LFS pointer from the real
+file, which is all the evidence rules and a frame's `state` need. A host
+that leaves a blob out gets that frame reported as missing. Without the
+manifest's contents in the listing, `heads` is empty.
 
 ## History needs base files
 
@@ -115,12 +128,15 @@ every type below, field for field.
 Which of a folder's files the project uses.
 
 - Arguments: `{"files": Files}`, the listing (see above).
-- Result: `{"content": string, "read": string[]}`. `content` is the content
-  directory (`docs/design` when `gantry.yaml` does not parse). `read` is
-  sorted: `gantry.yaml`, the lint baseline, `.gitattributes`, every file under
-  the content directory but its evidence blobs, every file a test glob
-  matches, `starboard.yaml` and its screens registry, and `airframe.yaml`,
-  each when present.
+- Result: `{"content": string, "read": string[], "heads": string[]}`.
+  `content` is the content directory (`docs/design` when `gantry.yaml` does
+  not parse). `read` is sorted: `gantry.yaml`, the lint baseline,
+  `.gitattributes`, every file under the content directory but its evidence
+  blobs, every file a test glob matches, `starboard.yaml` and its screens
+  registry, and `airframe.yaml`, each when present. It never holds a blob.
+  `heads` is the blob path of every manifest frame whose blob is in the
+  listing, sorted, each once. A blob may be passed truncated to its first
+  1024 bytes; core reads only LFS pointers from it.
 
 ### `lint(files, opts?) → LintResult`
 
@@ -196,7 +212,10 @@ The read view of the project, as far as it loaded.
   `ruling:<id>`, `defect:<id>` or `pass:<id>`. Each value lists the records
   citing it, as `<kind>:<id>`, where the kind may also be `primer` or `frame`.
   `loadErrors` counts the load findings of error severity, so a UI can say
-  "fix lint first". A record that does not parse is absent.
+  "fix lint first". A record that does not parse is absent. Each frame has a
+  `state`: `pulled` (the blob is the real file), `pointer` (a Git LFS pointer
+  not yet pulled, which a UI draws as a "not pulled" tile, never a broken
+  image) or `missing` (no file), read from the blob's first 1024 bytes.
 
 ### `query(files, expr) → object[]`
 

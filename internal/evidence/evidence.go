@@ -65,12 +65,19 @@ type Pointer struct {
 }
 
 // ParsePointer reports whether b is a well-formed Git LFS pointer smaller
-// than HeadSize bytes, and returns its oid and size.
+// than HeadSize bytes, and returns its oid and size. The version line comes
+// first; the other lines may come in any order, but oid and size each
+// appear exactly once, and size is plain decimal digits. Lines may end in
+// CRLF, as an editor on Windows writes them, and the last may lack its
+// newline.
 func ParsePointer(b []byte) (Pointer, bool) {
 	if len(b) >= HeadSize {
 		return Pointer{}, false
 	}
 	lines := strings.Split(string(b), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimSuffix(line, "\r")
+	}
 	if lines[0] != pointerVersion {
 		return Pointer{}, false
 	}
@@ -80,19 +87,25 @@ func ParsePointer(b []byte) (Pointer, bool) {
 		switch {
 		case strings.HasPrefix(line, oidPrefix):
 			oid := strings.TrimPrefix(line, oidPrefix)
-			if !isLowerHex64(oid) {
+			if haveOID || !isLowerHex64(oid) {
 				return Pointer{}, false
 			}
 			p.OID, haveOID = oid, true
 		case strings.HasPrefix(line, sizePrefix):
-			n, err := strconv.ParseInt(strings.TrimPrefix(line, sizePrefix), 10, 64)
-			if err != nil || n < 0 {
+			digits := strings.TrimPrefix(line, sizePrefix)
+			n, err := strconv.ParseInt(digits, 10, 64)
+			if haveSize || err != nil || !isDigits(digits) {
 				return Pointer{}, false
 			}
 			p.Size, haveSize = n, true
 		}
 	}
 	return p, haveOID && haveSize
+}
+
+// isDigits reports whether s is one or more ASCII digits: no sign.
+func isDigits(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
 }
 
 func isLowerHex64(s string) bool {

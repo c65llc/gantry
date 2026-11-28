@@ -80,6 +80,14 @@ func TestParsePointer(t *testing.T) {
 		{"missing oid", "version https://git-lfs.github.com/spec/v1\nsize 1\n", false},
 		{"over 1024 bytes", pointerText(goodOID, "1234") + strings.Repeat("x", HeadSize), false},
 		{"empty", "", false},
+		{"ext line", "version https://git-lfs.github.com/spec/v1\next-0-foo sha256:" + strings.Repeat("c", 64) + "\noid sha256:" + goodOID + "\nsize 1234\n", true},
+		{"size before oid", "version https://git-lfs.github.com/spec/v1\nsize 1234\noid sha256:" + goodOID + "\n", true},
+		{"no trailing newline", strings.TrimSuffix(pointerText(goodOID, "1234"), "\n"), true},
+		{"CRLF", strings.ReplaceAll(pointerText(goodOID, "1234"), "\n", "\r\n"), true},
+		{"second oid", pointerText(goodOID, "1234") + "oid sha256:" + goodOID + "\n", false},
+		{"second size", pointerText(goodOID, "1234") + "size 1234\n", false},
+		{"plus sign on size", pointerText(goodOID, "+1234"), false},
+		{"negative size", pointerText(goodOID, "-1"), false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

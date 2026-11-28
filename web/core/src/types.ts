@@ -96,11 +96,13 @@ export interface GenerateResult {
 /**
  * core.ScopeResult: which of a folder's files the project uses. content is
  * the content directory; read is every file the host must read in full,
- * sorted.
+ * sorted; heads is the blob of every evidence frame present, sorted, of
+ * which the host reads only the first 1024 bytes.
  */
 export interface ScopeResult {
   content: string;
   read: string[];
+  heads: string[];
 }
 
 /** A record reference, "<kind>:<id>", that citedBy is keyed by. */
@@ -273,7 +275,12 @@ export interface Frame {
   width: number;
   height: number;
   dirty: boolean;
+  /** Where the frame's blob stands: the real file, an LFS pointer not yet pulled, or no file. */
+  state: FrameState;
 }
+
+/** core.Frame's state. */
+export type FrameState = "pulled" | "pointer" | "missing";
 
 /** One record query returns: its front-matter object, as `gantry query --json` prints it. */
 export type QueryRecord = Record<string, unknown>;

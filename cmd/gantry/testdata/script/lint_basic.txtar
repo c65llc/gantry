@@ -2,7 +2,7 @@
 exec gantry generate
 exec gantry lint
 stdout '^schema ruling-cell-blank: examined 1, findings 0$'
-stdout '^evidence evidence-not-lfs: examined 0, findings 0 \(skipped: evidence rules land in plan 3\)$'
+stdout '^evidence evidence-not-lfs: examined 0, findings 0$'
 stdout '^0 errors, 0 warnings, 0 infos$'
 ! stderr .
 

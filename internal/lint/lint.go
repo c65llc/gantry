@@ -37,6 +37,10 @@ type Context struct {
 	// Symbols is the test-symbol index of every platform's test globs; nil
 	// when the caller built none.
 	Symbols symbols.Index
+
+	// evidence is the evidence rules' look at every blob, made by the first
+	// of them to run.
+	evidence *evidenceScan
 }
 
 // Rule is one registered check on one rung. A correctness rule is always an

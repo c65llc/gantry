@@ -182,7 +182,7 @@ func TestConfigThatDoesNotLoad(t *testing.T) {
 	assert.Equal(t, 1, row(t, res, "config-invalid").Examined)
 	assert.Equal(t, "gantry.yaml did not load", row(t, res, "ruling-cell-blank").Skipped)
 	assert.Equal(t, "gantry.yaml did not load", row(t, res, "schema-invalid").Skipped)
-	assert.Equal(t, "evidence rules land in plan 3", row(t, res, "evidence-not-lfs").Skipped)
+	assert.Equal(t, "gantry.yaml did not load", row(t, res, "evidence-not-lfs").Skipped)
 }
 
 func TestTallyCountsExamined(t *testing.T) {
@@ -192,22 +192,6 @@ func TestTallyCountsExamined(t *testing.T) {
 	res := lintFS(t, m)
 	assert.Equal(t, diag.TallyRow{Rung: diag.RungSchema, Rule: "ruling-cell-blank", Examined: 3}, row(t, res, "ruling-cell-blank"))
 	assert.Equal(t, 0, row(t, res, "superseded-without-successor").Examined, "no superseded ruling to look at")
-}
-
-func TestEvidenceRulesReportedSkipped(t *testing.T) {
-	res := lintFS(t, clean())
-	ids := []string{"evidence-blob-missing", "evidence-hash-mismatch", "evidence-not-lfs", "evidence-unreferenced"}
-	for _, id := range ids {
-		r := row(t, res, id)
-		assert.Equal(t, diag.RungEvidence, r.Rung, id)
-		assert.Equal(t, "evidence rules land in plan 3", r.Skipped, id)
-		assert.Zero(t, r.Examined, id)
-	}
-	for _, r := range Rules() {
-		if slices.Contains(ids, r.ID) {
-			assert.Equal(t, "evidence rules land in plan 3", r.Skip, r.ID)
-		}
-	}
 }
 
 // testRule is a quality rule that finds one problem in gantry.yaml.

@@ -145,8 +145,6 @@ export const PRIMER_LINE: Fields<PrimerLine> = {
   defect: true,
 };
 
-// FRAME is checked by tsc alone: no example has an evidence manifest yet,
-// so no frame reaches the drift test until evidence lands (step 3).
 export const FRAME: Fields<Frame> = {
   id: true,
   sha256: true,
@@ -162,6 +160,7 @@ export const FRAME: Fields<Frame> = {
   width: true,
   height: true,
   dirty: true,
+  state: true,
 };
 
 export const LINT: Fields<LintResult> = {
@@ -199,7 +198,7 @@ export const TALLY_ROW: Fields<TallyRow> = {
 
 export const GENERATE: Fields<GenerateResult> = { write: true, remove: true };
 
-export const SCOPE: Fields<ScopeResult> = { content: true, read: true };
+export const SCOPE: Fields<ScopeResult> = { content: true, read: true, heads: true };
 
 export const EDIT: Fields<EditResult> = { files: true, created: true, diagnostics: true };
 
