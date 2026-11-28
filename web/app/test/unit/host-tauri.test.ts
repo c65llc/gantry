@@ -228,6 +228,28 @@ describe("TauriHost reads", () => {
     expect(desk.called("read_text").map((a) => a["path"]).sort()).toEqual([GENERATED, MANIFEST, RULING, "gantry.yaml"].sort());
   });
 
+  it("reads Airframe's files whole, never as a head, and one over 8 MiB as too large without reading it", async () => {
+    const TOKENS = "design-system/base.tokens.json";
+    const HUGE = "design-system/huge.tokens.json";
+    const files = { ...project(), "airframe.yaml": "content: design-system\n", [TOKENS]: '{"color":{}}', [HUGE]: new Uint8Array(8 * 1024 * 1024 + 10) };
+    const desk = new FakeDesktop(files);
+    const base = fakeCore();
+    const core = {
+      ...base,
+      async scope(f: Files): Promise<ScopeResult> {
+        const s = await base.scope(f);
+        return { ...s, read: [...s.read, ...Object.keys(f).filter((p) => p.endsWith(".tokens.json"))] };
+      },
+    } satisfies HostCore;
+    const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+    const read = await host.readAll();
+    expect(read[TOKENS]).toBe('{"color":{}}');
+    expect(new TextEncoder().encode(read[HUGE] ?? "").length).toBe(8 * 1024 * 1024 + 1);
+    expect(desk.called("read_head").map((a) => a["path"])).not.toContain(TOKENS);
+    expect(desk.called("read_text").map((a) => a["path"])).not.toContain(HUGE);
+    expect(host.partial().has(TOKENS)).toBe(false);
+  });
+
   it("refuses a folder with no gantry.yaml", async () => {
     const { host } = await opened({ "README.md": "x" });
     await expect(host.readAll()).rejects.toBeInstanceOf(NoProjectError);

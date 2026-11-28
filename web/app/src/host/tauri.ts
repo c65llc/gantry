@@ -16,9 +16,10 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { AIRFRAME_MAX_BYTES } from "@c65llc/gantry-core";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore, Head } from "@c65llc/gantry-core";
 
-import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, PendingEdits, selectFiles } from "./host.ts";
+import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, PendingEdits, selectFiles } from "./host.ts";
 import type { Host, Stamp } from "./host.ts";
 import {
   CAPTURE_DROPPED,
@@ -187,6 +188,18 @@ export class TauriHost implements Host {
           return text;
         },
         readHead: async (path, n) => (await this.call("read_head", { path, n })) ?? "",
+        // An Airframe file is read whole, not as a head (Rust keeps heads
+        // to MAX_HEAD_BYTES and never writes one). One over the cap comes
+        // back as n bytes of nothing, which core reports as too large,
+        // without Rust reading it.
+        readCapped: async (path, n) => {
+          const s = await this.call("stat", { path });
+          if (s === null) throw missing(path);
+          if (s.size > AIRFRAME_MAX_BYTES) return " ".repeat(n);
+          const text = await this.call("read_text", { path });
+          if (text === null) throw missing(path);
+          return byteLength(text) > AIRFRAME_MAX_BYTES ? " ".repeat(n) : text;
+        },
       },
       (files) => this.core.scope(files),
     );
