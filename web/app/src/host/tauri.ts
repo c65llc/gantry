@@ -39,6 +39,9 @@ export function tauriBridge(): Bridge {
 /** The part of core the host calls itself: scope to read, edit and capture to make what it may write. */
 export type HostCore = Pick<GantryCore, "scope" | "edit" | "capture">;
 
+/** The warning a capture carries when the desktop app could not check for uncommitted changes. */
+export const DIRTY_UNCHECKED_WARNING = "uncommitted changes were not checked: the desktop app does not run git";
+
 /** How many of core's results a host keeps, the newest, for a write to match: the panel's MAX_EDITS. */
 export const MAX_RESULTS = 8;
 
@@ -220,21 +223,24 @@ export class TauriHost implements Host {
     return res;
   }
 
-  /** gitHead is the root's commit and whether tracked files differ from it, or null without git. */
+  /** gitHead is the root's commit, read from its repository's files, or null outside one. */
   gitHead(): Promise<GitHead | null> {
     return this.call("git_head", {});
   }
 
   /**
    * capture is core.capture of inputs on the host's own read, stamped with
-   * git's head (none without git: core then warns), kept so its files and
-   * blobs may be written.
+   * HEAD's commit (none outside a repository: core then warns), kept so its
+   * files and blobs may be written. As the app cannot tell whether tracked
+   * files differ from HEAD, it adds DIRTY_UNCHECKED_WARNING when it stamps
+   * a commit.
    */
   async capture(inputs: CaptureInput[], options: CaptureOptions): Promise<CaptureResult> {
-    const head: Head = (await this.gitHead()) ?? { commit: "", dirty: false };
+    const got = await this.gitHead();
+    const head: Head = got ? { commit: got.commit, dirty: got.dirty } : { commit: "", dirty: false };
     const res = await this.core.capture({ ...this.view }, inputs, options, head);
     this.results.add({ files: res.files, blobs: res.blobs });
-    return res;
+    return got && !got.dirtyChecked ? { ...res, warnings: [...res.warnings, DIRTY_UNCHECKED_WARNING] } : res;
   }
 
   /**
@@ -252,7 +258,7 @@ export class TauriHost implements Host {
     }
     const at = this.results.find(changes, blobs);
     if (at < 0) throw new WriteRefusedError();
-    await this.call("write", { content: this.content, changes, blobs });
+    await this.call("write", { changes, blobs });
     this.results.take(at);
     const view = { ...this.view, ...changes };
     for (const [path, data] of Object.entries(blobs)) {

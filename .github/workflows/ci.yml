@@ -165,8 +165,13 @@ jobs:
 
   # The desktop app's Rust on each platform, with the runner's own rustup
   # (no toolchain action to pin) set to the toolchain the app is built with.
-  # Linux needs WebKitGTK and friends for Tauri. The cargo registry and the
-  # target dir are cached by Cargo.lock.
+  # Linux needs Tauri's prerequisites: WebKitGTK and friends, and a C
+  # toolchain (build-essential). Of the rest of Tauri's list, libssl-dev and
+  # libxdo-dev are not needed: Cargo.lock has no openssl crate, and tauri
+  # builds muda without its libxdo feature. The cargo registry and the target
+  # dir are cached by Cargo.lock and the ISO week: a cache key is never
+  # overwritten, so the week lets a fresh one be saved, restored from the
+  # last.
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -194,11 +199,14 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Rust 1.99.0
         run: |
           rustup toolchain install 1.99.0 --profile minimal
           rustup default 1.99.0
+      - name: The week, for the cache key
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - name: Cache cargo's registry and the target dir
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -207,7 +215,9 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             web/desktop/src-tauri/target/
-          key: desktop-${{ runner.os }}-rust-1.99.0-${{ hashFiles('web/desktop/src-tauri/Cargo.lock') }}
+          key: desktop-${{ runner.os }}-rust-1.99.0-${{ hashFiles('web/desktop/src-tauri/Cargo.lock') }}-${{ steps.week.outputs.week }}
+          restore-keys: |
+            desktop-${{ runner.os }}-rust-1.99.0-${{ hashFiles('web/desktop/src-tauri/Cargo.lock') }}-
       - name: Test (cargo test and the tauri host's Vitest)
         run: make desktop-test
       - name: Build the app

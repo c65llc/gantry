@@ -11,7 +11,7 @@ import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, F
 import { describe, expect, it, vi } from "vitest";
 
 import { DeletionRefusedError, InvalidPathError, NoProjectError, PartialWriteError } from "../../src/host/host.ts";
-import { followChanges, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
+import { DIRTY_UNCHECKED_WARNING, followChanges, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
 import { FILES_CHANGED } from "../../src/host/tauri-messages.ts";
 import { createState, RELOADED_NOTICE } from "../../src/state.ts";
@@ -41,7 +41,7 @@ class FakeDesktop {
   clock = 1;
   /** A refusal the next write answers with, as Rust would. */
   refuseWrite: { name: string; message: string } | undefined;
-  head: Head | null = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false };
+  head: (Head & { dirtyChecked: boolean }) | null = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false, dirtyChecked: false };
   picked: string | null = "/home/someone/proj";
   recents = [{ path: "/home/someone/proj", name: "proj", openedAt: 5 }];
 
@@ -262,7 +262,7 @@ describe("TauriHost writes only what core computed from its own read", () => {
     expect(res.files).toEqual({ [RULING]: "new (from a read)" });
     await host.write(res.files);
     expect(desk.text(RULING)).toBe("new (from a read)");
-    expect(desk.called("write")).toEqual([{ rootId: 0, content: CONTENT, changes: res.files, blobs: {} }]);
+    expect(desk.called("write")).toEqual([{ rootId: 0, changes: res.files, blobs: {} }]);
     // Once written, the same result is not written again.
     await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
   });
@@ -331,6 +331,8 @@ describe("TauriHost writes only what core computed from its own read", () => {
     const options = { platform: "ios", appearance: "light", pass: "", device: "", app: "", label: "", note: "" };
     const res = await host.capture([{ name: "a.png", data: "iVBORw==" }], options);
     expect(log).toEqual(["capture:0123456789abcdef0123456789abcdef01234567:true"]);
+    // The app reads the commit from files and runs no git: it says dirt was not checked.
+    expect(res.warnings).toEqual([DIRTY_UNCHECKED_WARNING]);
     await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
     await host.write(res.files, res.blobs);
     expect(desk.text(MANIFEST)).toBe("frames: 1 ios\n");
@@ -346,8 +348,10 @@ describe("TauriHost writes only what core computed from its own read", () => {
     await host.readAll();
     expect(await host.gitHead()).toBeNull();
     const options = { platform: "ios", appearance: "light", pass: "", device: "", app: "", label: "", note: "" };
-    await host.capture([{ name: "a.png", data: "iVBORw==" }], options);
+    const res = await host.capture([{ name: "a.png", data: "iVBORw==" }], options);
     expect(log).toEqual(["capture::true"]);
+    // No commit: core's own no-git warning is the one, not the dirt warning.
+    expect(res.warnings).toEqual([]);
   });
 
   it("a later edit sees the host's own earlier write", async () => {

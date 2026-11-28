@@ -28,3 +28,11 @@ allowBuilds:
 # which glob 13 keeps; drop this once workbox-build moves on.
 overrides:
   "workbox-build>glob": ^13.0.7
+
+# The desktop app freezes Object.prototype (Tauri's freezePrototype), and
+# signals-core assigned valueOf and toString on its Signal prototype, which
+# a frozen Object.prototype makes throw in strict code (the override
+# mistake). The patch defines them with Object.defineProperty instead;
+# e2e/frozen-prototype.spec.ts catches the next dependency that does this.
+patchedDependencies:
+  '@preact/signals-core@1.14.5': patches/@preact__signals-core@1.14.5.patch

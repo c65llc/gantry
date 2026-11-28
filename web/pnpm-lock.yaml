@@ -184,6 +184,9 @@ settings:
 overrides:
   workbox-build>glob: ^13.0.7
 
+patchedDependencies:
+  '@preact/signals-core@1.14.5': 05f003abbdecc7da2cfb69f39e7c54c2652e842cc692f385f55e7f151b903df1
+
 importers:
 
   .:
@@ -4639,11 +4642,11 @@ snapshots:
     dependencies:
       playwright: 1.65.1
 
-  '@preact/signals-core@1.14.5': {}
+  '@preact/signals-core@1.14.5(patch_hash=05f003abbdecc7da2cfb69f39e7c54c2652e842cc692f385f55e7f151b903df1)': {}
 
   '@preact/signals@2.11.4(preact@11.2.0)':
     dependencies:
-      '@preact/signals-core': 1.14.5
+      '@preact/signals-core': 1.14.5(patch_hash=05f003abbdecc7da2cfb69f39e7c54c2652e842cc692f385f55e7f151b903df1)
       preact: 11.2.0
 
   '@rolldown/binding-android-arm-eabi@1.2.19':

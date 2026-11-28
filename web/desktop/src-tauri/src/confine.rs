@@ -6,7 +6,16 @@
 //! the user opened, or an error. Nothing outside the root is ever named,
 //! whether the path tries to get there by `..`, an absolute path, a
 //! backslash, a drive or verbatim prefix, or a symbolic link inside the
-//! root that points out of it.
+//! root that points out of it. No path names anything in a `.git` folder,
+//! either as written or once its links are resolved: the repository's own
+//! files (hooks, config) are never the app's to touch.
+//!
+//! A race remains, and is accepted: confine resolves a path, and the
+//! command then opens it, so a link swapped in between (by another program
+//! writing in the project at that instant) is followed. Closing it needs
+//! openat-style calls (O_NOFOLLOW at each step) that std does not offer on
+//! every platform. The page cannot make the swap itself: it has no command
+//! that creates a link.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -14,8 +23,8 @@ use crate::Refusal;
 
 /// check_rel refuses rel unless it is a clean project-relative slash path:
 /// not empty, no leading `/`, no `\`, no empty, `.` or `..` segment, no
-/// drive prefix (`C:`), and no NUL. On Windows a `:` anywhere is refused too,
-/// as it names an alternate data stream.
+/// drive prefix (`C:`), no NUL, and no `.git` segment (is_git). On Windows a
+/// `:` anywhere is refused too, as it names an alternate data stream.
 pub fn check_rel(rel: &str) -> Result<(), Refusal> {
     let bad = || Refusal::invalid_path(rel);
     if rel.is_empty() || rel.starts_with('/') || rel.contains('\\') || rel.contains('\0') {
@@ -24,7 +33,7 @@ pub fn check_rel(rel: &str) -> Result<(), Refusal> {
     let segments: Vec<&str> = rel.split('/').collect();
     if segments
         .iter()
-        .any(|s| s.is_empty() || *s == "." || *s == "..")
+        .any(|s| s.is_empty() || *s == "." || *s == ".." || is_git(s))
     {
         return Err(bad());
     }
@@ -39,6 +48,14 @@ pub fn check_rel(rel: &str) -> Result<(), Refusal> {
         return Err(bad());
     }
     Ok(())
+}
+
+/// is_git reports whether a path segment names a `.git` folder, in any case,
+/// and with the trailing dots and spaces Windows ignores (`.GIT.`).
+pub fn is_git(segment: &str) -> bool {
+    segment
+        .trim_end_matches(['.', ' '])
+        .eq_ignore_ascii_case(".git")
 }
 
 /// is_drive reports whether segment is a drive prefix such as `C:` or `c:x`.
@@ -86,8 +103,12 @@ pub fn confine(root: &Path, rel: &str) -> Result<PathBuf, Refusal> {
         match std::fs::symlink_metadata(&at) {
             Ok(_) => {
                 let real = std::fs::canonicalize(&at).map_err(|_| outside())?;
-                if !real.starts_with(root) {
-                    return Err(outside());
+                let inside = real.strip_prefix(root).map_err(|_| outside())?;
+                if inside
+                    .components()
+                    .any(|c| is_git(&c.as_os_str().to_string_lossy()))
+                {
+                    return Err(Refusal::invalid_path(rel));
                 }
                 let mut out = real;
                 for name in rest.iter().rev() {
@@ -107,13 +128,16 @@ pub fn confine(root: &Path, rel: &str) -> Result<PathBuf, Refusal> {
     }
 }
 
-/// is_under reports whether rel, a checked relative slash path, lies under
-/// the folder dir (also relative, or "." for the root), segment by segment.
-pub fn is_under(rel: &str, dir: &str) -> bool {
-    if dir == "." {
-        return true;
+/// confine_parent is, for a file rel names, its folder confined (the root
+/// for a top-level file) and its own name, unresolved: for removing a file,
+/// where the last component must not be followed (removing a link removes
+/// the link, never what it points to).
+pub fn confine_parent(root: &Path, rel: &str) -> Result<(PathBuf, String), Refusal> {
+    check_rel(rel)?;
+    match rel.rsplit_once('/') {
+        Some((dir, name)) => Ok((confine(root, dir)?, name.to_string())),
+        None => Ok((root.to_path_buf(), rel.to_string())),
     }
-    rel.len() > dir.len() && rel.starts_with(dir) && rel.as_bytes()[dir.len()] == b'/'
 }
 
 #[cfg(test)]
@@ -277,19 +301,5 @@ mod tests {
             canonical_root(&d.path().join("f.txt")).unwrap_err().name,
             "NotADirectory"
         );
-    }
-
-    #[test]
-    fn is_under_compares_segments() {
-        assert!(is_under(
-            "docs/design/generated/a.md",
-            "docs/design/generated"
-        ));
-        assert!(!is_under(
-            "docs/design/generated-x/a.md",
-            "docs/design/generated"
-        ));
-        assert!(!is_under("docs/design/generated", "docs/design/generated"));
-        assert!(is_under("anything", "."));
     }
 }

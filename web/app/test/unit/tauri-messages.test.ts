@@ -31,8 +31,8 @@ describe("checkArgs (page → Rust)", () => {
       ["read_head", { rootId: 1, path: "docs/design/evidence/blobs/x.png", n: 1024 }],
       ["read_blob", { rootId: 1, path: "docs/design/evidence/blobs/x.png" }],
       ["stat", { rootId: 2, path: "docs/design/rulings/a.md" }],
-      ["write", { rootId: 0, content: "docs/design", changes: { "docs/design/a.md": "x", "docs/design/generated/i.md": null }, blobs: {} }],
-      ["write", { rootId: 0, content: ".", changes: {}, blobs: { "evidence/blobs/x.png": "iVBORw0KGgo=" } }],
+      ["write", { rootId: 0, changes: { "docs/design/a.md": "x", "docs/design/generated/i.md": null }, blobs: {} }],
+      ["write", { rootId: 0, changes: {}, blobs: { "evidence/blobs/x.png": "iVBORw0KGgo=" } }],
       ["git_head", { rootId: 0 }],
       ["refresh", { rootId: 0 }],
     ];
@@ -45,6 +45,8 @@ describe("checkArgs (page → Rust)", () => {
     expect(checkArgs("list", {}).ok).toBe(false);
     expect(checkArgs("open_dialog", { path: "/x" }).ok).toBe(false);
     expect(checkArgs("read_text", { rootId: 0, path: "a.md", extra: 1 }).ok).toBe(false);
+    // The page names no content directory: Rust reads it from gantry.yaml.
+    expect(checkArgs("write", { rootId: 0, content: ".", changes: { "a.md": "x" }, blobs: {} }).ok).toBe(false);
     for (const rootId of [-1, 1.5, "0", null, 2 ** 32, Number.NaN]) {
       expect(checkArgs("list", { rootId }).ok, String(rootId)).toBe(false);
     }
@@ -59,9 +61,8 @@ describe("checkArgs (page → Rust)", () => {
         ["read_head", { rootId: 0, path, n: 8 }],
         ...(typeof path === "string"
           ? [
-              ["write", { rootId: 0, content: ".", changes: { [path]: "x" }, blobs: {} }],
-              ["write", { rootId: 0, content: ".", changes: {}, blobs: { [path]: "eA==" } }],
-              ["write", { rootId: 0, content: path, changes: { "a.md": "x" }, blobs: {} }],
+              ["write", { rootId: 0, changes: { [path]: "x" }, blobs: {} }],
+              ["write", { rootId: 0, changes: {}, blobs: { [path]: "eA==" } }],
             ]
           : []),
       ] as [Command, unknown][]) {
@@ -73,10 +74,10 @@ describe("checkArgs (page → Rust)", () => {
   it("refuses a head past the cap, an empty write, a blob that is not base64, and a path in both maps", () => {
     expect(checkArgs("read_head", { rootId: 0, path: "a", n: MAX_HEAD_BYTES + 1 }).ok).toBe(false);
     expect(checkArgs("read_head", { rootId: 0, path: "a", n: -1 }).ok).toBe(false);
-    expect(checkArgs("write", { rootId: 0, content: ".", changes: {}, blobs: {} }).ok).toBe(false);
-    expect(checkArgs("write", { rootId: 0, content: ".", changes: { "a.md": 3 }, blobs: {} }).ok).toBe(false);
-    expect(checkArgs("write", { rootId: 0, content: ".", changes: {}, blobs: { "a.png": "not base64!" } }).ok).toBe(false);
-    expect(checkArgs("write", { rootId: 0, content: ".", changes: { "a.png": "x" }, blobs: { "a.png": "eA==" } }).ok).toBe(false);
+    expect(checkArgs("write", { rootId: 0, changes: {}, blobs: {} }).ok).toBe(false);
+    expect(checkArgs("write", { rootId: 0, changes: { "a.md": 3 }, blobs: {} }).ok).toBe(false);
+    expect(checkArgs("write", { rootId: 0, changes: {}, blobs: { "a.png": "not base64!" } }).ok).toBe(false);
+    expect(checkArgs("write", { rootId: 0, changes: { "a.png": "x" }, blobs: { "a.png": "eA==" } }).ok).toBe(false);
     expect(checkArgs("open_recent", { path: "" }).ok).toBe(false);
   });
 });
@@ -95,7 +96,7 @@ describe("checkResult (Rust → page)", () => {
       ["read_head", "PNG"],
       ["stat", { mtime: 1.5, size: 3 }],
       ["stat", null],
-      ["git_head", { commit: "0123abcd", dirty: true }],
+      ["git_head", { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false, dirtyChecked: false }],
       ["git_head", null],
     ];
     for (const [cmd, value] of good) expect(checkResult(cmd, value), `${cmd} ${JSON.stringify(value)}`).toEqual({ ok: true, value });
@@ -120,8 +121,9 @@ describe("checkResult (Rust → page)", () => {
       ["read_blob", null],
       ["stat", { mtime: "now", size: 1 }],
       ["stat", { mtime: 1, size: -1 }],
-      ["git_head", { commit: "--exec=rm", dirty: false }],
-      ["git_head", { commit: "abcd", dirty: "yes" }],
+      ["git_head", { commit: "--exec=rm", dirty: false, dirtyChecked: false }],
+      ["git_head", { commit: "abcd", dirty: false, dirtyChecked: false }],
+      ["git_head", { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false }],
       ["refresh", 1],
     ];
     for (const [cmd, value] of bad) expect(checkResult(cmd, value).ok, `${cmd} ${JSON.stringify(value)}`).toBe(false);

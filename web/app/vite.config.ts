@@ -30,6 +30,9 @@ export const CSP = [
   "font-src 'self'",
   "connect-src 'self'",
   "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
 ].join("; ");
 
 /** cspMeta puts the CSP first in <head> of the built page. */

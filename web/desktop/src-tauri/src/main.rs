@@ -7,8 +7,8 @@
 //! slash paths under a root the user opened, by its root_id: a root is
 //! added only through the folder dialog (open_dialog) or a recent checkout
 //! (open_recent), and every path goes through confine. All ledger logic
-//! stays in the wasm core in the page; Rust does file I/O and one fixed
-//! `git` call, and nothing else.
+//! stays in the wasm core in the page; Rust does file I/O and nothing else,
+//! and runs no process (git.rs reads the commit from files).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -102,11 +102,15 @@ pub struct Opened {
     pub name: String,
 }
 
-/// One opened root: its canonical path, and every path a read has given
-/// only the head of (an evidence blob), which no write may touch.
+/// One opened root: its canonical path; its content directory, as Rust
+/// read it from gantry.yaml when the root was opened (or why it could not),
+/// the only folder a write may touch; and the resolved path of every file
+/// a read has given only the head of (an evidence blob), which no write may
+/// touch under any name.
 struct Root {
     path: PathBuf,
-    heads: HashSet<String>,
+    content: Result<String, Refusal>,
+    heads: HashSet<PathBuf>,
 }
 
 /// The roots the user opened this session; a root_id is an index. The
@@ -115,12 +119,16 @@ struct Root {
 struct Roots(Vec<Root>);
 
 impl Roots {
-    fn add(&mut self, path: PathBuf) -> u32 {
+    /// add keeps path as a root, with its content directory; the same
+    /// folder opened again keeps its id and takes the content read now.
+    fn add(&mut self, path: PathBuf, content: Result<String, Refusal>) -> u32 {
         if let Some(i) = self.0.iter().position(|r| r.path == path) {
+            self.0[i].content = content;
             return i as u32;
         }
         self.0.push(Root {
             path,
+            content,
             heads: HashSet::new(),
         });
         (self.0.len() - 1) as u32
@@ -190,8 +198,14 @@ impl Desktop {
                 ),
             ));
         }
+        let content = std::fs::read_to_string(&config)
+            .map_err(|e| Refusal::io("gantry.yaml", &e))
+            .and_then(|text| {
+                let content = scan_content(&text);
+                fsops::bounds(&root, &content).map(|_| content)
+            });
         let key = root.to_string_lossy().into_owned();
-        let root_id = self.lock().add(root);
+        let root_id = self.lock().add(root, content);
         if let Some(file) = &self.recents_file {
             let list = recents::remember(&recents::load(file), &key, &name, now_ms());
             // Not remembering it is no reason to refuse the folder.
@@ -239,9 +253,12 @@ impl Desktop {
 
     /// read_head reads the head and remembers path as read only in part.
     fn read_head(&self, id: u32, path: &str, n: u64) -> Result<Option<String>, Refusal> {
-        let head = fsops::read_head(&self.root(id)?, path, n)?;
+        let root = self.root(id)?;
+        let head = fsops::read_head(&root, path, n)?;
         if head.is_some() {
-            self.lock().get_mut(id)?.heads.insert(path.to_string());
+            // By its resolved path, so no other name (a link) reaches it.
+            let real = confine(&root, path)?;
+            self.lock().get_mut(id)?.heads.insert(real);
         }
         Ok(head)
     }
@@ -255,24 +272,60 @@ impl Desktop {
         fsops::stat(&self.root(id)?, path)
     }
 
+    /// write writes under the content directory Rust read from gantry.yaml; the page names none.
     fn write(
         &self,
         id: u32,
-        content: &str,
         changes: &BTreeMap<String, Option<String>>,
         blobs: &BTreeMap<String, String>,
     ) -> Result<Vec<String>, Refusal> {
-        let (root, heads) = {
+        let (root, content, heads) = {
             let roots = self.lock();
             let r = roots.get(id)?;
-            (r.path.clone(), r.heads.clone())
+            (r.path.clone(), r.content.clone(), r.heads.clone())
         };
-        fsops::write(&root, content, changes, blobs, &heads)
+        let bounds = fsops::bounds(&root, &content?)?;
+        fsops::write(&root, &bounds, changes, blobs, &heads)
     }
 
     fn git_head(&self, id: u32) -> Result<Option<git::Head>, Refusal> {
         Ok(git::git_head(&self.root(id)?))
     }
+}
+
+/// The content directory gantry.yaml gives when it gives none.
+const DEFAULT_CONTENT: &str = "docs/design";
+
+/// scan_content is gantry.yaml's top-level `content:` scalar, read by a
+/// line scan rather than a YAML parser (none is among the allowed crates):
+/// the first unindented `content:` line, its value unquoted and any `#`
+/// comment dropped. Without one, or with an empty value, it is
+/// DEFAULT_CONTENT, as the CLI's config defaults it. The result is checked
+/// by the caller (fsops::bounds) as a folder inside the root.
+fn scan_content(yaml: &str) -> String {
+    let yaml = yaml.strip_prefix('\u{feff}').unwrap_or(yaml);
+    for line in yaml.lines() {
+        let Some(rest) = line.strip_prefix("content:") else {
+            continue;
+        };
+        let mut value = rest.trim();
+        if let Some(q) = value.chars().next().filter(|c| *c == '"' || *c == '\'') {
+            // A quoted scalar: up to its closing quote.
+            return value[1..].split(q).next().unwrap_or("").to_string();
+        }
+        if let Some(at) = value.find(" #") {
+            value = value[..at].trim_end();
+        }
+        if value.starts_with('#') {
+            value = "";
+        }
+        return if value.is_empty() || value == "~" || value == "null" {
+            DEFAULT_CONTENT.to_string()
+        } else {
+            value.to_string()
+        };
+    }
+    DEFAULT_CONTENT.to_string()
 }
 
 /// The files-changed event's payload: which root changed.
@@ -374,11 +427,10 @@ async fn write<R: Runtime>(
     app: tauri::AppHandle<R>,
     desktop: tauri::State<'_, Desktop>,
     root_id: u32,
-    content: String,
     changes: BTreeMap<String, Option<String>>,
     blobs: BTreeMap<String, String>,
 ) -> Reply<Vec<String>> {
-    let written = desktop.write(root_id, &content, &changes, &blobs)?;
+    let written = desktop.write(root_id, &changes, &blobs)?;
     files_changed(&app, root_id);
     Ok(written)
 }
@@ -652,7 +704,7 @@ mod tests {
         assert!(desk.read_head(7, "gantry.yaml", 4).is_err());
         assert!(desk.read_blob(7, "gantry.yaml").is_err());
         assert!(desk.stat(7, "gantry.yaml").is_err());
-        assert!(desk.write(7, ".", &none, &no_blobs).is_err());
+        assert!(desk.write(7, &none, &no_blobs).is_err());
         assert!(desk.git_head(7).is_err());
     }
 
@@ -669,10 +721,7 @@ mod tests {
             assert!(desk.stat(id, bad).is_err(), "{bad}");
             let changes: BTreeMap<String, Option<String>> =
                 [(bad.to_string(), Some("x".to_string()))].into();
-            assert!(
-                desk.write(id, ".", &changes, &BTreeMap::new()).is_err(),
-                "{bad}"
-            );
+            assert!(desk.write(id, &changes, &BTreeMap::new()).is_err(), "{bad}");
         }
         assert_eq!(d.read("secret.txt"), "secret");
     }
@@ -681,6 +730,10 @@ mod tests {
     fn a_head_read_is_never_written_afterwards() {
         let d = TestDir::new();
         let p = project(&d, "alpha");
+        d.write(
+            "alpha/gantry.yaml",
+            "version: 1\ncontent: docs # the records\n",
+        );
         d.write("alpha/docs/evidence/blobs/x.png", "PNGDATA");
         let desk = Desktop::new(None);
         let id = desk.open(&p).unwrap().root_id;
@@ -696,9 +749,7 @@ mod tests {
         )]
         .into();
         assert_eq!(
-            desk.write(id, "docs", &changes, &BTreeMap::new())
-                .unwrap_err()
-                .name,
+            desk.write(id, &changes, &BTreeMap::new()).unwrap_err().name,
             "PartialWriteError"
         );
         assert_eq!(d.read("alpha/docs/evidence/blobs/x.png"), "PNGDATA");
@@ -706,7 +757,7 @@ mod tests {
         assert_eq!(desk.read_head(id, "docs/a.md", 3).unwrap(), None);
         let ok: BTreeMap<String, Option<String>> =
             [("docs/a.md".to_string(), Some("x".to_string()))].into();
-        assert!(desk.write(id, "docs", &ok, &BTreeMap::new()).is_ok());
+        assert!(desk.write(id, &ok, &BTreeMap::new()).is_ok());
     }
 
     #[test]
@@ -761,5 +812,87 @@ mod tests {
         })
         .unwrap();
         assert_eq!(o, serde_json::json!({"rootId": 3, "name": "x"}));
+    }
+
+    #[test]
+    fn scan_content_reads_the_top_level_scalar() {
+        assert_eq!(scan_content("version: 1\n"), "docs/design");
+        assert_eq!(scan_content("version: 1\ncontent: docs\n"), "docs");
+        assert_eq!(
+            scan_content("\u{feff}content: \"my docs\" # x\n"),
+            "my docs"
+        );
+        assert_eq!(scan_content("content: 'a/b'\n"), "a/b");
+        assert_eq!(scan_content("content: .\n"), ".");
+        assert_eq!(
+            scan_content("content: records # where they live\n"),
+            "records"
+        );
+        assert_eq!(scan_content("content:\n"), "docs/design");
+        assert_eq!(scan_content("content: ~\n"), "docs/design");
+        // Indented, it belongs to another key: not the top-level content.
+        assert_eq!(
+            scan_content("platforms:\n  web:\n    content: elsewhere\n"),
+            "docs/design"
+        );
+        assert_eq!(
+            scan_content("# content: commented\ncontent: real\n"),
+            "real"
+        );
+    }
+
+    #[test]
+    fn writes_go_only_under_the_content_directory_rust_read() {
+        let d = TestDir::new();
+        let p = project(&d, "alpha");
+        d.write("alpha/.git/config", "[core]\n");
+        d.write("alpha/.git/hooks/pre-commit", "#!/bin/sh\n");
+        let desk = Desktop::new(None);
+        let id = desk.open(&p).unwrap().root_id;
+        for forged in [
+            ".git/hooks/pre-commit",
+            ".git/config",
+            ".GIT/config",
+            "gantry.yaml",
+            "src/app.rs",
+            "docs/other.md",
+        ] {
+            let changes: BTreeMap<String, Option<String>> =
+                [(forged.to_string(), Some("pwned".to_string()))].into();
+            assert!(
+                desk.write(id, &changes, &BTreeMap::new()).is_err(),
+                "{forged}"
+            );
+            let blobs: BTreeMap<String, String> = [(forged.to_string(), "eA==".to_string())].into();
+            assert!(
+                desk.write(id, &BTreeMap::new(), &blobs).is_err(),
+                "{forged}"
+            );
+        }
+        assert_eq!(d.read("alpha/.git/config"), "[core]\n");
+        assert_eq!(d.read("alpha/.git/hooks/pre-commit"), "#!/bin/sh\n");
+        assert_eq!(d.read("alpha/gantry.yaml"), "version: 1\n");
+        let ok: BTreeMap<String, Option<String>> = [(
+            "docs/design/rulings/a.md".to_string(),
+            Some("x".to_string()),
+        )]
+        .into();
+        assert!(desk.write(id, &ok, &BTreeMap::new()).is_ok());
+    }
+
+    #[test]
+    fn a_content_directory_outside_the_root_takes_no_write() {
+        let d = TestDir::new();
+        let p = project(&d, "alpha");
+        d.write("alpha/gantry.yaml", "content: ../elsewhere\n");
+        let desk = Desktop::new(None);
+        // The project still opens, to be read; nothing may be written.
+        let id = desk.open(&p).unwrap().root_id;
+        let changes: BTreeMap<String, Option<String>> =
+            [("elsewhere/a.md".to_string(), Some("x".to_string()))].into();
+        assert_eq!(
+            desk.write(id, &changes, &BTreeMap::new()).unwrap_err().name,
+            "InvalidPathError"
+        );
     }
 }

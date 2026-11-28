@@ -37,10 +37,15 @@ export interface RecentCheckout {
   openedAt: number;
 }
 
-/** The commit HEAD names and whether tracked files differ from it. */
+/**
+ * The commit HEAD names. The desktop app reads it from the repository's
+ * files and runs no git, so it cannot tell whether tracked files differ:
+ * dirty is false and dirtyChecked says it was not checked.
+ */
 export interface GitHead {
   commit: string;
   dirty: boolean;
+  dirtyChecked: boolean;
 }
 
 export interface StampValue {
@@ -58,8 +63,8 @@ export interface Args {
   read_head: { rootId: number; path: string; n: number };
   read_blob: { rootId: number; path: string };
   stat: { rootId: number; path: string };
-  /** changes: text, or null to delete; blobs: base64 bytes. content is the content directory, which Rust's deletion rule needs. */
-  write: { rootId: number; content: string; changes: Record<string, string | null>; blobs: Record<string, string> };
+  /** changes: text, or null to delete; blobs: base64 bytes. Rust reads the content directory from gantry.yaml itself. */
+  write: { rootId: number; changes: Record<string, string | null>; blobs: Record<string, string> };
   git_head: { rootId: number };
   refresh: { rootId: number };
 }
@@ -134,8 +139,6 @@ function keysAre(v: Record<string, unknown>, keys: string[]): boolean {
 }
 
 function checkWriteArgs(a: Record<string, unknown>): string | undefined {
-  const content = a["content"];
-  if (!(content === "." || isPath(content))) return `content ${JSON.stringify(content)} is not a folder inside the project`;
   const changes = a["changes"];
   const blobs = a["blobs"];
   if (!isObject(changes) || !isObject(blobs)) return "a write carries changes and blobs";
@@ -185,7 +188,7 @@ export function checkArgs<C extends Command>(cmd: C, args: unknown): Checked<Arg
       return shape(["rootId", "path", "n"], good ? undefined : `n is not 0 to ${MAX_HEAD_BYTES}`);
     }
     case "write":
-      return shape(["rootId", "content", "changes", "blobs"], checkWriteArgs(a));
+      return shape(["rootId", "changes", "blobs"], checkWriteArgs(a));
   }
   return refuse(`no command ${JSON.stringify(cmd)}`);
 }
@@ -231,7 +234,10 @@ export function checkResult<C extends Command>(cmd: C, value: unknown): Checked<
       );
     case "git_head":
       return ok(
-        value === null || (isObject(value) && typeof value["commit"] === "string" && /^[0-9a-f]{4,64}$/.test(value["commit"]) && typeof value["dirty"] === "boolean"),
+        value === null || (isObject(value) && typeof value["commit"] === "string" &&
+            /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value["commit"]) &&
+            typeof value["dirty"] === "boolean" &&
+            typeof value["dirtyChecked"] === "boolean"),
         "a commit",
       );
     case "refresh":

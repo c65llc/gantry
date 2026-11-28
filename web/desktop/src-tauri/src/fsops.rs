@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::confine::{check_rel, confine, is_under};
+use crate::confine::{confine, confine_parent, is_git};
 use crate::Refusal;
 
 /// The folders a listing skips anywhere: version control and installed
@@ -40,16 +40,17 @@ pub struct Stamp {
 
 /// list is every file under root, at any depth, as project-relative slash
 /// paths in order. SKIPPED_DIRS are skipped, symbolic links to folders are
-/// not followed (a link to a file is listed; reading it is confined), and
+/// not followed, a link to a file is listed only when it resolves inside
+/// the root (and not into .git), and
 /// a name that is not UTF-8 is left out, as no record can be named so.
 pub fn list(root: &Path) -> Result<Vec<String>, Refusal> {
     let mut out = Vec::new();
-    walk(root, "", &mut out)?;
+    walk(root, root, "", &mut out)?;
     out.sort();
     Ok(out)
 }
 
-fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) -> Result<(), Refusal> {
+fn walk(root: &Path, dir: &Path, prefix: &str, out: &mut Vec<String>) -> Result<(), Refusal> {
     let entries = fs::read_dir(dir).map_err(|e| Refusal::io(prefix, &e))?;
     for entry in entries {
         let entry = entry.map_err(|e| Refusal::io(prefix, &e))?;
@@ -59,10 +60,14 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) -> Result<(), Refusal> 
         let rel = format!("{prefix}{name}");
         let kind = entry.file_type().map_err(|e| Refusal::io(&rel, &e))?;
         if kind.is_dir() {
-            if !SKIPPED_DIRS.contains(&name.as_str()) {
-                walk(&entry.path(), &format!("{rel}/"), out)?;
+            if !SKIPPED_DIRS.contains(&name.as_str()) && !is_git(&name) {
+                walk(root, &entry.path(), &format!("{rel}/"), out)?;
             }
-        } else if kind.is_file() || (kind.is_symlink() && entry.path().is_file()) {
+        } else if kind.is_file() {
+            out.push(rel);
+        } else if kind.is_symlink() && entry.path().is_file() && confine(root, &rel).is_ok() {
+            // A link to a file is listed only when it resolves inside the
+            // root, and not into .git: confine's own test.
             out.push(rel);
         }
     }
@@ -155,13 +160,36 @@ pub fn stat(root: &Path, rel: &str) -> Result<Option<Stamp>, Refusal> {
     }))
 }
 
-/// generated_dir is the folder of generated pages under content.
-fn generated_dir(content: &str) -> String {
-    if content == "." {
-        "generated".to_string()
+/// The folders a write is confined to, resolved: the content directory,
+/// and its generated/ folder, the only place a file may be deleted from.
+/// generated is None when generated/ is not plainly a folder of content (a
+/// link to elsewhere): then nothing may be deleted.
+pub struct Bounds {
+    content: PathBuf,
+    generated: Option<PathBuf>,
+}
+
+/// bounds resolves content (`.` or a clean relative folder, as gantry.yaml
+/// gives it) under root.
+pub fn bounds(root: &Path, content: &str) -> Result<Bounds, Refusal> {
+    let (dir, generated_rel) = if content == "." {
+        (root.to_path_buf(), "generated".to_string())
     } else {
-        format!("{content}/generated")
-    }
+        (confine(root, content)?, format!("{content}/generated"))
+    };
+    let generated = confine(root, &generated_rel)?;
+    let plain = generated == dir.join("generated");
+    Ok(Bounds {
+        content: dir,
+        generated: plain.then_some(generated),
+    })
+}
+
+fn outside_content(rel: &str) -> Refusal {
+    Refusal::new(
+        "OutsideContentError",
+        format!("{rel} is not under the project's content directory, so Gantry does not write it."),
+    )
 }
 
 /// What one write does to one file.
@@ -171,34 +199,53 @@ enum Op {
     Delete,
 }
 
+/// target is where a text or blob write of rel lands: confined, under the
+/// content directory once resolved, and not a file a read gave only the
+/// head of (heads holds their resolved paths, so no alias reaches one).
+fn target(
+    root: &Path,
+    b: &Bounds,
+    rel: &str,
+    heads: &HashSet<PathBuf>,
+) -> Result<PathBuf, Refusal> {
+    let path = confine(root, rel)?;
+    if !path.starts_with(&b.content) || path == b.content {
+        return Err(outside_content(rel));
+    }
+    if heads.contains(&path) {
+        return Err(Refusal::partial_write(rel));
+    }
+    Ok(path)
+}
+
 /// write applies changes (text, or None to delete) and blobs (base64
-/// bytes) under root, the content directory being content. heads is every
-/// path a read gave only the head of. The whole write is checked first and
-/// refused, writing nothing, when any path is not confined, a path is in
-/// both maps, a deletion is outside `<content>/generated/`, a path is one
-/// of heads, or a blob is not base64 or is too big. Then each file is
-/// written atomically, in path order. It gives the paths written.
+/// bytes) under root, within b (bounds: the content directory gantry.yaml
+/// names, which Rust read itself). heads is the resolved path of every file
+/// a read gave only the head of. The whole write is checked first and
+/// refused, writing nothing, when any path is not confined, resolves
+/// outside the content directory, is in both maps, or is one of heads; a
+/// deletion's folder does not resolve to `<content>/generated/` itself; or
+/// a blob is not base64 or is too big. Then each file is written
+/// atomically, in path order; a deletion removes the name itself, never
+/// what a link there points to. It gives the paths written.
 pub fn write(
     root: &Path,
-    content: &str,
+    b: &Bounds,
     changes: &BTreeMap<String, Option<String>>,
     blobs: &BTreeMap<String, String>,
-    heads: &HashSet<String>,
+    heads: &HashSet<PathBuf>,
 ) -> Result<Vec<String>, Refusal> {
-    if content != "." {
-        check_rel(content)?;
-    }
-    let generated = generated_dir(content);
     let mut plan: BTreeMap<String, (PathBuf, Op)> = BTreeMap::new();
     for (rel, value) in changes {
-        let path = confine(root, rel)?;
-        if heads.contains(rel) {
-            return Err(Refusal::partial_write(rel));
-        }
-        let op = match value {
-            Some(text) => Op::Text(text.clone()),
-            None if is_under(rel, &generated) => Op::Delete,
-            None => return Err(Refusal::deletion_refused(rel)),
+        let (path, op) = match value {
+            Some(text) => (target(root, b, rel, heads)?, Op::Text(text.clone())),
+            None => {
+                let (dir, name) = confine_parent(root, rel)?;
+                match &b.generated {
+                    Some(g) if dir.starts_with(g) => (dir.join(name), Op::Delete),
+                    _ => return Err(Refusal::deletion_refused(rel)),
+                }
+            }
         };
         plan.insert(rel.clone(), (path, op));
     }
@@ -209,10 +256,7 @@ pub fn write(
                 format!("{rel} is both a text change and a blob"),
             ));
         }
-        let path = confine(root, rel)?;
-        if heads.contains(rel) {
-            return Err(Refusal::partial_write(rel));
-        }
+        let path = target(root, b, rel, heads)?;
         let bytes = decode_base64(data).ok_or_else(|| {
             Refusal::new("InvalidArgument", format!("{rel}: the blob is not base64"))
         })?;
@@ -397,8 +441,25 @@ mod tests {
         assert_eq!(read_text(&r, "dir").unwrap(), None);
     }
 
+    /// w writes under content, with heads named by relative path (resolved, as Desktop keeps them).
+    fn w(
+        r: &Path,
+        content: &str,
+        ch: &[(&str, Option<&str>)],
+        blobs: &[(&str, &str)],
+        heads: &[&str],
+    ) -> Result<Vec<String>, Refusal> {
+        let b = bounds(r, content)?;
+        let heads: HashSet<PathBuf> = heads.iter().map(|h| confine(r, h).unwrap()).collect();
+        let blobs: BTreeMap<String, String> = blobs
+            .iter()
+            .map(|(p, d)| (p.to_string(), d.to_string()))
+            .collect();
+        write(r, &b, &changes(ch), &blobs, &heads)
+    }
+
     #[test]
-    fn every_read_is_confined() {
+    fn every_read_and_write_is_confined() {
         let d = TestDir::new();
         let r = root(&d);
         for bad in ["../x", "/etc/hosts", "C:\\x", "\\\\?\\C:\\x"] {
@@ -406,29 +467,83 @@ mod tests {
             assert!(read_head(&r, bad, 10).is_err(), "{bad}");
             assert!(read_bytes(&r, bad).is_err(), "{bad}");
             assert!(stat(&r, bad).is_err(), "{bad}");
+            assert!(w(&r, ".", &[(bad, Some("x"))], &[], &[]).is_err(), "{bad}");
+            assert!(w(&r, ".", &[], &[(bad, "eA==")], &[],).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn nothing_in_a_git_folder_is_read_or_written_in_any_case() {
+        let d = TestDir::new();
+        d.write(".git/config", "[core]");
+        d.write(".git/hooks/pre-commit", "#!/bin/sh");
+        let r = root(&d);
+        for bad in [
+            ".git/config",
+            ".GIT/config",
+            ".Git/hooks/pre-commit",
+            "docs/.git/x",
+            ".git./config",
+        ] {
+            assert!(read_text(&r, bad).is_err(), "{bad}");
+            assert!(stat(&r, bad).is_err(), "{bad}");
             assert!(
-                write(
-                    &r,
-                    "docs",
-                    &changes(&[(bad, Some("x"))]),
-                    &BTreeMap::new(),
-                    &HashSet::new()
-                )
-                .is_err(),
-                "{bad}"
-            );
-            assert!(
-                write(
-                    &r,
-                    "docs",
-                    &BTreeMap::new(),
-                    &[(bad.to_string(), "eA==".to_string())].into(),
-                    &HashSet::new()
-                )
-                .is_err(),
+                w(&r, ".", &[(bad, Some("pwned"))], &[], &[]).is_err(),
                 "{bad}"
             );
         }
+        assert_eq!(d.read(".git/config"), "[core]");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_into_the_git_folder_is_refused() {
+        let d = TestDir::new();
+        d.write(".git/hooks/pre-commit", "#!/bin/sh");
+        d.write("docs/design/rulings/a.md", "x");
+        std::os::unix::fs::symlink(
+            d.path().join(".git/hooks"),
+            d.path().join("docs/design/hooks"),
+        )
+        .unwrap();
+        let r = root(&d);
+        let err = w(
+            &r,
+            "docs/design",
+            &[("docs/design/hooks/pre-commit", Some("pwned"))],
+            &[],
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(err.name, "InvalidPathError");
+        assert!(read_text(&r, "docs/design/hooks/pre-commit").is_err());
+        assert_eq!(d.read(".git/hooks/pre-commit"), "#!/bin/sh");
+    }
+
+    #[test]
+    fn writes_stay_under_the_content_directory() {
+        let d = TestDir::new();
+        d.write("gantry.yaml", "version: 1\n");
+        d.write("docs/design/rulings/a.md", "x");
+        let r = root(&d);
+        for bad in [
+            "gantry.yaml",
+            "README.md",
+            "docs/other.md",
+            "docs/design-x/a.md",
+            "src/main.rs",
+        ] {
+            let err = w(&r, "docs/design", &[(bad, Some("forged"))], &[], &[]).unwrap_err();
+            assert_eq!(err.name, "OutsideContentError", "{bad}");
+            assert!(
+                w(&r, "docs/design", &[], &[(bad, "eA==")], &[]).is_err(),
+                "{bad}"
+            );
+        }
+        assert_eq!(d.read("gantry.yaml"), "version: 1\n");
+        assert!(!d.path().join("README.md").exists());
+        // With content ".", the whole project is content, .git aside.
+        assert!(w(&r, ".", &[("README.md", Some("ok"))], &[], &[]).is_ok());
     }
 
     #[cfg(unix)]
@@ -447,31 +562,9 @@ mod tests {
             assert!(read_bytes(&r, bad).is_err());
             assert!(stat(&r, bad).is_err());
         }
-        let none = HashSet::new();
-        assert!(write(
-            &r,
-            ".",
-            &changes(&[("link.txt", Some("pwned"))]),
-            &BTreeMap::new(),
-            &none
-        )
-        .is_err());
-        assert!(write(
-            &r,
-            ".",
-            &changes(&[("out/new.txt", Some("pwned"))]),
-            &BTreeMap::new(),
-            &none
-        )
-        .is_err());
-        assert!(write(
-            &r,
-            "out",
-            &changes(&[("out/generated/secret.txt", None)]),
-            &BTreeMap::new(),
-            &none
-        )
-        .is_err());
+        assert!(w(&r, ".", &[("link.txt", Some("pwned"))], &[], &[]).is_err());
+        assert!(w(&r, ".", &[("out/new.txt", Some("pwned"))], &[], &[]).is_err());
+        assert!(w(&r, "out", &[("out/generated/secret.txt", None)], &[], &[]).is_err());
         assert_eq!(
             fs::read_to_string(outside.path().join("secret.txt")).unwrap(),
             "secret"
@@ -479,24 +572,35 @@ mod tests {
         assert!(!outside.path().join("new.txt").exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn list_leaves_out_a_file_link_that_points_out() {
+        let outside = TestDir::new();
+        outside.write("secret.md", "x");
+        let d = TestDir::new();
+        d.write("a.md", "x");
+        d.write(".git/config", "x");
+        std::os::unix::fs::symlink(outside.path().join("secret.md"), d.path().join("out.md"))
+            .unwrap();
+        std::os::unix::fs::symlink(d.path().join("a.md"), d.path().join("in.md")).unwrap();
+        std::os::unix::fs::symlink(d.path().join(".git/config"), d.path().join("cfg.md")).unwrap();
+        assert_eq!(list(&root(&d)).unwrap(), vec!["a.md", "in.md"]);
+    }
+
     #[test]
     fn write_is_atomic_and_leaves_no_temporary_file() {
         let d = TestDir::new();
         d.write("docs/design/rulings/a.md", "old");
         let r = root(&d);
-        let got = write(
+        let got = w(
             &r,
             "docs/design",
-            &changes(&[
+            &[
                 ("docs/design/rulings/a.md", Some("new")),
                 ("docs/design/defects/D-1.md", Some("made")),
-            ]),
-            &[(
-                "docs/design/evidence/blobs/x.png".to_string(),
-                "iVBORw==".to_string(),
-            )]
-            .into(),
-            &HashSet::new(),
+            ],
+            &[("docs/design/evidence/blobs/x.png", "iVBORw==")],
+            &[],
         )
         .unwrap();
         assert_eq!(
@@ -558,17 +662,16 @@ mod tests {
         d.write("docs/design/rulings/a.md", "keep");
         d.write("docs/design/generated/index.md", "gen");
         let r = root(&d);
-        let none = HashSet::new();
         for content in ["docs/design", "."] {
-            let err = write(
+            let err = w(
                 &r,
                 content,
-                &changes(&[
+                &[
                     ("docs/design/defects/D-9.md", Some("new")),
                     ("docs/design/rulings/a.md", None),
-                ]),
-                &BTreeMap::new(),
-                &none,
+                ],
+                &[],
+                &[],
             )
             .unwrap_err();
             assert_eq!(err.name, "DeletionRefusedError");
@@ -576,55 +679,100 @@ mod tests {
             assert!(!d.path().join("docs/design/defects/D-9.md").exists());
         }
         // A sibling whose name only begins like generated/ is not under it.
-        let err = write(
+        let err = w(
             &r,
             "docs/design",
-            &changes(&[("docs/design/generated-x/a.md", None)]),
-            &BTreeMap::new(),
-            &none,
+            &[("docs/design/generated-x/a.md", None)],
+            &[],
+            &[],
         )
         .unwrap_err();
         assert_eq!(err.name, "DeletionRefusedError");
         // Under generated/, the deletion happens; a missing file is no error.
-        write(
+        w(
             &r,
             "docs/design",
-            &changes(&[
+            &[
                 ("docs/design/generated/index.md", None),
                 ("docs/design/generated/gone.md", None),
-            ]),
-            &BTreeMap::new(),
-            &none,
+            ],
+            &[],
+            &[],
         )
         .unwrap();
         assert!(!d.path().join("docs/design/generated/index.md").exists());
         // With content ".", generated/ is at the root.
         d.write("generated/x.md", "gen");
-        write(
-            &r,
-            ".",
-            &changes(&[("generated/x.md", None)]),
-            &BTreeMap::new(),
-            &none,
+        w(&r, ".", &[("generated/x.md", None)], &[], &[]).unwrap();
+        assert!(!d.path().join("generated/x.md").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn deleting_a_generated_link_removes_the_link_never_its_target() {
+        let d = TestDir::new();
+        d.write("docs/design/rulings/a.md", "keep");
+        d.write("docs/design/generated/.keep", "");
+        std::os::unix::fs::symlink(
+            d.path().join("docs/design/rulings/a.md"),
+            d.path().join("docs/design/generated/x.md"),
         )
         .unwrap();
-        assert!(!d.path().join("generated/x.md").exists());
+        let r = root(&d);
+        w(
+            &r,
+            "docs/design",
+            &[("docs/design/generated/x.md", None)],
+            &[],
+            &[],
+        )
+        .unwrap();
+        assert!(fs::symlink_metadata(d.path().join("docs/design/generated/x.md")).is_err());
+        assert_eq!(d.read("docs/design/rulings/a.md"), "keep");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_generated_folder_that_is_a_link_deletes_nothing() {
+        let d = TestDir::new();
+        d.write("docs/design/rulings/a.md", "keep");
+        std::os::unix::fs::symlink(
+            d.path().join("docs/design/rulings"),
+            d.path().join("docs/design/generated"),
+        )
+        .unwrap();
+        let r = root(&d);
+        let err = w(
+            &r,
+            "docs/design",
+            &[("docs/design/generated/a.md", None)],
+            &[],
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(err.name, "DeletionRefusedError");
+        assert_eq!(d.read("docs/design/rulings/a.md"), "keep");
     }
 
     #[test]
     fn content_must_be_a_clean_relative_path() {
         let d = TestDir::new();
         let r = root(&d);
-        for bad in ["", "/", "..", "../docs", "/etc", "C:\\x", "docs/../.."] {
-            let err = write(
-                &r,
-                bad,
-                &changes(&[("../generated/x", None)]),
-                &BTreeMap::new(),
-                &HashSet::new(),
-            )
-            .unwrap_err();
-            assert_eq!(err.name, "InvalidPathError", "{bad}");
+        for bad in [
+            "",
+            "/",
+            "..",
+            "../docs",
+            "/etc",
+            "C:\\x",
+            "docs/../..",
+            ".git",
+        ] {
+            assert_eq!(
+                bounds(&r, bad).err().map(|e| e.name),
+                Some("InvalidPathError".to_string()),
+                "{bad}"
+            );
         }
     }
 
@@ -633,26 +781,45 @@ mod tests {
         let d = TestDir::new();
         d.write("docs/design/evidence/blobs/x.png", "bytes");
         let r = root(&d);
-        let heads: HashSet<String> = ["docs/design/evidence/blobs/x.png".to_string()].into();
-        let err = write(
+        let head = ["docs/design/evidence/blobs/x.png"];
+        let err = w(
             &r,
             "docs/design",
-            &changes(&[("docs/design/evidence/blobs/x.png", Some("trunc"))]),
-            &BTreeMap::new(),
-            &heads,
+            &[("docs/design/evidence/blobs/x.png", Some("trunc"))],
+            &[],
+            &head,
         )
         .unwrap_err();
         assert_eq!(err.name, "PartialWriteError");
-        let err = write(
+        let err = w(
             &r,
             "docs/design",
-            &BTreeMap::new(),
-            &[(
-                "docs/design/evidence/blobs/x.png".to_string(),
-                "eA==".to_string(),
-            )]
-            .into(),
-            &heads,
+            &[],
+            &[("docs/design/evidence/blobs/x.png", "eA==")],
+            &head,
+        )
+        .unwrap_err();
+        assert_eq!(err.name, "PartialWriteError");
+        assert_eq!(d.read("docs/design/evidence/blobs/x.png"), "bytes");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_alias_of_a_partial_head_is_never_written() {
+        let d = TestDir::new();
+        d.write("docs/design/evidence/blobs/x.png", "bytes");
+        std::os::unix::fs::symlink(
+            d.path().join("docs/design/evidence/blobs/x.png"),
+            d.path().join("docs/design/alias.png"),
+        )
+        .unwrap();
+        let r = root(&d);
+        let err = w(
+            &r,
+            "docs/design",
+            &[("docs/design/alias.png", Some("trunc"))],
+            &[],
+            &["docs/design/evidence/blobs/x.png"],
         )
         .unwrap_err();
         assert_eq!(err.name, "PartialWriteError");
@@ -663,23 +830,8 @@ mod tests {
     fn a_bad_blob_or_a_path_in_both_maps_is_refused() {
         let d = TestDir::new();
         let r = root(&d);
-        let none = HashSet::new();
-        assert!(write(
-            &r,
-            ".",
-            &BTreeMap::new(),
-            &[("a.png".to_string(), "not base64!".to_string())].into(),
-            &none
-        )
-        .is_err());
-        assert!(write(
-            &r,
-            ".",
-            &changes(&[("a.png", Some("x"))]),
-            &[("a.png".to_string(), "eA==".to_string())].into(),
-            &none
-        )
-        .is_err());
+        assert!(w(&r, ".", &[], &[("a.png", "not base64!")], &[]).is_err());
+        assert!(w(&r, ".", &[("a.png", Some("x"))], &[("a.png", "eA==")], &[]).is_err());
         assert!(!d.path().join("a.png").exists());
     }
 

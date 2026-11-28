@@ -17,18 +17,23 @@ access confined to the project folder the user opened.
   answer. Core runs in the page's worker, as in the PWA. The host writes
   only a change equal to a `core.edit` or `core.capture` result it computed
   from its own read, as the VS Code panel does.
-- **Rust** (`src-tauri/src/`) does file I/O and one `git` call, and
-  nothing else:
+- **Rust** (`src-tauri/src/`) does file I/O and nothing else. It runs no
+  process at all, git included: a checkout's own git config can make git
+  run programs of its choosing.
   - `confine.rs`: the one guard every path goes through. A path is
     project-relative, written with `/`; `..`, absolute paths, backslashes,
-    drive and verbatim prefixes, and symbolic links that lead out of the
-    root are refused.
+    drive and verbatim prefixes, symbolic links that lead out of the root,
+    and anything in a `.git` folder (in any case) are refused.
   - `fsops.rs`: list, read, stat and atomic writes (a temporary file
-    beside the target, synced, then renamed). Deletions outside
-    `<content>/generated/` and writes to a file read only in part are
-    refused.
-  - `git.rs`: `git rev-parse HEAD` and `git status --porcelain
-    --untracked-files=no`, with a fixed argv and `core.fsmonitor` off.
+    beside the target, synced, then renamed). A write lands only under the
+    content directory, which Rust reads from `gantry.yaml` itself when the
+    folder is opened; the page never names it. Deletions are only of names
+    in `<content>/generated/` (a link there is removed, never followed),
+    and a file read only in part is never written under any name: each
+    rule is checked on the resolved path.
+  - `git.rs`: the HEAD commit, read from the repository's files (`HEAD`,
+    loose refs, `packed-refs`, a worktree's `gitdir:` file). Uncommitted
+    changes are not checked, and a capture says so.
   - `recents.rs`: the ten most recent checkouts, in
     `<config dir>/gantry/recents.json`.
   - `main.rs`: the commands. A page names a root only by the id
