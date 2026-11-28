@@ -69,6 +69,9 @@ describe("createClient", () => {
     const core = createClient(factory);
     const ops: EditOp[] = [{ op: "close", defect: "D-0001", owes: ["gate:make-ci"] }];
     const base = { "gantry.yaml": "version: 1\n" };
+    const inputs = [{ name: "a.png", data: "AAAA" }];
+    const options = { platform: "web", appearance: "light", pass: "", device: "", app: "", label: "", note: "" };
+    const head = { commit: "abc", dirty: false };
     void core.scope(files);
     void core.lint(files);
     void core.lint(files, { strict: true, base });
@@ -81,6 +84,7 @@ describe("createClient", () => {
     void core.rules();
     void core.refs("see @ruling:tabs", "D-", false);
     void core.symbols("a.test.ts", "it('x', f)", "web");
+    void core.capture(files, inputs, options, head);
     expect(calls(at(spawned, 0)).map(({ fn, arg }) => ({ fn, arg }))).toEqual([
       { fn: "scope", arg: { files } },
       { fn: "lint", arg: { files, strict: false } },
@@ -94,6 +98,7 @@ describe("createClient", () => {
       { fn: "rules", arg: {} },
       { fn: "refs", arg: { text: "see @ruling:tabs", defectPrefix: "D-", markdown: false } },
       { fn: "symbols", arg: { path: "a.test.ts", text: "it('x', f)", platform: "web" } },
+      { fn: "capture", arg: { files, inputs, options, head } },
     ]);
   });
 

@@ -63,7 +63,7 @@ func wire(t *testing.T, v any, err error) string {
 }
 
 func TestNames(t *testing.T) {
-	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols"}, Names)
+	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture"}, Names)
 }
 
 func TestNamesMatchFuncs(t *testing.T) {
@@ -86,6 +86,12 @@ func TestCallEveryName(t *testing.T) {
 		"rules":    {},
 		"refs":     {"text": "@ruling:tabs", "defectPrefix": "D-", "markdown": true},
 		"symbols":  {"path": "a.test.ts", "text": "it('x', f)", "platform": "web"},
+		"capture": {
+			"files":   f,
+			"inputs":  []core.CaptureInput{{Name: "a.png", Data: "iVBORw0KGgo="}},
+			"options": core.CaptureOptions{Platform: "web", Appearance: "light"},
+			"head":    core.Head{Commit: "abc"},
+		},
 	}
 	for _, n := range Names {
 		t.Run(n, func(t *testing.T) {
@@ -118,6 +124,33 @@ func TestCallMatchesCore(t *testing.T) {
 	ok, v, _ = call(t, "query", map[string]any{"files": f, "expr": "rulings"})
 	require.True(t, ok)
 	assert.JSONEq(t, wire(t, q, err), string(v))
+}
+
+func TestCaptureThroughTheBridge(t *testing.T) {
+	f := minimal(t)
+	args := map[string]any{
+		"files":   f,
+		"inputs":  []core.CaptureInput{{Name: "a.png", Data: "iVBORw0KGgo="}},
+		"options": core.CaptureOptions{Platform: "web", Appearance: "light"},
+		"head":    core.Head{Commit: "abc", Dirty: true},
+	}
+	want, err := core.Capture(f, args["inputs"].([]core.CaptureInput), core.CaptureOptions{Platform: "web", Appearance: "light"}, core.Head{Commit: "abc", Dirty: true})
+	ok, v, msg := call(t, "capture", args)
+	require.True(t, ok, msg)
+	assert.JSONEq(t, wire(t, want, err), string(v))
+	assert.Contains(t, string(v), `"blobs":{"docs/design/evidence/blobs/`)
+
+	// A refusal keeps the CLI's finding text.
+	args["options"] = core.CaptureOptions{Platform: "beos", Appearance: "light"}
+	ok, _, msg = call(t, "capture", args)
+	assert.False(t, ok)
+	assert.Equal(t, "capture: no platform beos in gantry.yaml", msg)
+
+	// head and options are named, not positional: a misspelt one is refused.
+	args["options"] = map[string]any{"platfrom": "web"}
+	ok, _, msg = call(t, "capture", args)
+	assert.False(t, ok)
+	assert.Contains(t, msg, `unknown field "platfrom"`)
 }
 
 func TestCallUnknown(t *testing.T) {

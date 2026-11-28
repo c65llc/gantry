@@ -9,6 +9,7 @@
 import type {
   Amendment,
   Assertion,
+  CaptureResult,
   Cell,
   ClassOwes,
   Defect,
@@ -217,6 +218,8 @@ export const RULE_INFO: Fields<RuleInfo> = {
   summary: true,
   docs: true,
 };
+
+export const CAPTURE: Fields<CaptureResult> = { files: true, blobs: true, frames: true, warnings: true };
 
 export const REF: Fields<Ref> = { kind: true, id: true, fragment: true, offset: true, length: true };
 

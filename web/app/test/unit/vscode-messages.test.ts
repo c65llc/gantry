@@ -80,7 +80,7 @@ describe("checkToExtension (webview → extension)", () => {
 
   it("refuses a core call it does not forward, or the wrong arguments", () => {
     const c = (fn: unknown, args: unknown) => checkToExtension({ type: "core", id: 1, fn, args }).ok;
-    for (const fn of ["scope", "format", "generate", "query", "refs", "symbols", "close", "constructor", "__proto__"]) expect(c(fn, [{}])).toBe(false);
+    for (const fn of ["scope", "format", "generate", "query", "refs", "symbols", "capture", "close", "constructor", "__proto__"]) expect(c(fn, [{}])).toBe(false);
     expect(c("model", [])).toBe(false);
     expect(c("model", [{ "a.md": 1 }])).toBe(false);
     expect(c("edit", [{}, "ops"])).toBe(false);

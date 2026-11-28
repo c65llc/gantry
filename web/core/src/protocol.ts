@@ -14,7 +14,8 @@ export type FnName =
   | "edit"
   | "rules"
   | "refs"
-  | "symbols";
+  | "symbols"
+  | "capture";
 
 /** The first message to a new worker: where to load the module from. */
 export interface InitMessage {

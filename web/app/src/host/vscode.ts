@@ -196,6 +196,7 @@ export function vscodeCore(channel: Channel): GantryCore {
     query: () => unavailable("query"),
     refs: () => unavailable("refs"),
     symbols: () => unavailable("symbols"),
+    capture: () => unavailable("capture"),
     close: () => undefined,
   };
 }
