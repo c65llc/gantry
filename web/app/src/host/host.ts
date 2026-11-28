@@ -108,6 +108,20 @@ export interface Host {
   confirm?(): void;
 }
 
+/** An edit computed while another was added, or across a fresh read: its result is dropped, never written. */
+export class EditRaceError extends Error {
+  override name = "EditRaceError";
+  constructor() {
+    super("Another edit or a fresh read came while this edit was worked out, so it was dropped. Try again.");
+  }
+}
+
+/** Where an edit's computation started: PendingEdits.mark. */
+export interface EditMark {
+  readonly epoch: number;
+  readonly seq: number;
+}
+
 /**
  * PendingEdits is what a host that writes only core's results (Host.edit)
  * has computed for the app and not yet seen confirmed: every edit result
@@ -118,18 +132,26 @@ export interface Host {
  * - each edit is computed from the host's read with these laid over (over),
  *   as the app's files hold them, and a later edit never drops an earlier
  *   one whose write failed;
+ * - edits are added one at a time: an edit is taken (add) only if nothing
+ *   was added, and no fresh read or confirm came, since its mark, so no
+ *   result computed without an earlier one is ever laid over it (a host
+ *   runs its edits one at a time, so an honest page never meets this);
  * - a write is taken only when it equals all of them together (matches):
  *   never one of them alone once a later edit is made, so no result is
  *   replayed over a later one;
  * - a write that lands keeps them until confirm, so a Save again after a
- *   failed stat writes the same text again, and nothing newer.
+ *   failed stat writes the same text again; but only while every file
+ *   that write produced still holds exactly its text (landed, holdsLanded):
+ *   once anything else has written one, nothing is taken until a fresh read.
  *
- * clear (a fresh read) and confirm forget them; a result computed across
- * a clear is dropped (mark, add), as it is of a read that is gone.
+ * clear (a fresh read) and confirm forget them.
  */
 export class PendingEdits {
   private merged: Record<string, string | null> = {};
   private epoch = 0;
+  private seq = 0;
+  // Each file's text as the last write that landed left it (null: deleted).
+  private wrote: Record<string, string | null> = {};
 
   /** over is files with every pending change laid over (null deletes). */
   over(files: Readonly<Record<string, string>>): Files {
@@ -137,14 +159,20 @@ export class PendingEdits {
     return Object.fromEntries(Object.entries(out).filter((e): e is [string, string] => e[1] !== null));
   }
 
-  /** mark is the epoch to hand add, taken before the edit is computed. */
-  mark(): number {
-    return this.epoch;
+  /** mark is where an edit's computation starts, to hand add. */
+  mark(): EditMark {
+    return { epoch: this.epoch, seq: this.seq };
   }
 
-  /** add lays an edit result over the pending ones, unless a clear came since mark. */
-  add(changes: Readonly<Record<string, string | null>>, mark: number): void {
-    if (mark === this.epoch) this.merged = { ...this.merged, ...changes };
+  /**
+   * add lays an edit result over the pending ones. It throws EditRaceError,
+   * dropping the result, when another edit was added, or a clear came,
+   * since mark: the result was computed without what is pending now.
+   */
+  add(changes: Readonly<Record<string, string | null>>, mark: EditMark): void {
+    if (mark.epoch !== this.epoch || mark.seq !== this.seq) throw new EditRaceError();
+    this.seq++;
+    this.merged = { ...this.merged, ...changes };
   }
 
   /** matches reports whether changes is every pending change, exactly: the same paths, the same text. */
@@ -157,14 +185,32 @@ export class PendingEdits {
     );
   }
 
+  /** landed records each file's text (null: deleted) as a write of the pending edits left it. */
+  landed(texts: Readonly<Record<string, string | null>>): void {
+    this.wrote = { ...texts };
+  }
+
+  /**
+   * holdsLanded reports whether every file the last landed write produced
+   * still holds exactly that text, as read gives it now (null: no file);
+   * true when no write has landed since the last clear.
+   */
+  async holdsLanded(read: (path: string) => Promise<string | null>): Promise<boolean> {
+    for (const [path, text] of Object.entries(this.wrote)) {
+      if ((await read(path)) !== text) return false;
+    }
+    return true;
+  }
+
   /** empty reports whether nothing is pending. */
   get empty(): boolean {
     return Object.keys(this.merged).length === 0;
   }
 
-  /** clear forgets every pending change (a fresh read, or a confirmed write). */
+  /** clear forgets every pending change and landed write (a fresh read, or a confirmed write). */
   clear(): void {
     this.merged = {};
+    this.wrote = {};
     this.epoch++;
   }
 }

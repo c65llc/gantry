@@ -301,6 +301,40 @@ describe("TauriHost writes only what core computed from its own read", () => {
     expect(desk.text(RULING)).toBe("two (from a read)");
   });
 
+  it("runs edits one at a time, each laid over the one before", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const other = `${CONTENT}/rulings/b.md`;
+    const [first, second] = await Promise.all([
+      host.edit({}, [{ op: "amend", ruling: other, summary: "one" } as EditOp]),
+      host.edit({}, [{ op: "amend", ruling: other, summary: "two" } as EditOp]),
+    ]);
+    expect(first.files[other]).toBe("one (from nothing)");
+    // Run after the first was added: worked out from it, not from the read alone.
+    expect(second.files[other]).toBe("two (from a read)");
+    await host.write({ ...first.files, ...second.files });
+    expect(desk.text(other)).toBe("two (from a read)");
+  });
+
+  it("never writes a landed edit again over text written since", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "mine" } as EditOp]);
+    await host.write(res.files);
+    // Not confirmed, and the file was written since (the user, an agent).
+    desk.put(RULING, "# the user's own text\n");
+    await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    // Nor any later edit laid over it, until a fresh read.
+    const later = await host.edit({}, [{ op: "amend", ruling: `${CONTENT}/rulings/b.md`, summary: "later" } as EditOp]);
+    await expect(host.write({ ...res.files, ...later.files })).rejects.toBeInstanceOf(WriteRefusedError);
+    expect(desk.text(RULING)).toBe("# the user's own text\n");
+    expect(desk.called("write")).toHaveLength(1);
+    await host.readAll();
+    const fresh = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "again" } as EditOp]);
+    await host.write(fresh.files);
+    expect(desk.text(RULING)).toBe("again (from a read)");
+  });
+
   it("never replays a written edit over a later one", async () => {
     const { desk, host } = await opened();
     await host.readAll();

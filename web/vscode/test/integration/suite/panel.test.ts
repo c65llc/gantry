@@ -224,6 +224,39 @@ describe("panel", () => {
       assert.equal(replay.ok, false);
       assert.match(replay.ok ? "" : replay.error, /not a change core worked out/);
     });
+
+    it("runs a page's edits one at a time, each laid over the one before", async () => {
+      // The page itself reads afresh after the last test's write (a reload
+      // follows a change by 300 ms), which would drop an edit in flight.
+      await new Promise((r) => setTimeout(r, 2_000));
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+      const [one, two] = await Promise.all([ask({ type: "edit", ops: [amend("Raced one")] }), ask({ type: "edit", ops: [amend("Raced two")] })]);
+      assert.equal(one.ok, true, JSON.stringify(one));
+      assert.equal(two.ok, true, JSON.stringify(two));
+      const second = (two as { value: { files: Record<string, string> } }).value.files[RULING] ?? "";
+      assert.ok(second.includes("Raced one") && second.includes("Raced two"), "the second edit was not worked out from the first");
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+    });
+
+    it("never writes a landed edit again over text typed since", async () => {
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+      const made = await edited("Landed, then typed over");
+      const wrote = await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, textOf(p)])) });
+      assert.equal(wrote.ok, true, JSON.stringify(wrote));
+      // The user types into the file and saves, before the page confirms.
+      const doc = await vscode.workspace.openTextDocument(ruling);
+      const typed = new vscode.WorkspaceEdit();
+      typed.insert(ruling, doc.positionAt(doc.getText().length), "\nTyped after the panel's write.\n");
+      assert.ok(await vscode.workspace.applyEdit(typed));
+      assert.ok(await doc.save());
+      const mine = doc.getText();
+      const replay = await ask({ type: "write", changes: made, base: { ...(wrote as { value: Record<string, string> }).value, [RULING]: mine } });
+      assert.equal(replay.ok, false);
+      // Refused as changed since, or (once the page has read afresh on the change) as no pending edit.
+      assert.match(replay.ok ? "" : replay.error, /changed since|not a change core worked out/);
+      assert.equal(doc.getText(), mine);
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), mine);
+    });
   });
 
   it("gantry.open opens any other record's file, and ignores a bad argument or a path outside the project", async () => {

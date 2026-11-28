@@ -146,6 +146,8 @@ class Panel {
    * them together, exactly (PendingEdits).
    */
   private readonly edits = new PendingEdits();
+  // The tail of the page's edit requests: they run one at a time (PendingEdits.add).
+  private editing: Promise<unknown> = Promise.resolve();
 
   constructor(owner: Panels, project: Project, view: EmbedView, id: string, panel: vscode.WebviewPanel) {
     this.owner = owner;
@@ -293,9 +295,11 @@ class Panel {
         await writeFiles(this.project.root, req.changes, before, scope, (path) => `${path} changed in the editor since the panel read it, so nothing was written.`);
         // The edits stay until the page confirms the write (it took the
         // files' stamps), so a Save again after a stat that failed may
-        // write the same text again.
+        // write the same text again: only while each file holds what this
+        // write left (checkWrite).
         const now: Record<string, string> = {};
         for (const path of Object.keys(req.changes)) now[path] = (await currentText(this.uri(path))) ?? "";
+        this.edits.landed(now);
         return now;
       }
       case "core": {
@@ -311,12 +315,18 @@ class Panel {
       case "edit": {
         // On the extension's own read, with the edits not yet confirmed
         // laid over, as the page's files hold them: a later edit never
-        // drops an earlier one whose write failed.
-        const mark = this.edits.mark();
-        const files = this.edits.over((await this.project.host.readAll()).files);
-        const value = await this.project.core.edit(files, req.ops as unknown as EditOp[]);
-        this.edits.add(value.files, mark);
-        return value;
+        // drops an earlier one whose write failed. One at a time, each
+        // after the one before it is added.
+        const run = async () => {
+          const mark = this.edits.mark();
+          const files = this.edits.over((await this.project.host.readAll()).files);
+          const value = await this.project.core.edit(files, req.ops as unknown as EditOp[]);
+          this.edits.add(value.files, mark);
+          return value;
+        };
+        const next = this.editing.then(run, run);
+        this.editing = next.catch(() => undefined);
+        return next;
       }
     }
   }
@@ -326,7 +336,8 @@ class Panel {
    * the extension would not make itself: one confine refuses on the
    * project as the extension reads it now (writeFiles checks it again), or
    * any change but, exactly, every edit this page was given to save and
-   * has not confirmed, together.
+   * has not confirmed, together; or any write at all once a file a write
+   * of them left has changed since (in the editor or on disk).
    */
   private async checkWrite(changes: Readonly<Record<string, string>>): Promise<ReadScope> {
     const scope = await this.project.host.readAll();
@@ -336,6 +347,9 @@ class Panel {
       throw new PanelRefusal(err instanceof Error ? err.message : String(err));
     }
     if (!this.edits.matches(changes)) throw new PanelRefusal("the write is not a change core worked out for this panel, so nothing was written.");
+    if (!(await this.edits.holdsLanded(async (path) => (await currentText(this.uri(path))) ?? null))) {
+      throw new PanelRefusal("a file the panel wrote has changed since, in the editor or on disk, so nothing was written; reload the panel.");
+    }
     return scope;
   }
 

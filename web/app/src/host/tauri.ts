@@ -160,6 +160,8 @@ export class TauriHost implements Host {
   // whatever files the page passes.
   private view: Files = {};
   private readonly edits = new PendingEdits();
+  // The tail of the edits in flight: they run one at a time (PendingEdits.add).
+  private editing: Promise<unknown> = Promise.resolve();
   private readonly results = new ResultLog();
 
   constructor(bridge: Bridge, opened: Opened, options: TauriHostOptions) {
@@ -236,13 +238,19 @@ export class TauriHost implements Host {
   /**
    * edit is core.edit of ops on the host's own read with every pending
    * edit laid over (files is ignored: the app's own files are that, when
-   * it is honest), kept with them so they may be written together.
+   * it is honest), kept with them so they may be written together. Edits
+   * run one at a time, each after the one before it is added.
    */
-  async edit(_files: Files, ops: EditOp[]): Promise<EditResult> {
-    const mark = this.edits.mark();
-    const res = await this.core.edit(this.edits.over(this.view), ops);
-    this.edits.add(res.files, mark);
-    return res;
+  edit(_files: Files, ops: EditOp[]): Promise<EditResult> {
+    const run = async () => {
+      const mark = this.edits.mark();
+      const res = await this.core.edit(this.edits.over(this.view), ops);
+      this.edits.add(res.files, mark);
+      return res;
+    };
+    const next = this.editing.then(run, run);
+    this.editing = next.catch(() => undefined);
+    return next;
   }
 
   /** confirm forgets the pending edits once the app has taken the stamps of their write. */
@@ -275,7 +283,9 @@ export class TauriHost implements Host {
    * equal, exactly, every edit since the last readAll or confirm together
    * (no blobs), or, with none pending, one capture since the last readAll.
    * Edits stay pending after their write, until confirm: a Save again
-   * after a stat that failed writes them again. A capture is forgotten
+   * after a stat that failed writes them again, but only while each file
+   * that write left still holds its text (nothing newer is written over
+   * until a fresh read). A capture is forgotten
    * once written. A write that fails keeps either, for Save again.
    * checkChanges runs first; Rust checks again.
    */
@@ -289,7 +299,9 @@ export class TauriHost implements Host {
     const whole = Object.keys(blobs).length === 0 && this.edits.matches(changes);
     const at = whole || !this.edits.empty ? -1 : this.results.find(changes, blobs);
     if (!whole && at < 0) throw new WriteRefusedError();
+    if (whole && !(await this.edits.holdsLanded((path) => this.call("read_text", { path })))) throw new WriteRefusedError();
     await this.call("write", { changes, blobs });
+    if (whole) this.edits.landed(changes);
     if (at >= 0) this.results.take(at);
     const view = { ...this.view, ...changes };
     for (const [path, data] of Object.entries(blobs)) {

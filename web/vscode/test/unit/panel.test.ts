@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { PendingEdits } from "../../../app/src/host/host.ts";
+import { EditRaceError, PendingEdits } from "../../../app/src/host/host.ts";
 import { csp, outsideRecords, pageHtml, resolvesUnder } from "../../src/panel.ts";
 
 const SOURCE = "https://example.vscode-cdn.net";
@@ -63,16 +63,49 @@ describe("what the panel writes", () => {
     edits.add({ [A]: "amended twice", [B]: "x" }, edits.mark());
     expect(edits.matches({ [A]: "amended" })).toBe(false);
     expect(edits.matches({ [A]: "amended twice", [B]: "x" })).toBe(true);
-    // Confirmed (or read afresh): nothing more is taken, and a result computed across it is dropped.
+    // Confirmed (or read afresh): nothing more is taken, and a result computed across it is refused.
     const mark = edits.mark();
     edits.clear();
-    edits.add({ [A]: "stale" }, mark);
+    expect(() => edits.add({ [A]: "stale" }, mark)).toThrow(EditRaceError);
     expect(edits.empty).toBe(true);
     expect(edits.matches({ [A]: "amended twice", [B]: "x" })).toBe(false);
     expect(edits.matches({ [A]: "stale" })).toBe(false);
     // A deletion (the desktop app's generated pages) removes the file from what core is given.
     edits.add({ [B]: null }, edits.mark());
     expect(edits.over({ [A]: "a", [B]: "b" })).toEqual({ [A]: "a" });
+  });
+
+  it("PendingEdits refuses an edit computed while another was added, so nothing uncomputed is taken", () => {
+    const A = "docs/design/rulings/a.md";
+    const edits = new PendingEdits();
+    const first = edits.mark();
+    const second = edits.mark();
+    edits.add({ [A]: "one" }, first);
+    // The second was worked out without the first: laid over it, it would drop it.
+    expect(() => edits.add({ [A]: "two, without one" }, second)).toThrow(EditRaceError);
+    expect(edits.matches({ [A]: "two, without one" })).toBe(false);
+    expect(edits.matches({ [A]: "one" })).toBe(true);
+    // Marked after the first was added, it is taken.
+    edits.add({ [A]: "one, two" }, edits.mark());
+    expect(edits.matches({ [A]: "one, two" })).toBe(true);
+  });
+
+  it("PendingEdits holds a landed write only while its files keep the text it left", async () => {
+    const A = "docs/design/rulings/a.md";
+    const B = "docs/design/generated/x.md";
+    const edits = new PendingEdits();
+    const disk = new Map<string, string>([[A, "a"]]);
+    const read = (p: string) => Promise.resolve(disk.get(p) ?? null);
+    expect(await edits.holdsLanded(read)).toBe(true);
+    edits.landed({ [A]: "a", [B]: null });
+    expect(await edits.holdsLanded(read)).toBe(true);
+    disk.set(A, "typed since");
+    expect(await edits.holdsLanded(read)).toBe(false);
+    disk.set(A, "a");
+    disk.set(B, "made since");
+    expect(await edits.holdsLanded(read)).toBe(false);
+    edits.clear();
+    expect(await edits.holdsLanded(read)).toBe(true);
   });
 
   it("outsideRecords keeps writes under the content directory, out of hidden and skipped folders", () => {
