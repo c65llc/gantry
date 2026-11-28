@@ -63,7 +63,7 @@ var Commands = []Command{
 	},
 	{
 		Name:    "generate",
-		Summary: "Write the generated ledger, defects and per-platform pages.",
+		Summary: "Write the generated ledger, defects and per-platform pages; refuse, writing nothing, while the project has load errors.",
 		Flags: []Flag{
 			{Name: "check", Summary: "write nothing; list the generated files that are stale and exit 1"},
 		},
@@ -254,11 +254,24 @@ func runGenerate(inv *invocation) int {
 // errLoadErrors is why generate refuses a project with load errors.
 const errLoadErrors = "the project has load errors; run gantry lint, fix them, then generate"
 
+// loadErrors is the error-severity findings of ds, the ones that make
+// generate refuse.
+func loadErrors(ds []diag.Diagnostic) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // generateProject writes the generated pages of the project in fsys, and
 // removes the files under generated/ that generate would not write. Each
 // file written (or, with check, found stale: missing, different or orphaned)
 // is listed on stdout, and a removed file as "removed <path>". A project with
-// a load error is refused, writing and removing nothing. It returns 0 when
+// a load error is refused, writing and removing nothing: its error findings
+// go to stderr, then the refusal. It returns 0 when
 // nothing is stale or everything has been written, 1 when check finds a
 // stale file or the project does not load cleanly, and 2 when the project cannot be
 // read or written. A CRLF-only difference is current.
@@ -272,6 +285,7 @@ func generateProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer)
 		diag.WriteText(stderr, ds, nil)
 		return ExitFindings
 	case lintrun.HasErrors(ds): // generating from a partly read project would drop its pages
+		diag.WriteText(stderr, loadErrors(ds), nil)
 		_, _ = fmt.Fprintln(stderr, "gantry: "+errLoadErrors)
 		return ExitFindings
 	}

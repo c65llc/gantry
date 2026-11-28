@@ -126,7 +126,7 @@ docs/design/                     # content root, configurable
     platforms/<platform>.md      # every ruling's cell for one platform
 ```
 
-`gantry generate` owns `generated/`: it rewrites every file there and deletes files it no longer produces. `generated/ledger.md` is for reading, never a parsing contract; tools use `gantry query --json` or `gantry show --json`.
+`gantry generate` owns `generated/`: it rewrites every file there and deletes files it no longer produces. It refuses a project with load errors (a record that does not parse, a content root outside the project): it prints those errors, writes and deletes nothing, and exits 1, since generating from a partly read project would drop the pages of whatever was not read. `lint` then shows `generated-stale` as skipped, with that reason. `generated/ledger.md` is for reading, never a parsing contract; tools use `gantry query --json` or `gantry show --json`.
 
 ### 6.2 `gantry.yaml`
 

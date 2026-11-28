@@ -242,7 +242,8 @@ func TestLoadErrorsMatchCLI(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := cli.Run([]string{"--dir", dir, "generate"}, strings.NewReader(""), &stdout, &stderr)
 	assert.Equal(t, cli.ExitFindings, code)
-	assert.Equal(t, "gantry: the project has load errors; run gantry lint, fix them, then generate\n", stderr.String())
+	assert.Equal(t, "docs/design/rulings/broken.md:2: error yaml-syntax: did not find expected node content\n"+
+		"gantry: the project has load errors; run gantry lint, fix them, then generate\n", stderr.String())
 	assert.Empty(t, stdout.String())
 	assert.Equal(t, f, readTree(t, dir), "nothing is written or removed")
 
