@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package lintrun
+
+import (
+	"os"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/project"
+)
+
+func TestOptionsMatchesTheCLIsAssembly(t *testing.T) {
+	fsys := os.DirFS("../../examples/reference-slice")
+	p, _, err := project.Load(fsys)
+	require.NoError(t, err)
+	require.NotNil(t, p)
+
+	opts, err := Options(p, fsys, true)
+	require.NoError(t, err)
+	assert.True(t, opts.Strict)
+	assert.Len(t, opts.Generated, 7)
+	assert.True(t, opts.Symbols["ios"]["TabBarIOSTests.testFiveDestinationsInOrder"])
+	assert.False(t, opts.BaseRequested)
+	assert.Nil(t, opts.Base)
+
+	opts, err = Options(p, fsys, false)
+	require.NoError(t, err)
+	assert.False(t, opts.Strict)
+}
+
+func TestOptionsWithoutAProject(t *testing.T) {
+	opts, err := Options(nil, project.MemFS{}, false)
+	require.NoError(t, err)
+	assert.Nil(t, opts.Generated)
+	assert.Nil(t, opts.Symbols)
+}
+
+func TestOptionsBadBaseline(t *testing.T) {
+	fsys := project.MemFS{".gantry/lint.baseline.json": []byte("{")}
+	_, err := Options(nil, fsys, false)
+	assert.Error(t, err)
+}
+
+func TestOptionsBadSymbols(t *testing.T) {
+	p := &project.Project{Config: &config.Config{Platforms: map[string]config.Platform{
+		"ios": {Tests: []string{"[bad"}},
+	}}}
+	_, err := Options(p, project.MemFS{}, false)
+	assert.Error(t, err)
+}
+
+func TestTestGlobs(t *testing.T) {
+	cfg := &config.Config{Platforms: map[string]config.Platform{"ios": {Tests: []string{"a"}}}}
+	assert.Equal(t, map[string][]string{"ios": {"a"}}, TestGlobs(cfg))
+	cfg.Core = &config.Platform{Tests: []string{"c"}}
+	assert.Equal(t, map[string][]string{"ios": {"a"}, "core": {"c"}}, TestGlobs(cfg))
+}

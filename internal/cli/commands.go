@@ -14,12 +14,12 @@ import (
 	"text/tabwriter"
 
 	"github.com/c65llc/gantry/internal/baseline"
-	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/schema"
@@ -374,26 +374,18 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	opts := lint.Options{Strict: strict, BaseRequested: base != nil}
-	if p != nil {
-		opts.Generated = generate.All(p)
-	}
-	if opts.Baseline, err = baseline.Load(fsys); err != nil {
+	opts, err := lintrun.Options(p, fsys, strict)
+	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
+	opts.BaseRequested = base != nil
 	if p != nil && base != nil {
 		info := base(p)
 		opts.Base, opts.Ancestor, opts.BaseEmpty = info.Base, info.Ancestor, info.Empty
 		ds = append(ds, info.Diags...)
 		if msg, failed := baseFailed(info.Diags); failed {
 			_, _ = fmt.Fprintf(stderr, "gantry: %s\n", msg)
-		}
-	}
-	if p != nil {
-		if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
-			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
-			return ExitUsage
 		}
 	}
 	res := lint.Run(p, ds, opts)
@@ -421,7 +413,7 @@ func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
 		return ExitFindings
 	}
 	opts := lint.Options{}
-	if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
+	if opts.Symbols, err = symbols.Build(fsys, lintrun.TestGlobs(p.Config)); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
@@ -444,18 +436,6 @@ func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
 		diag.WriteText(stderr, live, nil)
 	}
 	return ExitOK
-}
-
-// testGlobs is each platform's test globs, with core's under "core".
-func testGlobs(cfg *config.Config) map[string][]string {
-	globs := map[string][]string{}
-	for name, pf := range cfg.Platforms {
-		globs[name] = pf.Tests
-	}
-	if cfg.Core != nil {
-		globs["core"] = cfg.Core.Tests
-	}
-	return globs
 }
 
 // plural is "1 error" or "n errors".
