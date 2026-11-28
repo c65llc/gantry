@@ -31,3 +31,7 @@ if (navigator.webdriver) void import("./e2e-hook.ts").then((m) => m.install());
 
 const root = document.getElementById("app");
 if (root) render(<App />, root);
+
+// Start core now, while the Open screen is read, rather than when the
+// first project is opened (state.warm).
+void app.warm();
