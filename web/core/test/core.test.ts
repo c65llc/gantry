@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The real gantry.wasm, run in a worker thread through the same client
+// the browser uses, against the CLI built from the same source. Needs
+// `make build wasm` (web/core/dist/ and bin/gantry).
+
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { brotliCompressSync } from "node:zlib";
+import type { Worker } from "node:worker_threads";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { createClient, GantryCrashError, GantryError } from "../src/client.ts";
+import type { GantryCore } from "../src/client.ts";
+import type { Diagnostic, Files, RuleInfo, TallyRow } from "../src/types.ts";
+import {
+  AMENDMENT,
+  DEFECT,
+  DIAGNOSTIC,
+  EDIT,
+  GENERATE,
+  keysMatch,
+  LINT,
+  MODEL,
+  MODEL_CONFIG,
+  PASS,
+  PRIMER,
+  PRIMER_LINE,
+  RULE_INFO,
+  RULING,
+  SCOPE,
+  TALLY_ROW,
+} from "./keys.ts";
+import { dist, nodeTransport } from "./node-transport.ts";
+
+const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const cli = join(repo, "bin", process.platform === "win32" ? "gantry.exe" : "gantry");
+const wasm = fileURLToPath(new URL("gantry.wasm", dist));
+const examples = join(repo, "examples");
+
+beforeAll(() => {
+  for (const [path, how] of [
+    [wasm, "make wasm"],
+    [cli, "make build"],
+  ] as const) {
+    if (!existsSync(path)) throw new Error(`${path} is missing: run ${how} first`);
+  }
+});
+
+/** at is xs[i], failing the test when there is none. */
+function at<T>(xs: T[], i: number): T {
+  const x = xs[i];
+  if (x === undefined) throw new Error(`no element ${i} of ${xs.length}`);
+  return x;
+}
+
+/** readAll loads every file under dir as Files, keyed by slash path. */
+function readAll(dir: string): Files {
+  const out: Files = {};
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      const abs = join(entry.parentPath, entry.name);
+      out[relative(dir, abs).split(sep).join("/")] = readFileSync(abs, "utf8");
+    }
+  }
+  return out;
+}
+
+/**
+ * scoped reads dir as a host does: it lists every file with only
+ * gantry.yaml and starboard.yaml read, asks scope which to read, and reads
+ * those alone.
+ */
+async function scoped(core: GantryCore, dir: string): Promise<Files> {
+  const all = readAll(dir);
+  const listing: Files = {};
+  for (const name of Object.keys(all)) listing[name] = "";
+  for (const name of ["gantry.yaml", "starboard.yaml"]) {
+    const data = all[name];
+    if (data !== undefined) listing[name] = data;
+  }
+  const { read } = await core.scope(listing);
+  const out: Files = {};
+  for (const name of read) out[name] = all[name] ?? "";
+  return out;
+}
+
+interface CLIReport {
+  version: number;
+  errors: Diagnostic[];
+  warnings: Diagnostic[];
+  infos: Diagnostic[];
+  tally: TallyRow[];
+}
+
+/** lintCLI runs `gantry lint --json` on dir, as a user would. */
+function lintCLI(dir: string, strict: boolean): { report: CLIReport; passed: boolean } {
+  const args = ["--dir", dir, "lint", "--json", ...(strict ? ["--strict"] : [])];
+  try {
+    return { report: JSON.parse(execFileSync(cli, args, { encoding: "utf8" })) as CLIReport, passed: true };
+  } catch (err) {
+    const { status, stdout } = err as { status: number; stdout: string };
+    if (status !== 1) throw err;
+    return { report: JSON.parse(stdout) as CLIReport, passed: false };
+  }
+}
+
+/**
+ * broken is examples/reference-slice without one of its rulings, so lint
+ * has findings to compare: the defect, pass and primer citing it no
+ * longer resolve.
+ */
+function broken(): string {
+  const dir = mkdtempSync(join(tmpdir(), "gantry-core-"));
+  cpSync(join(examples, "reference-slice"), dir, { recursive: true });
+  rmSync(join(dir, "docs", "design", "rulings", "mobile-tab-bar.md"));
+  return dir;
+}
+
+const brokenDir = broken();
+afterAll(() => rmSync(brokenDir, { recursive: true, force: true }));
+
+const projects: [string, string][] = [
+  ["examples/minimal", join(examples, "minimal")],
+  ["examples/reference-slice", join(examples, "reference-slice")],
+  ["reference-slice without a ruling", brokenDir],
+];
+
+describe("gantry.wasm", () => {
+  let core: GantryCore;
+
+  beforeAll(() => {
+    core = createClient(nodeTransport());
+  });
+  afterAll(() => core.close());
+
+  for (const [name, dir] of projects) {
+    for (const strict of [false, true]) {
+      it(`lint matches the CLI: ${name} (strict: ${strict})`, async () => {
+        const { report, passed } = lintCLI(dir, strict);
+        const res = await core.lint(await scoped(core, dir), { strict });
+        expect(report.tally.length).toBeGreaterThan(0); // the comparison is not vacuous
+        expect(res.diagnostics.filter((d) => d.severity === "error")).toEqual(report.errors);
+        expect(res.diagnostics.filter((d) => d.severity === "warn")).toEqual(report.warnings);
+        expect(res.diagnostics.filter((d) => d.severity === "info")).toEqual(report.infos);
+        expect(res.diagnostics).toHaveLength(report.errors.length + report.warnings.length + report.infos.length);
+        expect(res.tally).toEqual(report.tally);
+        expect([res.errors, res.warnings, res.infos]).toEqual([
+          report.errors.length,
+          report.warnings.length,
+          report.infos.length,
+        ]);
+        expect(res.passed).toBe(passed);
+      });
+    }
+  }
+
+  it("lint finds what the CLI finds in a broken project (the comparison is not vacuous)", async () => {
+    const res = await core.lint(await scoped(core, brokenDir));
+    expect(res.errors).toBeGreaterThan(0);
+    expect(res.passed).toBe(false);
+  });
+
+  it("generate is empty for a current example", async () => {
+    for (const ex of ["minimal", "reference-slice"]) {
+      expect(await core.generate(await scoped(core, join(examples, ex)))).toEqual({ write: {}, remove: [] });
+    }
+  });
+
+  it("format is empty for a formatted example", async () => {
+    expect(await core.format(await scoped(core, join(examples, "reference-slice")))).toEqual({});
+  });
+
+  it("rules matches the CLI", async () => {
+    const { rules } = JSON.parse(execFileSync(cli, ["rules", "--json"], { encoding: "utf8" })) as {
+      rules: (RuleInfo & { skip?: string })[];
+    };
+    // skip, why the CLI does not run a rule yet, is the CLI's alone, as in
+    // Go's TestRulesMatchesCLI.
+    const want = rules.map((r) => {
+      const { skip, ...rest } = r;
+      void skip;
+      return rest;
+    });
+    const got = await core.rules();
+    expect(got.length).toBeGreaterThan(0);
+    expect(got).toEqual(want);
+  });
+
+  it("query matches the CLI", async () => {
+    const dir = join(examples, "reference-slice");
+    const want = JSON.parse(execFileSync(cli, ["--dir", dir, "query", "--json", "rulings"], { encoding: "utf8" })) as unknown[];
+    const got = await core.query(await scoped(core, dir), "rulings");
+    expect(got.length).toBeGreaterThan(0);
+    expect(got).toEqual(want);
+  });
+
+  it("model keys match: results carry exactly the fields src/types.ts declares (Go to TypeScript drift)", async () => {
+    const none = { unknown: [], missing: [] };
+    const files = await scoped(core, join(examples, "reference-slice"));
+    const model = await core.model(files);
+    expect(keysMatch(model, MODEL)).toEqual(none);
+    expect(keysMatch(model.config, MODEL_CONFIG)).toEqual(none);
+    expect(model.rulings.length).toBeGreaterThan(0); // not vacuous
+    for (const r of model.rulings) {
+      expect(keysMatch(r, RULING)).toEqual(none);
+      for (const a of r.amendments) expect(keysMatch(a, AMENDMENT)).toEqual(none);
+    }
+    expect(model.defects.length).toBeGreaterThan(0);
+    for (const d of model.defects) expect(keysMatch(d, DEFECT)).toEqual(none);
+    expect(model.passes.length).toBeGreaterThan(0);
+    for (const p of model.passes) expect(keysMatch(p, PASS)).toEqual(none);
+    expect(model.primers.length).toBeGreaterThan(0);
+    for (const p of model.primers) {
+      expect(keysMatch(p, PRIMER)).toEqual(none);
+      for (const l of p.lines) expect(keysMatch(l, PRIMER_LINE)).toEqual(none);
+    }
+
+    // citedBy keys are cited rulings, defects and passes; its values are
+    // any record kind.
+    const cited = Object.entries(model.citedBy);
+    expect(cited.length).toBeGreaterThan(0);
+    for (const [ref, citers] of cited) {
+      expect(ref).toMatch(/^(ruling|defect|pass):./);
+      for (const c of citers ?? []) expect(c).toMatch(/^(ruling|defect|pass|primer|frame):./);
+    }
+
+    const lint = await core.lint(files);
+    expect(keysMatch(lint, LINT)).toEqual(none);
+    for (const row of lint.tally) expect(keysMatch(row, TALLY_ROW)).toEqual(none);
+    const findings = (await core.lint(await scoped(core, brokenDir))).diagnostics;
+    expect(findings.length).toBeGreaterThan(0); // not vacuous
+    for (const d of findings) expect(keysMatch(d, DIAGNOSTIC)).toEqual(none);
+
+    expect(keysMatch(await core.scope(files), SCOPE)).toEqual(none);
+    expect(keysMatch(await core.generate(files), GENERATE)).toEqual(none);
+    for (const r of await core.rules()) expect(keysMatch(r, RULE_INFO)).toEqual(none);
+  });
+
+  it("edit then lint: a new defect, closed in the same batch, is one closed file", async () => {
+    const files = readAll(join(examples, "minimal"));
+    delete files["docs/design/defects/D-0001.md"]; // so new IDs start at 1
+    const edit = await core.edit(files, [
+      { op: "new-defect", title: "Bar clips", class: "unseen", severity: "polish", platforms: ["ios"], rulings: ["safe-area"] },
+      { op: "close", defect: "D-0001", owes: ["assertion:ui-test:ios:T.a"] },
+    ]);
+    expect(keysMatch(edit, EDIT)).toEqual({ unknown: [], missing: [] });
+    expect(edit.created).toEqual(["D-0001"]);
+    expect(Object.keys(edit.files)).toEqual(["docs/design/defects/D-0001.md"]);
+    expect(edit.files["docs/design/defects/D-0001.md"]).toContain("status: closed");
+
+    // Edit's diagnostics are the lint of its result, in the changed files.
+    const next = { ...files, ...edit.files };
+    const lint = await core.lint(next);
+    expect(lint.diagnostics.filter((d) => d.file in edit.files)).toEqual(edit.diagnostics);
+    const model = await core.model(next);
+    expect(model.defects.find((d) => d.id === "D-0001")?.status).toBe("closed");
+  });
+
+  it("errors are GantryError, and the worker carries on", async () => {
+    const p = core.lint({ "/abs": "x" });
+    await expect(p).rejects.toBeInstanceOf(GantryError);
+    await expect(p).rejects.toThrow("project-relative");
+    await expect(core.lint({ "README.md": "x" })).rejects.toThrow("gantry.yaml");
+    expect((await core.lint(await scoped(core, join(examples, "minimal")))).passed).toBe(true);
+  });
+});
+
+describe("a crashed worker", () => {
+  it("rejects what was in flight and is restarted for the next call", async () => {
+    const workers: Worker[] = [];
+    const core = createClient(nodeTransport((w) => workers.push(w)));
+    try {
+      const files = readAll(join(examples, "minimal"));
+      expect((await core.model(files)).rulings.length).toBeGreaterThan(0);
+      const inFlight = core.lint(files);
+      await at(workers, 0).terminate();
+      await expect(inFlight).rejects.toBeInstanceOf(GantryCrashError);
+      expect((await core.model(files)).rulings.length).toBeGreaterThan(0);
+      expect(workers).toHaveLength(2);
+    } finally {
+      core.close();
+    }
+  });
+});
+
+describe("size budget", () => {
+  // Go's js/wasm output for the core is about 9 MB raw, so the raw limit
+  // is 10 MB; brotli, the size users download, is the gate that matters.
+  it("gantry.wasm is at most 10 MB raw and 2 MB with brotli", () => {
+    const bytes = readFileSync(wasm);
+    expect(bytes.length).toBeLessThanOrEqual(10 * 1024 * 1024);
+    expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_000_000);
+  });
+});

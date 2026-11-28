@@ -1,0 +1,263 @@
+---
+title: The core from JavaScript
+description: The @c65llc/gantry-core client, the gantry.wasm bridge it wraps, the Files contract, and each function's arguments and result.
+---
+
+Gantry's core is the Go package `github.com/c65llc/gantry/core`: lint,
+format, generate, the read model, queries and edits, over files held in
+memory. It never touches the operating system, so it compiles to
+WebAssembly as `gantry.wasm`. `@c65llc/gantry-core`, in `web/core/`, runs
+that module in a module Worker behind a typed, promise-based client. A host
+(a web app, an editor extension) gives it files and gets back the same
+findings, tally and outputs `gantry lint --json`, `gantry fmt` and
+`gantry generate` give for the same files.
+
+The package is private to this repository and not published to npm.
+
+## Using the client
+
+```ts
+import { createCore } from "@c65llc/gantry-core";
+import wasmUrl from "@c65llc/gantry-core/gantry.wasm?url";
+
+const core = createCore({ wasmUrl: new URL(wasmUrl, location.href) });
+const result = await core.lint(files, { strict: true });
+core.close();
+```
+
+`createCore(opts)` takes:
+
+| Option | Value |
+| --- | --- |
+| `wasmUrl` | Where `gantry.wasm` is served. Go's `wasm_exec.js` is loaded from beside it, so serve the two together (`web/core/dist/` holds both after `make wasm`). |
+| `workerUrl` | The worker script. Optional; the default is the package's `worker.js`. |
+| `timeoutMs` | How long a worker with calls in flight may stay silent before it is taken for hung. Optional; the default, `DEFAULT_TIMEOUT_MS`, is ten minutes, and `0` turns the watchdog off. The wait starts only after the worker's first reply, so loading the module never trips it. |
+
+The worker starts on the first call and loads the module once. Each call
+returns a Promise:
+
+- It resolves with the result.
+- It rejects with `GantryError` when core refuses the call, such as for an
+  invalid path. The message is the bridge's error, `"<fn>: <message>"`, and
+  the worker carries on.
+- It rejects with `GantryCrashError` when the worker dies, fails to load the
+  module, the module exits, or the watchdog fires. Every call in flight is
+  rejected, and the next call starts a fresh worker.
+
+`close()` stops the worker and rejects what is in flight; a later call starts
+a new one. `createClient(spawn)` builds the same client over any transport,
+such as Node's `worker_threads`, which the package's tests use.
+
+## The Files contract
+
+Every function takes the project as `Files`: an object from
+project-relative path to file contents (UTF-8 text).
+
+- A key is a slash path relative to the project root: `gantry.yaml`,
+  `docs/design/rulings/safe-area.md`. A key that is absolute, has a `.` or
+  `..` element, a leading or trailing slash, a backslash or a drive colon
+  (`C:x`) is refused: the call fails with
+  `file name must be a project-relative path written with /`, naming the key.
+- `Files` must hold `gantry.yaml`, or the call fails with
+  `no gantry.yaml found`.
+- A file outside the project's scope (an evidence blob, `node_modules/`) is
+  ignored. The result is the same as with only the scoped files.
+
+## Reading a project: list, scope, read, call
+
+A host does not read a whole folder. It reads only what the project uses, in
+two steps:
+
+1. **List** the folder: every file path, each with `""` as its contents,
+   except `gantry.yaml` and, when present, `starboard.yaml`, which it reads.
+2. **Scope**: call `scope` on that listing. Its `read` is every file the
+   project uses.
+3. **Read** those files, and only those.
+4. **Call** `lint`, `model` or any other function with the files read.
+
+```ts
+const listing = Object.fromEntries(paths.map((p) => [p, ""]));
+listing["gantry.yaml"] = await readText("gantry.yaml");
+const { read } = await core.scope(listing);
+const files = Object.fromEntries(await Promise.all(read.map(async (p) => [p, await readText(p)])));
+const result = await core.lint(files);
+```
+
+## History needs base files
+
+The history rules compare the project with an earlier version of it, as
+`gantry lint --base <ref>` does from git. Core has no git, so the host passes
+that version as files:
+
+- `base`: the project at the base ref. Without it the history rules do not
+  run, exactly as without `--base`. Files with no `gantry.yaml` that loads are
+  an empty base, reported as `base-empty`.
+- `ancestor`: the project at the merge-base of the base and HEAD. Without it
+  the base is taken as the fork point: a defect retitled since the base is an
+  edit, never a `defect-id-collision`.
+
+Of each, only `gantry.yaml`, the lint baseline and the content directory are
+read.
+
+## Functions
+
+Each function's arguments are the named fields of one JSON object. Every
+result marshals with lowerCamelCase field names, and its lists and maps are
+never `null`: an empty one is `[]` or `{}`. `web/core/src/types.ts` declares
+every type below, field for field.
+
+### `scope(files) → ScopeResult`
+
+Which of a folder's files the project uses.
+
+- Arguments: `{"files": Files}`, the listing (see above).
+- Result: `{"content": string, "read": string[]}`. `content` is the content
+  directory (`docs/design` when `gantry.yaml` does not parse). `read` is
+  sorted: `gantry.yaml`, the lint baseline, `.gitattributes`, every file under
+  the content directory but its evidence blobs, every file a test glob
+  matches, `starboard.yaml` and its screens registry, and `airframe.yaml`,
+  each when present.
+
+### `lint(files, opts?) → LintResult`
+
+`gantry lint`, and with `base`, `gantry lint --base`.
+
+- Arguments: `{"files": Files, "strict": boolean, "base"?: Files, "ancestor"?: Files}`.
+  The client sends `base` and `ancestor` only when given.
+- Result:
+
+  ```json
+  {
+    "diagnostics": [Diagnostic],
+    "tally": [TallyRow],
+    "errors": 0,
+    "warnings": 0,
+    "infos": 0,
+    "passed": true
+  }
+  ```
+
+  `passed` is the CLI's exit status: no errors and, when strict, no warnings.
+- A `Diagnostic` is
+  `{"rule", "severity", "file", "path", "line"?, "message", "fix"?, "docs"}`:
+  `severity` is `error`, `warn` or `info`, `line` is 1-based and absent when
+  unknown, and `fix` is `{"description", "replace"?: {"file", "path", "value"}}`.
+  The diagnostics are sorted, and `gantry lint --json`'s `errors`, `warnings`
+  and `infos` lists are these, by severity.
+- A `TallyRow` is
+  `{"rung", "rule", "examined", "findings", "baselined"?, "skipped"}`.
+- A `gantry.yaml` that does not parse is a finding (`config-invalid`), not an
+  error.
+
+### `format(files) → Record<string, string>`
+
+The files `gantry fmt` would rewrite, in canonical form: `gantry.yaml` and
+the record files. Files already canonical are left out.
+
+- Arguments: `{"files": Files}`.
+- Result: an object from path to new contents; `{}` when everything is
+  formatted.
+
+### `generate(files) → GenerateResult`
+
+What `gantry generate` would change.
+
+- Arguments: `{"files": Files}`.
+- Result: `{"write": {path: contents}, "remove": [path]}`: the generated
+  files that are missing or differ, and the orphans under the generated
+  directory. A current project gives `{"write": {}, "remove": []}`.
+- A project with load errors is refused, as the CLI refuses it.
+
+### `model(files) → Model`
+
+The read view of the project, as far as it loaded.
+
+- Arguments: `{"files": Files}`.
+- Result:
+
+  ```json
+  {
+    "config": ModelConfig,
+    "rulings": [Ruling],
+    "defects": [Defect],
+    "passes": [Pass],
+    "primers": [Primer],
+    "frames": [Frame],
+    "citedBy": {"ruling:safe-area": ["defect:D-0001", "primer:ios"]},
+    "loadErrors": 0
+  }
+  ```
+
+  `citedBy` is keyed by the rulings, defects and passes that are cited, as
+  `ruling:<id>`, `defect:<id>` or `pass:<id>`. Each value lists the records
+  citing it, as `<kind>:<id>`, where the kind may also be `primer` or `frame`.
+  `loadErrors` counts the load findings of error severity, so a UI can say
+  "fix lint first". A record that does not parse is absent.
+
+### `query(files, expr) → object[]`
+
+`gantry query --json`.
+
+- Arguments: `{"files": Files, "expr": string}`. `expr` is a kind
+  (`rulings`, `defects`, `passes` or `frames`) and any `field=value` terms.
+- Result: the records selected, as their front-matter objects, sorted by ID.
+
+### `edit(files, ops) → EditResult`
+
+Applies `ops` in order, through the same scaffolding as `gantry new`,
+`amend` and `close`. Each op sees the results of the ones before it. If any
+op fails, the whole batch fails with `op <i> (<op>): <message>` and nothing
+comes back.
+
+- Arguments: `{"files": Files, "ops": [EditOp]}`. An `EditOp` is `op` plus
+  that op's fields, each a string or a list of strings in the CLI's grammar:
+
+  | `op` | Fields |
+  | --- | --- |
+  | `new-ruling` | `id`, `noun` |
+  | `new-defect` | `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames` |
+  | `new-pass` | `slug`, `title`, `date` |
+  | `amend` | `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `date`, `assertions` |
+  | `close` | `defect`, `owes` |
+
+  Core reads no clock, so the host always passes `date`.
+- Result: `{"files": {path: contents}, "created": [id], "diagnostics": [Diagnostic]}`:
+  the full new contents of every changed or new file, the IDs the ops
+  created in op order, and the lint findings in the changed files. The host
+  writes `files`.
+
+### `rules() → RuleInfo[]`
+
+Every lint rule, by rung then ID, as `gantry rules --json` lists them.
+
+- Arguments: `{}`.
+- Result: `[{"id", "rung", "kind", "default", "summary", "docs"}]`.
+
+## The bridge
+
+`gantry.wasm` (`cmd/gantry-wasm`) sets `globalThis.__gantry` to an object
+holding one function per name: `scope`, `lint`, `format`, `generate`, `model`,
+`query`, `edit` and `rules`. Each takes one JSON string, the arguments
+object, and returns one JSON string, the envelope:
+
+```json
+{"ok": true, "value": …}
+{"ok": false, "error": "<fn>: <message>"}
+```
+
+Unknown argument fields and trailing data are refused, so a misspelt argument
+fails loudly. A panic inside core comes back as
+`{"ok": false, "error": "<fn>: internal error: …"}`, never a crash. The
+client encodes the arguments on the main thread and unwraps the envelope:
+`ok: true` resolves with `value`, `ok: false` rejects with `GantryError`.
+
+## Building and testing
+
+```bash
+make build wasm   # bin/gantry, web/core/dist/gantry.wasm and wasm_exec.js
+make web-test     # lint, build and test web/ (needs Node 24 and corepack)
+```
+
+The tests run the real `gantry.wasm` in a worker thread and compare it with
+`bin/gantry` on the example projects. They also hold the size budget:
+`gantry.wasm` is at most 10 MB raw and 2 MB with brotli.

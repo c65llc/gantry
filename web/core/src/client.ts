@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The request/response/restart logic, independent of how the worker is
+// hosted: the browser's module Worker (index.ts) and the tests'
+// worker_threads shim are both a TransportFactory.
+
+import type { FnName, FromWorker, ToWorker } from "./protocol.ts";
+import type {
+  EditOp,
+  EditResult,
+  Files,
+  GenerateResult,
+  LintOptions,
+  LintResult,
+  Model,
+  QueryRecord,
+  RuleInfo,
+  ScopeResult,
+} from "./types.ts";
+
+/** Gantry's core, each call answered by gantry.wasm in a worker. */
+export interface GantryCore {
+  /**
+   * Which of a folder's files the project uses, so a host reads only those.
+   * files is the folder as listed: gantry.yaml (and starboard.yaml) read,
+   * the rest present with or without contents.
+   */
+  scope(files: Files): Promise<ScopeResult>;
+  /**
+   * Lint as `gantry lint` does: strict also fails on warnings, and base
+   * (with ancestor, the merge-base) runs the history rules as `--base` does.
+   */
+  lint(files: Files, opts?: LintOptions): Promise<LintResult>;
+  /** The files `gantry fmt` would rewrite, in canonical form. */
+  format(files: Files): Promise<Record<string, string>>;
+  /** What `gantry generate` would write and remove. */
+  generate(files: Files): Promise<GenerateResult>;
+  /** The rulings, defects, passes, primers and frames, as far as they loaded. */
+  model(files: Files): Promise<Model>;
+  /** The records expr selects, as `gantry query --json` prints them. */
+  query(files: Files, expr: string): Promise<QueryRecord[]>;
+  /** Applies ops in order, all or none; returns the changed files and their lint. */
+  edit(files: Files, ops: EditOp[]): Promise<EditResult>;
+  /** Every lint rule, as `gantry rules --json` lists them. */
+  rules(): Promise<RuleInfo[]>;
+  /** Stops the worker and rejects what is in flight; a later call starts a new one. */
+  close(): void;
+}
+
+/** Core refused the call, such as for an invalid path; the worker is fine. */
+export class GantryError extends Error {
+  override name = "GantryError";
+}
+
+/** The worker died, failed to load the module, or the module exited; the call never finished. */
+export class GantryCrashError extends Error {
+  override name = "GantryCrashError";
+}
+
+/** What a transport reports back to the client. */
+export interface TransportEvents {
+  message(msg: FromWorker): void;
+  /** The worker is unusable: it errored, exited, or could not start. */
+  crash(error: Error): void;
+}
+
+/** A started worker; the factory has already sent it its InitMessage. */
+export interface Transport {
+  post(msg: ToWorker): void;
+  terminate(): void;
+}
+
+export type TransportFactory = (events: TransportEvents) => Transport;
+
+interface Pending {
+  resolve(value: unknown): void;
+  reject(error: Error): void;
+}
+
+export interface ClientOptions {
+  /**
+   * How long, in ms, a worker with calls in flight may go without sending
+   * anything before it is taken for hung and treated as crashed. 0 turns
+   * the watchdog off.
+   *
+   * The module runs each call synchronously, so it cannot report progress
+   * mid-call; silence is the only sign of a hang, and the wait has to
+   * outlast the slowest real call. So: the watchdog is not armed until a
+   * worker has answered once (fetching and compiling the module, however
+   * slow the link, never trips it); the wait restarts on every reply (a
+   * queue of slow calls is not cut short); and the default is ten minutes,
+   * far past any lint or edit of a real project, so only a module that has
+   * stopped is caught.
+   */
+  timeoutMs?: number;
+}
+
+/** The default ClientOptions.timeoutMs: ten minutes. */
+export const DEFAULT_TIMEOUT_MS = 600_000;
+
+/**
+ * createClient returns a GantryCore over workers from spawn. It starts
+ * one on the first call, gives every call the next id and settles it with
+ * the reply of that id. When the worker crashes, or, once its module is
+ * up, goes silent for timeoutMs with calls in flight, it is terminated, every call in flight
+ * is rejected with GantryCrashError, and the next call starts a fresh
+ * worker. Events from a replaced worker are ignored.
+ */
+export function createClient(spawn: TransportFactory, opts: ClientOptions = {}): GantryCore {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  // The live worker's slot; a replaced worker's events find it changed.
+  // loaded: the worker has answered once, so its module is up and the watchdog may run.
+  let current: { transport?: Transport; loaded?: boolean } | undefined;
+  const pending = new Map<number, Pending>();
+  let nextId = 1;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+
+  /** watch (re)starts the wait for the worker while calls are in flight, and stops it otherwise. */
+  function watch(): void {
+    clearTimeout(watchdog);
+    watchdog = undefined;
+    const slot = current;
+    if (timeoutMs <= 0 || pending.size === 0 || !slot?.loaded) return;
+    watchdog = setTimeout(() => {
+      if (current !== slot) return;
+      const error = new Error(`no reply in ${timeoutMs} ms`);
+      stop(new GantryCrashError(`gantry core crashed: ${error.message}`, { cause: error }));
+    }, timeoutMs);
+  }
+
+  function stop(error: Error): void {
+    current?.transport?.terminate();
+    current = undefined;
+    const calls = [...pending.values()];
+    pending.clear();
+    watch();
+    for (const call of calls) call.reject(error);
+  }
+
+  function worker(): Transport {
+    if (current?.transport) return current.transport;
+    const slot: { transport?: Transport; loaded?: boolean } = {};
+    const live = () => current === slot;
+    const crash = (error: Error) => {
+      if (live()) stop(new GantryCrashError(`gantry core crashed: ${error.message}`, { cause: error }));
+    };
+    current = slot; // before spawn, so an event it sends synchronously counts
+    try {
+      slot.transport = spawn({
+        message(msg) {
+          if (!live()) return;
+          slot.loaded = true;
+          if (msg.type === "crash") {
+            crash(new Error(msg.error));
+            return;
+          }
+          const call = pending.get(msg.id);
+          if (!call) return;
+          pending.delete(msg.id);
+          watch();
+          if (msg.ok) call.resolve(msg.value);
+          else call.reject(new GantryError(msg.error));
+        },
+        crash,
+      });
+    } catch (err) {
+      if (live()) current = undefined;
+      throw err;
+    }
+    if (!live()) {
+      slot.transport.terminate(); // it crashed while starting; stop could not reach it
+      throw new GantryCrashError("gantry core crashed while starting");
+    }
+    return slot.transport;
+  }
+
+  function call<T>(fn: FnName, args: Record<string, unknown>): Promise<T> {
+    let arg: string;
+    try {
+      arg = JSON.stringify(args);
+    } catch (err) {
+      return Promise.reject(new GantryError(`${fn}: the arguments cannot be encoded as JSON`, { cause: err }));
+    }
+    return new Promise<T>((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      try {
+        worker().post({ type: "call", id, fn, arg });
+        if (pending.size === 1) watch(); // the first in flight; later ones wait on the replies before them
+      } catch (err) {
+        pending.delete(id);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
+
+  return {
+    scope: (files) => call("scope", { files }),
+    lint: (files, opts = {}) => {
+      const args: Record<string, unknown> = { files, strict: opts.strict ?? false };
+      // An absent base skips the history rules; an empty one is base-empty.
+      if (opts.base !== undefined) args["base"] = opts.base;
+      if (opts.ancestor !== undefined) args["ancestor"] = opts.ancestor;
+      return call("lint", args);
+    },
+    format: (files) => call("format", { files }),
+    generate: (files) => call("generate", { files }),
+    model: (files) => call("model", { files }),
+    query: (files, expr) => call("query", { files, expr }),
+    edit: (files, ops) => call("edit", { files, ops }),
+    rules: () => call("rules", {}),
+    close: () => stop(new Error("gantry core closed")),
+  };
+}

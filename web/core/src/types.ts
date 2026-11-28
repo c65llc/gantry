@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The values core takes and returns, field for field as the Go package
+// github.com/c65llc/gantry/core marshals them (its JSON tags are the
+// source of truth; keep this file in step with core/*.go and
+// internal/diag). Lists and maps are never null; a field Go tags
+// omitempty is optional here.
+
+/** A project: file contents keyed by project-relative slash path. */
+export type Files = Record<string, string>;
+
+/** How serious a finding is. "off" never appears in results. */
+export type Severity = "error" | "warn" | "info" | "off";
+
+/** The rungs of the verification ladder, in the order the tally lists them. */
+export type Rung = "schema" | "refs" | "assertions" | "owes" | "history" | "gates" | "evidence";
+
+/** internal/diag.Replacement: sets the value at path inside file. */
+export interface Replacement {
+  file: string;
+  path: string;
+  value: string;
+}
+
+/** internal/diag.Fix: how to clear a finding. */
+export interface Fix {
+  description: string;
+  /** Present when the fix is a safe automatic replacement. */
+  replace?: Replacement;
+}
+
+/** internal/diag.Diagnostic: one finding. */
+export interface Diagnostic {
+  rule: string;
+  severity: Severity;
+  /** Project-relative, with "/". */
+  file: string;
+  /** Where in the file, in dotted, indexed form, or "". */
+  path: string;
+  /** 1-based; absent when unknown. */
+  line?: number;
+  message: string;
+  fix?: Fix;
+  /** The rule's documentation page, https://gantry.c65llc.com/rules/<rule>/. */
+  docs?: string;
+}
+
+/**
+ * internal/diag.TallyRow: what one rule examined and found, so a rule that
+ * checked nothing is visible. skipped is why the rule did not run, or "".
+ */
+export interface TallyRow {
+  rung: Rung;
+  rule: string;
+  examined: number;
+  findings: number;
+  /** The findings the lint baseline suppressed; absent when none. */
+  baselined?: number;
+  skipped: string;
+}
+
+/**
+ * core.LintOptions. strict also fails on warnings. base is the project at
+ * the ref the history rules compare with, as `gantry lint --base` reads it:
+ * absent skips those rules, and files with no gantry.yaml that loads are an
+ * empty base (base-empty). ancestor is the merge-base of the base and HEAD;
+ * absent makes the base the fork point.
+ */
+export interface LintOptions {
+  strict?: boolean;
+  base?: Files;
+  ancestor?: Files;
+}
+
+/**
+ * core.LintResult: the sorted findings, the tally, the count of each
+ * severity, and passed, the CLI's exit status: no errors and, when
+ * strict, no warnings.
+ */
+export interface LintResult {
+  diagnostics: Diagnostic[];
+  tally: TallyRow[];
+  errors: number;
+  warnings: number;
+  infos: number;
+  passed: boolean;
+}
+
+/** core.GenerateResult: the generated files to write, and the orphans under the generated directory to remove. */
+export interface GenerateResult {
+  write: Record<string, string>;
+  remove: string[];
+}
+
+/**
+ * core.ScopeResult: which of a folder's files the project uses. content is
+ * the content directory; read is every file the host must read in full,
+ * sorted.
+ */
+export interface ScopeResult {
+  content: string;
+  read: string[];
+}
+
+/** A record reference, "<kind>:<id>", that citedBy is keyed by. */
+export type CitedRef = `ruling:${string}` | `defect:${string}` | `pass:${string}`;
+
+/** A citing record, "<kind>:<id>": any record kind. */
+export type RecordRef = CitedRef | `primer:${string}` | `frame:${string}`;
+
+/**
+ * core.ModelResult: the read view of a project. citedBy maps each cited
+ * ruling, defect and pass to the records that cite it. loadErrors counts
+ * the load findings of error severity, so a UI can say "fix lint first".
+ */
+export interface Model {
+  config: ModelConfig;
+  rulings: Ruling[];
+  defects: Defect[];
+  passes: Pass[];
+  primers: Primer[];
+  frames: Frame[];
+  citedBy: Partial<Record<CitedRef, RecordRef[]>>;
+  loadErrors: number;
+}
+
+/** core.ModelConfig: the part of gantry.yaml a UI needs, platforms in gantry.yaml's order. */
+export interface ModelConfig {
+  content: string;
+  platforms: string[];
+  /** Whether the project has a core platform. */
+  core: boolean;
+  apps: string[];
+  appearances: string[];
+  severities: string[];
+  classes: string[];
+  owners: string[];
+  requiredRulingFields: string[];
+  defectPrefix: string;
+}
+
+/** core.Assertion: a test that holds a ruling. */
+export interface Assertion {
+  kind: string;
+  ref: string;
+  platform: string;
+}
+
+/** core.Cell: a ruling's rule for one platform, with any per-app override. */
+export interface Cell {
+  default: string;
+  apps: Record<string, string>;
+}
+
+/** core.Replaces: what an amendment replaces. */
+export interface Replaces {
+  ruling: string;
+  pass: string;
+  section: string;
+  none: boolean;
+}
+
+/** core.Amendment: one dated change to a ruling. */
+export interface Amendment {
+  date: string;
+  pass: string;
+  by: string;
+  summary: string;
+  change: string;
+  replaces: Replaces;
+  assertions: Assertion[];
+  evidence: string[];
+}
+
+/** core.Ruling: a ruled pattern. fields holds the profile fields beyond the fixed ones, dates as "2006-01-02". */
+export interface Ruling {
+  id: string;
+  noun: string;
+  status: string;
+  supersededBy: string;
+  owner: string;
+  apps: string[];
+  cells: Record<string, Cell>;
+  fields: Record<string, unknown>;
+  assertions: Assertion[];
+  refs: string[];
+  amendments: Amendment[];
+  body: string;
+  file: string;
+}
+
+/** core.PrimerRef: names a line of a platform's primer. */
+export interface PrimerRef {
+  platform: string;
+  line: string;
+}
+
+/** core.Owe: one thing a defect owes before it closes; kind says which other field is set. */
+export interface Owe {
+  kind: string;
+  assertion?: Assertion;
+  primer?: PrimerRef;
+  gate?: string;
+  amendment?: string;
+}
+
+/** core.Defect: a seen defect. */
+export interface Defect {
+  id: string;
+  title: string;
+  platforms: string[];
+  apps: string[];
+  rulings: string[];
+  severity: string;
+  class: string;
+  status: string;
+  legacyDuplicateOf: string;
+  wontfixReason: string;
+  frames: string[];
+  issue: string;
+  owes: Owe[];
+  body: string;
+  file: string;
+}
+
+/** core.Pass: one design pass. */
+export interface Pass {
+  id: string;
+  title: string;
+  date: string;
+  status: string;
+  apps: string[];
+  platforms: string[];
+  appearances: string[];
+  rulings: string[];
+  defects: string[];
+  body: string;
+  file: string;
+}
+
+/** core.PrimerLine: one wrong/right pair of a platform's primer. */
+export interface PrimerLine {
+  id: string;
+  wrong: string;
+  right: string;
+  reference: string;
+  why: string;
+  defect: string;
+}
+
+/** core.Primer: one platform's primer. */
+export interface Primer {
+  platform: string;
+  lines: PrimerLine[];
+  body: string;
+  file: string;
+}
+
+/** core.Frame: one entry of the evidence manifest. */
+export interface Frame {
+  id: string;
+  sha256: string;
+  mime: string;
+  platform: string;
+  device: string;
+  appearance: string;
+  app: string;
+  pass: string;
+  commit: string;
+  note: string;
+  bytes: number;
+  width: number;
+  height: number;
+  dirty: boolean;
+}
+
+/** One record query returns: its front-matter object, as `gantry query --json` prints it. */
+export type QueryRecord = Record<string, unknown>;
+
+/** The operations core.EditOp knows. */
+export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "close";
+
+/**
+ * core.EditOp: one edit, in the CLI's grammar. The fields each op takes:
+ *
+ *   new-ruling: id, noun
+ *   new-defect: title, class, severity, rulings, platforms, apps, frames
+ *   new-pass:   slug, title, date
+ *   amend:      ruling, summary, replaces, change, by, pass, date, assertions
+ *   close:      defect, owes
+ *
+ * The host always passes date: core reads no clock.
+ */
+export interface EditOp {
+  op: EditOpName;
+  id?: string;
+  noun?: string;
+  title?: string;
+  class?: string;
+  severity?: string;
+  rulings?: string[];
+  platforms?: string[];
+  apps?: string[];
+  frames?: string[];
+  slug?: string;
+  date?: string;
+  ruling?: string;
+  summary?: string;
+  replaces?: string;
+  change?: string;
+  by?: string;
+  pass?: string;
+  assertions?: string[];
+  defect?: string;
+  owes?: string[];
+}
+
+/**
+ * core.EditResult: the full new content of every changed or new file, the
+ * IDs of the records the ops created in op order, and the lint findings in
+ * the changed files. The host writes files.
+ */
+export interface EditResult {
+  files: Record<string, string>;
+  created: string[];
+  diagnostics: Diagnostic[];
+}
+
+/** core.RuleInfo: one lint rule, as `gantry rules --json` describes it. */
+export interface RuleInfo {
+  id: string;
+  rung: Rung;
+  kind: string;
+  default: Severity;
+  summary: string;
+  docs: string;
+}

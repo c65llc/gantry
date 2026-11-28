@@ -96,12 +96,33 @@ and the action also appends the output to the job's step summary. The action
 downloads the release, verifies its SHA-256 against `checksums.txt` and runs
 the binary; see [`docs/reference/github-action.md`](docs/reference/github-action.md).
 
+## Using the core from JavaScript
+
+The core (lint, format, generate, the read model, queries and edits) is also
+`gantry.wasm`, a WebAssembly module that works on files held in memory. The
+private `@c65llc/gantry-core` package in [`web/core/`](web/core/) runs it in a
+module Worker behind a typed, promise-based client:
+
+```ts
+import { createCore } from "@c65llc/gantry-core";
+
+const core = createCore({ wasmUrl: new URL("/gantry.wasm", location.href) });
+const { read } = await core.scope(listing); // which files the project uses
+const result = await core.lint(files, { strict: true }); // as gantry lint --json
+```
+
+For the same files it gives the same findings as the CLI. See
+[`docs/reference/core.md`](docs/reference/core.md) for every function, its
+arguments and result, and the bridge underneath.
+
 ## Documentation
 
 - [`docs/rules/`](docs/rules/): one page for every lint rule, named by its ID.
   `gantry explain <rule-id>` prints the same page.
 - [`docs/reference/github-action.md`](docs/reference/github-action.md): the
   GitHub Action.
+- [`docs/reference/core.md`](docs/reference/core.md): the core from
+  JavaScript, `@c65llc/gantry-core` and `gantry.wasm`.
 - [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md):
   the design.
 - [`docs/releasing.md`](docs/releasing.md): how a release is cut.
@@ -109,7 +130,8 @@ the binary; see [`docs/reference/github-action.md`](docs/reference/github-action
 ## Development
 
 ```bash
-make ci   # format, SPDX headers, lint, tests with the race detector, the 95% per-package coverage floor, tidy go.mod, and the examples
+make ci        # format, SPDX headers, lint, tests with the race detector, the 95% per-package coverage floor, tidy go.mod, and the examples
+make web-test  # the web/ workspace against gantry.wasm and the CLI (Node 24, corepack enabled)
 ```
 
 `make help` lists every target.

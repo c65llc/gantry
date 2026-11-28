@@ -2,16 +2,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026 C65 LLC
 #
-# check-spdx.sh — every Go file, and the TypeScript tests of the example
-# projects, must open with the licence and copyright header. Lists each
-# *.go, *.ts and *.tsx file whose first
-# two lines are not exactly:
+# check-spdx.sh — every Go and TypeScript file (web/ and the example
+# projects' tests) must open with the licence and copyright header. Lists
+# each *.go, *.ts and *.tsx file whose first two lines are not exactly:
 #
 #   // SPDX-License-Identifier: AGPL-3.0-only
 #   // Copyright 2026 C65 LLC
 #
 # and exits 1 if there is any. Scans tracked and untracked (not ignored)
-# files, so a new file is checked before it is staged.
+# files, so a new file is checked before it is staged. Build output and
+# installed packages (dist/, node_modules/) are never checked, even when a
+# .gitignore that would hide them is missing.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -28,7 +29,8 @@ while IFS= read -r -d '' f; do
 		echo "$f"
 		bad=1
 	fi
-done < <(git ls-files -z --cached --others --exclude-standard -- '*.go' '*.ts' '*.tsx')
+done < <(git ls-files -z --cached --others --exclude-standard \
+	-- '*.go' '*.ts' '*.tsx' ':(exclude,glob)**/dist/**' ':(exclude,glob)**/node_modules/**')
 
 if [ "$bad" -ne 0 ]; then
 	echo "check-spdx: the files above lack the SPDX and copyright header" >&2
