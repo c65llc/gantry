@@ -57,7 +57,7 @@ func TestPureDepsAvoidOSPackages(t *testing.T) {
 // every package it names.
 func goListDeps(t *testing.T, root string, env, pkgs []string) []string {
 	t.Helper()
-	cmd := exec.Command("go", append([]string{"list", "-deps"}, pkgs...)...)
+	cmd := exec.Command("go", append([]string{"list", "-deps"}, pkgs...)...) //nolint:gosec // the test's own package list
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.Output()
