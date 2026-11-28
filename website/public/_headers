@@ -7,7 +7,9 @@
 #
 # This file is a TEMPLATE, ported from Starboard's website. `pnpm build`
 # runs scripts/csp-postbuild.mjs after `astro build`, which replaces the two
-# placeholders on every Content-Security-Policy line in dist/_headers:
+# placeholders on the site's Content-Security-Policy line in dist/_headers
+# (the /app/* line is the app's own policy, and takes none of the site's
+# hashes):
 #   __CSP_SCRIPT_HASHES__  SHA-256 hashes of every inline <script> Starlight
 #                          emits (theme provider, sidebar state, search shortcut)
 #   __CSP_STYLE_HASHES__   SHA-256 hashes of any inline <style> (normally none;
@@ -56,7 +58,7 @@
 /app/*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' __CSP_SCRIPT_HASHES__; style-src 'self' __CSP_STYLE_HASHES__; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
 
 /*.wasm
   Content-Type: application/wasm

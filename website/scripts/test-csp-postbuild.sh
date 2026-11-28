@@ -219,22 +219,41 @@ fi
 
 echo "Checking the /app/* rule and the skipped PWA directory..."
 APP="$TMP/app-site"
+APP_CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'"
 mkdir -p "$APP/app"
 {
     echo "/*"
     echo "  Content-Security-Policy: $TEMPLATE_CSP"
     echo "/app/*"
-    echo "  Content-Security-Policy: $TEMPLATE_CSP; worker-src 'self'"
+    echo "  ! Content-Security-Policy"
+    echo "  Content-Security-Policy: $APP_CSP"
 } > "$APP/_headers"
 printf '<html><head><script>%s</script></head><body><p style="color:red">x</p></body></html>' "$SCRIPT_A" > "$APP/index.html"
 APP_PAGE='<html><head><script>window.app = 1;</script></head><body><p style="x:y">a</p></body></html>'
 printf '%s' "$APP_PAGE" > "$APP/app/index.html"
 if node "$POSTBUILD" --dist "$APP" > /dev/null 2>&1; then pass "postbuild renders a _headers with two CSP lines"; else fail "postbuild renders a _headers with two CSP lines"; fi
 assert_not_contains "no placeholder left on either line" "$APP/_headers" "__CSP_SCRIPT_HASHES__"
-assert_count "both CSP lines carry the site's script hash" "$APP/_headers" "$HASH_SCRIPT_A" 2
-assert_contains "the /app/* line keeps worker-src 'self'" "$APP/_headers" "; worker-src 'self'"
+assert_count "only the site's CSP line carries the site's script hash" "$APP/_headers" "$HASH_SCRIPT_A" 1
+assert_contains "the /app/* line is the app's own policy, verbatim" "$APP/_headers" "  Content-Security-Policy: $APP_CSP"
 assert_not_contains "a script only the PWA's page has is not hashed" "$APP/_headers" "$(printf '%s' 'window.app = 1;' | sha256_b64)"
 if [ "$(cat "$APP/app/index.html")" = "$APP_PAGE" ]; then pass "the PWA's page under app/ is not rewritten"; else fail "the PWA's page under app/ is not rewritten"; fi
+
+# The app's rule may not take the site's placeholders: they would add the
+# site's hashes to a policy that needs none.
+BADAPP="$TMP/bad-app"
+mkdir -p "$BADAPP/app"
+{
+    echo "/*"
+    echo "  Content-Security-Policy: $TEMPLATE_CSP"
+    echo "/app/*"
+    echo "  Content-Security-Policy: $TEMPLATE_CSP"
+} > "$BADAPP/_headers"
+echo '<html><head></head><body>x</body></html>' > "$BADAPP/index.html"
+if node "$POSTBUILD" --dist "$BADAPP" > /dev/null 2>&1; then
+    fail "placeholders on the /app/* line fail the build"
+else
+    pass "placeholders on the /app/* line fail the build"
+fi
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

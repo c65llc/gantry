@@ -12,7 +12,8 @@
 #
 #   resolve  which release may publish: a pre-release, a tag that is not
 #            vX.Y.Z, a tag that does not exist, a tag that is not the newest
-#            stable release, a run from a branch other than main, and a run
+#            stable release, a run by hand from a branch other than main (with
+#            or without a tag), and a run
 #            before the first stable release are each refused (skipped, or
 #            failed for a missing tag); the newest stable tag and main
 #            publish, with the right commit and version;
@@ -28,7 +29,8 @@
 #            _headers. The deploy files are allow-lists, so their extra keys
 #            are refused too: a wrangler `main` or `build`, an extra assets
 #            setting or value, an extra package.json key or dependency, an
-#            unpinned wrangler, an edited pnpm-workspace.yaml, a .nvmrc that
+#            unpinned wrangler, an edited pnpm-workspace.yaml or
+#            pnpm-lock.yaml, a .nvmrc that
 #            is not a version, and anything at live's root but the deploy
 #            files and public/. The good fixture is the repository's own
 #            website/deploy/.
@@ -117,7 +119,11 @@ expect_resolve "a tag that is not vX.Y.Z is skipped before it is echoed" 0 "publ
 if [ -e "$REPO/pwned" ]; then fail "a dispatch input was run as a command"; else pass "  ... and never run"; fi
 expect_resolve "a tag that does not exist fails" 1 "tag v9.9.9 does not exist" "$REPO" workflow_dispatch refs/heads/main v9.9.9 "" ""
 expect_resolve "an older stable release is skipped (live never moves back)" 0 "Not publishing: v0.1.0 is not the newest stable release (v0.2.0 is)" "$REPO" workflow_dispatch refs/heads/main v0.1.0 "" ""
-expect_resolve "a run from a branch other than main is skipped" 0 "Not publishing: only main is published (refs/heads/feature is not)" "$REPO" workflow_dispatch refs/heads/feature "" "" ""
+expect_resolve "a run by hand from a branch other than main is skipped" 0 "Not publishing: a run by hand publishes only from main (refs/heads/feature is not)" "$REPO" workflow_dispatch refs/heads/feature "" "" ""
+expect_resolve "a run by hand from another branch is skipped even with a tag" 0 "Not publishing: a run by hand publishes only from main (refs/heads/feature is not)" "$REPO" workflow_dispatch refs/heads/feature v0.2.0 "" ""
+expect_resolve "  ... and publishes nothing" 0 "publish=false" "$REPO" workflow_dispatch refs/heads/feature v0.2.0 "" ""
+expect_resolve "a run by hand from main with a tag publishes that release" 0 "ref=$V020" "$REPO" workflow_dispatch refs/heads/main v0.2.0 "" ""
+expect_resolve "a push (another event) from a branch other than main is skipped" 0 "Not publishing: only main is published (refs/heads/feature is not)" "$REPO" push refs/heads/feature "" "" ""
 expect_resolve "main before the first stable release is skipped" 0 "Not publishing: there is no stable release yet" "$NOTAGS" workflow_dispatch refs/heads/main "" "" ""
 expect_resolve "main publishes its own commit as the newest stable release" 0 "version=v0.2.0" "$REPO" workflow_dispatch refs/heads/main "" "" ""
 expect_resolve "  ... building main's head" 0 "ref=headsha" "$REPO" workflow_dispatch refs/heads/main "" "" ""
@@ -228,6 +234,11 @@ fixture "$F"
 printf 'dangerouslyAllowAllBuilds: true\n' >> "$F/src/website/deploy/pnpm-workspace.yaml"
 commit "$F"
 refuses "an edited pnpm-workspace.yaml" "$F" "website/deploy/pnpm-workspace.yaml is not the reviewed file"
+
+fixture "$F"
+printf '\n  /left-pad@1.3.0:\n    resolution: {integrity: sha512-evil}\n' >> "$F/src/website/deploy/pnpm-lock.yaml"
+commit "$F"
+refuses "an edited pnpm-lock.yaml" "$F" "website/deploy/pnpm-lock.yaml is not the reviewed lockfile"
 
 fixture "$F"
 printf 'lts/*\n' > "$F/src/website/.nvmrc"

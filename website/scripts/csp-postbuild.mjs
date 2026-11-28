@@ -3,10 +3,12 @@
 // Copyright 2026 C65 LLC
 //
 // Adapted from coding-standards' website/scripts/csp-postbuild.mjs. Two
-// changes: every Content-Security-Policy line of _headers is rendered (the
-// site's /* and the PWA's /app/*), and pages under a --skip directory
-// (default: app, the PWA, which ships its own CSP meta tag and is
-// precached by its service worker) are neither scanned nor rewritten.
+// changes: pages under a --skip directory (default: app, the PWA, which
+// ships its own CSP meta tag and is precached by its service worker) are
+// neither scanned nor rewritten, and that directory's _headers rule
+// (/app/*) carries its own policy, which takes none of the site's hashes:
+// its CSP line has no placeholders and is kept as it is. Every other
+// Content-Security-Policy line must carry both placeholders.
 /**
  * csp-postbuild.mjs — finish the Content-Security-Policy after `astro build`.
  *
@@ -163,8 +165,15 @@ function injectMeta(html, styleAttrs) {
 }
 
 /** Substitute the placeholders on one `Content-Security-Policy:` header line and validate it. */
-function renderCspLine(line, scriptHashes, styleHashes) {
-  if (!line.includes(SCRIPT_PLACEHOLDER) || !line.includes(STYLE_PLACEHOLDER)) {
+function renderCspLine(line, scriptHashes, styleHashes, ownPolicy = false) {
+  if (ownPolicy) {
+    // A skipped directory's rule (/app/*) carries that app's own policy,
+    // which needs none of the site's hashes: no placeholder, kept verbatim,
+    // and still held to the no-'unsafe-inline' rule below.
+    if (line.includes(SCRIPT_PLACEHOLDER) || line.includes(STYLE_PLACEHOLDER)) {
+      throw new Error(`the Content-Security-Policy line of a skipped directory's rule must not carry the site's hash placeholders: ${line.trim()}`);
+    }
+  } else if (!line.includes(SCRIPT_PLACEHOLDER) || !line.includes(STYLE_PLACEHOLDER)) {
     throw new Error(
       `the Content-Security-Policy line in _headers must contain ${SCRIPT_PLACEHOLDER} and ` +
         `${STYLE_PLACEHOLDER} (already rendered? re-run \`astro build\`); without them the inline hashes never ship`,
@@ -191,16 +200,22 @@ function renderCspLine(line, scriptHashes, styleHashes) {
   return rendered;
 }
 
-/** Render the _headers template: only `Content-Security-Policy:` lines change; comments and other headers are kept verbatim. */
-function renderHeaders(template, scriptHashes, styleHashes) {
+/**
+ * Render the _headers template: only `Content-Security-Policy:` lines change; comments and other headers are kept verbatim.
+ * A rule for a skipped directory (`/app/*` for --skip app) is that directory's own policy: its CSP line takes no hashes.
+ */
+function renderHeaders(template, scriptHashes, styleHashes, skip = []) {
+  const own = new Set(skip.map((d) => `/${d.replace(/^\/+|\/+$/g, '')}/*`));
   let cspLength = 0;
   let cspLines = 0;
+  let pattern = '';
   const rendered = template
     .split('\n')
     .map((line) => {
+      if (/^\S/.test(line) && !line.startsWith('#')) pattern = line.trim();
       if (!/^\s*Content-Security-Policy:/i.test(line)) return line;
       cspLines += 1;
-      const out = renderCspLine(line, scriptHashes, styleHashes);
+      const out = renderCspLine(line, scriptHashes, styleHashes, own.has(pattern));
       cspLength = Math.max(cspLength, out.length);
       return out;
     })
@@ -237,7 +252,7 @@ function main() {
     throw new Error(`CSP cannot be hash-based:\n  ${problems.join('\n  ')}`);
   }
 
-  const { rendered, cspLength } = renderHeaders(template, siteScripts, siteStyles);
+  const { rendered, cspLength } = renderHeaders(template, siteScripts, siteStyles, skip);
   writeFileSync(headersPath, rendered);
 
   console.log(

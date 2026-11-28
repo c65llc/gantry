@@ -127,7 +127,9 @@ Pages → `gantry` → Deployments.
 - **On pull requests**, `ci.yml`'s `changes` job decides whether the change
   touches anything the site is built from or checks against (`website/`,
   `docs/`, `examples/`, `web/`, `internal/`, `cmd/`, `core/`, `skills/`,
-  `LICENSE`, `Makefile`, `go.mod`/`go.sum`, `ci.yml` or `site.yml`). If so,
+  `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
+  `Makefile`, `go.mod`/`go.sum`, `ci.yml`, `site.yml`, `publish.yml` or
+  `scripts/test-publish-guards.sh`). If so,
   its `site` job runs [`site.yml`](../.github/workflows/site.yml): the build
   and every check `make site-test` runs (`site-check`, `check-links`, the
   CSP and link-checker tests, the unit tests, and Playwright with axe in
@@ -139,8 +141,8 @@ Pages → `gantry` → Deployments.
      and which version the site shows. It skips, with a notice, a
      pre-release (`v0.9.0-rc.1`), a tag that is not the newest stable
      release (a `v0.7.5` patch after `v0.8.0` does not take the site back),
-     a dispatch from a branch other than `main`, and anything before the
-     first stable release.
+     a run by hand from a branch other than `main`, with or without a tag,
+     and anything before the first stable release.
   2. `build` is `site.yml` with a read-only token. It uploads `website/dist`
      as an artifact only when every check passed.
   3. `publish`, the only job with `contents: write`, runs no project code
@@ -156,8 +158,8 @@ Pages → `gantry` → Deployments.
        Cloudflare runs or serves whatever they say: a `package.json` with a
        key beyond its seven (`scripts` above all: Cloudflare's install would
        run lifecycle scripts) or any dependency but the pinned wrangler; a
-       `pnpm-workspace.yaml` that is not byte for byte the reviewed file
-       (its SHA-256 is pinned in `publish.yml`); a `.nvmrc` that is not a
+       `pnpm-workspace.yaml` or `pnpm-lock.yaml` that is not byte for byte
+       the reviewed file (both SHA-256s are pinned in `publish.yml`); a `.nvmrc` that is not a
        Node version; a `wrangler.jsonc` with any key but `name`,
        `compatibility_date`, `routes`, `workers_dev` and `assets`
        (`directory`, `not_found_handling`, `html_handling`), so no `main`
@@ -184,13 +186,16 @@ Pages → `gantry` → Deployments.
   normal release. [`scripts/test-publish-guards.sh`](../scripts/test-publish-guards.sh)
   runs `resolve`'s and `publish`'s guards, cut from `publish.yml` as they
   stand, against fixture trees: each guard must refuse its bad fixture, and
-  the repository's own `website/deploy/` must pass. **Raising wrangler or
-  editing `website/deploy/pnpm-workspace.yaml` means updating the pins at
-  the top of `publish.yml`'s guards in the same pull request**; that test
-  fails until you do.
+  the repository's own `website/deploy/` must pass. **Raising wrangler
+  means updating both of its pins at the top of `publish.yml`'s guards in
+  the same pull request**: `wrangler_version` and `lockfile_sha256` (the
+  new `pnpm-lock.yaml`'s SHA-256); editing
+  `website/deploy/pnpm-workspace.yaml` means updating `workspace_sha256`.
+  That test fails until you do.
 
 Nothing else moves `live` but **Publish site** run by hand (Actions →
-Publish site → Run workflow, on `main`): with `tag` empty it publishes `main`
+Publish site → Run workflow, on `main`; from any other branch it is
+skipped, tag or not): with `tag` empty it publishes `main`
 under the newest stable release's version; with a tag, that release's
 commit, which must be the newest stable release.
 

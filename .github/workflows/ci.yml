@@ -164,7 +164,8 @@ jobs:
           retention-days: 14
 
   # Whether the website has to be rebuilt and checked: true when the change
-  # touches anything the site is built from or checks against. The rule IDs
+  # touches anything the site is built from or checks against, publish.yml
+  # and its guard test included (site.yml runs that test). The rule IDs
   # and summaries, the schemas and the docs links come from internal/ and
   # cmd/, so a new rule without its page, or a changed schema, fails the site
   # job (docs and binary never drift). A push with no usable "before" commit
@@ -194,7 +195,7 @@ jobs:
           fi
           files=$(git diff --name-only "$base" HEAD)
           printf '%s\n' "$files"
-          if printf '%s\n' "$files" | grep -Eq '^(website/|docs/|examples/|web/|internal/|cmd/|core/|skills/|LICENSE$|Makefile$|go\.(mod|sum)$|\.github/workflows/(ci|site)\.yml$)'; then
+          if printf '%s\n' "$files" | grep -Eq '^(website/|docs/|examples/|web/|internal/|cmd/|core/|skills/|LICENSE$|Makefile$|go\.(mod|sum)$|CONTRIBUTING\.md$|SECURITY\.md$|CODE_OF_CONDUCT\.md$|scripts/test-publish-guards\.sh$|\.github/workflows/(ci|site|publish)\.yml$)'; then
             echo "site=true" >> "$GITHUB_OUTPUT"
           else
             echo "site=false" >> "$GITHUB_OUTPUT"

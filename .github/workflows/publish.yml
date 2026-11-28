@@ -21,8 +21,9 @@
 #   resolve  (read-only) decides whether to publish, which commit to build and
 #            which version the site shows; it skips, with a notice, a
 #            pre-release, a release that is not the highest stable one (so
-#            `live` never moves back to an older series), a run from a branch
-#            other than main, and anything before the first stable release;
+#            `live` never moves back to an older series), a run by hand
+#            (workflow_dispatch) from a branch other than main, with or
+#            without a tag, and anything before the first stable release;
 #   build    site.yml, the same build and checks as CI (site-check, links,
 #            CSP tests, Playwright and axe), which uploads website/dist as an
 #            artifact only when all of them pass; read-only token;
@@ -36,8 +37,8 @@
 #            regular file) or missing one of them, or a missing .nvmrc; and
 #            every deploy file is an ALLOW-list: a package.json with any key
 #            but its seven, a `scripts` key, or any dependency but the pinned
-#            wrangler; a pnpm-workspace.yaml that is not byte for byte the
-#            reviewed one; a wrangler.jsonc with any key but name,
+#            wrangler; a pnpm-workspace.yaml or pnpm-lock.yaml that is not
+#            byte for byte the reviewed one (both pinned by SHA-256); a wrangler.jsonc with any key but name,
 #            compatibility_date, routes, workers_dev and assets (directory,
 #            not_found_handling, html_handling), each at its required value:
 #            the `gantry` Worker, the custom domain gantry.c65llc.com alone,
@@ -65,8 +66,9 @@
 #     `tag`) once the release is published, because a release published with
 #     the GITHUB_TOKEN raises no `release` event; `release: published` covers
 #     a release published any other way. Both build the TAGGED commit.
-#   - workflow_dispatch from main: builds main, showing the newest stable
-#     release's version, or, given `tag`, that release's commit.
+#   - workflow_dispatch from main (from any other branch it is skipped):
+#     builds main, showing the newest stable release's version, or, given
+#     `tag`, that release's commit.
 # Actions are pinned to a full commit SHA; wrangler and its dependencies by
 # website/deploy/pnpm-lock.yaml.
 name: Publish site
@@ -128,6 +130,12 @@ jobs:
           if [ -z "$tag" ] && [ "$EVENT" = release ]; then
             if [ "$PRERELEASE" = true ]; then skip "the release is a pre-release"; fi
             tag="$RELEASE_TAG"
+          fi
+          # A run by hand publishes only from main, with or without a tag
+          # (the workflow, and so its guards, is main's). release.yml's call
+          # runs on the tag's ref, so the check is keyed on the event.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            skip "a run by hand publishes only from main ($REF is not)"
           fi
           if [ -n "$tag" ]; then
             # Validated before it is ever echoed: a dispatch input is free text.
@@ -241,12 +249,14 @@ jobs:
           # serves whatever they say (a `main` script, a `build` command, a
           # lifecycle script, a dependency), so a key nobody expected fails
           # the publish rather than reaching Cloudflare. jq only parses the
-          # files; it runs nothing from them. Raising wrangler, or editing
+          # files; it runs nothing from them. Raising wrangler (which changes
+          # package.json and pnpm-lock.yaml), or editing
           # website/deploy/pnpm-workspace.yaml, changes the pins just below
           # in the same pull request (scripts/test-publish-guards.sh checks
           # the repository's own website/deploy/ passes them).
           wrangler_version='4.167.0'
           workspace_sha256='3926485bdced9b960a9aa75ca32b17641e11627be85194b197b771fc48a3664d'
+          lockfile_sha256='d8fa7056d9fbc3df22129275b300f0e1898742e85f36891214be2051024281a5'
 
           # package.json: Cloudflare's install runs its lifecycle scripts with
           # the Workers Builds token, and installs what it names. Exactly
@@ -263,6 +273,10 @@ jobs:
           # install scripts), byte for byte the reviewed file.
           [ "$(sha256sum site/pnpm-workspace.yaml | cut -d' ' -f1)" = "$workspace_sha256" ] \
             || fail "website/deploy/pnpm-workspace.yaml is not the reviewed file (sha256 $workspace_sha256); refusing to publish"
+          # pnpm-lock.yaml: every package Cloudflare installs, and its
+          # integrity hash, byte for byte the reviewed lockfile.
+          [ "$(sha256sum site/pnpm-lock.yaml | cut -d' ' -f1)" = "$lockfile_sha256" ] \
+            || fail "website/deploy/pnpm-lock.yaml is not the reviewed lockfile (sha256 $lockfile_sha256); refusing to publish"
           # .nvmrc: a Node version, nothing else.
           grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' site/.nvmrc \
             || fail "website/.nvmrc is not a Node version (X.Y.Z); refusing to publish"
