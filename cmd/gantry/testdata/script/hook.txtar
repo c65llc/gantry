@@ -1,0 +1,51 @@
+# hook claude-code lints the Gantry file a Claude Code edit named: it is
+# silent on a clean file or an unrelated one, and exits 2 with the findings
+# on an error in the edited file.
+exec gantry init
+exec gantry generate
+exec gantry lint
+stdout '^0 errors, 0 warnings, '
+exec gantry new ruling tabs --noun Tabs
+exec gantry generate
+
+# A proposed stub is clean.
+stdin proposed.json
+exec gantry hook claude-code
+! stdout .
+! stderr .
+
+# A ruled ruling with blank cells is an error in the edited file.
+cp ruled.md docs/design/rulings/tabs.md
+stdin proposed.json
+exits 2 gantry hook claude-code
+! stdout .
+stderr 'ruling-cell-blank'
+stderr 'docs/design/rulings/tabs.md'
+
+# A file that is not a Gantry file, or no file at all, is not checked.
+stdin other.json
+exec gantry hook claude-code
+! stdout .
+! stderr .
+stdin none.json
+exec gantry hook claude-code
+! stderr .
+
+-- proposed.json --
+{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/design/rulings/tabs.md"}}
+-- other.json --
+{"tool_input":{"file_path":"src/app.go"}}
+-- none.json --
+{"tool_input":{}}
+-- ruled.md --
+---
+id: tabs
+noun: Tabs
+status: ruled
+owner: split
+cells:
+  web: ""
+  ios: ""
+  android: ""
+assertions: []
+---

@@ -4,10 +4,12 @@
 package osfs
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -323,4 +325,111 @@ func TestFindRootStatError(t *testing.T) {
 	_, err = FindRoot(filepath.Join(base, "missing"))
 	require.ErrorIs(t, err, fs.ErrNotExist, "a missing start is an error, not ErrNoProject")
 	require.NotErrorIs(t, err, project.ErrNoProject)
+}
+
+func TestProjectFile(t *testing.T) {
+	base := t.TempDir()
+	proj := filepath.Join(base, "proj")
+	require.NoError(t, os.MkdirAll(filepath.Join(proj, "docs", "design"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(proj, "gantry.yaml"), []byte("version: 1\n"), 0o600))
+	other := filepath.Join(base, "other")
+	require.NoError(t, os.MkdirAll(other, 0o750))
+	wantRoot, err := FindRoot(proj)
+	require.NoError(t, err)
+
+	root, rel, ok := ProjectFile(other, filepath.Join(proj, "docs", "design", "a.md"))
+	assert.True(t, ok)
+	assert.Equal(t, wantRoot, root)
+	assert.Equal(t, "docs/design/a.md", rel)
+
+	root, rel, ok = ProjectFile(proj, "docs/design/a.md")
+	assert.True(t, ok)
+	assert.Equal(t, wantRoot, root)
+	assert.Equal(t, "docs/design/a.md", rel)
+
+	// A file whose directory is gone falls back to cwd's project.
+	_, rel, ok = ProjectFile(proj, "gone/x.md")
+	assert.True(t, ok)
+	assert.Equal(t, "gone/x.md", rel)
+
+	_, _, ok = ProjectFile(other, filepath.Join(other, "x.md"))
+	assert.False(t, ok, "no project")
+
+	_, _, ok = ProjectFile(proj, ".")
+	assert.False(t, ok, "the root itself is not a file in it")
+
+	_, _, ok = ProjectFile(proj, filepath.Join(base, "missing", "x.md"))
+	assert.False(t, ok, "cwd's project does not hold a file elsewhere")
+}
+
+func TestProjectFileThroughSymlink(t *testing.T) {
+	base := t.TempDir()
+	proj := filepath.Join(base, "proj")
+	require.NoError(t, os.MkdirAll(proj, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(proj, "gantry.yaml"), []byte("version: 1\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(proj, "a.md"), []byte("a\n"), 0o600))
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(proj, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	_, rel, ok := ProjectFile(base, filepath.Join(link, "a.md"))
+	assert.True(t, ok)
+	assert.Equal(t, "a.md", rel)
+
+	r, err := FindRoot(proj)
+	require.NoError(t, err)
+	rel, ok = within(r, filepath.Join(link, "a.md"))
+	assert.True(t, ok)
+	assert.Equal(t, "a.md", rel)
+	_, ok = within(r, filepath.Join(link, "nope.md"))
+	assert.False(t, ok, "a missing file cannot be resolved")
+	_, ok = within(filepath.Join(base, "nope"), filepath.Join(link, "a.md"))
+	assert.False(t, ok, "a missing root cannot be resolved")
+}
+
+// TestWithinFoldsCaseOnCaseInsensitiveSystems: where case folds, a root and a
+// file that differ only in case are the same directory.
+func TestWithinFoldsCaseOnCaseInsensitiveSystems(t *testing.T) {
+	assert.Equal(t, runtime.GOOS == "windows" || runtime.GOOS == "darwin", foldCase)
+	t.Cleanup(func(old bool) func() { return func() { foldCase = old } }(foldCase))
+
+	root := filepath.Join(t.TempDir(), "Proj")
+	file := filepath.Join(strings.ToLower(root), "Flows", "a.md")
+	for _, fold := range []bool{true, false} {
+		foldCase = fold
+		rel, ok := within(root, file)
+		// filepath.Rel itself ignores case on Windows.
+		want := fold || runtime.GOOS == "windows"
+		assert.Equal(t, want, ok, "fold %v", fold)
+		if want {
+			assert.Equal(t, "Flows/a.md", rel)
+		}
+	}
+
+	foldCase = true
+	for name, tc := range map[string]struct{ root, file string }{
+		"the root itself":         {root, strings.ToUpper(root)},
+		"a sibling with a prefix": {root, strings.ToLower(root) + "x" + string(filepath.Separator) + "a.md"},
+		"outside":                 {root, filepath.Join(filepath.Dir(root), "a.md")},
+	} {
+		_, ok := within(tc.root, tc.file)
+		assert.False(t, ok, name)
+	}
+	top := filepath.VolumeName(file) + string(filepath.Separator)
+	rel, ok := within(top, strings.ToUpper(file))
+	assert.True(t, ok)
+	assert.Equal(t, filepath.ToSlash(strings.ToUpper(file)[len(top):]), rel)
+}
+
+// TestAbsFailure: filepath.Abs fails only when the working directory cannot
+// be read, which a test cannot arrange; abs stands in for it.
+func TestAbsFailure(t *testing.T) {
+	t.Cleanup(func(old func(string) (string, error)) func() { return func() { abs = old } }(abs))
+	errGone := errors.New("working directory is gone")
+	abs = func(string) (string, error) { return "", errGone }
+	dir := t.TempDir()
+	_, err := FindRoot(dir)
+	assert.ErrorIs(t, err, errGone)
+	_, _, ok := ProjectFile(dir, "a.md")
+	assert.False(t, ok)
 }

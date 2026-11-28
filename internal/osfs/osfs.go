@@ -147,7 +147,7 @@ func FindRoot(start string) (string, error) {
 	if !fi.IsDir() {
 		return "", fmt.Errorf("%s is not a directory", start)
 	}
-	dir, err := filepath.Abs(start)
+	dir, err := abs(start)
 	if err != nil {
 		return "", err
 	}
@@ -165,4 +165,74 @@ func FindRoot(start string) (string, error) {
 		}
 		dir = parent
 	}
+}
+
+// abs is filepath.Abs. It fails only when the working directory cannot be
+// read, which tests cannot arrange, so they replace it.
+var abs = filepath.Abs
+
+// ProjectFile finds the Gantry project holding file, a path an agent's hook
+// reported: absolute, or relative to cwd. The project is the one holding
+// file's directory, else the one holding cwd. It returns the project root and
+// file's slash path relative to it; ok is false when there is no such project
+// or file is not inside it. Symbolic links are resolved when the plain paths
+// do not match.
+func ProjectFile(cwd, file string) (root, rel string, ok bool) {
+	file = filepath.FromSlash(file)
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(cwd, file)
+	}
+	file, err := abs(file)
+	if err != nil {
+		return "", "", false
+	}
+	if root, err = FindRoot(filepath.Dir(file)); err != nil {
+		if root, err = FindRoot(cwd); err != nil {
+			return "", "", false
+		}
+	}
+	rel, ok = within(root, file)
+	return root, rel, ok
+}
+
+// foldCase is whether paths that differ only in case name the same file, as
+// they do by default on Windows and macOS.
+var foldCase = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+
+// within returns file's slash path relative to root, and whether it lies
+// inside root. Where foldCase is set, root and file may differ in case.
+// Symbolic links in either are resolved when the plain paths do not match.
+func within(root, file string) (string, bool) {
+	if rel, ok := inside(root, file); ok {
+		return rel, true
+	}
+	r, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false
+	}
+	f, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return "", false
+	}
+	return inside(r, f)
+}
+
+// inside is within without resolving symbolic links.
+func inside(root, file string) (string, bool) {
+	rel, err := filepath.Rel(root, file)
+	rel = filepath.ToSlash(rel)
+	if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, "../") {
+		return rel, true
+	}
+	if !foldCase {
+		return "", false
+	}
+	root, file = filepath.Clean(root), filepath.Clean(file)
+	if !strings.HasSuffix(root, string(filepath.Separator)) {
+		root += string(filepath.Separator)
+	}
+	if len(file) <= len(root) || !strings.EqualFold(file[:len(root)], root) {
+		return "", false
+	}
+	return filepath.ToSlash(file[len(root):]), true
 }
