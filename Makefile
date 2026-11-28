@@ -10,13 +10,13 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint fmt-check tidy-check spdx build examples-check
+.PHONY: help ci test cover lint wasm-vet wasm fmt-check tidy-check spdx build examples-check
 
 help: ## Show this help message
 	@echo "Available targets:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
-ci: fmt-check spdx lint test cover tidy-check examples-check ## The Go gate; mirrors ci.yml's test and lint jobs
+ci: fmt-check spdx lint wasm-vet test cover tidy-check examples-check ## The Go gate; mirrors ci.yml's test and lint jobs
 
 test: ## Run every test with the race detector and write coverage.out
 	go test -race -coverprofile=$(COVERPROFILE) ./...
@@ -87,3 +87,17 @@ examples-check: build ## Lint --strict and generate --check every project under 
 		./bin/gantry --dir "$$d" lint --strict > /dev/null || { ./bin/gantry --dir "$$d" lint --strict; exit 1; }; \
 		./bin/gantry --dir "$$d" generate --check; \
 	done
+
+WASM_DIST := web/core/dist
+
+# The js/wasm entry point builds only for GOOS=js, so the plain `go vet`
+# in golangci-lint never sees it.
+wasm-vet: ## go vet the WebAssembly entry point for GOOS=js GOARCH=wasm
+	GOOS=js GOARCH=wasm go vet ./cmd/gantry-wasm/...
+
+# wasm_exec.js is the JavaScript half of Go's js/wasm ABI, so it is copied
+# from the very toolchain that builds gantry.wasm, never vendored.
+wasm: ## Build web/core/dist/gantry.wasm and copy the matching wasm_exec.js
+	@mkdir -p $(WASM_DIST)
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o $(WASM_DIST)/gantry.wasm ./cmd/gantry-wasm
+	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" $(WASM_DIST)/wasm_exec.js

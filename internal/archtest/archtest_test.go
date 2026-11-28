@@ -31,18 +31,26 @@ var allowed = []string{"osfs", "hostexec"}
 // not touch the OS either.
 var coreDir = filepath.Join("..", "..", "core")
 
+// wasmDir is the WebAssembly command, which runs in a browser: it has no
+// OS to touch.
+var wasmDir = filepath.Join("..", "..", "cmd", "gantry-wasm")
+
 // TestNoOSImports fails if any non-test Go file under internal/, other than
-// the allowlisted packages, or under core/ imports os or os/exec.
+// the allowlisted packages, or under core/ or cmd/gantry-wasm/ imports os or
+// os/exec. Build tags are ignored, so the js/wasm-only main is checked.
 func TestNoOSImports(t *testing.T) {
-	for _, dir := range []string{"..", coreDir} {
+	for _, dir := range []string{"..", coreDir, wasmDir} {
 		checkNoOSImports(t, dir)
 	}
 }
 
 // TestCoreDirExists guards the walk above against passing vacuously if
-// core/ is ever moved.
+// core/ or cmd/gantry-wasm/ is ever moved.
 func TestCoreDirExists(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(coreDir, "core.go")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(wasmDir, "main.go")); err != nil {
 		t.Fatal(err)
 	}
 }
