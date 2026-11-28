@@ -458,6 +458,13 @@ a.pill--ok:hover {
   color: var(--color-muted);
 }
 
+/* An outside link in the desktop app, which may not leave the app: text naming its URL. */
+.external-link__url {
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 /* --- project views ------------------------------------------------------ */
 
 .view {

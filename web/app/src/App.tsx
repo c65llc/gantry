@@ -10,6 +10,7 @@ import type { ComponentType } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { OpenHeader, ProjectHeader } from "./components/AppHeader.tsx";
+import { ExternalLink } from "./components/ExternalLink.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
@@ -39,8 +40,8 @@ const views: Record<ProjectRoute, ComponentType<{ route: Route }>> = {
 function Footer() {
   return (
     <footer class="app-footer">
-      <a href="https://gantry.c65llc.com">Docs</a>
-      <a href="https://github.com/c65llc/gantry">Source (AGPL-3.0)</a>
+      <ExternalLink href="https://gantry.c65llc.com">Docs</ExternalLink>
+      <ExternalLink href="https://github.com/c65llc/gantry">Source (AGPL-3.0)</ExternalLink>
       <span>No account, no server, no telemetry.</span>
     </footer>
   );

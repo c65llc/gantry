@@ -19,6 +19,7 @@ mod confine;
 mod fsops;
 mod git;
 mod intake;
+mod navigate;
 mod recents;
 mod tray;
 mod watch;
@@ -889,6 +890,7 @@ fn main() {
     context.set_assets(Box::new(PwaAssets { inner }));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(navigate::plugin())
         .setup(|app| {
             app.manage(Desktop::new(recents::recents_file()));
             app.manage(IntakeQueue::start());
