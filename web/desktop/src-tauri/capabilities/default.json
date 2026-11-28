@@ -16,6 +16,7 @@
     "allow-stat",
     "allow-write",
     "allow-git-head",
-    "allow-refresh"
+    "allow-refresh",
+    "allow-set-watch-folder"
   ]
 }

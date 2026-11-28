@@ -14,9 +14,11 @@ import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Host, ScopeFn } from "./host/host.ts";
 import { createMemoryHost } from "./host/memory.ts";
 import { DELETED_LIST, fromDirectoryInput, fromDrop, ReadonlyHost } from "./host/readonly.ts";
-import type { TauriHost } from "./host/tauri.ts";
+import type { Bridge, TauriHost } from "./host/tauri.ts";
 import { inTauri } from "./host/tauri-messages.ts";
 import type { RecentCheckout } from "./host/tauri-messages.ts";
+import { addIntake } from "./model/ingest.ts";
+import type { Intake } from "./model/ingest.ts";
 import { navigate } from "./router.ts";
 import { createState } from "./state.ts";
 
@@ -75,28 +77,63 @@ export const desktop = inTauri();
 
 const tauriHost = () => import("./host/tauri.ts");
 
-// The open desktop project's files-changed subscription, stopped when
-// another project is opened.
+/**
+ * The files the desktop app brought in for a capture (dropped onto the
+ * window, or settled in the project's watch folder) that the Ingest prompt
+ * holds until they are recorded or cancelled; null when it holds none.
+ */
+export const intake = signal<Intake | null>(null);
+
+// The open desktop project's files-changed and capture subscriptions,
+// stopped when another project is opened.
 let unfollow: (() => void) | undefined;
 
-/** openDesktop opens the folder make gives (null: the dialog was cancelled) and follows its files-changed events. */
-function openDesktop(make: (m: Awaited<ReturnType<typeof tauriHost>>) => Promise<TauriHost | null>): Promise<void> {
+/**
+ * openDesktop opens the folder make gives (null: the dialog was
+ * cancelled), on Tauri's own bridge or the one given (the e2e hook's), and
+ * follows its files-changed events and the captures brought in for it.
+ */
+function openDesktop(make: (m: Awaited<ReturnType<typeof tauriHost>>, bridge: Bridge) => Promise<TauriHost | null>, given?: Bridge): Promise<void> {
   return openWith(async () => {
     const m = await tauriHost();
-    const host = await make(m);
+    const bridge = given ?? m.tauriBridge();
+    const host = await make(m, bridge);
     if (host === null) throw new DOMException("The folder dialog was cancelled.", "AbortError");
     unfollow?.();
     unfollow = undefined;
-    unfollow = await m.followChanges(host, app);
+    intake.value = null;
+    const stopChanges = await m.followChanges(host, app);
+    const stopCaptures = await host.onCaptures((more) => {
+      if (app.host.value === host) intake.value = addIntake(intake.value, more);
+    });
+    unfollow = () => {
+      stopChanges();
+      stopCaptures();
+    };
     return host;
   });
 }
 
 /** openDesktopFolder asks for a folder through the native dialog. */
-export const openDesktopFolder = () => openDesktop((m) => m.openDialog(m.tauriBridge(), { core: getCore() }));
+export const openDesktopFolder = () => openDesktop((m, bridge) => m.openDialog(bridge, { core: getCore() }));
 
 /** openDesktopRecent reopens a recent checkout by the path desktopRecents gave. */
-export const openDesktopRecent = (path: string) => openDesktop((m) => m.openRecentCheckout(m.tauriBridge(), path, { core: getCore() }));
+export const openDesktopRecent = (path: string) => openDesktop((m, bridge) => m.openRecentCheckout(bridge, path, { core: getCore() }));
+
+/** openDesktopOn opens the folder bridge's dialog gives: the e2e hook's way into the desktop path, over a stand-in for Rust. */
+export const openDesktopOn = (bridge: Bridge) => openDesktop((m) => m.openDialog(bridge, { core: getCore() }), bridge);
+
+/** chooseWatchFolder asks, through the native dialog, for the folder the open desktop project's captures arrive in. */
+export async function chooseWatchFolder(): Promise<void> {
+  const host = app.host.value;
+  if (host?.kind !== "tauri") return;
+  try {
+    const set = await (host as TauriHost).setWatchFolder();
+    if (set) app.notices.value = `Watching ${set.name} for captures: each file saved there is offered for recording.`;
+  } catch (err) {
+    app.notices.value = describe(err);
+  }
+}
 
 /** desktopRecents is the desktop app's recent checkouts, newest first. */
 export const desktopRecents = async (): Promise<RecentCheckout[]> => {

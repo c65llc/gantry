@@ -17,8 +17,9 @@
 // state once it has moved on.
 
 import { batch, signal } from "@preact/signals";
-import type { EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
+import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
+import { DEFAULT_CONTENT, manifestPath } from "./host/host.ts";
 import type { Host, Stamp } from "./host/host.ts";
 
 /** The part of core the state calls. */
@@ -494,6 +495,50 @@ export function createState(core: StateCore) {
     return (await edit(ops)).outcome;
   }
 
+  /**
+   * capture records inputs as evidence frames, with options, through the
+   * host's own core.capture, once any save in progress is done. Like an
+   * edit it never writes over a newer file: if the evidence manifest moved
+   * on disk since it was read, the project is reloaded and nothing is
+   * written (reloaded). Otherwise the manifest and the new blobs are
+   * written, and the project is read afresh, so the new frames and their
+   * blobs are what the app shows. It gives the outcome, and core's result
+   * (the frames and warnings to show) when it wrote. A write that fails
+   * rejects, and the next capture computes afresh; so does core refusing
+   * the inputs or options. Only a host with capture takes one.
+   */
+  function capture(inputs: CaptureInput[], options: CaptureOptions): Promise<{ outcome: EditOutcome; result: CaptureResult | null }> {
+    const h = host.value;
+    if (!h?.capture) return Promise.reject(new Error("Captures are recorded in the desktop app; this folder is open in the browser."));
+    const record = h.capture.bind(h);
+    const gen = generation;
+    return serial(async () => {
+      if (gen !== generation) return { outcome: movedOn(h), result: null };
+      if (Object.keys(unsaved).length > 0) {
+        throw new Error("A change waits to be saved: Save again, in the notice, first, then record the capture.");
+      }
+      const manifest = manifestPath(model.value?.config.content ?? DEFAULT_CONTENT);
+      const changed = await changedOnDisk(h, [manifest], gen);
+      if (gen !== generation) return { outcome: movedOn(h), result: null };
+      if (changed) {
+        await reloadNow();
+        return { outcome: "reloaded", result: null };
+      }
+      const result = await record(inputs, options);
+      if (gen !== generation) return { outcome: movedOn(h), result: null };
+      try {
+        await h.write(result.files, result.blobs);
+      } catch (err) {
+        // Part of it may be on disk: the manifest is checked by its text next time.
+        if (gen === generation && Object.hasOwn(result.files, manifest)) unverified.set(manifest, result.files[manifest] ?? null);
+        throw err;
+      }
+      // Read afresh, the new frames and their blobs come in as any file does.
+      if (gen === generation && host.value === h) await load(h, ++generation);
+      return { outcome: "saved", result };
+    });
+  }
+
   /** retrySave writes the changes a failed save kept. */
   function retrySave(): Promise<EditOutcome> {
     const h = host.value;
@@ -569,6 +614,7 @@ export function createState(core: StateCore) {
     warm,
     edit,
     apply,
+    capture,
     blobURL,
     retrySave,
     checkDisk,

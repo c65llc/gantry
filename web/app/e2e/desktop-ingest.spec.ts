@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Captures dropped onto the desktop app's window, recorded through the
+// Ingest prompt. The PWA runs its desktop path here in a plain browser:
+// the real tauri host, its guards and core.capture, over the e2e hook's
+// stand-in for the Rust side (src/e2e-tauri.ts), which sends the
+// capture-dropped event a drop makes. Two PNGs, built here, are dropped
+// with a folder Rust refused; the manifest and blobs the app writes equal
+// what `gantry evidence add` writes for the same inputs
+// (test/fixtures/capture-golden-pngs.json, from internal/cli's
+// TestAppCaptureGolden).
+
+import { readFileSync } from "node:fs";
+
+import type { Page } from "@playwright/test";
+
+import { cspViolations, lintPill } from "./helpers.ts";
+import { referenceSlice } from "./fixtures/reference-slice.ts";
+import { storedPng } from "./fixtures/png.ts";
+import { expect, test } from "./test.ts";
+
+interface Golden {
+  inputs: { name: string; data: string }[];
+  options: { platform: string; appearance: string; pass: string; device: string; app: string; note: string };
+  head: { commit: string };
+  manifest: string;
+  want: string;
+  blobs: Record<string, string>;
+  frames: string[];
+  warnings: string[];
+}
+
+const golden = JSON.parse(readFileSync(new URL("../test/fixtures/capture-golden-pngs.json", import.meta.url), "utf8")) as Golden;
+
+/** The warning the desktop app adds to every capture, as it runs no git (host/tauri.ts). */
+const DIRTY_UNCHECKED = "uncommitted changes were not checked: the desktop app does not run git";
+
+interface DesktopHook {
+  openDesktop(files: Record<string, string>, name: string, commit: string): Promise<void>;
+  desktopEmit(event: string, payload: unknown): void;
+  desktopWrites(): { files: Record<string, string>; blobs: Record<string, string> } | null;
+}
+
+type HookWindow = { __gantryE2E: DesktopHook };
+
+async function openDesktop(page: Page): Promise<void> {
+  await page.waitForFunction(() => "__gantryE2E" in globalThis);
+  await page.evaluate(
+    ([files, commit]) => (globalThis as unknown as HookWindow).__gantryE2E.openDesktop(files, "reference-slice", commit),
+    [referenceSlice(), golden.head.commit] as const,
+  );
+}
+
+const emit = (page: Page, event: string, payload: unknown) =>
+  page.evaluate(([e, p]) => (globalThis as unknown as HookWindow).__gantryE2E.desktopEmit(e, p), [event, payload] as const);
+
+const writes = (page: Page) => page.evaluate(() => (globalThis as unknown as HookWindow).__gantryE2E.desktopWrites());
+
+const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+
+test("two dropped PNGs are recorded as gantry evidence add records them, and a dropped folder is refused", async ({ page }) => {
+  const csp = cspViolations(page);
+  // The two PNGs, built here, are the golden's inputs.
+  const pngs = [
+    { name: "Sidebar.png", base64: b64(storedPng(3, 2, 0x40)) },
+    { name: "Toolbar Overflow.png", base64: b64(storedPng(4, 3, 0xc0)) },
+  ];
+  expect(pngs.map((p) => ({ name: p.name, data: p.base64 }))).toEqual(golden.inputs);
+
+  await page.goto("./");
+  await openDesktop(page);
+  await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Watch folder…" })).toBeVisible();
+
+  await emit(page, "capture-dropped", {
+    files: pngs,
+    refused: [{ name: "screenshots", reason: "is a folder; Gantry records files, so drop the files in it instead" }],
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Record captures" });
+  await expect(dialog).toBeVisible();
+  const files = dialog.getByRole("list", { name: "2 files" });
+  await expect(files.getByRole("listitem")).toHaveText(["Sidebar.png 76 bytes", "Toolbar Overflow.png 83 bytes"]);
+  await expect(dialog.getByRole("list", { name: "Not taken" }).getByRole("listitem")).toHaveText([
+    "screenshots is a folder; Gantry records files, so drop the files in it instead.",
+  ]);
+
+  const o = golden.options;
+  await dialog.getByLabel("Platform").selectOption(o.platform);
+  await dialog.getByLabel("Appearance").selectOption(o.appearance);
+  await dialog.getByLabel("Pass").selectOption(o.pass);
+  await dialog.getByLabel("Device").fill(o.device);
+  await dialog.getByLabel("App", { exact: true }).fill(o.app);
+  await dialog.getByLabel("Note").fill(o.note);
+  await dialog.getByRole("button", { name: "Record 2 captures" }).click();
+
+  await expect(dialog.getByRole("heading", { name: `Recorded 2 frames: ${golden.frames.join(", ")}.` })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("list", { name: "New frames" }).getByRole("listitem")).toHaveText(golden.frames);
+  await expect(dialog.getByRole("list", { name: "Warnings" }).getByRole("listitem")).toHaveText([...golden.warnings, DIRTY_UNCHECKED]);
+
+  // Byte for byte what the CLI writes: the manifest text, and the blobs.
+  const written = await writes(page);
+  expect(written?.files).toEqual({ [golden.manifest]: golden.want });
+  expect(written?.blobs).toEqual(golden.blobs);
+
+  // Done: the prompt shuts, and the project, read afresh, holds the frames.
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(lintPill(page, /0 errors/)).toBeVisible({ timeout: 30_000 });
+  expect(csp).toEqual([]);
+});
+
+test("Cancel drops the files, and the next drop starts afresh", async ({ page }) => {
+  await page.goto("./");
+  await openDesktop(page);
+  await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
+  await emit(page, "capture-dropped", { files: [{ name: "one.png", base64: b64(storedPng(1, 1, 0)) }], refused: [] });
+  const dialog = page.getByRole("dialog", { name: "Record captures" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await writes(page))?.files).toEqual({});
+
+  // A file settled in the watch folder, then a second drop: only those two.
+  await emit(page, "capture-ready", { rootId: 0, name: "two.png", base64: b64(storedPng(2, 2, 0)) });
+  await expect(dialog.getByRole("list", { name: "1 file" }).getByRole("listitem")).toHaveText(["two.png 74 bytes"]);
+  await emit(page, "capture-dropped", { files: [{ name: "three.png", base64: b64(storedPng(1, 2, 0)) }], refused: [] });
+  await expect(dialog.getByRole("list", { name: "2 files" }).getByRole("listitem")).toHaveText([/^two\.png/, /^three\.png/]);
+  // Another root's watch folder, and a payload naming a path, are ignored.
+  await emit(page, "capture-ready", { rootId: 5, name: "other.png", base64: b64(storedPng(1, 1, 0)) });
+  await emit(page, "capture-dropped", { files: [{ name: "/Users/x/evil.png", base64: "AAAA" }], refused: [] });
+  await expect(dialog.getByRole("list", { name: "2 files" }).getByRole("listitem")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+});

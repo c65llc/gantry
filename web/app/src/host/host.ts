@@ -9,7 +9,7 @@
 // and memory (tests and the bundled example); vscode (VS Code's panel) and
 // tauri (the desktop app) are the shells' own.
 
-import type { EditOp, EditResult, Files } from "@c65llc/gantry-core";
+import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files } from "@c65llc/gantry-core";
 
 // selectFiles, the two-step read every host shares, lives in core so the
 // VS Code extension reads a project exactly as the app does.
@@ -65,9 +65,10 @@ export interface Host {
   /**
    * Writes each file; a null value deletes it. Deleting anything outside
    * <content>/generated/ is refused with DeletionRefusedError, and nothing
-   * of that call is written.
+   * of that call is written. blobs (base64, by path) are binary files to
+   * write as well, which only a host with capture takes: a capture's result.
    */
-  write(changes: Record<string, string | null>): Promise<void>;
+  write(changes: Record<string, string | null>, blobs?: Record<string, string>): Promise<void>;
   /**
    * The paths the last readAll gave only in part (the evidence heads),
    * which the app never writes and so need no stamp; absent when every
@@ -85,6 +86,13 @@ export interface Host {
    * change core made. Absent on a host that writes whatever it is given.
    */
   edit?(files: Files, ops: EditOp[]): Promise<EditResult>;
+  /**
+   * core.capture of inputs as this host will write its result (on its own
+   * read, stamped with the commit it reads), so that write takes its files
+   * and blobs. Absent on a host that records no captures: only the desktop
+   * app's does.
+   */
+  capture?(inputs: CaptureInput[], options: CaptureOptions): Promise<CaptureResult>;
   /**
    * Asks the host to have the app check the files on disk (the desktop
    * app emits files-changed); absent where the app checks them itself.

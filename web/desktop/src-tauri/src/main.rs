@@ -8,19 +8,24 @@
 //! added only through the folder dialog (open_dialog) or a recent checkout
 //! (open_recent), and every path goes through confine. All ledger logic
 //! stays in the wasm core in the page; Rust does file I/O and nothing else,
-//! and runs no process (git.rs reads the commit from files).
+//! and runs no process (git.rs reads the commit from files). Captures come
+//! in from outside the roots only as the user brings them: dropped onto the
+//! window (intake.rs), or settling in the watch folder they chose for the
+//! project (watch.rs), which also watches the open root for changes.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod confine;
 mod fsops;
 mod git;
+mod intake;
 mod recents;
+mod watch;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
@@ -28,9 +33,11 @@ use tauri::{Assets, Emitter, Manager, Runtime};
 
 use crate::confine::{canonical_root, confine};
 use crate::recents::Recent;
+use crate::watch::{Emit, Sink, Suppress};
 
 /// The event the page's external-change check runs on: a write completed,
-/// or the page asked for a check (refresh). Task 3's watcher emits it too.
+/// the page asked for a check (refresh), or the project watcher saw a
+/// change on disk that the app did not make.
 pub const FILES_CHANGED: &str = "files-changed";
 
 /// A refusal, as the page receives it: the name of the error (the host's
@@ -147,12 +154,30 @@ impl Roots {
     }
 }
 
+/// The watchers of the root the window has open: the project itself, and
+/// its watch folder when it has one.
+struct Watching {
+    root_id: u32,
+    _project: Option<watch::ProjectWatch>,
+    folder: Option<watch::FolderWatch>,
+}
+
+/// What setting a watch folder gives the page: the folder's name, not its path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WatchFolder {
+    pub name: String,
+}
+
 /// Desktop is the commands' state and their logic, apart from Tauri so the
 /// tests drive it directly.
 pub struct Desktop {
     roots: Mutex<Roots>,
     /// Where the recent checkouts are kept; None when the OS gives no config folder.
     recents_file: Option<PathBuf>,
+    /// The watchers of the open root, replaced when another is opened.
+    watching: Mutex<Option<Watching>>,
+    /// The paths the app just wrote, which the project watcher passes over.
+    suppress: Arc<Mutex<Suppress>>,
 }
 
 fn now_ms() -> f64 {
@@ -166,7 +191,79 @@ impl Desktop {
         Self {
             roots: Mutex::new(Roots::default()),
             recents_file,
+            watching: Mutex::new(None),
+            suppress: Arc::new(Mutex::new(Suppress::default())),
         }
+    }
+
+    /// watch_file is where the watch folders are kept, beside the recents.
+    fn watch_file(&self) -> Option<PathBuf> {
+        self.recents_file.as_deref().map(watch::watch_file)
+    }
+
+    /// watch starts the watchers of root id, the one the window now has
+    /// open, in place of any other root's: the project, and its watch
+    /// folder when one is kept for it. A watcher that cannot start is
+    /// reported and left out; the project still opens.
+    fn watch(&self, id: u32, sink: &Sink) -> Result<(), Refusal> {
+        let root = self.root(id)?;
+        let mut watching = self.watching.lock().unwrap_or_else(|e| e.into_inner());
+        // The old watchers stop first, so no two run for one folder.
+        *watching = None;
+        let project = watch::watch_project(id, root.clone(), self.suppress.clone(), sink.clone())
+            .map_err(|e| eprintln!("gantry: could not watch {}: {e}", root.display()))
+            .ok();
+        let folder = self.kept_folder(&root).and_then(|f| {
+            watch::watch_folder(id, f.clone(), sink.clone())
+                .map_err(|e| eprintln!("gantry: could not watch {}: {e}", f.display()))
+                .ok()
+        });
+        *watching = Some(Watching {
+            root_id: id,
+            _project: project,
+            folder,
+        });
+        Ok(())
+    }
+
+    /// kept_folder is the watch folder kept for root, if it is still one it may have.
+    fn kept_folder(&self, root: &Path) -> Option<PathBuf> {
+        let kept = watch::load(&self.watch_file()?);
+        let folder = kept.get(&*root.to_string_lossy())?;
+        watch::check_folder(root, Path::new(folder)).ok()
+    }
+
+    /// set_watch_folder keeps folder (which the user chose in the dialog)
+    /// as root id's watch folder and, when id is the open root, watches it
+    /// in place of the one before.
+    fn set_watch_folder(
+        &self,
+        id: u32,
+        folder: &Path,
+        sink: &Sink,
+    ) -> Result<WatchFolder, Refusal> {
+        let root = self.root(id)?;
+        let real = watch::check_folder(&root, folder)?;
+        let file = self.watch_file().ok_or_else(|| {
+            Refusal::new(
+                "IoError",
+                "This system gives Gantry no settings folder to keep the watch folder in.".into(),
+            )
+        })?;
+        watch::save(&file, &root.to_string_lossy(), &real.to_string_lossy())
+            .map_err(|e| Refusal::new("IoError", format!("The watch folder was not kept: {e}")))?;
+        let mut watching = self.watching.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(w) = watching.as_mut().filter(|w| w.root_id == id) {
+            w.folder = None;
+            w.folder = Some(
+                watch::watch_folder(id, real.clone(), sink.clone()).map_err(|e| {
+                    Refusal::new("IoError", format!("Could not watch the folder: {e}"))
+                })?,
+            );
+        }
+        Ok(WatchFolder {
+            name: intake::base_name(&real),
+        })
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Roots> {
@@ -285,7 +382,13 @@ impl Desktop {
             (r.path.clone(), r.content.clone(), r.heads.clone())
         };
         let bounds = fsops::bounds(&root, &content?)?;
-        fsops::write(&root, &bounds, changes, blobs, &heads)
+        let written = fsops::write(&root, &bounds, changes, blobs, &heads)?;
+        // The project watcher passes over these: the app made them.
+        self.suppress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .note(id, &written, std::time::Instant::now());
+        Ok(written)
     }
 
     fn git_head(&self, id: u32) -> Result<Option<git::Head>, Refusal> {
@@ -341,6 +444,37 @@ fn files_changed<R: Runtime>(app: &tauri::AppHandle<R>, root_id: u32) {
     }
 }
 
+/// sink is where the watchers' news goes: an event to the page.
+fn sink<R: Runtime>(app: &tauri::AppHandle<R>) -> Sink {
+    let app = app.clone();
+    Arc::new(move |e| match e {
+        Emit::FilesChanged { root_id } => files_changed(&app, root_id),
+        Emit::CaptureReady(c) => {
+            if let Err(e) = app.emit(watch::CAPTURE_READY, c) {
+                eprintln!("gantry: could not emit {}: {e}", watch::CAPTURE_READY);
+            }
+        }
+    })
+}
+
+/// opened starts watching the root just opened, and gives it to the page.
+fn opened<R: Runtime>(app: &tauri::AppHandle<R>, desktop: &Desktop, o: Opened) -> Reply<Opened> {
+    desktop.watch(o.root_id, &sink(app))?;
+    Ok(o)
+}
+
+/// on_drop reads what was dropped onto window, off the window's thread,
+/// and sends it to that window as capture-dropped.
+fn on_drop<R: Runtime>(window: &tauri::Window<R>, paths: Vec<PathBuf>) {
+    let window = window.clone();
+    std::thread::spawn(move || {
+        let dropped = intake::read_dropped(&paths);
+        if let Err(e) = window.emit_to(window.label(), intake::CAPTURE_DROPPED, dropped) {
+            eprintln!("gantry: could not emit {}: {e}", intake::CAPTURE_DROPPED);
+        }
+    });
+}
+
 // ---------------------------------------------------------------------
 // The commands. Each is async, so Tauri runs it off the main thread and
 // file I/O never stalls the window.
@@ -364,12 +498,43 @@ async fn open_dialog<R: Runtime>(
     let path = picked
         .into_path()
         .map_err(|e| Refusal::new("IoError", e.to_string()))?;
-    desktop.open(&path).map(Some)
+    opened(&app, &desktop, desktop.open(&path)?).map(Some)
 }
 
 #[tauri::command]
-async fn open_recent(desktop: tauri::State<'_, Desktop>, path: String) -> Reply<Opened> {
-    desktop.open_recent(&path)
+async fn open_recent<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+    path: String,
+) -> Reply<Opened> {
+    opened(&app, &desktop, desktop.open_recent(&path)?)
+}
+
+/// set_watch_folder asks the user, through the folder dialog, for the
+/// folder root_id's captures arrive in; null when they cancel. The page
+/// names no path.
+#[tauri::command]
+async fn set_watch_folder<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+) -> Reply<Option<WatchFolder>> {
+    use tauri_plugin_dialog::DialogExt;
+    desktop.root(root_id)?;
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Choose the folder captures arrive in")
+        .blocking_pick_folder()
+    else {
+        return Ok(None);
+    };
+    let path = picked
+        .into_path()
+        .map_err(|e| Refusal::new("IoError", e.to_string()))?;
+    desktop
+        .set_watch_folder(root_id, &path, &sink(&app))
+        .map(Some)
 }
 
 #[tauri::command]
@@ -550,6 +715,11 @@ fn main() {
             app.manage(Desktop::new(recents::recents_file()));
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                on_drop(window, paths.clone());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open_dialog,
             open_recent,
@@ -561,7 +731,8 @@ fn main() {
             stat,
             write,
             git_head,
-            refresh
+            refresh,
+            set_watch_folder
         ])
         .run(context)
         .expect("error while running Gantry");
@@ -878,6 +1049,82 @@ mod tests {
         )]
         .into();
         assert!(desk.write(id, &ok, &BTreeMap::new()).is_ok());
+    }
+
+    fn no_sink() -> Sink {
+        Arc::new(|_| {})
+    }
+
+    #[test]
+    fn a_watch_folder_is_kept_per_project_by_name_only_to_the_page() {
+        let d = TestDir::new();
+        let p = project(&d, "alpha");
+        d.write("alpha/captures/.keep", "");
+        d.write("alpha/.git/refs/.keep", "");
+        let desk = Desktop::new(Some(d.path().join("cfg/gantry/recents.json")));
+        let id = desk.open(&p).unwrap().root_id;
+        desk.watch(id, &no_sink()).unwrap();
+        assert_eq!(
+            desk.set_watch_folder(id, &p, &no_sink()).unwrap_err().name,
+            "WatchFolderError"
+        );
+        assert_eq!(
+            desk.set_watch_folder(id, &p.join(".git/refs"), &no_sink())
+                .unwrap_err()
+                .name,
+            "WatchFolderError"
+        );
+        assert!(desk
+            .set_watch_folder(9, &p.join("captures"), &no_sink())
+            .is_err());
+        let set = desk
+            .set_watch_folder(id, &p.join("captures"), &no_sink())
+            .unwrap();
+        assert_eq!(
+            set,
+            WatchFolder {
+                name: "captures".into()
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(&set).unwrap(),
+            serde_json::json!({"name": "captures"})
+        );
+        // Kept beside the recents, by the root's canonical path.
+        let root = std::fs::canonicalize(&p).unwrap();
+        let kept = watch::load(&d.path().join("cfg/gantry/watch.json"));
+        assert_eq!(
+            kept.get(&*root.to_string_lossy()).map(String::as_str),
+            Some(&*root.join("captures").to_string_lossy())
+        );
+        assert_eq!(desk.kept_folder(&root), Some(root.join("captures")));
+        // A fresh session finds it again, and watches it.
+        let later = Desktop::new(Some(d.path().join("cfg/gantry/recents.json")));
+        let id = later.open(&p).unwrap().root_id;
+        later.watch(id, &no_sink()).unwrap();
+        assert!(later
+            .watching
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .folder
+            .is_some());
+    }
+
+    #[test]
+    fn a_write_is_passed_over_by_the_project_watcher() {
+        let d = TestDir::new();
+        let p = project(&d, "alpha");
+        let desk = Desktop::new(None);
+        let id = desk.open(&p).unwrap().root_id;
+        let rel = "docs/design/rulings/a.md".to_string();
+        let changes: BTreeMap<String, Option<String>> = [(rel.clone(), Some("x".into()))].into();
+        desk.write(id, &changes, &BTreeMap::new()).unwrap();
+        let now = std::time::Instant::now();
+        let s = desk.suppress.lock().unwrap();
+        assert!(s.covers(id, &rel, now));
+        assert!(!s.covers(id, "docs/design/rulings/b.md", now));
     }
 
     #[test]

@@ -5,8 +5,10 @@
 // (web/desktop/src-tauri/src/main.rs), and the guards each crosses: the
 // arguments the page sends, checked before invoke, so a bad path is
 // refused here as well as in Rust; each command's answer, checked against
-// what was asked; a refusal's name and message; and the files-changed
-// event. Every file is named by root_id (rootId here: Tauri maps the
+// what was asked; a refusal's name and message; and the events Rust
+// sends: files-changed, and the captures brought in by a drop onto the
+// window (capture-dropped) or from the project's watch folder
+// (capture-ready). Every file is named by root_id (rootId here: Tauri maps the
 // case) and a project-relative slash path. The page never sends an
 // absolute path, but to reopen a recent checkout by the path Rust itself
 // listed (openRecent).
@@ -20,6 +22,12 @@ export function inTauri(win: object = globalThis): boolean {
 
 /** The event the page checks the files on disk on (state.checkDisk). */
 export const FILES_CHANGED = "files-changed";
+
+/** The event a drop onto the window brings its files in as (Rust's intake.rs). */
+export const CAPTURE_DROPPED = "capture-dropped";
+
+/** The event a file settled in the project's watch folder comes in as (Rust's watch.rs). */
+export const CAPTURE_READY = "capture-ready";
 
 /** The most bytes read_head may ask for: Rust's MAX_HEAD_BYTES. */
 export const MAX_HEAD_BYTES = 64 * HEAD_BYTES;
@@ -48,6 +56,34 @@ export interface GitHead {
   dirtyChecked: boolean;
 }
 
+/** The watch folder a project was given: its name alone, never its path. */
+export interface WatchFolder {
+  name: string;
+}
+
+/** A file brought in for a capture: its base name, and its bytes, base64. */
+export interface IncomingFile {
+  name: string;
+  base64: string;
+}
+
+/** Something dropped that Rust did not read (a folder, a file over the cap), and why. */
+export interface RefusedFile {
+  name: string;
+  reason: string;
+}
+
+/** capture-dropped's payload: the files read, and what was refused. */
+export interface CaptureDropped {
+  files: IncomingFile[];
+  refused: RefusedFile[];
+}
+
+/** capture-ready's payload: the root whose watch folder the file settled in, and the file. */
+export interface CaptureReady extends IncomingFile {
+  rootId: number;
+}
+
 export interface StampValue {
   mtime: number;
   size: number;
@@ -67,6 +103,8 @@ export interface Args {
   write: { rootId: number; changes: Record<string, string | null>; blobs: Record<string, string> };
   git_head: { rootId: number };
   refresh: { rootId: number };
+  /** Rust asks the user for the folder through its own dialog: the page names none. */
+  set_watch_folder: { rootId: number };
 }
 
 /** What each command answers. */
@@ -82,6 +120,7 @@ export interface Results {
   write: string[];
   git_head: GitHead | null;
   refresh: null;
+  set_watch_folder: WatchFolder | null;
 }
 
 export type Command = keyof Args;
@@ -98,6 +137,7 @@ export const COMMANDS: readonly Command[] = [
   "write",
   "git_head",
   "refresh",
+  "set_watch_folder",
 ];
 
 /** A refusal from Rust: its error's name and its sentence. */
@@ -177,6 +217,7 @@ export function checkArgs<C extends Command>(cmd: C, args: unknown): Checked<Arg
     case "list":
     case "git_head":
     case "refresh":
+    case "set_watch_folder":
       return shape(["rootId"]);
     case "read_text":
     case "read_blob":
@@ -242,6 +283,8 @@ export function checkResult<C extends Command>(cmd: C, value: unknown): Checked<
       );
     case "refresh":
       return ok(value === null || value === undefined, "nothing", null);
+    case "set_watch_folder":
+      return ok(value === null || (isObject(value) && keysAre(value, ["name"]) && isBaseName(value["name"])), "a folder's name or nothing");
   }
   return refuse(`no command ${JSON.stringify(cmd)}`);
 }
@@ -259,4 +302,35 @@ export function checkFilesChanged(payload: unknown): Checked<{ rootId: number }>
   return isObject(payload) && keysAre(payload, ["rootId"]) && isRootId(payload["rootId"])
     ? { ok: true, value: { rootId: payload["rootId"] } }
     : refuse("files-changed names a root");
+}
+
+/** isBaseName reports whether v is a file's name alone: no folder, no path. */
+export function isBaseName(v: unknown): v is string {
+  return typeof v === "string" && v !== "" && v.length <= 255 && !/[/\\\0]/.test(v) && v !== "." && v !== "..";
+}
+
+function isIncoming(v: unknown): v is IncomingFile {
+  return isObject(v) && keysAre(v, ["name", "base64"]) && isBaseName(v["name"]) && typeof v["base64"] === "string" && BASE64.test(v["base64"]);
+}
+
+function isRefused(v: unknown): v is RefusedFile {
+  return isObject(v) && keysAre(v, ["name", "reason"]) && isBaseName(v["name"]) && typeof v["reason"] === "string";
+}
+
+/** checkCaptureDropped reads capture-dropped's payload: files by base name and base64, and refusals. */
+export function checkCaptureDropped(payload: unknown): Checked<CaptureDropped> {
+  if (!isObject(payload) || !keysAre(payload, ["files", "refused"])) return refuse("capture-dropped carries files and refused");
+  const { files, refused } = payload;
+  if (!Array.isArray(files) || !files.every(isIncoming)) return refuse("capture-dropped's files are base names and base64");
+  if (!Array.isArray(refused) || !refused.every(isRefused)) return refuse("capture-dropped's refusals are base names and reasons");
+  return { ok: true, value: { files: files.map((f) => ({ name: f.name, base64: f.base64 })), refused: refused.map((r) => ({ name: r.name, reason: r.reason })) } };
+}
+
+/** checkCaptureReady reads capture-ready's payload: a root, and one file by base name and base64. */
+export function checkCaptureReady(payload: unknown): Checked<CaptureReady> {
+  if (!isObject(payload) || !keysAre(payload, ["rootId", "name", "base64"]) || !isRootId(payload["rootId"])) {
+    return refuse("capture-ready names a root and a file");
+  }
+  const file = { name: payload["name"], base64: payload["base64"] };
+  return isIncoming(file) ? { ok: true, value: { rootId: payload["rootId"], ...file } } : refuse("capture-ready's file is a base name and base64");
 }

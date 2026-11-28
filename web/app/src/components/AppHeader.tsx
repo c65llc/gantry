@@ -12,7 +12,7 @@ import { DELETED_LIST, ReadonlyHost } from "../host/readonly.ts";
 import { hrefFor, route } from "../router.ts";
 import type { RouteName } from "../router.ts";
 import { PENDING_LABEL } from "../copy.ts";
-import { app, downloadChanges } from "../store.ts";
+import { app, chooseWatchFolder, downloadChanges } from "../store.ts";
 
 // The mark on its Midnight tile, as the site's favicon draws it.
 const markUrl = `${import.meta.env.BASE_URL}favicon.svg`;
@@ -226,6 +226,11 @@ export function ProjectHeader() {
       </div>
       <div class="app-header__end">
         {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
+        {host?.kind === "tauri" ? (
+          <button type="button" class="button button--small" onClick={() => void chooseWatchFolder()}>
+            Watch folder…
+          </button>
+        ) : null}
         <a class={`pill pill--${summary.tone}`} href={hrefFor({ name: "lint" })} aria-label={summary.label}>
           {summary.text}
         </a>

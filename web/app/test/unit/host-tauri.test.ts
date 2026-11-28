@@ -11,9 +11,10 @@ import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, F
 import { describe, expect, it, vi } from "vitest";
 
 import { DeletionRefusedError, InvalidPathError, NoProjectError, PartialWriteError } from "../../src/host/host.ts";
+import { createMemoryHost } from "../../src/host/memory.ts";
 import { DIRTY_UNCHECKED_WARNING, followChanges, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
-import { FILES_CHANGED } from "../../src/host/tauri-messages.ts";
+import { CAPTURE_DROPPED, CAPTURE_READY, FILES_CHANGED } from "../../src/host/tauri-messages.ts";
 import { createState, RELOADED_NOTICE } from "../../src/state.ts";
 
 const CONTENT = "docs/design";
@@ -44,6 +45,7 @@ class FakeDesktop {
   head: (Head & { dirtyChecked: boolean }) | null = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false, dirtyChecked: false };
   picked: string | null = "/home/someone/proj";
   recents = [{ path: "/home/someone/proj", name: "proj", openedAt: 5 }];
+  watchFolder: { name: string } | null = { name: "captures" };
 
   constructor(files: Record<string, string | Uint8Array>) {
     for (const [p, v] of Object.entries(files)) this.put(p, v);
@@ -126,6 +128,8 @@ class FakeDesktop {
       case "refresh":
         this.emit(FILES_CHANGED, { rootId: 0 });
         return Promise.resolve(null);
+      case "set_watch_folder":
+        return Promise.resolve(this.watchFolder);
       default:
         return refuse("UnknownCommand");
     }
@@ -458,5 +462,85 @@ describe("the external-change path, driven by files-changed (Review Focus 4)", (
     const check = vi.spyOn(state, "checkDisk");
     desk.emit(FILES_CHANGED, { rootId: 0 });
     expect(check).not.toHaveBeenCalled();
+  });
+});
+
+describe("captures brought in, and recorded through the app's state", () => {
+  const file = { name: "shot.png", base64: btoa("PNG") };
+
+  it("hears a drop onto the window and this root's watch folder, and nothing else", async () => {
+    const { desk, host } = await opened();
+    const got: unknown[] = [];
+    const warn = vi.fn();
+    const stop = await host.onCaptures((c) => got.push(c), warn);
+    desk.emit(CAPTURE_DROPPED, { files: [file], refused: [{ name: "shots", reason: "is a folder" }] });
+    desk.emit(CAPTURE_READY, { rootId: 0, ...file });
+    desk.emit(CAPTURE_READY, { rootId: 3, ...file });
+    desk.emit(CAPTURE_DROPPED, { files: [{ name: "/Users/x/a.png", base64: "" }], refused: [] });
+    expect(got).toEqual([
+      { files: [file], refused: [{ name: "shots", reason: "is a folder" }] },
+      { files: [file], refused: [] },
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    stop();
+    expect(desk.listeners.get(CAPTURE_DROPPED)).toEqual([]);
+    expect(desk.listeners.get(CAPTURE_READY)).toEqual([]);
+  });
+
+  it("asks Rust for the watch folder by root alone, and gives its name", async () => {
+    const { desk, host } = await opened();
+    expect(await host.setWatchFolder()).toEqual({ name: "captures" });
+    desk.watchFolder = null;
+    expect(await host.setWatchFolder()).toBeNull();
+    expect(desk.called("set_watch_folder")).toEqual([{ rootId: 0 }, { rootId: 0 }]);
+  });
+
+  async function running() {
+    const desk = new FakeDesktop(project());
+    const log: string[] = [];
+    const core = fakeCore(log);
+    const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+    const state = createState(core);
+    await state.open(host);
+    await followChanges(host, state);
+    return { desk, host, state, log };
+  }
+
+  const OPTS = { platform: "ios", appearance: "dark", pass: "", device: "", app: "", label: "", note: "" };
+
+  it("writes the manifest and blobs core made, reads the project afresh, and reloads nothing", async () => {
+    const { desk, state, log } = await running();
+    const reads = state.reads.value;
+    const { outcome, result } = await state.capture([{ name: file.name, data: file.base64 }], OPTS);
+    expect(outcome).toBe("saved");
+    expect(result?.warnings).toEqual([DIRTY_UNCHECKED_WARNING]);
+    expect(log).toContain("capture:0123456789abcdef0123456789abcdef01234567:true");
+    expect(desk.text(MANIFEST)).toBe("frames: 1 ios\n");
+    expect(desk.text(`${CONTENT}/evidence/blobs/new0.png`)).toBe("PNG");
+    expect(state.files.value[MANIFEST]).toBe("frames: 1 ios\n");
+    expect(state.reads.value).toBe(reads + 1);
+    // The write's own files-changed finds nothing moved.
+    await state.checkDisk();
+    expect(state.notices.value).toBeNull();
+  });
+
+  it("reloads, writing nothing, when the manifest changed on disk", async () => {
+    const { desk, state } = await running();
+    desk.put(MANIFEST, "frames: [theirs]\n");
+    const { outcome, result } = await state.capture([{ name: file.name, data: file.base64 }], OPTS);
+    expect(outcome).toBe("reloaded");
+    expect(result).toBeNull();
+    expect(desk.called("write")).toEqual([]);
+    expect(desk.text(MANIFEST)).toBe("frames: [theirs]\n");
+    expect(state.notices.value).toBe(RELOADED_NOTICE);
+  });
+
+  it("passes on a refused write, and is refused where the host records no captures", async () => {
+    const { desk, state } = await running();
+    desk.refuseWrite = { name: "IoError", message: "disk full" };
+    await expect(state.capture([{ name: file.name, data: file.base64 }], OPTS)).rejects.toThrow("disk full");
+    const memory = createState(fakeCore());
+    await memory.open(createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "m", scope: fakeCore().scope }));
+    await expect(memory.capture([], OPTS)).rejects.toThrow(/desktop app/);
   });
 });

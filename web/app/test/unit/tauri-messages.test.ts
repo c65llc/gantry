@@ -3,11 +3,25 @@
 
 // The guards on the calls between the page and the desktop app's Rust
 // side, in both directions: the arguments the page sends, each command's
-// answer, a refusal, and the files-changed event.
+// answer, a refusal, and the events: files-changed, capture-dropped and
+// capture-ready. The command list is held to build.rs and the capability.
+
+import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { checkArgs, checkFilesChanged, checkRefusal, checkResult, COMMANDS, inTauri, MAX_HEAD_BYTES } from "../../src/host/tauri-messages.ts";
+import {
+  checkArgs,
+  checkCaptureDropped,
+  checkCaptureReady,
+  checkFilesChanged,
+  checkRefusal,
+  checkResult,
+  COMMANDS,
+  inTauri,
+  isBaseName,
+  MAX_HEAD_BYTES,
+} from "../../src/host/tauri-messages.ts";
 import type { Command } from "../../src/host/tauri-messages.ts";
 
 const BAD_PATHS = ["", "/etc/hosts", "../outside", "a/../../b", "a//b", "./a", "a\\b", "C:\\x", "\\\\?\\C:\\x"];
@@ -131,8 +145,26 @@ describe("checkResult (Rust → page)", () => {
 
   it("knows every command Rust registers", () => {
     expect([...COMMANDS].sort()).toEqual(
-      ["git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "stat", "write"],
+      ["git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_watch_folder", "stat", "write"],
     );
+    // build.rs lists the commands each needing a permission; capabilities/default.json grants them.
+    const crate = new URL("../../../desktop/src-tauri/", import.meta.url);
+    const build = readFileSync(new URL("build.rs", crate), "utf8");
+    const listed = [...(build.match(/commands\(&\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    expect(listed.sort()).toEqual([...COMMANDS].sort());
+    const caps = JSON.parse(readFileSync(new URL("capabilities/default.json", crate), "utf8")) as { permissions: string[] };
+    const allowed = caps.permissions.filter((p) => p.startsWith("allow-")).map((p) => p.slice(6).replaceAll("-", "_"));
+    expect(allowed.sort()).toEqual([...COMMANDS].sort());
+  });
+
+  it("takes set_watch_folder with a root alone, and its answer as a name or nothing", () => {
+    expect(checkArgs("set_watch_folder", { rootId: 0 }).ok).toBe(true);
+    expect(checkArgs("set_watch_folder", { rootId: 0, path: "/home/x" }).ok).toBe(false);
+    expect(checkResult("set_watch_folder", null)).toEqual({ ok: true, value: null });
+    expect(checkResult("set_watch_folder", { name: "captures" })).toEqual({ ok: true, value: { name: "captures" } });
+    for (const bad of [{ name: "/Users/x/captures" }, { name: "" }, { name: "a", path: "/a" }, "captures"]) {
+      expect(checkResult("set_watch_folder", bad).ok, JSON.stringify(bad)).toBe(false);
+    }
   });
 });
 
@@ -148,6 +180,41 @@ describe("checkRefusal and checkFilesChanged", () => {
     expect(checkFilesChanged({ rootId: 2 })).toEqual({ ok: true, value: { rootId: 2 } });
     for (const bad of [null, {}, { rootId: "2" }, { rootId: 1, path: "/x" }, [2]]) {
       expect(checkFilesChanged(bad).ok, JSON.stringify(bad)).toBe(false);
+    }
+  });
+});
+
+describe("the capture events", () => {
+  const file = { name: "Tab Bar.png", base64: "iVBORw0K" };
+  const folder = { name: "shots", reason: "is a folder" };
+
+  it("takes base names alone", () => {
+    for (const good of ["a.png", "Tab Bar.png", ".hidden", "(unnamed)"]) expect(isBaseName(good), good).toBe(true);
+    for (const bad of ["", ".", "..", "a/b.png", "/etc/hosts", "C:\\x.png", "a\0b", "x".repeat(256), 3]) {
+      expect(isBaseName(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("reads capture-dropped's files and refusals, and refuses a path or bad bytes", () => {
+    expect(checkCaptureDropped({ files: [file], refused: [folder] })).toEqual({ ok: true, value: { files: [file], refused: [folder] } });
+    expect(checkCaptureDropped({ files: [], refused: [] }).ok).toBe(true);
+    for (const bad of [
+      null,
+      { files: [file] },
+      { files: [{ ...file, name: "/Users/x/a.png" }], refused: [] },
+      { files: [{ ...file, base64: "not base64!" }], refused: [] },
+      { files: [{ ...file, path: "/a" }], refused: [] },
+      { files: [], refused: [{ name: "a/b", reason: "x" }] },
+      { files: [], refused: [], extra: 1 },
+    ]) {
+      expect(checkCaptureDropped(bad).ok, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("reads capture-ready's root and file", () => {
+    expect(checkCaptureReady({ rootId: 1, ...file })).toEqual({ ok: true, value: { rootId: 1, ...file } });
+    for (const bad of [{ ...file }, { rootId: -1, ...file }, { rootId: 1, ...file, name: "../x.png" }, { rootId: 1, ...file, path: "/x" }]) {
+      expect(checkCaptureReady(bad).ok, JSON.stringify(bad)).toBe(false);
     }
   });
 });

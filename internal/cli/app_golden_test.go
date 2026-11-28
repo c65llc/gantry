@@ -6,8 +6,11 @@ package cli
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"flag"
+	"hash/adler32"
+	"hash/crc32"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -322,12 +325,83 @@ type appCaptureGolden struct {
 // depend on the Go release's compressor.
 const appCapturePNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
 
+// storedPNG is a greyscale PNG of width x height, each pixel grey, whose
+// image data is zlib with one stored (uncompressed) deflate block: no
+// compressor is involved, so web/app's desktop-ingest e2e builds the very
+// same bytes at run time (e2e/fixtures/png.ts, storedPng).
+func storedPNG(width, height int, grey byte) []byte {
+	chunk := func(typ string, data []byte) []byte {
+		out := binary.BigEndian.AppendUint32(nil, uint32(len(data))) //nolint:gosec // G115: a test image's few bytes
+		out = append(out, typ...)
+		out = append(out, data...)
+		return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(append([]byte(typ), data...)))
+	}
+	ihdr := binary.BigEndian.AppendUint32(nil, uint32(width))  //nolint:gosec // G115: a few pixels
+	ihdr = binary.BigEndian.AppendUint32(ihdr, uint32(height)) //nolint:gosec // G115: a few pixels
+	ihdr = append(ihdr, 8, 0, 0, 0, 0)                         // depth 8, greyscale, deflate, filter 0, no interlace
+	var rows []byte
+	for range height {
+		rows = append(rows, 0) // filter: none
+		rows = append(rows, bytes.Repeat([]byte{grey}, width)...)
+	}
+	z := []byte{0x78, 0x01, 1} // zlib header; a final stored block
+	n := uint16(len(rows))     //nolint:gosec // G115: under 64 KiB
+	z = binary.LittleEndian.AppendUint16(z, n)
+	z = binary.LittleEndian.AppendUint16(z, ^n)
+	z = append(z, rows...)
+	z = binary.BigEndian.AppendUint32(z, adler32.Checksum(rows))
+	png := []byte{137, 80, 78, 71, 13, 10, 26, 10}
+	png = append(png, chunk("IHDR", ihdr)...)
+	png = append(png, chunk("IDAT", z)...)
+	return append(png, chunk("IEND", nil)...)
+}
+
+// appCaptureCase is one golden capture: its inputs, options and head, and
+// the fixture under web/app/test/fixtures it is kept in.
+type appCaptureCase struct {
+	fixture string
+	inputs  []core.CaptureInput
+	opts    core.CaptureOptions
+	head    core.Head
+}
+
 // TestAppCaptureGolden runs `gantry evidence add` on examples/reference-slice
-// with a fixed head and checks what it writes against
-// web/app/test/fixtures/capture-golden.json; -update rewrites the fixture.
-// core.Capture, given the project before, writes the same manifest and
-// blobs, so the host's capture cannot drift from the CLI.
+// with a fixed head and checks what it writes against each fixture in
+// web/app/test/fixtures; -update rewrites them. core.Capture, given the
+// project before, writes the same manifest and blobs, so the host's capture
+// cannot drift from the CLI. capture-golden.json is a PNG and a PDF;
+// capture-golden-pngs.json is the two PNGs the desktop-ingest e2e drops
+// onto the desktop app's window.
 func TestAppCaptureGolden(t *testing.T) {
+	pdf := "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
+	head := core.Head{Commit: "0123456789abcdef0123456789abcdef01234567", Dirty: false}
+	b64 := base64.StdEncoding.EncodeToString
+	for _, c := range []appCaptureCase{
+		{
+			fixture: "capture-golden.json",
+			inputs: []core.CaptureInput{
+				{Name: "shots/Tab Bar.png", Data: appCapturePNG},
+				{Name: "spec.pdf", Data: b64([]byte(pdf))},
+			},
+			opts: core.CaptureOptions{Platform: "ios", Appearance: "dark", Pass: "037", Device: "iPhone SE", App: "edit", Note: "The bar clears the home indicator."},
+			head: head,
+		},
+		{
+			fixture: "capture-golden-pngs.json",
+			inputs: []core.CaptureInput{
+				{Name: "Sidebar.png", Data: b64(storedPNG(3, 2, 0x40))},
+				{Name: "Toolbar Overflow.png", Data: b64(storedPNG(4, 3, 0xc0))},
+			},
+			opts: core.CaptureOptions{Platform: "macos", Appearance: "light", Pass: "037", Device: "MacBook Air", App: "wiki", Note: "Dropped onto the desktop app."},
+			head: head,
+		},
+	} {
+		t.Run(c.fixture, func(t *testing.T) { checkAppCaptureGolden(t, c) })
+	}
+}
+
+func checkAppCaptureGolden(t *testing.T, c appCaptureCase) {
+	t.Helper()
 	dir := t.TempDir()
 	src := filepath.Join("..", "..", "examples", "reference-slice")
 	require.NoError(t, os.CopyFS(dir, os.DirFS(src)))
@@ -340,14 +414,7 @@ func TestAppCaptureGolden(t *testing.T) {
 		before[p] = string(b)
 		return err
 	}))
-
-	pdf := "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
-	inputs := []core.CaptureInput{
-		{Name: "shots/Tab Bar.png", Data: appCapturePNG},
-		{Name: "spec.pdf", Data: base64.StdEncoding.EncodeToString([]byte(pdf))},
-	}
-	opts := core.CaptureOptions{Platform: "ios", Appearance: "dark", Pass: "037", Device: "iPhone SE", App: "edit", Note: "The bar clears the home indicator."}
-	head := core.Head{Commit: "0123456789abcdef0123456789abcdef01234567", Dirty: false}
+	inputs, opts, head := c.inputs, c.opts, c.head
 
 	var in []addInput
 	for _, x := range inputs {
@@ -370,7 +437,7 @@ func TestAppCaptureGolden(t *testing.T) {
 	res, err := core.Capture(before, inputs, opts, head)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{manifest: string(want)}, res.Files, "core.Capture writes the manifest gantry evidence add wrote")
-	require.Len(t, res.Blobs, 2)
+	require.Len(t, res.Blobs, len(inputs))
 	frames := []string{}
 	for _, f := range res.Frames {
 		frames = append(frames, f.ID)
@@ -395,7 +462,7 @@ func TestAppCaptureGolden(t *testing.T) {
 	enc, err := json.MarshalIndent(got, "", "  ")
 	require.NoError(t, err)
 	enc = append(enc, '\n')
-	golden := filepath.Join("..", "..", "web", "app", "test", "fixtures", "capture-golden.json")
+	golden := filepath.Join("..", "..", "web", "app", "test", "fixtures", c.fixture)
 	if *update {
 		require.NoError(t, os.WriteFile(golden, enc, 0o600))
 	}

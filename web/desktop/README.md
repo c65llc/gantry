@@ -36,11 +36,36 @@ access confined to the project folder the user opened.
     changes are not checked, and a capture says so.
   - `recents.rs`: the ten most recent checkouts, in
     `<config dir>/gantry/recents.json`.
+  - `intake.rs`: the files a capture brings in from outside the project.
+    A drop onto the window is the user's say-so for Rust to read what was
+    dropped: regular files only (a folder, or a link to one, is refused),
+    each at most 64 MiB, core.capture's cap. The window is sent
+    `capture-dropped {files: [{name, base64}], refused: [{name, reason}]}`,
+    by base name: no path on the machine reaches the page.
+  - `watch.rs`: the two watchers, on `notify`, for the root the window has
+    open. The project watcher (`.git` and `node_modules` aside) emits
+    `files-changed` after 300 ms of quiet, passing over the paths the
+    app's own write just wrote. The watch folder, chosen per project with
+    **Watch folder…** (`set_watch_folder`, the native dialog: the page
+    names no path) and kept by the project's path in
+    `<config dir>/gantry/watch.json`, emits `capture-ready {rootId, name,
+    base64}` for a file once its size and modified time are unchanged at
+    two polls 500 ms apart, once per path and modification. It may be any
+    folder but the project's own or one inside `.git`; dotfiles, `*.tmp`,
+    `*.part`, `*.crdownload`, `~$*` and links are skipped, and files there
+    when watching starts are not captures.
   - `main.rs`: the commands. A page names a root only by the id
     `open_dialog` (the native folder dialog) or `open_recent` (a path
     already in the recents) gave it.
-- After every write, and on `refresh` (the window regaining focus), Rust
-  emits `files-changed`, which runs the app's check of the files on disk.
+- After every write, on `refresh` (the window regaining focus), and when
+  the project watcher sees a change, Rust emits `files-changed`, which runs
+  the app's check of the files on disk.
+- A capture brought in opens the **Record captures** prompt
+  (`web/app/src/components/Ingest.tsx`): the files and their sizes, what
+  was refused, and platform, appearance and pass selects with device, app
+  and note. Save runs `core.capture` stamped with `git_head`, then the
+  host's write; the new frame IDs and the warnings are shown. Cancel drops
+  the files.
 
 ## Commands
 

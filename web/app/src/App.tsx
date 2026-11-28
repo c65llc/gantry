@@ -3,16 +3,17 @@
 
 // The shell: header, the current route's view, footer and toasts. Without
 // an open project every route shows Open. Each route inside a project has
-// its view in views.
+// its view in views. In the desktop app, captures brought in open the
+// Ingest prompt, loaded only then.
 
 import type { ComponentType } from "preact";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { OpenHeader, ProjectHeader } from "./components/AppHeader.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
-import { app } from "./store.ts";
+import { app, intake } from "./store.ts";
 import { CompareView } from "./views/Compare.tsx";
 import { DefectsView } from "./views/Defects.tsx";
 import { LedgerView } from "./views/Ledger.tsx";
@@ -43,6 +44,25 @@ function Footer() {
       <span>No account, no server, no telemetry.</span>
     </footer>
   );
+}
+
+type IngestPrompt = typeof import("./components/Ingest.tsx").Ingest;
+
+/**
+ * IngestSlot opens the Ingest prompt when the desktop app brings captures
+ * in, loading it the first time, and keeps it open (showing what was
+ * recorded) until it is shut.
+ */
+function IngestSlot() {
+  const waiting = intake.value !== null;
+  const [Prompt, setPrompt] = useState<IngestPrompt | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    setOpen(true);
+    if (!Prompt) void import("./components/Ingest.tsx").then((m) => setPrompt(() => m.Ingest));
+  }, [waiting, Prompt]);
+  return open && Prompt ? <Prompt onClose={() => setOpen(false)} /> : null;
 }
 
 /** focusMain focuses the view's main landmark; the skip link and a route change use it. */
@@ -105,6 +125,7 @@ export function App() {
       {View ? <View route={r} /> : <Open />}
       <Footer />
       <Toasts />
+      {View ? <IngestSlot /> : null}
     </>
   );
 }

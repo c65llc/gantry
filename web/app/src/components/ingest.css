@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright 2026 C65 LLC */
+
+/* The Record captures dialog (Ingest.tsx): its file lists, on the defect dialog's look. */
+
+.ingest__heading {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.ingest__list {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ingest__list--warn {
+  color: var(--color-warn);
+}
+
+.ingest__size {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ingest__recorded {
+  display: grid;
+  gap: var(--space-2);
+}

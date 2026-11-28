@@ -19,8 +19,18 @@ import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, F
 
 import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, selectFiles } from "./host.ts";
 import type { Host, Stamp } from "./host.ts";
-import { checkArgs, checkFilesChanged, checkRefusal, checkResult, FILES_CHANGED } from "./tauri-messages.ts";
-import type { Args, Command, GitHead, Opened, RecentCheckout, Results } from "./tauri-messages.ts";
+import {
+  CAPTURE_DROPPED,
+  CAPTURE_READY,
+  checkArgs,
+  checkCaptureDropped,
+  checkCaptureReady,
+  checkFilesChanged,
+  checkRefusal,
+  checkResult,
+  FILES_CHANGED,
+} from "./tauri-messages.ts";
+import type { Args, CaptureDropped, Command, GitHead, Opened, RecentCheckout, Results, WatchFolder } from "./tauri-messages.ts";
 
 /** The two ends of Tauri the host needs: a command call, and an event to listen to. */
 export interface Bridge {
@@ -271,6 +281,44 @@ export class TauriHost implements Host {
   /** refresh asks Rust for files-changed, which runs the app's check of the files on disk. */
   async refresh(): Promise<void> {
     await this.call("refresh", {});
+  }
+
+  /**
+   * setWatchFolder asks the user, through the native folder dialog, for
+   * the folder this project's captures arrive in, and gives its name; null
+   * when they cancel. Rust keeps it, by the project's path, and watches it.
+   */
+  setWatchFolder(): Promise<WatchFolder | null> {
+    return this.call("set_watch_folder", {});
+  }
+
+  /**
+   * onCaptures calls handle with each set of files brought in for a
+   * capture: a drop onto the window (with what Rust refused of it), or a
+   * file settled in this root's watch folder. It gives the way to stop.
+   */
+  async onCaptures(handle: (incoming: CaptureDropped) => void, warn: (message: string) => void = console.warn): Promise<() => void> {
+    const ignored = (error: string) => warn(`Gantry ignored an event from the desktop app: ${error}`);
+    const stopDropped = await this.bridge.listen(CAPTURE_DROPPED, (e) => {
+      const got = checkCaptureDropped(e.payload);
+      if (got.ok) handle(got.value);
+      else ignored(got.error);
+    });
+    let stopReady: () => void;
+    try {
+      stopReady = await this.bridge.listen(CAPTURE_READY, (e) => {
+        const got = checkCaptureReady(e.payload);
+        if (!got.ok) ignored(got.error);
+        else if (got.value.rootId === this.rootId) handle({ files: [{ name: got.value.name, base64: got.value.base64 }], refused: [] });
+      });
+    } catch (err) {
+      stopDropped();
+      throw err;
+    }
+    return () => {
+      stopDropped();
+      stopReady();
+    };
   }
 
   /** onFilesChanged calls handle on each files-changed event for this root; it gives the way to stop. */
