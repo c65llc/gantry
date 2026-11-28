@@ -68,6 +68,11 @@ export function checkFailedNotice(err: unknown): string {
   );
 }
 
+/** The notice when core could not lint a project it has just read, with its reason. */
+export function lintFailedNotice(err: unknown): string {
+  return `Could not lint the project: ${reason(err)} Reopen it to try again.`;
+}
+
 // A stamp is mtime and size, so an outside write of the same size within
 // the same mtime tick (a millisecond, or coarser on some file systems) is
 // not seen: an inherent limit of stat-based change detection.
@@ -139,15 +144,41 @@ export function createState(core: StateCore) {
     return new Map(paths.map((p, i) => [p, got[i] ?? null]));
   }
 
-  /** derive lints and models f, unless something newer has started meanwhile. */
-  async function derive(f: Files, gen: number): Promise<void> {
-    const [m, l, r] = await Promise.all([core.model(f), core.lint(f), rules.value ?? core.rules()]);
-    if (gen !== generation) return;
-    batch(() => {
-      model.value = m;
-      lint.value = l;
-      rules.value = r;
+  // Each derive's number: an answer is shown only if no later derive's
+  // answer of the same kind has been, whatever order they come in.
+  let derives = 0;
+  let shownModel = 0;
+  let shownLint = 0;
+
+  /**
+   * derive models and lints f, unless something newer has started
+   * meanwhile. Each answer is shown as it comes: the model first, as the
+   * views need only it (modelled), then lint, which takes core several
+   * times as long, as it formats every file to see that it is canonical
+   * (done, once both are in). The header says "Linting…" meanwhile after a
+   * fresh read; after a save it shows the last lint until the new one.
+   */
+  function derive(f: Files, gen: number): { modelled: Promise<void>; linted: Promise<void>; done: Promise<void> } {
+    const n = ++derives;
+    const current = () => gen === generation;
+    const modelled = core.model(f).then((m) => {
+      if (current() && n > shownModel) {
+        shownModel = n;
+        model.value = m;
+      }
     });
+    const linted = core.lint(f).then((l) => {
+      if (current() && n > shownLint) {
+        shownLint = n;
+        lint.value = l;
+      }
+    });
+    const ruled = rules.value
+      ? Promise.resolve()
+      : core.rules().then((r) => {
+          if (current()) rules.value = r;
+        });
+    return { modelled, linted, done: Promise.all([modelled, linted, ruled]).then(() => undefined) };
   }
 
   /** revokeBlobs forgets every blob URL handed out, once their project is gone or read afresh. */
@@ -199,11 +230,20 @@ export function createState(core: StateCore) {
     batch(() => {
       host.value = h;
       files.value = f;
+      // A fresh read is linted afresh; the old lint was of other files.
+      lint.value = null;
       dirty.value = new Set();
       pending.value = { ...(h.pending?.() ?? {}) };
       reads.value++;
     });
-    await derive(f, gen);
+    // The project is open once it is modelled; lint follows. A lint that
+    // fails then says so, as the open it no longer holds up cannot.
+    const { modelled, linted, done } = derive(f, gen);
+    done.catch(() => undefined);
+    linted.catch((err: unknown) => {
+      if (gen === generation) notices.value = lintFailedNotice(err);
+    });
+    await modelled;
     return true;
   }
 
@@ -329,7 +369,7 @@ export function createState(core: StateCore) {
     } else {
       pending.value = { ...(h.pending?.() ?? {}) };
     }
-    await derive(files.value, gen);
+    await derive(files.value, gen).done;
     return h.canWrite ? "saved" : "pending";
   }
 

@@ -13,7 +13,10 @@
 
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 4174;
+// GANTRY_E2E_PORT moves the preview server, so that two checkouts can run
+// the e2e at once: each would otherwise reuse the other's server, and test
+// the other's build.
+const port = Number(process.env["GANTRY_E2E_PORT"] ?? "") || 4174;
 
 export default defineConfig({
   testDir: "e2e",
@@ -34,9 +37,12 @@ export default defineConfig({
     // The perf spec times the app by the wall clock, so it runs alone, once
     // every other project is done: run beside them, the machine's load is
     // in its number.
+    // Nor is it traced: a trace snapshots the DOM on the page's main
+    // thread, a few thousand cells' worth at the throttled rate, and the
+    // clock counted it (some 150 ms of a 540 ms run).
     {
       name: "perf",
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], trace: "off" },
       testMatch: ["perf.spec.ts"],
       dependencies: ["chromium", "webkit", "firefox"],
     },

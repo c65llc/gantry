@@ -8,9 +8,17 @@
 // of its naming-labels ruling, each under its own ID. CPU throttling is a
 // Chromium (CDP) feature, so the spec runs there, in its own project
 // (playwright.config.ts), after the others and alone.
+//
+// Core runs in a worker that CDP cannot throttle, so the spec records when
+// the worker was busy, from each call posted to its reply, and scales that
+// by the worker's rate (e2e/cpu.ts): the budget is of the time at the
+// runner's speed. On the runner itself the rate is 1 and the two are one.
+// Lint is not in it: the ledger shows once the project is modelled, and
+// lint, which takes core several times as long, follows.
 
 import { expect, test } from "./test.ts";
-import { runAtRunnerSpeed } from "./cpu.ts";
+import { atRunnerSpeed, note, runAtRunnerSpeed } from "./cpu.ts";
+import type { Page } from "@playwright/test";
 import { appModel, openFiles } from "./helpers.ts";
 import type { Files } from "./helpers.ts";
 import { referenceSlice, RULING } from "./fixtures/reference-slice.ts";
@@ -35,23 +43,90 @@ function largeLedger(): Files {
 test.skip(({ browserName }) => browserName !== "chromium", "CPU throttling to the runner's speed is Chromium's (CDP)");
 
 test(`the ledger of a ${RULINGS}-ruling project renders in under 2 s`, async ({ page }) => {
+  await watchWorkers(page);
   await page.goto("./");
   await page.waitForFunction(() => "__gantryE2E" in globalThis);
-  await runAtRunnerSpeed(page, test.info());
+  const rates = await runAtRunnerSpeed(page, test.info());
   const files = largeLedger();
   const total = RULINGS + 3; // and reference-slice's own three
 
-  const started = Date.now();
+  const started = await now(page);
   await openFiles(page, files, "large");
   // Found by CSS selector while the clock runs: resolving role locators on a
   // page of some thousands of cells is Playwright's work, not the app's.
   await expect(page.locator("table.ledger__table tbody tr")).toHaveCount(total, { timeout: 30_000 });
-  const ms = Date.now() - started;
-  test.info().annotations.push({ type: "perf", description: `ledger of ${total} rulings in ${ms} ms` });
-  expect(ms, `ledger of ${total} rulings rendered in ${ms} ms`).toBeLessThan(BUDGET_MS);
+  const finished = await now(page);
+  const ms = finished - started;
+  const workerMs = await workerBusy(page, started, finished);
+  const runnerMs = atRunnerSpeed(ms, workerMs, rates);
+  note(
+    test.info(),
+    "perf",
+    `ledger of ${total} rulings in ${ms.toFixed(0)} ms, the worker busy ${workerMs.toFixed(0)} ms of it; ` +
+      `${runnerMs.toFixed(0)} ms at the runner's speed`,
+  );
+  expect(runnerMs, `ledger of ${total} rulings rendered in ${runnerMs.toFixed(0)} ms at the runner's speed`).toBeLessThan(BUDGET_MS);
 
   // What was measured is the ledger, with every ruling the model holds.
   expect((await appModel(page))?.rulings).toHaveLength(total);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ledger");
   await expect(page.getByRole("link", { name: "generated-300", exact: true })).toBeVisible();
 });
+
+/** now is the page's clock (performance.now), in ms. */
+function now(page: Page): Promise<number> {
+  return page.evaluate(() => performance.now());
+}
+
+interface WorkerLog {
+  /** Each call's [posted, replied] on the page's clock; replied is null until it is. */
+  calls: Map<unknown, [number, number | null]>;
+}
+
+/**
+ * watchWorkers records, on the page's clock, when each message to a
+ * dedicated worker that carries an id (a core call) is posted and when the
+ * reply with that id comes. Core's worker answers one call at a time, so a
+ * call is busy from the later of its posting and the previous reply.
+ */
+async function watchWorkers(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const log: WorkerLog = { calls: new Map() };
+    (globalThis as unknown as { __gantryWorkers: WorkerLog }).__gantryWorkers = log;
+    const Base = globalThis.Worker;
+    globalThis.Worker = class extends Base {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", (e: MessageEvent<{ id?: unknown }>) => {
+          const call = e.data?.id === undefined ? undefined : log.calls.get(e.data.id);
+          if (call && call[1] === null) call[1] = performance.now();
+        });
+      }
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]): void {
+        const id = (message as { id?: unknown } | null)?.id;
+        if (id !== undefined) log.calls.set(id, [performance.now(), null]);
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+    };
+  });
+}
+
+/**
+ * workerBusy is how long the worker was busy, between from and to, with
+ * calls it had answered by to: those the ledger waited on. A call still
+ * running at to (lint) is not one.
+ */
+async function workerBusy(page: Page, from: number, to: number): Promise<number> {
+  const calls = await page.evaluate(() =>
+    [...(globalThis as unknown as { __gantryWorkers: WorkerLog }).__gantryWorkers.calls.values()],
+  );
+  let busy = 0;
+  let free = from;
+  for (const [posted, replied] of calls.sort((a, b) => a[0] - b[0])) {
+    if (replied === null || replied > to) continue;
+    const start = Math.max(posted, free);
+    if (replied > start) busy += replied - start;
+    free = Math.max(free, replied);
+  }
+  return busy;
+}
