@@ -14,15 +14,20 @@ import (
 // "file:line: severity rule: message (path)", then the tally, one row per
 // rule, as "rung rule: examined N, findings M", with " (+K baselined)" when
 // the baseline suppressed some. The ":line" part is left out
-// when the line is unknown, and " (path)" when the path is empty.
+// when the line is unknown, and " (path)" when the path is empty. A finding
+// about no file (sibling-unchecked counts references across the project)
+// has no "file:" prefix at all: "severity rule: message".
 func WriteText(w io.Writer, ds []Diagnostic, tally []TallyRow) {
 	var b strings.Builder
 	for _, d := range sorted(ds) {
-		b.WriteString(d.File)
-		if d.Line > 0 {
-			fmt.Fprintf(&b, ":%d", d.Line)
+		if d.File != "" {
+			b.WriteString(d.File)
+			if d.Line > 0 {
+				fmt.Fprintf(&b, ":%d", d.Line)
+			}
+			b.WriteString(": ")
 		}
-		fmt.Fprintf(&b, ": %s %s: %s", d.Severity, d.Rule, d.Message)
+		fmt.Fprintf(&b, "%s %s: %s", d.Severity, d.Rule, d.Message)
 		if d.Path != "" {
 			fmt.Fprintf(&b, " (%s)", d.Path)
 		}
@@ -87,7 +92,8 @@ var ghData = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 var ghProp = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A", ":", "%3A", ",", "%2C")
 
 // WriteGitHub writes each finding as a GitHub workflow command
-// (::error, ::warning or ::notice with file, line and title=rule), then the
+// (::error, ::warning or ::notice with file, line and title=rule; file and
+// line only when the finding names a file), then the
 // tally as a Markdown table for $GITHUB_STEP_SUMMARY. Findings at Off are
 // dropped, and the table is left out when there are no tally rows.
 func WriteGitHub(w io.Writer, ds []Diagnostic, tally []TallyRow) {
@@ -104,11 +110,16 @@ func WriteGitHub(w io.Writer, ds []Diagnostic, tally []TallyRow) {
 		default:
 			continue
 		}
-		fmt.Fprintf(&b, "::%s file=%s", level, ghProp.Replace(d.File))
-		if d.Line > 0 {
-			fmt.Fprintf(&b, ",line=%d", d.Line)
+		// A finding about no file is an annotation on the run, not on a
+		// file: no file= or line= property.
+		fmt.Fprintf(&b, "::%s ", level)
+		if d.File != "" {
+			fmt.Fprintf(&b, "file=%s,", ghProp.Replace(d.File))
+			if d.Line > 0 {
+				fmt.Fprintf(&b, "line=%d,", d.Line)
+			}
 		}
-		fmt.Fprintf(&b, ",title=%s::%s\n", ghProp.Replace(d.Rule), ghData.Replace(d.Message))
+		fmt.Fprintf(&b, "title=%s::%s\n", ghProp.Replace(d.Rule), ghData.Replace(d.Message))
 	}
 	if len(tally) > 0 {
 		b.WriteString("| Rung | Rule | Examined | Findings | Skipped |\n")

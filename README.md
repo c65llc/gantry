@@ -26,6 +26,10 @@ discipline. Gantry puts that loop under enforcement:
 
 Everything is files in git. There is no server.
 
+The website, [gantry.c65llc.com](https://gantry.c65llc.com), has the docs:
+getting started, the concepts, the guides and the reference. Its source is
+[`website/`](website/), built from [`docs/`](docs/) by `make site`.
+
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
 > Evidence (screenshots in Git LFS), agent skills, the MCP server, the web
@@ -231,6 +235,10 @@ arguments and result, and the bridge underneath.
 
 ## Documentation
 
+- [`docs/getting-started/`](docs/getting-started/): install, a first
+  project, and Gantry in CI.
+- [`docs/concepts/`](docs/concepts/): rulings and cells, defects and owes,
+  passes and evidence, primers, lint rungs and gates, and the siblings.
 - [`docs/rules/`](docs/rules/): one page for every lint rule, named by its ID.
   `gantry explain <rule-id>` prints the same page.
 - [`docs/reference/github-action.md`](docs/reference/github-action.md): the
@@ -256,6 +264,7 @@ arguments and result, and the bridge underneath.
 ```bash
 make ci        # format, SPDX headers, lint, tests with the race detector, the 95% per-package coverage floor, tidy go.mod, and the examples
 make web-test  # the web/ workspace against gantry.wasm and the CLI (Node 24, corepack enabled)
+make site-test # build the website into website/dist, then its checks and Playwright e2e
 ```
 
 `make help` lists every target.

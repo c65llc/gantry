@@ -18,8 +18,10 @@
 # desktop-bundle), and runs scripts/check-desktop-bundles.sh on it, so every
 # release leg is proven before a tag. It runs when a pull request touches
 # web/desktop, web/app, the release or CI workflow or the Makefile (the
-# changes job says which), and on every push to main.
-# Actions are pinned to a full commit SHA.
+# changes job says which), and on every push to main. The site job
+# (site.yml) builds and checks gantry.c65llc.com, when the change touches
+# anything the site is built from (the changes job decides too). Actions are
+# pinned to a full commit SHA.
 # `CI Gate` is the one job to mark as a required status check: it passes only
 # when every other job passed, so adding a matrix entry never means editing
 # the ruleset.
@@ -38,34 +40,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Which slow lanes a pull request needs: the desktop bundles, when it
-  # touches what they are built from. A plain git diff against the base, so
-  # no third-party action sees the checkout. Pushes to main build them all.
+  # Which path-routed lanes a change needs, from a plain git diff against
+  # its base, so no third-party action sees the checkout.
+  #
+  # desktop: the desktop bundles, when a pull request touches what they are
+  # built from; pushes to main build them all.
+  #
+  # site: whether the website has to be rebuilt and checked: true when the
+  # change touches anything the site is built from or checks against,
+  # publish.yml and its guard test included (site.yml runs that test). The
+  # rule IDs and summaries, the schemas and the docs links come from
+  # internal/ and cmd/, so a new rule without its page, or a changed schema,
+  # fails the site job (docs and binary never drift). A push with no usable
+  # "before" commit (a new branch) runs it.
   changes:
     name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      desktop: ${{ steps.filter.outputs.desktop }}
+      desktop: ${{ steps.diff.outputs.desktop }}
+      site: ${{ steps.diff.outputs.site }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Does this change touch the desktop bundles' inputs?
-        id: filter
+      - name: Files the change touches
+        id: diff
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" != pull_request ]; then
+          base="$PR_BASE"
+          if [ "$EVENT" != pull_request ]; then base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
             echo "desktop=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
-          if grep -Eq '^(web/desktop/|web/app/|web/patches/|web/pnpm-lock\.yaml$|web/package\.json$|web/pnpm-workspace\.yaml$|scripts/check-desktop-bundles\.sh$|\.github/workflows/(release|ci)\.yml$|Makefile$)' <<<"$changed"; then
+          files=$(git diff --name-only "$base" HEAD)
+          printf '%s\n' "$files"
+          if printf '%s\n' "$files" | grep -Eq '^(website/|docs/|examples/|web/|internal/|cmd/|core/|skills/|LICENSE$|Makefile$|go\.(mod|sum)$|CONTRIBUTING\.md$|SECURITY\.md$|CODE_OF_CONDUCT\.md$|scripts/test-publish-guards\.sh$|\.github/workflows/(ci|site|publish)\.yml$)'; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "site=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$EVENT" != pull_request ] || printf '%s\n' "$files" | grep -Eq '^(web/desktop/|web/app/|web/patches/|web/pnpm-lock\.yaml$|web/package\.json$|web/pnpm-workspace\.yaml$|scripts/check-desktop-bundles\.sh$|\.github/workflows/(release|ci)\.yml$|Makefile$)'; then
             echo "desktop=true" >> "$GITHUB_OUTPUT"
           else
             echo "desktop=false" >> "$GITHUB_OUTPUT"
@@ -376,12 +398,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The website, when the change touches it (site.yml says what it checks).
+  site:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    uses: ./.github/workflows/site.yml
+
   # The ONLY job to list as a required status check: it passes only when
-  # every other job passed. It gives the ruleset one stable check name across
-  # matrix changes.
+  # every other job passed, or, for desktop-bundle and site alone, was
+  # skipped because nothing they are built from changed. It gives the
+  # ruleset one stable check name across matrix changes and path routing.
   ci-gate:
     name: CI Gate
-    needs: [changes, test, lint, web, vscode, desktop, desktop-bundle]
+    needs: [changes, test, lint, web, vscode, desktop, desktop-bundle, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -391,16 +420,21 @@ jobs:
           LANE_RESULTS: ${{ needs.changes.result }} ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }} ${{ needs.vscode.result }} ${{ needs.desktop.result }}
           BUNDLE_RESULT: ${{ needs.desktop-bundle.result }}
           BUNDLES_NEEDED: ${{ needs.changes.outputs.desktop }}
+          SITE_RESULT: ${{ needs.site.result }}
+          SITE_WANTED: ${{ needs.changes.outputs.site }}
         run: |
           set -euo pipefail
-          echo "Job results: $LANE_RESULTS; desktop-bundle: $BUNDLE_RESULT (needed: $BUNDLES_NEEDED)"
-          # desktop-bundle may be skipped only when the change does not touch its inputs.
+          echo "Job results: $LANE_RESULTS; desktop-bundle: $BUNDLE_RESULT (needed: $BUNDLES_NEEDED); site: $SITE_RESULT (needed: $SITE_WANTED)"
+          # desktop-bundle and site may be skipped only when the change does not touch their inputs.
           if [ "$BUNDLES_NEEDED" = false ] && [ "$BUNDLE_RESULT" = skipped ]; then
             BUNDLE_RESULT=success
           fi
-          for r in $LANE_RESULTS $BUNDLE_RESULT; do
+          if [ "$SITE_WANTED" = false ] && [ "$SITE_RESULT" = skipped ]; then
+            SITE_RESULT=success
+          fi
+          for r in $LANE_RESULTS $BUNDLE_RESULT $SITE_RESULT; do
             if [ "$r" != success ]; then
-              echo "::error::A CI job did not succeed: $LANE_RESULTS $BUNDLE_RESULT"
+              echo "::error::A CI job did not succeed: $LANE_RESULTS $BUNDLE_RESULT $SITE_RESULT"
               exit 1
             fi
           done

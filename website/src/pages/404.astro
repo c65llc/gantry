@@ -1,0 +1,28 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+//
+// The not-found page, in the docs' chrome (astro.config.mjs sets
+// disable404Route, so Starlight does not build its own). e2e/server.mjs
+// serves it for any missing path with status 404, as Cloudflare does.
+
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Page not found',
+    description: 'The page you asked for is not on gantry.c65llc.com.',
+    template: 'splash',
+    editUrl: false,
+    pagefind: false,
+    hero: {
+      title: '404',
+      tagline: 'This page does not exist. Try the search, or start from the docs.',
+      actions: [
+        { text: 'Install Gantry', link: '/getting-started/install/', variant: 'primary' },
+        { text: 'Home', link: '/', variant: 'minimal' },
+      ],
+    },
+  }}
+/>

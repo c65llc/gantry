@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// Renders the PWA's PNG icons from the site's brand SVGs (site/assets/)
+// Renders the PWA's PNG icons from the brand SVGs (docs/brand/)
 // with Playwright's Chromium, and copies those SVGs into public/. The
 // output is committed; run `pnpm icons` again only when the brand changes.
 
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
 
-const brand = new URL("../../../site/assets/", import.meta.url);
+const brand = new URL("../../../docs/brand/", import.meta.url);
 const pub = new URL("../public/", import.meta.url);
 const icons = new URL("icons/", pub);
 

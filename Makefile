@@ -10,7 +10,7 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check
+.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check site site-test
 
 help: ## Show this help message
 	@echo "Available targets:"
@@ -168,3 +168,29 @@ desktop-build: desktop-app ## Build the desktop app's bundles for this OS (pnpm 
 # release.yml and CI's desktop-bundle job run this; unsigned.
 desktop-bundle: desktop-app ## Build one desktop bundle: make desktop-bundle BUNDLES=dmg|nsis|appimage VERSION=x.y.z
 	cd web/desktop && pnpm tauri build --bundles $(BUNDLES) --config '{"version":"$(VERSION)"}'
+
+# The website (gantry.c65llc.com): Astro and Starlight in website/, its own
+# pnpm project (pnpm runs inside website/). The web app is built first
+# because the site publishes it at /app/; scripts/sync-content.sh copies the
+# docs, the app and the brand in before `astro build`, and
+# scripts/csp-postbuild.mjs renders the CSP after it.
+site: build wasm web-install ## Build gantry.c65llc.com into website/dist
+	cd web && pnpm build
+	cd website && pnpm install --frozen-lockfile
+	cd website && pnpm build
+
+# The site's checks: publish.yml's guards against fixture trees, the CSP and
+# link checkers' own tests, the unit tests,
+# site-check (the site against bin/gantry and the repository) and its own
+# test on a broken copy of the build, check-links
+# (every internal link and image) and the Playwright e2e in Chromium.
+site-test: site ## Build the site, then run its checks and its Playwright e2e (Chromium)
+	bash scripts/test-publish-guards.sh
+	bash website/scripts/test-csp-postbuild.sh
+	bash website/scripts/test-check-links.sh
+	cd website && pnpm test:unit
+	node website/scripts/site-check.mjs
+	bash website/scripts/test-site-check.sh
+	node website/scripts/check-links.mjs
+	cd website && pnpm exec playwright install chromium
+	cd website && pnpm e2e

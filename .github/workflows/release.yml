@@ -16,7 +16,10 @@
 # Job `desktop-bundle` (read-only token, a macOS, a Windows and a Linux
 # runner) builds the desktop app's unsigned bundles at the tag's version, and
 # uploads each as an artifact; `release` checks the set and writes its
-# SHA-256 file. Procedure: docs/releasing.md. Actions are pinned to a full commit SHA.
+# SHA-256 file. Job `site` then calls publish.yml, which builds the website
+# from the tagged commit and moves the `live` branch that Cloudflare deploys;
+# it skips a pre-release or a tag that is not the newest stable release.
+# Procedure: docs/releasing.md. Actions are pinned to a full commit SHA.
 name: Release
 
 on:
@@ -329,3 +332,17 @@ jobs:
               push -f origin "refs/tags/$t"
             echo "$t -> $commit"
           done
+
+  # The website, built from the tagged commit and pushed to `live`
+  # (publish.yml). contents: write is the ceiling publish.yml's jobs work
+  # under: its build (site.yml) is read-only, and only its publish job
+  # pushes. No Cloudflare secret is passed: Cloudflare deploys `live` itself.
+  # A release published with the GITHUB_TOKEN raises no `release` event, so
+  # this call is what publishes the site after a normal release.
+  site:
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      tag: ${{ github.ref_name }}
