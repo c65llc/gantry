@@ -32,6 +32,7 @@ async function main(): Promise<void> {
       ["multiroot", fixtures.multiroot],
       ["refs", fixtures.refs],
       ["refs-anylang", fixtures.refs],
+      ["lens", fixtures.single],
     ] as const) {
       console.log(`suite ${suite}: ${workspace}`);
       await runTests({

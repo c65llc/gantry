@@ -44,14 +44,19 @@ describe("completionContext", () => {
 });
 
 describe("platformFor", () => {
-  const platforms = ["web", "macos", "ios", "android"];
-  it("is the first platform a folder of the path names", () => {
-    expect(platformFor(platforms, "tests/ios/TabBarIOSTests.swift")).toBe("ios");
-    expect(platformFor(platforms, "shells/MacOS/web/x.ts")).toBe("web");
+  const config = {
+    platforms: ["web", "macos", "ios", "android"],
+    testGlobs: { web: ["src/**/*.test.ts"], macos: ["tests/mac/**/*.swift", "tests/shared/*.swift"], ios: ["tests/ios/**/*.swift", "tests/shared/*.swift"], android: [], core: ["crates/**/tests.rs"] },
+  };
+  it("is the first platform, in the config's order, whose globs match the path", () => {
+    expect(platformFor(config, "tests/ios/TabBarIOSTests.swift")).toBe("ios");
+    expect(platformFor(config, "src/a/b.test.ts")).toBe("web");
+    expect(platformFor(config, "tests/shared/Card.swift")).toBe("macos");
   });
-  it("is undefined when none is named, and a file's own name does not count", () => {
-    expect(platformFor(platforms, "src/index.ts")).toBeUndefined();
-    expect(platformFor(platforms, "ios")).toBeUndefined();
+  it("is undefined when no platform's globs match, and for a file only core claims", () => {
+    expect(platformFor(config, "src/index.ts")).toBeUndefined();
+    expect(platformFor(config, "docs/ios/readme.md")).toBeUndefined();
+    expect(platformFor(config, "crates/x/tests.rs")).toBeUndefined();
   });
 });
 

@@ -22,11 +22,20 @@ The extension reads each project as the web app does: the files
 which compare against git, are reported as skipped; run `gantry lint --base`
 for those.
 
+## Tests that records name
+
+A file that matches a platform's test globs in `gantry.yaml` gets a CodeLens
+over each test that a record names: `guards @ruling:<id>` over a test a
+ruling asserts, and `closes <D-id>` over a test a defect owes. Each is its
+own lens, and clicking it opens that record. An assertion names a test by
+its full scoped name or its bare name, on the file's platform. The lenses
+follow the buffer, so renaming a test removes its lens.
+
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `gantry.lint.debounceMs` | `300` | How long to wait after the last keystroke before linting again. |
+| `gantry.lint.debounceMs` | `300` | How long to wait after the last keystroke before linting again, and before the test lenses refresh. |
 
 ## Developing
 

@@ -32,6 +32,7 @@ const EMPTY_MODEL: Model = {
     owners: [],
     requiredRulingFields: [],
     defectPrefix: "D-",
+    testGlobs: {},
   },
   rulings: [],
   defects: [],

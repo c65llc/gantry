@@ -3,13 +3,15 @@
 
 // The extension's entry point. It activates in a workspace holding a
 // gantry.yaml, finds every project, and lints each as you type,
-// and answers its references in any file.
+// answers its references in any file, and marks the tests that rulings
+// and defects name.
 
 import * as vscode from "vscode";
 
 import { createCore } from "./core.ts";
 import { Diagnostics } from "./diagnostics.ts";
 import { CONFIG_GLOB, Projects } from "./projects.ts";
+import { registerLens } from "./lens.ts";
 import { registerRefs } from "./refs.ts";
 
 /** What activate returns, so the integration tests can see inside. */
@@ -36,6 +38,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Gantry
     diagnostics,
     projects,
     registerRefs(projects),
+    registerLens(projects, () => vscode.workspace.getConfiguration("gantry").get<number>("lint.debounceMs", 300)),
     configs,
     configs.onDidCreate(refresh),
     configs.onDidDelete(refresh),

@@ -61,6 +61,7 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   owners: true,
   requiredRulingFields: true,
   defectPrefix: true,
+  testGlobs: true,
 };
 
 export const CLASS_OWES: Fields<ClassOwes> = { anyOf: true, allOf: true, assertionKinds: true };

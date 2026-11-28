@@ -15,6 +15,8 @@ import * as vscode from "vscode";
 
 import type { Frame, Model, Ref } from "@c65llc/gantry-core";
 
+import { platformsFor } from "./glob.ts";
+import type { TestGlobs } from "./glob.ts";
 import { CONFIG_GLOB } from "./projects.ts";
 import type { Project, Projects } from "./projects.ts";
 
@@ -65,14 +67,13 @@ function escapeRegExp(s: string): string {
 }
 
 /**
- * platformFor is the platform a file belongs to, or undefined when it
- * cannot be told. The model carries platform names, not their test globs,
- * so a file belongs to the first platform, in the config's order, named by
- * a folder on its project-relative path (tests/ios/...).
+ * platformFor is the platform a file's hover card is about: the first, in
+ * the config's order, whose test globs match its project-relative path, or
+ * undefined (every cell shows) when none does. core has no cell, so a file
+ * only core's globs claim has none either.
  */
-export function platformFor(platforms: readonly string[], relPath: string): string | undefined {
-  const folders = new Set(relPath.toLowerCase().split("/").slice(0, -1));
-  return platforms.find((p) => folders.has(p.toLowerCase()));
+export function platformFor(config: TestGlobs, relPath: string): string | undefined {
+  return platformsFor(config, relPath).find((p) => config.platforms.includes(p));
 }
 
 /** slug is a heading's anchor, as a reference's #fragment names it. */
@@ -344,7 +345,7 @@ class RefProviders implements vscode.HoverProvider, vscode.DefinitionProvider, v
   async provideHover(doc: vscode.TextDocument, pos: vscode.Position): Promise<vscode.Hover | undefined> {
     const hit = await this.at(doc, pos);
     if (!hit) return undefined;
-    const platform = platformFor(hit.ctx.model.config.platforms, hit.ctx.rel);
+    const platform = platformFor(hit.ctx.model.config, hit.ctx.rel);
     return new vscode.Hover(hit.target.card(platform, hit.ctx.project.root), hit.range);
   }
 

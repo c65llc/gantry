@@ -235,7 +235,10 @@ The read view of the project, as far as it loaded.
   `config.classes` lists the defect classes in `gantry.yaml`'s order, and
   `config.classOwes` maps each to what closing a defect of that class must
   carry, as `defect-closed-owing` checks it: `{"anyOf": [], "allOf": [],
-  "assertionKinds": []}`, each list never null.
+  "assertionKinds": []}`, each list never null. `config.testGlobs` maps each
+  platform, and `core` when the project has a core platform, to its test-file
+  globs as `gantry.yaml` writes them (project-relative, doublestar syntax); a
+  platform with no globs maps to `[]`, never null.
 
 ### `query(files, expr) → object[]`
 

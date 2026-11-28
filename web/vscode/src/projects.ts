@@ -29,6 +29,9 @@ export class Projects implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fires when refresh adds or removes a project. */
   readonly onDidChange = this.changed.event;
+  private readonly invalidated = new vscode.EventEmitter<Project>();
+  /** Fires, with the project, each time a file or buffer of it changes: its model is then stale. */
+  readonly onDidInvalidate = this.invalidated.event;
 
   private readonly makeCore: () => GantryCore;
   /** The refresh running or last run. */
@@ -115,6 +118,7 @@ export class Projects implements vscode.Disposable {
   /** invalidate drops p's model: a file or buffer of it changed. */
   invalidate(p: Project): void {
     p.modelCache = undefined;
+    this.invalidated.fire(p);
   }
 
   /** relativePath is uri's slash path inside project's root. */
@@ -128,6 +132,7 @@ export class Projects implements vscode.Disposable {
     for (const p of this.byRoot.values()) p.core.close();
     this.byRoot.clear();
     this.changed.dispose();
+    this.invalidated.dispose();
   }
 }
 

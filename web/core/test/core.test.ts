@@ -274,6 +274,13 @@ describe("gantry.wasm", () => {
     expect(keysMatch(model.config, MODEL_CONFIG)).toEqual(none);
     expect(Object.keys(model.config.classOwes).sort()).toEqual([...model.config.classes].sort()); // not vacuous
     for (const o of Object.values(model.config.classOwes)) expect(keysMatch(o, CLASS_OWES)).toEqual(none);
+    expect(model.config.testGlobs).toEqual({
+      web: [],
+      macos: ["tests/macos/**/*.swift"],
+      ios: ["tests/ios/**/*.swift"],
+      android: [],
+      windows: [],
+    });
     expect(model.config.classOwes["unseen"]).toEqual({ anyOf: ["gate", "assertion"], allOf: [], assertionKinds: ["ui-test"] });
     expect(model.rulings.length).toBeGreaterThan(0); // not vacuous
     for (const r of model.rulings) {

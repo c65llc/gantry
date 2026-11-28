@@ -145,6 +145,12 @@ export interface ModelConfig {
   owners: string[];
   requiredRulingFields: string[];
   defectPrefix: string;
+  /**
+   * Each platform's test-file globs (and "core"'s, when the project has a
+   * core platform), project-relative, with doublestar's syntax: `**`, `*`,
+   * `?` and `{a,b}`. A platform with none maps to [].
+   */
+  testGlobs: Record<string, string[]>;
 }
 
 /**
