@@ -92,13 +92,16 @@ fn unreadable(e: std::io::Error) -> String {
 const LINK_REASON: &str = "is a link; the watch folder takes only files saved in it";
 
 /// read_capture_nofollow reads the regular file at path itself, never
-/// what a link there points to: path must not be a link (nor, on Windows,
-/// any reparse point), and the file opened must be the one looked at
-/// (on Unix, the same device and inode), so a link swapped in between is
-/// not followed either. The watch folder reads through it.
+/// what a link there points to: path must not be a link (a symbolic link,
+/// or on Windows a junction: the name-surrogate reparse points, which
+/// std's is_symlink names), and the file opened must be the one looked at,
+/// so a link swapped in between is not followed either: on Unix the same
+/// device and inode; on Windows the same size and times, the path still
+/// no link once open. Other reparse points (a OneDrive file on demand) are
+/// files like any other. The watch folder reads through it.
 pub fn read_capture_nofollow(path: &Path) -> Result<Vec<u8>, String> {
     let before = fs::symlink_metadata(path).map_err(unreadable)?;
-    if before.file_type().is_symlink() || is_reparse_point(&before) {
+    if before.file_type().is_symlink() {
         return Err(LINK_REASON.into());
     }
     if !before.is_file() {
@@ -107,9 +110,10 @@ pub fn read_capture_nofollow(path: &Path) -> Result<Vec<u8>, String> {
     if before.len() > MAX_CAPTURE_BYTES {
         return Err(too_big());
     }
-    let f = open_nofollow(path).map_err(unreadable)?;
+    let f = fs::File::open(path).map_err(unreadable)?;
     let opened = f.metadata().map_err(unreadable)?;
-    if !opened.is_file() || is_reparse_point(&opened) || !same_file(&before, &opened) {
+    let still = fs::symlink_metadata(path).map_err(unreadable)?;
+    if !opened.is_file() || still.file_type().is_symlink() || !same_file(&before, &opened) {
         return Err(LINK_REASON.into());
     }
     read_open(f, opened.len())
@@ -122,38 +126,12 @@ fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
 }
 
 #[cfg(not(unix))]
-fn same_file(_: &fs::Metadata, _: &fs::Metadata) -> bool {
-    // Windows opens the reparse point itself (open_nofollow), which
-    // is_reparse_point then refuses: no link is followed to compare.
-    true
-}
-
-#[cfg(windows)]
-fn is_reparse_point(m: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
-fn is_reparse_point(_: &fs::Metadata) -> bool {
-    false
-}
-
-#[cfg(windows)]
-fn open_nofollow(path: &Path) -> std::io::Result<fs::File> {
-    use std::os::windows::fs::OpenOptionsExt;
-    // FILE_FLAG_OPEN_REPARSE_POINT: open a link itself, not its target.
-    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-    fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)
-}
-
-#[cfg(not(windows))]
-fn open_nofollow(path: &Path) -> std::io::Result<fs::File> {
-    fs::File::open(path)
+fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    // std gives no file id on Windows (it is unstable there): the size and
+    // the creation and modification times stand in for it.
+    a.len() == b.len()
+        && a.created().ok() == b.created().ok()
+        && a.modified().ok() == b.modified().ok()
 }
 
 /// read_open reads an opened file of size bytes (as stat gave it), to at most MAX_CAPTURE_BYTES.
@@ -389,6 +367,29 @@ mod tests {
         assert!(read_capture_nofollow(&d.path().join("captures"))
             .unwrap_err()
             .contains("not a regular file"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_watch_folder_read_never_follows_a_link_on_windows() {
+        let d = TestDir::new();
+        d.write("outside/secret", "SECRET");
+        d.write("captures/real.png", "PNG");
+        std::os::windows::fs::symlink_file(
+            d.path().join("outside/secret"),
+            d.path().join("captures/id.png"),
+        )
+        .expect("creating a symbolic link (CI runs as an administrator)");
+        std::os::windows::fs::symlink_dir(d.path().join("outside"), d.path().join("captures/dir"))
+            .unwrap();
+        assert_eq!(
+            read_capture_nofollow(&d.path().join("captures/real.png")).unwrap(),
+            b"PNG"
+        );
+        for link in ["captures/id.png", "captures/dir"] {
+            let err = read_capture_nofollow(&d.path().join(link)).unwrap_err();
+            assert!(err.starts_with("is a link"), "{link}: {err}");
+        }
     }
 
     #[test]

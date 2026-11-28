@@ -485,6 +485,9 @@ pub fn watch_project_in(
                                 .any(|p| is_news(root_id, &root, p, &s, now))
                         };
                         if news {
+                            // A failing watcher test shows what it took for news.
+                            #[cfg(test)]
+                            eprintln!("watch news: {:?} {:?}", event.kind, event.paths);
                             debounce.news(now);
                         }
                         if mode == WatchMode::PerFolder
@@ -981,10 +984,30 @@ mod tests {
     }
 
     #[test]
+    fn each_os_watches_in_its_own_mode() {
+        let want = if cfg!(any(target_os = "macos", windows)) {
+            WatchMode::Recursive
+        } else {
+            WatchMode::PerFolder
+        };
+        assert_eq!(WatchMode::native(), want);
+    }
+
+    // Each mode is tested on the OSes that use it (WatchMode::native): a
+    // mode's events are the OS's own, so another OS's say nothing of it.
+
+    /// Recursive, on macOS (FSEvents) and Windows (ReadDirectoryChangesW):
+    /// writes in .git and node_modules are filtered out, the app's own
+    /// write is passed over, and a burst from outside is one event.
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
     fn the_project_watcher_sends_one_files_changed_per_burst_and_none_for_own_writes() {
         project_watcher_case(WatchMode::Recursive);
     }
 
+    /// PerFolder, on Linux and the BSDs (inotify, kqueue): .git and
+    /// node_modules are never registered, and new folders are followed.
+    #[cfg(not(any(target_os = "macos", windows)))]
     #[test]
     fn the_project_watcher_per_folder_registers_no_skipped_folder_and_follows_new_ones() {
         project_watcher_case(WatchMode::PerFolder);
