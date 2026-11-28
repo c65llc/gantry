@@ -992,16 +992,55 @@ func inGitDir(name string) bool {
 	return slices.ContainsFunc(strings.Split(name, "/"), func(e string) bool { return strings.EqualFold(e, ".git") })
 }
 
-// readLimited reads name, and at most limit+1 bytes of it, so a file that
-// grew after Stat is still caught by the caller's length check.
-func readLimited(fsys fs.FS, name string, limit int64) ([]byte, error) {
-	f, err := fsys.Open(name)
+// A disk-backed project gives the two helpers below; any other file
+// system (the tests' in-memory one) opens with Open.
+type diskFS interface {
+	ResolvePath(name string) (string, error)
+	OpenRegular(name string) (fs.File, error)
+}
+
+// readEvidenceFile reads the file at name for gantry_evidence_add. It
+// resolves links first, so a link into .git is refused as .git is, then
+// opens once without blocking, and checks and reads that same handle:
+// nothing swapped in after the check can be read or can block the open.
+// The project file system refuses a link that leaves the project.
+func readEvidenceFile(fsys fs.FS, name string) ([]byte, error) {
+	open := fsys.Open
+	if d, ok := fsys.(diskFS); ok {
+		resolved, err := d.ResolvePath(name)
+		if err != nil {
+			return nil, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", name)
+		}
+		if inGitDir(resolved) {
+			return nil, failf("a file under .git cannot be recorded as evidence")
+		}
+		open = d.OpenRegular
+	}
+	f, err := open(name)
 	if err != nil {
-		return nil, err
+		return nil, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", name)
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, limit+1))
+	info, err := f.Stat()
+	switch {
+	case err != nil:
+		return nil, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", name)
+	case !info.Mode().IsRegular():
+		return nil, failf("the path is not a regular file; give a file, not a directory, pipe or device")
+	case info.Size() > maxEvidenceBytes:
+		return nil, failf(errTooBig)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxEvidenceBytes+1))
+	switch {
+	case err != nil:
+		return nil, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", name)
+	case len(data) > maxEvidenceBytes:
+		return nil, failf(errTooBig)
+	}
+	return data, nil
 }
+
+const errTooBig = "the file is larger than 64 MiB, the most gantry_evidence_add records"
 
 func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
 	var a struct {
@@ -1038,24 +1077,9 @@ func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
 	if err != nil {
 		return toolResult{}, err
 	}
-	// The project file system refuses a symlink that leaves the project.
-	// Stat comes first, without opening, so a pipe or device is refused
-	// before a read could block on it.
-	info, err := fs.Stat(s.fsys, a.Path)
-	switch {
-	case err != nil:
-		return toolResult{}, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", a.Path)
-	case !info.Mode().IsRegular():
-		return toolResult{}, failf("the path is not a regular file; give a file, not a directory, pipe or device")
-	case info.Size() > maxEvidenceBytes:
-		return toolResult{}, failf("the file is larger than 64 MiB, the most gantry_evidence_add records")
-	}
-	data, err := readLimited(s.fsys, a.Path, maxEvidenceBytes)
+	data, err := readEvidenceFile(s.fsys, a.Path)
 	if err != nil {
-		return toolResult{}, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", a.Path)
-	}
-	if len(data) > maxEvidenceBytes {
-		return toolResult{}, failf("the file is larger than 64 MiB, the most gantry_evidence_add records")
+		return toolResult{}, err
 	}
 	target := project.WriteFS(s.fsys)
 	if a.Preview { // the same code runs, writing into an overlay

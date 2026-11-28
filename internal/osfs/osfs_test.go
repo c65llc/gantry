@@ -5,6 +5,7 @@ package osfs
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -444,4 +445,37 @@ func TestAbsFailure(t *testing.T) {
 	assert.ErrorIs(t, err, errGone)
 	_, _, ok := ProjectFile(dir, "a.md")
 	assert.False(t, ok)
+}
+
+func TestResolvePathAndOpenRegular(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	root, _ := sandbox(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "a", "b"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a", "b", "f"), []byte("hi"), 0o600))
+	require.NoError(t, os.Symlink("b", filepath.Join(root, "a", "dir")))
+	require.NoError(t, os.Symlink("dir/f", filepath.Join(root, "a", "link")))
+	require.NoError(t, os.Symlink("loop", filepath.Join(root, "loop")))
+	require.NoError(t, os.Symlink("/etc/hosts", filepath.Join(root, "abs")))
+	require.NoError(t, os.Symlink("../../x", filepath.Join(root, "a", "out")))
+	d := open(t, root)
+
+	got, err := d.ResolvePath("a/link")
+	require.NoError(t, err)
+	assert.Equal(t, "a/b/f", got)
+	got, err = d.ResolvePath("a/b/f")
+	require.NoError(t, err)
+	assert.Equal(t, "a/b/f", got)
+	for _, p := range []string{"loop", "abs", "a/out", "missing"} {
+		_, err = d.ResolvePath(p)
+		assert.Error(t, err, p)
+	}
+
+	f, err := d.OpenRegular("a/link")
+	require.NoError(t, err)
+	data, err := io.ReadAll(f)
+	require.NoError(t, err)
+	assert.Equal(t, "hi", string(data))
+	require.NoError(t, f.Close())
 }

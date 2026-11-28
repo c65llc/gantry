@@ -6,6 +6,7 @@ package mcp
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -55,12 +56,33 @@ func TestEvidenceAddRefusesOversizeAndGit(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifest)))
 }
 
-func TestReadLimitedCatchesGrowth(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "a"), []byte("abcdef"), 0o600))
-	got, err := readLimited(os.DirFS(dir), "a", 3)
-	require.NoError(t, err)
-	assert.Equal(t, "abcd", string(got), "one byte over the limit, so the caller can tell")
-	_, err = readLimited(os.DirFS(dir), "missing", 3)
+func TestEvidenceAddRefusesLinkIntoGit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir, root := diskProject(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[core]\n"), 0o600))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "shots"), 0o750))
+	require.NoError(t, os.Symlink("../.git/config", filepath.Join(dir, "shots", "x.png")))
+	require.NoError(t, os.Symlink("../.git", filepath.Join(dir, "shots", "g")))
+	require.NoError(t, os.Symlink("x.png", filepath.Join(dir, "shots", "chain.png")))
+	require.NoError(t, os.Symlink("loop", filepath.Join(dir, "loop")))
+	require.NoError(t, os.Symlink("/etc/hosts", filepath.Join(dir, "abs.png")))
+	for _, p := range []string{"shots/x.png", "shots/g/config", "shots/chain.png"} {
+		assert.Equal(t, "a file under .git cannot be recorded as evidence",
+			refused(t, root, writeOpts, "gantry_evidence_add", addArgs(p)), p)
+	}
+	for _, p := range []string{"loop", "abs.png", "missing.png"} {
+		assert.Contains(t, refused(t, root, writeOpts, "gantry_evidence_add", addArgs(p)), "cannot read", p)
+	}
+	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifest)))
+}
+
+func TestResolvePathBadName(t *testing.T) {
+	_, root := diskProject(t)
+	_, err := root.ResolvePath("../x")
+	assert.Error(t, err)
+	_, err = root.OpenRegular("../x")
 	assert.Error(t, err)
 }

@@ -51,6 +51,65 @@ func (d *Dir) Open(name string) (fs.File, error) { return d.fsys.Open(name) }
 // refused as Open refuses it.
 func (d *Dir) Stat(name string) (fs.FileInfo, error) { return fs.Stat(d.fsys, name) }
 
+// OpenRegular opens name for reading without blocking, so a pipe swapped in
+// for a file cannot hold the caller: the open returns at once, and the
+// caller checks the handle's own Stat before reading. Links are resolved
+// inside the directory only.
+func (d *Dir) OpenRegular(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	return d.root.OpenFile(filepath.FromSlash(name), os.O_RDONLY|nonblock, 0)
+}
+
+// maxLinks is the most symbolic links ResolvePath follows.
+const maxLinks = 40
+
+// ResolvePath is name's location after every symbolic link in it is
+// followed, as a slash path relative to the directory. A link that leads
+// outside the directory is an error, as for Open.
+func (d *Dir) ResolvePath(name string) (string, error) {
+	if !fs.ValidPath(name) {
+		return "", &fs.PathError{Op: "resolve", Path: name, Err: fs.ErrInvalid}
+	}
+	links := 0
+	for {
+		parts := strings.Split(name, "/")
+		changed := false
+		for i := range parts {
+			cur := strings.Join(parts[:i+1], "/")
+			info, err := d.root.Lstat(filepath.FromSlash(cur))
+			if err != nil {
+				return "", err
+			}
+			if info.Mode()&fs.ModeSymlink == 0 {
+				continue
+			}
+			if links++; links > maxLinks {
+				return "", &fs.PathError{Op: "resolve", Path: name, Err: errors.New("too many links")}
+			}
+			target, err := d.root.Readlink(filepath.FromSlash(cur))
+			if err != nil {
+				return "", err
+			}
+			target = filepath.ToSlash(target)
+			if strings.HasPrefix(target, "/") {
+				return "", &fs.PathError{Op: "resolve", Path: name, Err: fs.ErrInvalid}
+			}
+			next := path.Join(path.Dir(cur), target)
+			if next == ".." || strings.HasPrefix(next, "../") {
+				return "", &fs.PathError{Op: "resolve", Path: name, Err: fs.ErrInvalid}
+			}
+			name = path.Join(append([]string{next}, parts[i+1:]...)...)
+			changed = true
+			break
+		}
+		if !changed {
+			return name, nil
+		}
+	}
+}
+
 // WriteFile writes data to name with mode 0644, creating parent directories.
 // The write is atomic: data goes to a temporary file in the same directory,
 // which is then renamed over name. A symbolic link at name is replaced, not
