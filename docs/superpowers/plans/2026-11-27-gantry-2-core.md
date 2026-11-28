@@ -28,7 +28,7 @@ Copy patterns from it, renaming `starboard` to `gantry` and `Starboard` to `Gant
   - every core result marshals to lowerCamelCase field names;
   - lists and maps are never `null` (empty is `[]`/`{}`);
   - field names are API: the wasm bundle and `web/core/src/types.ts` depend on them.
-- **Files:** `core.Files` is `map[string]string`, keyed by project-relative slash path. A key that is absolute, contains `..`, a backslash or a drive colon gives `ErrInvalidPath`. No `gantry.yaml` gives `ErrNoProject`.
+- **Files:** `core.Files` is `map[string]string`, keyed by project-relative slash path. A key that is absolute, contains `..`, a backslash, a colon or a NUL gives `ErrInvalidPath`. No `gantry.yaml` gives `ErrNoProject`.
 - **Parity:** for the same files, `core.Lint`, `core.Format` and `core.Generate` give the same findings, tally and outputs as `gantry lint --json`, `gantry fmt` and `gantry generate`. History rules need git: `core.Lint` runs them only when the caller passes base files, exactly as the CLI does with `--base`.
 - **Bridge:** `globalThis.__gantry` holds one function per name in `wasmbridge.Names`. Each takes one JSON string and returns one JSON envelope: `{"ok":true,"value":…}` or `{"ok":false,"error":"<fn>: <message>"}`. A panic becomes `"<fn>: internal error: …"`, never a crash.
 - **Size budget:** `gantry.wasm` is at most 10 MB raw and 2 MB with brotli (Starboard's brotli gate; the raw limit is raised from Starboard's 8 MB because Gantry's bundle is 9.07 MB raw, 1.72 MB brotli).

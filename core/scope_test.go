@@ -95,7 +95,24 @@ func TestScopeContentRoots(t *testing.T) {
 func TestScopeErrors(t *testing.T) {
 	_, err := Scope(Files{"a": ""})
 	require.ErrorIs(t, err, ErrNoProject)
-	_, err = Scope(Files{"gantry.yaml": "", "../a": ""})
+}
+
+// A host lists the whole folder, so Scope ignores a name it would never
+// read (legal on POSIX, like a timestamped capture); the functions given
+// the scoped files still refuse one.
+func TestScopeIgnoresInvalidNames(t *testing.T) {
+	f := minimal(t)
+	for _, bad := range []string{"captures/a:b.png", "../a", "/abs", `a\b`, "a\x00b"} {
+		f[bad] = ""
+	}
+	res, err := Scope(f)
+	require.NoError(t, err)
+	assert.Contains(t, res.Read, "docs/design/rulings/safe-area.md")
+	for _, name := range res.Read {
+		assert.True(t, validName(name), name)
+	}
+
+	_, err = Lint(Files{"gantry.yaml": f["gantry.yaml"], "captures/a:b.png": ""}, LintOptions{})
 	require.ErrorIs(t, err, ErrInvalidPath)
 }
 

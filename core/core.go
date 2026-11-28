@@ -9,8 +9,8 @@
 // operating system, so it compiles to js/wasm.
 //
 // Every function returns ErrInvalidPath for a key that is not a
-// project-relative slash path and ErrNoProject when Files has no
-// gantry.yaml.
+// project-relative slash path, except Scope, which ignores one, and
+// ErrNoProject when Files has no gantry.yaml.
 package core
 
 import (

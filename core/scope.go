@@ -48,11 +48,13 @@ type ScopeResult struct {
 // files are read, as the CLI then reads none. When it names an invalid
 // content directory, Content is the default too and no content file is
 // read, as lint reads none, but the test-glob files still are: lint still
-// builds the symbol index.
+// builds the symbol index. A name that is not a project-relative path (a
+// colon is legal on POSIX, as in a timestamped capture) is ignored: it is
+// never in Read and is no error, since a host lists the whole folder. The
+// other functions, given only the scoped files, still refuse one.
 func Scope(f Files) (ScopeResult, error) {
-	if err := checkNames(f); err != nil {
-		return ScopeResult{}, err
-	}
+	f = maps.Clone(f)
+	maps.DeleteFunc(f, func(name string, _ string) bool { return !validName(name) })
 	if _, ok := f[config.FileName]; !ok {
 		return ScopeResult{}, ErrNoProject
 	}

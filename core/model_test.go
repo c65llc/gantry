@@ -231,7 +231,9 @@ func TestModelIsFastAtSize(t *testing.T) {
 	elapsed := time.Since(start)
 	require.NoError(t, err)
 	require.Len(t, m.Defects, 301)
-	assert.Less(t, elapsed, 500*time.Millisecond, "Model took %s; it was 5.8s with a per-record citation scan", elapsed)
+	// 2s leaves room for -race on a loaded runner and still catches the
+	// 5.8s quadratic citation scan this guards against.
+	assert.Less(t, elapsed, 2*time.Second, "Model took %s; it was 5.8s with a per-record citation scan", elapsed)
 	t.Logf("Model on %d rulings, %d defects: %s", len(m.Rulings), len(m.Defects), elapsed)
 }
 

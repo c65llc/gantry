@@ -58,6 +58,10 @@ project-relative path to file contents (UTF-8 text).
   `..` element, a leading or trailing slash, a backslash, a colon anywhere
   (`C:x`, `a/b:stream`) or a NUL byte is refused: the call fails with
   `file name must be a project-relative path written with /`, naming the key.
+  `scope` is the exception: it takes the whole folder listing, so it ignores
+  such a key (a name like `captures/2026-11-27T10:00:00.png` is legal on
+  POSIX). The key is never in `read` and causes no error. Every other
+  function refuses it, since a host passes them only the scoped files.
 - `Files` must hold `gantry.yaml`, or the call fails with
   `no gantry.yaml found`.
 - A file outside the project's scope (an evidence blob, `node_modules/`) is
