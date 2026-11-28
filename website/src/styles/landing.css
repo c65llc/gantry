@@ -1,13 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright 2026 C65 LLC */
+
+/*
+ * The landing page (src/pages/index.astro): PR #1's design (site/style.css),
+ * unchanged but for three things the site adds. The fonts are the brand's
+ * own, self-hosted from docs/brand/ (sync-content.sh copies them into
+ * src/assets/). The main navigation wraps on a phone, where it gained the
+ * Docs and App links. The quick start's bar names the release.
+ */
+
 @font-face {
   font-family: Inter;
-  src: url("assets/inter.woff2") format("woff2");
+  src: url("../assets/inter.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
 
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("assets/jetbrains-mono.woff2") format("woff2");
+  src: url("../assets/jetbrains-mono.woff2") format("woff2");
   font-weight: 100 800;
   font-display: swap;
 }
@@ -202,6 +213,7 @@ h3 { font-size: clamp(1.25rem, 2.3vw, 1.9rem); line-height: 1.15; letter-spacing
   .site-header nav { margin-left: 0; }
   .feature-grid article + article { border-left: 0; border-top: 1px solid var(--light-rule); padding: 1.25rem 0 0; }
   .site-header .button { margin-left: auto; }
+  .site-header nav { flex-wrap: wrap; row-gap: .5rem; }
 }
 @media (max-width: 27rem) {
   h1 { font-size: clamp(2.35rem, 10vw, 2.85rem); }

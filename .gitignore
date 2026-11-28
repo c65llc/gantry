@@ -21,3 +21,18 @@ web/vscode/*.vsix
 web/vscode/gantry-vscode.sha256
 # The root LICENSE, copied in by make vscode-package so the .vsix carries it.
 web/vscode/LICENSE
+# website/: its packages, the Astro build, Playwright's output, and what
+# scripts/sync-content.sh copies in at build time (never committed)
+website/node_modules/
+website/.astro/
+website/test-results/
+website/playwright-report/
+website/public/app/
+website/public/fonts/
+website/public/favicon.svg
+website/public/gantry-icon-180.png
+website/public/gantry-logo.svg
+website/public/gantry-diagram.svg
+website/src/assets/
+website/src/content/docs/
+website/src/generated/
