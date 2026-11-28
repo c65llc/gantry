@@ -10,21 +10,11 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/skills"
 	skillsfs "github.com/c65llc/gantry/skills"
 )
 
-// root opens the project the command is run in: the directory holding
-// gantry.yaml, found from --dir upward. The caller closes it.
-func (inv *invocation) root() (*osfs.Dir, error) {
-	root, err := osfs.FindRoot(inv.dir)
-	if err != nil {
-		return nil, err
-	}
-	return osfs.Open(root)
-}
-
+// runSkillsList prints each skill this release carries, with its description.
 func runSkillsList(inv *invocation) int {
 	if !inv.noArgs() {
 		return ExitUsage
@@ -36,6 +26,8 @@ func runSkillsList(inv *invocation) int {
 	_ = tw.Flush()
 	return ExitOK
 }
+
+// runSkillsHooks prints the hook configuration for an agent or pre-commit.
 func runSkillsHooks(inv *invocation) int {
 	if len(inv.args) != 1 {
 		return inv.usageError("skills hooks takes one argument")
@@ -48,6 +40,9 @@ func runSkillsHooks(inv *invocation) int {
 	_, _ = fmt.Fprintln(inv.stderr, skills.HookNote(inv.args[0]))
 	return ExitOK
 }
+
+// runSkillsInstall installs the skills for each --agent, or each agent the
+// project appears to use, and reports what it wrote, staged or removed.
 func runSkillsInstall(inv *invocation) int {
 	if !inv.noArgs() {
 		return ExitUsage
@@ -60,7 +55,7 @@ func runSkillsInstall(inv *invocation) int {
 		}
 		agents = append(agents, a)
 	}
-	d, err := inv.root()
+	d, err := inv.project()
 	if err != nil {
 		return inv.fail(err)
 	}

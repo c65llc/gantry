@@ -44,14 +44,14 @@ Gantry keeps a product's UI rulings, defects, design passes and platform primers
    gantry show <defect-id>
    ```
 
-   A fix owes something before the defect can close (an assertion, a primer line, a gate or an amendment); `gantry explain <defect-id>` and the defect's class say which.
+   A fix owes something before the defect can close (an assertion, a primer line, a gate or an amendment); what each class owes is set under `defects.classes` in `gantry.yaml`, and `gantry lint` reports `defect-closed-owing` when a closed defect has not discharged it.
 
 6. **Make the UI change.** Follow the ruling's answer for the platform and the primer. If the change disagrees with the ruling, the ruling is what changes, through an amendment, never silently.
 
 7. **Edit the record with the commands, not by hand.**
 
    ```bash
-   gantry new defect --title "<what is wrong>" --ruling <ruling-id> --platform <platform>
+   gantry new defect --title "<what is wrong>" --class <class> --severity <severity> --ruling <ruling-id> --platform <platform>
    gantry amend <ruling-id> --summary "<what changes>" --replaces none
    gantry close <defect-id> --owes assertion:<kind>:<platform>:<symbol>
    ```

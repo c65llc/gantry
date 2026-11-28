@@ -173,8 +173,6 @@ func TestSkillsInstallErrors(t *testing.T) {
 	assert.Contains(t, errOut, "AGENTS.md:1: ")
 }
 
-// hookProject writes a clean project with a vocabulary, and returns its
-// directory.
 func TestSkillsInstallReportsDroppedSkills(t *testing.T) {
 	dir := t.TempDir()
 	sum := func(s string) string {
