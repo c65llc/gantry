@@ -16,7 +16,10 @@ import (
 var update = flag.Bool("update", false, "rewrite web/app/test/fixtures/blob-paths.json")
 
 // blobPathCase is one BlobPath call and its answer, as web/app's
-// evidence.test.ts reads them to keep its blobPath equal to this one.
+// evidence.test.ts reads them to keep its blobPath equal to this one. For
+// a sha256 that is not 64 lowercase hex digits the app throws instead;
+// those cases record what BlobPath itself would build (a ".." one leaves
+// the blob store), which is why the app refuses them.
 type blobPathCase struct {
 	Content string `json:"content"`
 	SHA256  string `json:"sha256"`
@@ -43,6 +46,10 @@ func TestBlobPathGolden(t *testing.T) {
 		{"docs/design", "ab", "image/png"},
 		{"docs/design", "a", "image/png"},
 		{"docs/design", "", "image/png"},
+		// Not hashes: the app refuses these rather than build a path from them.
+		{"docs/design", "../../../../outside", "image/png"},
+		{"docs/design", "AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12", "image/png"},
+		{"docs/design", "ab12/../../../../../../../../../../../../../../../../../../../xx", "image/png"},
 	}
 	cases := make([]blobPathCase, 0, len(inputs))
 	for _, in := range inputs {

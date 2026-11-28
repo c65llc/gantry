@@ -76,5 +76,23 @@
     "sha256": "",
     "mime": "image/png",
     "path": "docs/design/evidence/blobs/.png"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "../../../../outside",
+    "mime": "image/png",
+    "path": "../outside.png"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12",
+    "mime": "image/png",
+    "path": "docs/design/evidence/blobs/AB/AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12.png"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "ab12/../../../../../../../../../../../../../../../../../../../xx",
+    "mime": "image/png",
+    "path": "../../../../../../../../../../../../../xx.png"
   }
 ]

@@ -90,6 +90,7 @@ export function renderMarkdown(text: string, model: Model | null): DocumentFragm
   const fragment = purify().sanitize(html, {
     ALLOWED_TAGS: TAGS,
     ALLOWED_ATTR: ["href", "title", "start"],
+    ALLOW_DATA_ATTR: false,
     ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
     RETURN_DOM_FRAGMENT: true,
   });

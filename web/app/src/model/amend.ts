@@ -88,17 +88,24 @@ export interface ReplacesOption {
 }
 
 /**
- * replacesOptions is what an amendment to r can say it replaces: nothing,
- * or, for each pass an earlier amendment names (newest first), the
- * ruling as of that pass or one section of its body.
+ * replacesOptions is what an amendment to r can say it replaces: nothing;
+ * or, for each pass an earlier amendment names (newest first), the ruling
+ * as of that pass or one section of its body; then the whole ruling as of
+ * each other pass its evidence comes from (evidencePasses, oldest first,
+ * offered newest first), so a ruling no amendment names a pass for still
+ * has more than nothing to offer.
  */
-export function replacesOptions(r: Ruling): ReplacesOption[] {
+export function replacesOptions(r: Ruling, evidencePasses: readonly string[] = []): ReplacesOption[] {
   const out: ReplacesOption[] = [{ value: "none", label: "Nothing (a new rule)" }];
-  const passes = [...new Set(r.amendments.map((a) => a.pass).filter((p) => p !== "" && !p.includes(":")))].reverse();
+  const usable = (p: string) => p !== "" && !p.includes(":");
+  const passes = [...new Set(r.amendments.map((a) => a.pass).filter(usable))].reverse();
   const heads = sections(r.body);
   for (const p of passes) {
     out.push({ value: `${r.id}:${p}`, label: `The whole ruling, as of pass ${p}` });
     for (const s of heads) out.push({ value: `${r.id}:${p}:${s}`, label: `Section “${s}”, as of pass ${p}` });
+  }
+  for (const p of [...evidencePasses].reverse()) {
+    if (usable(p) && !passes.includes(p)) out.push({ value: `${r.id}:${p}`, label: `The whole ruling, as of pass ${p}` });
   }
   return out;
 }

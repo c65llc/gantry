@@ -72,6 +72,13 @@ describe("replacesOptions", () => {
     ]);
   });
 
+  it("adds the whole ruling as of each other pass its evidence comes from, newest first", () => {
+    expect(replacesOptions(ruling, ["034", "036", "040"]).map((o) => o.value).slice(7)).toEqual(["tabs:040", "tabs:036"]);
+    const bare = { id: "bare", amendments: [], body: "" } as unknown as Ruling;
+    expect(replacesOptions(bare).map((o) => o.value)).toEqual(["none"]);
+    expect(replacesOptions(bare, ["037"]).map((o) => o.value)).toEqual(["none", "bare:037"]);
+  });
+
   it("labels each choice in words", () => {
     const labels = replacesOptions(ruling).map((o) => o.label);
     expect(labels[0]).toBe("Nothing (a new rule)");

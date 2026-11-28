@@ -36,8 +36,17 @@ function join(...parts: string[]): string {
   return out.length === 0 ? "." : out.join("/");
 }
 
-/** blobPath is the project-relative path of a frame's blob under the content directory content. */
+/** A frame's sha256 as the manifest must hold it: 64 lowercase hex digits. */
+const SHA256 = /^[0-9a-f]{64}$/;
+
+/**
+ * blobPath is the project-relative path of a frame's blob under the
+ * content directory content. A sha256 that is not 64 lowercase hex digits
+ * throws: the path is built from it, and anything else (a "..", a "/")
+ * could lead outside the blob store.
+ */
 export function blobPath(content: string, f: Pick<Frame, "sha256" | "mime">): string {
+  if (!SHA256.test(f.sha256)) throw new Error(`${JSON.stringify(f.sha256)} is not a SHA-256 hash`);
   return join(content, "evidence/blobs", f.sha256.slice(0, 2), `${f.sha256}.${extForMIME(f.mime)}`);
 }
 

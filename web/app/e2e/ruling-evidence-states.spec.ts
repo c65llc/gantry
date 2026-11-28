@@ -9,7 +9,7 @@
 
 import type { Page } from "@playwright/test";
 
-import { expectNoAxeViolations, openFiles } from "./helpers.ts";
+import { expectNoAxeViolations, hostFiles, openFiles, putFile } from "./helpers.ts";
 import { blobPath, lfsPointer, png, sha256 } from "./fixtures/png.ts";
 import { referenceSlice } from "./fixtures/reference-slice.ts";
 import { expect, test } from "./test.ts";
@@ -55,12 +55,12 @@ test.describe("Evidence states", () => {
     await expect(image).toHaveAttribute("src", /^blob:/);
     await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(4);
 
-    const pointer = grid.getByRole("group", { name: /f-pointer/ });
+    const pointer = grid.locator("figure", { hasText: "f-pointer" });
     await expect(pointer).toContainText("Not pulled: a Git LFS pointer");
     await expect(pointer).toContainText("99 bytes, 750 × 1334");
     await expect(pointer).toContainText("Run gantry evidence pull --pass 037");
 
-    const missing = grid.getByRole("group", { name: /f-missing/ });
+    const missing = grid.locator("figure", { hasText: "f-missing" });
     await expect(missing).toContainText("Missing: no file in the folder");
     await expect(missing).toContainText("3 bytes");
     await expect(missing).toContainText("Run gantry evidence pull --pass 037");
@@ -98,6 +98,26 @@ test.describe("Evidence states", () => {
     await expect(page.getByRole("dialog", { name: /f-pointer/ })).toContainText("Run gantry evidence pull --pass 037");
     await page.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("after a reload from disk, a frame still on screen shows its image, not a revoked URL", async ({ page }) => {
+    const strip = await openStrip(page);
+    const thumb = strip.getByRole("img", { name: /f-pulled/ });
+    await expect.poll(() => thumb.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(4);
+    const before = await thumb.getAttribute("src");
+
+    // Something outside the app changes a ruling; on focus the app reads the
+    // project afresh, which revokes every object URL it had handed out.
+    const ruling = "docs/design/rulings/naming-labels.md";
+    await putFile(page, ruling, `${((await hostFiles(page))[ruling] ?? "").trimEnd()}\n\nChanged outside.\n`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByRole("status").filter({ hasText: "Reloaded: changed on disk" })).toBeVisible();
+
+    await expect(thumb).not.toHaveAttribute("src", before ?? "");
+    await expect.poll(() => thumb.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(4);
+    await strip.getByRole("button", { name: /Open f-pulled full size/ }).click();
+    const full = page.getByRole("dialog", { name: /f-pulled/ }).getByRole("img", { name: /f-pulled/ });
+    await expect.poll(() => full.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(4);
   });
 
   test("the slider steps back from the latest pass to an earlier one", async ({ page }) => {

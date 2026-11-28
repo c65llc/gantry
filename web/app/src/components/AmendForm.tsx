@@ -15,6 +15,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Diagnostic, EditOp, Model, Ruling } from "@c65llc/gantry-core";
 
 import { getCore } from "../core.ts";
+import { evidencePasses } from "../model/evidence.ts";
 import { amendOp, emptyDraft, localDate, replacesOptions, saveMode } from "../model/amend.ts";
 import type { AmendDraft } from "../model/amend.ts";
 import { lineDiff } from "../model/linediff.ts";
@@ -25,10 +26,13 @@ import { where } from "./Frame.tsx";
 
 const CONTEXT = 3;
 
-/** A preview: of op, the changed files with their diffs and findings, or why core refused it. */
+/**
+ * A preview of op on the files as of one read of the project (reads):
+ * the changed files with their diffs and findings, or why core refused it.
+ */
 type Preview =
-  | { op: EditOp; files: { path: string; diff: DiffLine[] }[]; diagnostics: Diagnostic[] }
-  | { op: EditOp; error: string };
+  | { key: string; op: EditOp; files: { path: string; diff: DiffLine[] }[]; diagnostics: Diagnostic[] }
+  | { key: string; op: EditOp; error: string };
 
 /** hunks is diff with runs of unchanged lines beyond CONTEXT of a change folded to null. */
 function hunks(diff: DiffLine[]): (DiffLine | null)[] {
@@ -76,9 +80,12 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
     toggle.current?.focus();
   };
   const files = app.files.value;
+  const reads = app.reads.value;
   const mode = saveMode(app.host.value);
   const op = amendOp(ruling.id, draft, localDate(new Date()));
-  const key = JSON.stringify(op);
+  // A preview is of this op on the files of this read: once the project is
+  // read afresh (a reload), a preview of the older files is not ready.
+  const key = JSON.stringify([reads, op]);
 
   // The preview follows the form and the files: core.edit on the files as
   // they are, compared with them. A late answer for an older form is dropped.
@@ -88,7 +95,8 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
       return;
     }
     let live = true;
-    const asked: EditOp = JSON.parse(key) as EditOp;
+    const asked = op;
+    const askedKey = key;
     getCore()
       .edit(files, [asked])
       .then(
@@ -96,13 +104,14 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
           if (!live) return;
           const changed = Object.keys(res.files).sort();
           setPreview({
+            key: askedKey,
             op: asked,
             files: changed.map((path) => ({ path, diff: lineDiff(files[path] ?? "", res.files[path] ?? "") })),
             diagnostics: res.diagnostics,
           });
         },
         (err: unknown) => {
-          if (live) setPreview({ op: asked, error: message(err) });
+          if (live) setPreview({ key: askedKey, op: asked, error: message(err) });
         },
       );
     return () => {
@@ -111,7 +120,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   }, [open, key, files]);
 
   const set = <K extends keyof AmendDraft>(k: K, v: AmendDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const ready = preview !== null && !("error" in preview) && JSON.stringify(preview.op) === key;
+  const ready = preview !== null && !("error" in preview) && preview.key === key;
   const canSave = ready && !saving && mode !== "none";
 
   async function save(e: Event) {
@@ -161,7 +170,10 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
               <label for={id("replaces")}>Replaces</label>
               <select id={id("replaces")} value={draft.replaces} onChange={(e) => set("replaces", e.currentTarget.value)}>
                 <option value="">Choose what this replaces…</option>
-                {replacesOptions(ruling).map((o) => (
+                {replacesOptions(
+                  ruling,
+                  evidencePasses(model, ruling).map((p) => p.id),
+                ).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>

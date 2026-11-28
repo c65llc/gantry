@@ -14,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/core"
 )
 
 var update = flag.Bool("update", false, "rewrite the web app's golden fixtures in web/app/test/fixtures")
@@ -91,6 +93,27 @@ func TestAppAmendGolden(t *testing.T) {
 		File: file,
 		Want: string(data),
 	}
+	// The loop closed in Go too: Op through core.Edit, on the project as it
+	// was before the CLI wrote, gives the CLI's file.
+	before := core.Files{}
+	require.NoError(t, fs.WalkDir(os.DirFS(src), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(os.DirFS(src), p)
+		before[p] = string(b)
+		return err
+	}))
+	before[manifest] = appGoldenManifest
+	opJSON, err := json.Marshal(got.Op)
+	require.NoError(t, err)
+	var op core.EditOp
+	require.NoError(t, json.Unmarshal(opJSON, &op))
+	op.Date = got.Date
+	res, err := core.Edit(before, []core.EditOp{op})
+	require.NoError(t, err)
+	assert.Equal(t, got.Want, res.Files[file], "core.Edit with Op writes what gantry amend wrote")
+
 	enc, err := json.MarshalIndent(got, "", "  ")
 	require.NoError(t, err)
 	enc = append(enc, '\n')

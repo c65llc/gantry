@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+// @vitest-environment jsdom
+
+// Frame on what core's schema already refuses, should a model ever carry
+// it: a sha256 that is not a hash is a placeholder, and no file is read.
+// And an image type the browser is not given here is the metadata
+// placeholder, not an <img>.
+
+import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
+import { h, render } from "preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { Frame } from "../../src/components/Frame.tsx";
+import { app } from "../../src/store.ts";
+
+afterEach(() => {
+  render(null, document.body);
+  vi.restoreAllMocks();
+});
+
+const model = { config: { content: "docs/design", defectPrefix: "D-" }, rulings: [], defects: [], passes: [], primers: [], frames: [] } as unknown as Model;
+
+const frame = (over: Partial<FrameRecord>): FrameRecord =>
+  ({
+    id: "f1", sha256: "a".repeat(64), mime: "image/png", platform: "ios", appearance: "light", device: "", app: "",
+    pass: "037", note: "", bytes: 10, width: 0, height: 0, state: "pulled", ...over,
+  }) as FrameRecord;
+
+describe("Frame", () => {
+  it("shows a sha256 that is not a hash as a placeholder and reads nothing", () => {
+    const read = vi.spyOn(app, "blobURL");
+    render(h(Frame, { frame: frame({ sha256: "../../../../gantry.yaml" }), model }), document.body);
+    expect(document.body.textContent).toContain("is not a SHA-256 hash");
+    expect(document.querySelector("img")).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("shows an image type outside png, jpeg, gif and webp as a placeholder naming it", () => {
+    const read = vi.spyOn(app, "blobURL");
+    render(h(Frame, { frame: frame({ mime: "image/svg+xml" }), model }), document.body);
+    expect(document.body.textContent).toContain("not an image type the browser shows here");
+    expect(document.body.textContent).toContain("image/svg+xml");
+    expect(document.querySelector("img")).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+});

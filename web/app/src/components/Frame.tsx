@@ -33,27 +33,48 @@ function size(f: FrameRecord): string {
 }
 
 /** What a frame's blob is, for the view: an image URL, or why there is none. */
-type Shown = { url: string } | { reason: "loading" | "pointer" | "missing" | "unreadable" | "not-image" };
+type Shown =
+  | { url: string }
+  | { reason: "loading" | "pointer" | "missing" | "unreadable" | "not-image" | "bad-sha" };
 
-/** useShown reads a pulled image's object URL; the other states need no read. */
+/** The image types a browser shows here: those extForMIME names, video aside. */
+const SHOWN_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+/** pathOf is the frame's blob path, or null when its sha256 is not a hash (blobPath refuses it). */
+function pathOf(content: string, f: FrameRecord): string | null {
+  try {
+    return blobPath(content, f);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * useShown reads a pulled image's object URL; the other states need no
+ * read. The URL is keyed by the project's read generation (app.reads) as
+ * well as the path: every fresh read revokes the URLs handed out before
+ * it, so a frame still on screen asks again rather than keep a dead one.
+ */
 function useShown(f: FrameRecord, model: Model): Shown {
-  const isImage = f.mime.startsWith("image/");
-  const path = blobPath(model.config.content, f);
-  const [url, setUrl] = useState<{ path: string; url: string | null } | null>(null);
+  const isImage = SHOWN_TYPES.has(f.mime);
+  const path = pathOf(model.config.content, f);
+  const reads = app.reads.value;
+  const [url, setUrl] = useState<{ path: string; reads: number; url: string | null } | null>(null);
   useEffect(() => {
-    if (f.state !== "pulled" || !isImage) return;
+    if (f.state !== "pulled" || !isImage || path === null) return;
     let live = true;
     void app.blobURL(path).then((u) => {
-      if (live) setUrl({ path, url: u });
+      if (live) setUrl({ path, reads, url: u });
     });
     return () => {
       live = false;
     };
-  }, [f.state, isImage, path]);
+  }, [f.state, isImage, path, reads]);
+  if (path === null) return { reason: "bad-sha" };
   if (f.state === "pointer") return { reason: "pointer" };
   if (f.state === "missing") return { reason: "missing" };
   if (!isImage) return { reason: "not-image" };
-  if (url === null || url.path !== path) return { reason: "loading" };
+  if (url === null || url.path !== path || url.reads !== reads) return { reason: "loading" };
   return url.url === null ? { reason: "unreadable" } : { url: url.url };
 }
 
@@ -62,13 +83,14 @@ const STATE: Record<Exclude<Shown, { url: string }>["reason"], string> = {
   pointer: "Not pulled: a Git LFS pointer",
   missing: "Missing: no file in the folder",
   unreadable: "Could not read the file from the folder",
-  "not-image": "Pulled, but not an image Gantry shows",
+  "not-image": "Pulled, but not an image type the browser shows here",
+  "bad-sha": "The manifest's sha256 is not a SHA-256 hash, so Gantry does not look for the file",
 };
 
 function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown, { url: string }> }) {
   const needsPull = shown.reason === "pointer" || shown.reason === "missing";
   return (
-    <div class={`frame__placeholder frame__placeholder--${shown.reason}`} role="group" aria-label={`${f.id}: ${STATE[shown.reason]}`}>
+    <div class={`frame__placeholder frame__placeholder--${shown.reason}`}>
       <span class="frame__state">{STATE[shown.reason]}</span>
       <span class="frame__size">
         {size(f)}
