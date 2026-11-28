@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DeletionRefusedError, InvalidPathError, NoProjectError, PartialWriteError } from "../../src/host/host.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
-import { DIRTY_UNCHECKED_WARNING, followChanges, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
+import { DIRTY_UNCHECKED_WARNING, followChanges, onDropped, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
 import { CAPTURE_DROPPED, CAPTURE_READY, FILES_CHANGED } from "../../src/host/tauri-messages.ts";
 import { createState, RELOADED_NOTICE } from "../../src/state.ts";
@@ -474,14 +474,18 @@ describe("captures brought in, and recorded through the app's state", () => {
     const warn = vi.fn();
     const stop = await host.onCaptures((c) => got.push(c), warn);
     desk.emit(CAPTURE_DROPPED, { files: [file], refused: [{ name: "shots", reason: "is a folder" }] });
+    desk.emit(CAPTURE_READY, { rootId: 0, files: [file], refused: [] });
+    desk.emit(CAPTURE_READY, { rootId: 0, files: [], refused: [{ name: "huge.mov", reason: "is over 64 MiB" }] });
+    desk.emit(CAPTURE_READY, { rootId: 3, files: [file], refused: [] });
     desk.emit(CAPTURE_READY, { rootId: 0, ...file });
-    desk.emit(CAPTURE_READY, { rootId: 3, ...file });
     desk.emit(CAPTURE_DROPPED, { files: [{ name: "/Users/x/a.png", base64: "" }], refused: [] });
     expect(got).toEqual([
       { files: [file], refused: [{ name: "shots", reason: "is a folder" }] },
       { files: [file], refused: [] },
+      { files: [], refused: [{ name: "huge.mov", reason: "is over 64 MiB" }] },
     ]);
-    expect(warn).toHaveBeenCalledTimes(1);
+    // The old shape, and the path in a drop, are refused.
+    expect(warn).toHaveBeenCalledTimes(2);
     stop();
     expect(desk.listeners.get(CAPTURE_DROPPED)).toEqual([]);
     expect(desk.listeners.get(CAPTURE_READY)).toEqual([]);
@@ -518,7 +522,9 @@ describe("captures brought in, and recorded through the app's state", () => {
     expect(desk.text(MANIFEST)).toBe("frames: 1 ios\n");
     expect(desk.text(`${CONTENT}/evidence/blobs/new0.png`)).toBe("PNG");
     expect(state.files.value[MANIFEST]).toBe("frames: 1 ios\n");
-    expect(state.reads.value).toBe(reads + 1);
+    // Taken in place: no fresh read, and the blob is held as its head.
+    expect(state.reads.value).toBe(reads);
+    expect(state.files.value[`${CONTENT}/evidence/blobs/new0.png`]).toBe("PNG");
     // The write's own files-changed finds nothing moved.
     await state.checkDisk();
     expect(state.notices.value).toBeNull();
@@ -542,5 +548,20 @@ describe("captures brought in, and recorded through the app's state", () => {
     const memory = createState(fakeCore());
     await memory.open(createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "m", scope: fakeCore().scope }));
     await expect(memory.capture([], OPTS)).rejects.toThrow(/desktop app/);
+  });
+});
+
+describe("a drop with no project open", () => {
+  it("is heard whatever is open, and its folder named, so the Open screen can say what to do", async () => {
+    const desk = new FakeDesktop(project());
+    const got: unknown[] = [];
+    const warn = vi.fn();
+    const stop = await onDropped(desk.bridge(), (d) => got.push(d), warn);
+    desk.emit(CAPTURE_DROPPED, { files: [], refused: [{ name: "proj", reason: "is a folder" }] });
+    desk.emit(CAPTURE_DROPPED, { files: "nope", refused: [] });
+    expect(got).toEqual([{ files: [], refused: [{ name: "proj", reason: "is a folder" }] }]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    stop();
+    expect(desk.listeners.get(CAPTURE_DROPPED)).toEqual([]);
   });
 });

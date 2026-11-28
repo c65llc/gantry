@@ -9,7 +9,10 @@
 //!   quiet for DEBOUNCE, which runs the page's external-change check. The
 //!   app's own writes are not news: the paths a write just wrote (and the
 //!   temporary files and folders it made for them) are passed over for one
-//!   DEBOUNCE after it (Suppress).
+//!   DEBOUNCE after it (Suppress). A steady stream of changes still emits
+//!   at least every MAX_WAIT. Where the OS watches folder by folder
+//!   (inotify, kqueue), the skipped folders are never registered at all
+//!   (WatchMode::PerFolder).
 //! - The watch folder, which the user chose for the project through the
 //!   folder dialog, takes captures: a file there is ready once its size
 //!   and modified time are the same at two polls STABLE_POLL apart (a
@@ -17,7 +20,9 @@
 //!   per path and modification (Stability). Files there when watching
 //!   starts are not captures. Dotfiles and the names downloads and editors
 //!   write while they work are skipped (is_capture_name), as is anything
-//!   but a regular file (a link is not followed).
+//!   but a regular file: a link there is never followed, nor read
+//!   (intake::read_capture_nofollow). A file that cannot be taken (over
+//!   the cap, unreadable) is sent as a refusal, so the page says so.
 //!
 //! The watch folder each project has is kept beside the recent checkouts,
 //! in `<config dir>/gantry/watch.json`, by the root's canonical path:
@@ -34,11 +39,14 @@ use serde::Serialize;
 
 use crate::confine::is_git;
 use crate::fsops::SKIPPED_DIRS;
-use crate::intake;
+use crate::intake::{self, Incoming, Refused};
 use crate::Refusal;
 
 /// How long the project must be quiet before files-changed is emitted.
 pub const DEBOUNCE: Duration = Duration::from_millis(300);
+
+/// The longest files-changed waits on a project that never goes quiet.
+pub const MAX_WAIT: Duration = Duration::from_secs(2);
 
 /// How far apart the two polls are that must find a capture unchanged.
 pub const STABLE_POLL: Duration = Duration::from_millis(500);
@@ -46,13 +54,14 @@ pub const STABLE_POLL: Duration = Duration::from_millis(500);
 /// The event a settled watch-folder file is sent to the page as.
 pub const CAPTURE_READY: &str = "capture-ready";
 
-/// capture-ready's payload: the root whose watch folder it came from, and the file.
+/// capture-ready's payload: the root whose watch folder it came from, and
+/// the file, in files when it was read or in refused (with why) when not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureReady {
     pub root_id: u32,
-    pub name: String,
-    pub base64: String,
+    pub files: Vec<Incoming>,
+    pub refused: Vec<Refused>,
 }
 
 /// What a watcher tells the page.
@@ -239,24 +248,25 @@ fn folder_loop(
 /// it was read (it is then a candidate again) or cannot be taken.
 fn send_capture(root_id: u32, path: &Path, stability: &mut Stability, sink: &Sink) {
     let before = file_stamp(path);
-    let bytes = match intake::read_capture(path) {
-        Ok(b) => b,
-        Err(reason) => {
-            eprintln!(
-                "gantry: the watch folder's {} {reason}; it was not taken",
-                intake::base_name(path)
-            );
+    let name = intake::base_name(path);
+    let (files, refused) = match intake::read_capture_nofollow(path) {
+        Ok(_) if file_stamp(path) != before => {
+            stability.touch(path.to_path_buf());
             return;
         }
+        Ok(bytes) => (
+            vec![Incoming {
+                name,
+                base64: intake::encode_base64(&bytes),
+            }],
+            vec![],
+        ),
+        Err(reason) => (vec![], vec![Refused { name, reason }]),
     };
-    if file_stamp(path) != before {
-        stability.touch(path.to_path_buf());
-        return;
-    }
     sink(Emit::CaptureReady(CaptureReady {
         root_id,
-        name: intake::base_name(path),
-        base64: intake::encode_base64(&bytes),
+        files,
+        refused,
     }));
 }
 
@@ -334,43 +344,107 @@ pub fn is_news(root_id: u32, root: &Path, path: &Path, suppress: &Suppress, now:
 }
 
 /// Debounce is the trailing debounce of the project's news: it fires once
-/// DEBOUNCE has passed since the last news, and not again without more.
+/// DEBOUNCE has passed since the last news, or MAX_WAIT since the first
+/// news it has not fired for, and not again without more.
 #[derive(Debug, Default)]
 pub struct Debounce {
+    first: Option<Instant>,
     last: Option<Instant>,
 }
 
 impl Debounce {
     pub fn news(&mut self, now: Instant) {
+        self.first.get_or_insert(now);
         self.last = Some(now);
     }
 
     /// wait is how long until it may fire, or None when nothing is pending.
     pub fn wait(&self, now: Instant) -> Option<Duration> {
-        self.last
-            .map(|t| DEBOUNCE.saturating_sub(now.saturating_duration_since(t)))
+        let (first, last) = (self.first?, self.last?);
+        let quiet = DEBOUNCE.saturating_sub(now.saturating_duration_since(last));
+        let most = MAX_WAIT.saturating_sub(now.saturating_duration_since(first));
+        Some(quiet.min(most))
     }
 
-    /// fire reports whether the quiet spell is over, and clears it if so.
+    /// fire reports whether the quiet spell (or the longest wait) is over, and clears it if so.
     pub fn fire(&mut self, now: Instant) -> bool {
-        match self.last {
-            Some(t) if now.saturating_duration_since(t) >= DEBOUNCE => {
-                self.last = None;
-                true
-            }
-            _ => false,
+        if self.wait(now) == Some(Duration::ZERO) {
+            self.first = None;
+            self.last = None;
+            return true;
+        }
+        false
+    }
+}
+
+/// How the project watcher registers the root.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WatchMode {
+    /// One recursive watch, where the OS watches a tree as one (FSEvents,
+    /// ReadDirectoryChangesW): the skipped folders' events are filtered.
+    Recursive,
+    /// A watch per folder, where the OS watches folder by folder (inotify,
+    /// kqueue): the skipped folders are never registered, and a folder
+    /// made later is registered when its creation is seen.
+    PerFolder,
+}
+
+impl WatchMode {
+    /// The mode for this OS.
+    pub fn native() -> Self {
+        if cfg!(any(target_os = "macos", windows)) {
+            Self::Recursive
+        } else {
+            Self::PerFolder
         }
     }
 }
 
-/// ProjectWatch watches an opened root until it is dropped.
-pub struct ProjectWatch {
-    _watcher: notify::RecommendedWatcher,
+/// is_skipped_dir reports whether a folder of this name is never watched: SKIPPED_DIRS, `.git` in any case.
+fn is_skipped_dir(name: &str) -> bool {
+    is_git(name) || SKIPPED_DIRS.contains(&name)
 }
 
-/// watch_project watches root for root_id, sending files-changed to sink
-/// once a change other than the app's own has been followed by DEBOUNCE of quiet.
+/// watch_tree registers dir and every folder under it, but the skipped
+/// ones and links, each without recursion.
+fn watch_tree(watcher: &mut notify::RecommendedWatcher, dir: &Path) {
+    if let Err(e) = watcher.watch(dir, RecursiveMode::NonRecursive) {
+        eprintln!("gantry: could not watch {}: {e}", dir.display());
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+        if is_dir && !is_skipped_dir(&entry.file_name().to_string_lossy()) {
+            watch_tree(watcher, &entry.path());
+        }
+    }
+}
+
+/// ProjectWatch watches an opened root until it is dropped. The thread
+/// holds the watcher only weakly (to register new folders), so dropping
+/// this drops it, which ends the thread.
+pub struct ProjectWatch {
+    _watcher: Arc<Mutex<notify::RecommendedWatcher>>,
+}
+
+/// watch_project watches root for root_id, in the OS's own mode, sending
+/// files-changed to sink once a change other than the app's own has been
+/// followed by DEBOUNCE of quiet (or MAX_WAIT has passed).
 pub fn watch_project(
+    root_id: u32,
+    root: PathBuf,
+    suppress: Arc<Mutex<Suppress>>,
+    sink: Sink,
+) -> notify::Result<ProjectWatch> {
+    watch_project_in(WatchMode::native(), root_id, root, suppress, sink)
+}
+
+/// watch_project_in is watch_project in the mode given.
+pub fn watch_project_in(
+    mode: WatchMode,
     root_id: u32,
     root: PathBuf,
     suppress: Arc<Mutex<Suppress>>,
@@ -380,7 +454,15 @@ pub fn watch_project(
     let mut watcher = notify::recommended_watcher(move |res| {
         let _ = tx.send(res);
     })?;
-    watcher.watch(&root, RecursiveMode::Recursive)?;
+    match mode {
+        WatchMode::Recursive => watcher.watch(&root, RecursiveMode::Recursive)?,
+        WatchMode::PerFolder => {
+            watcher.watch(&root, RecursiveMode::NonRecursive)?;
+            watch_tree(&mut watcher, &root);
+        }
+    }
+    let watcher = Arc::new(Mutex::new(watcher));
+    let weak = Arc::downgrade(&watcher);
     std::thread::Builder::new()
         .name("gantry-watch-project".into())
         .spawn(move || {
@@ -395,13 +477,20 @@ pub fn watch_project(
                             continue;
                         }
                         let now = Instant::now();
-                        let s = suppress.lock().unwrap_or_else(|e| e.into_inner());
-                        if event
-                            .paths
-                            .iter()
-                            .any(|p| is_news(root_id, &root, p, &s, now))
-                        {
+                        let news = {
+                            let s = suppress.lock().unwrap_or_else(|e| e.into_inner());
+                            event
+                                .paths
+                                .iter()
+                                .any(|p| is_news(root_id, &root, p, &s, now))
+                        };
+                        if news {
                             debounce.news(now);
+                        }
+                        if mode == WatchMode::PerFolder
+                            && matches!(event.kind, EventKind::Create(_))
+                        {
+                            register_new_folders(&weak, &root, &event.paths);
                         }
                     }
                     Ok(Err(e)) => eprintln!("gantry: the project's watcher failed: {e}"),
@@ -415,6 +504,25 @@ pub fn watch_project(
         })
         .map_err(notify::Error::io)?;
     Ok(ProjectWatch { _watcher: watcher })
+}
+
+/// register_new_folders watches each folder among paths made under root,
+/// and those under it, unless it is (or is in) a skipped folder.
+fn register_new_folders(
+    watcher: &std::sync::Weak<Mutex<notify::RecommendedWatcher>>,
+    root: &Path,
+    paths: &[PathBuf],
+) {
+    let Some(watcher) = watcher.upgrade() else {
+        return;
+    };
+    for path in paths {
+        let in_skipped = relative(root, path).is_none_or(|rel| rel.split('/').any(is_skipped_dir));
+        let is_dir = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
+        if is_dir && !in_skipped {
+            watch_tree(&mut watcher.lock().unwrap_or_else(|e| e.into_inner()), path);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -443,9 +551,11 @@ pub fn save(file: &Path, root: &str, folder: &str) -> std::io::Result<()> {
 }
 
 /// check_folder is folder, canonical, as root's watch folder: any folder
-/// but the root itself and one in a `.git` folder (the project's or any
-/// other), so a capture never stands for the repository's own files.
-pub fn check_folder(root: &Path, folder: &Path) -> Result<PathBuf, Refusal> {
+/// but the root itself, one in a `.git` folder (the project's or any
+/// other), so a capture never stands for the repository's own files, and
+/// one in the project's evidence folder (`<content>/evidence`, content as
+/// Rust read it from gantry.yaml), where Gantry's own blobs land.
+pub fn check_folder(root: &Path, content: Option<&str>, folder: &Path) -> Result<PathBuf, Refusal> {
     let real = std::fs::canonicalize(folder)
         .map_err(|e| Refusal::new("IoError", format!("The watch folder: {e}")))?;
     if !real.is_dir() {
@@ -468,6 +578,16 @@ pub fn check_folder(root: &Path, folder: &Path) -> Result<PathBuf, Refusal> {
             "WatchFolderError",
             "A folder inside .git cannot be a watch folder.".into(),
         ));
+    }
+    if let Some(content) = content {
+        let evidence = root.join(content).join("evidence");
+        let evidence = std::fs::canonicalize(&evidence).unwrap_or(evidence);
+        if real.starts_with(&evidence) {
+            return Err(Refusal::new(
+                "WatchFolderError",
+                "The project's evidence folder cannot be its watch folder: Gantry writes the evidence there itself. Choose a folder for captures outside it.".into(),
+            ));
+        }
     }
     Ok(real)
 }
@@ -670,6 +790,27 @@ mod tests {
     }
 
     #[test]
+    fn debounce_fires_by_max_wait_when_the_project_never_goes_quiet() {
+        let t0 = Instant::now();
+        let mut d = Debounce::default();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
+        // News every 100 ms, for longer than MAX_WAIT.
+        let mut fired = Vec::new();
+        for n in (0..=4000).step_by(100) {
+            if d.fire(ms(n)) {
+                fired.push(n);
+            }
+            d.news(ms(n));
+        }
+        assert_eq!(fired, [2000, 4000]);
+        // Near the end of the longest wait, the wait is what is left of it.
+        let mut e = Debounce::default();
+        e.news(t0);
+        e.news(ms(1900));
+        assert_eq!(e.wait(ms(1900)), Some(Duration::from_millis(100)));
+    }
+
+    #[test]
     fn the_watch_folder_is_any_folder_but_the_root_or_one_in_git() {
         let d = TestDir::new();
         d.write("proj/gantry.yaml", "version: 1\n");
@@ -678,7 +819,7 @@ mod tests {
         d.write("shots/.keep", "");
         d.write("plain.txt", "x");
         let root = std::fs::canonicalize(d.path().join("proj")).unwrap();
-        let ok = |p: &str| check_folder(&root, &d.path().join(p));
+        let ok = |p: &str| check_folder(&root, Some("docs/design"), &d.path().join(p));
         assert_eq!(ok("proj/captures").unwrap(), root.join("captures"));
         assert!(ok("shots").is_ok());
         assert_eq!(ok("proj").unwrap_err().name, "WatchFolderError");
@@ -687,6 +828,27 @@ mod tests {
         assert_eq!(ok("proj/.git/refs").unwrap_err().name, "WatchFolderError");
         assert_eq!(ok("plain.txt").unwrap_err().name, "WatchFolderError");
         assert_eq!(ok("missing").unwrap_err().name, "IoError");
+        // Not where Gantry writes the evidence itself, nor under it.
+        d.write("proj/docs/design/evidence/blobs/.keep", "");
+        d.write("proj/docs/design/shots/.keep", "");
+        assert_eq!(
+            ok("proj/docs/design/evidence").unwrap_err().name,
+            "WatchFolderError"
+        );
+        assert_eq!(
+            ok("proj/docs/design/evidence/blobs").unwrap_err().name,
+            "WatchFolderError"
+        );
+        assert!(ok("proj/docs/design/shots").is_ok());
+        // Content "." puts the evidence at the root's evidence/.
+        d.write("proj/evidence/.keep", "");
+        assert!(check_folder(&root, Some("docs/design"), &d.path().join("proj/evidence")).is_ok());
+        assert_eq!(
+            check_folder(&root, Some("."), &d.path().join("proj/evidence"))
+                .unwrap_err()
+                .name,
+            "WatchFolderError"
+        );
     }
 
     #[test]
@@ -749,8 +911,11 @@ mod tests {
             emitted,
             [Emit::CaptureReady(CaptureReady {
                 root_id: 4,
-                name: "shot.png".into(),
-                base64: intake::encode_base64(b"PNG-one-two."),
+                files: vec![Incoming {
+                    name: "shot.png".into(),
+                    base64: intake::encode_base64(b"PNG-one-two."),
+                }],
+                refused: vec![],
             })]
         );
         // Nothing more: not the baseline file, the dotfile, the partial download, nor shot.png again.
@@ -759,17 +924,87 @@ mod tests {
     }
 
     #[test]
+    fn a_file_the_watch_folder_cannot_take_is_sent_as_a_refusal() {
+        let d = TestDir::new();
+        d.write("shots/.keep", "");
+        let folder = std::fs::canonicalize(d.path().join("shots")).unwrap();
+        let (sink, got) = collect();
+        let _w = watch_folder(1, folder.clone(), sink).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let f = std::fs::File::create(folder.join("huge.mov")).unwrap();
+        f.set_len(intake::MAX_CAPTURE_BYTES + 1).unwrap();
+        drop(f);
+        let emitted = wait_for(&got, 1, Duration::from_secs(10));
+        let [Emit::CaptureReady(c)] = emitted.as_slice() else {
+            panic!("{emitted:?}");
+        };
+        assert_eq!((c.root_id, c.files.len()), (1, 0));
+        assert_eq!(c.refused[0].name, "huge.mov");
+        assert!(
+            c.refused[0].reason.contains("over 64 MiB"),
+            "{:?}",
+            c.refused
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_watch_folder_is_never_offered_nor_read() {
+        let d = TestDir::new();
+        d.write("home/.ssh/id_rsa", "PRIVATE KEY");
+        d.write("shots/.keep", "");
+        let folder = std::fs::canonicalize(d.path().join("shots")).unwrap();
+        let (sink, got) = collect();
+        let _w = watch_folder(1, folder.clone(), sink).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        std::os::unix::fs::symlink(d.path().join("home/.ssh/id_rsa"), folder.join("shot.png"))
+            .unwrap();
+        // A real file after it, so the wait has an end.
+        std::thread::sleep(Duration::from_millis(200));
+        std::fs::write(folder.join("real.png"), "PNG").unwrap();
+        let emitted = wait_for(&got, 1, Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(1500));
+        let all = got.lock().unwrap().clone();
+        assert_eq!(all.len(), 1, "{all:?}");
+        let [Emit::CaptureReady(c)] = emitted.as_slice() else {
+            panic!("{emitted:?}");
+        };
+        assert_eq!(c.files[0].name, "real.png");
+        assert!(c.refused.is_empty());
+        let shown = format!("{all:?}");
+        assert!(
+            !shown.contains(&intake::encode_base64(b"PRIVATE KEY")),
+            "{shown}"
+        );
+        // Nor would the read follow it, were it asked.
+        assert!(intake::read_capture_nofollow(&folder.join("shot.png")).is_err());
+    }
+
+    #[test]
     fn the_project_watcher_sends_one_files_changed_per_burst_and_none_for_own_writes() {
+        project_watcher_case(WatchMode::Recursive);
+    }
+
+    #[test]
+    fn the_project_watcher_per_folder_registers_no_skipped_folder_and_follows_new_ones() {
+        project_watcher_case(WatchMode::PerFolder);
+    }
+
+    fn project_watcher_case(mode: WatchMode) {
         let d = TestDir::new();
         d.write("proj/gantry.yaml", "version: 1\n");
         d.write("proj/.git/HEAD", "ref: refs/heads/main\n");
+        d.write("proj/web/node_modules/pkg/index.js", "x\n");
         let root = std::fs::canonicalize(d.path().join("proj")).unwrap();
         let suppress = Arc::new(Mutex::new(Suppress::default()));
         let (sink, got) = collect();
-        let _w = watch_project(2, root.clone(), suppress.clone(), sink).unwrap();
+        let _w = watch_project_in(mode, 2, root.clone(), suppress.clone(), sink).unwrap();
         std::thread::sleep(Duration::from_millis(300));
-        // Inside .git: nothing.
+        // Inside .git or node_modules: nothing.
         std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/other\n").unwrap();
+        std::fs::write(root.join("web/node_modules/pkg/index.js"), "y\n").unwrap();
+        std::fs::create_dir_all(root.join("web/node_modules/new/deep")).unwrap();
+        std::fs::write(root.join("web/node_modules/new/deep/a.js"), "z\n").unwrap();
         std::thread::sleep(Duration::from_millis(800));
         assert!(got.lock().unwrap().is_empty(), "{:?}", got.lock().unwrap());
         // The app's own write: nothing.

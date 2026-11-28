@@ -14,6 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   addIntake,
+  dropWithoutProject,
+  FOLDER_REASON,
+  TOO_MUCH_WAITING,
   byteSize,
   captureInputs,
   captureOptions,
@@ -29,7 +32,7 @@ import { examples, png, readTree, realCore, scopedByHand } from "./real-core.ts"
 
 const b64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString("base64");
 const HEAD = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false };
-const FOLDER = { name: "shots", reason: "is a folder; Gantry records files, so drop the files in it instead" };
+const FOLDER = { name: "shots", reason: FOLDER_REASON };
 
 describe("the intake", () => {
   it("adds what comes in after what it holds, each file once", () => {
@@ -42,6 +45,27 @@ describe("the intake", () => {
     const a2 = { name: "a.png", base64: b64("A2") };
     expect(addIntake(held, { files: [a2], refused: [] })?.files).toEqual([a, b, a2]);
     expect(addIntake(null, { files: [], refused: [] })).toBeNull();
+  });
+
+  it("holds at most so many bytes, and says why a file past them is not taken", () => {
+    const four = { name: "a.png", base64: b64("AAAA") };
+    const three = { name: "b.png", base64: b64("BBB") };
+    const two = { name: "c.png", base64: b64("CC") };
+    const held = addIntake(addIntake(null, { files: [four], refused: [] }, 9), { files: [three, two], refused: [] }, 9);
+    expect(held?.files).toEqual([four, three, two]);
+    const over = addIntake(held, { files: [{ name: "d.png", base64: b64("D") }], refused: [] }, 9);
+    expect(over?.files).toHaveLength(3);
+    expect(over?.refused).toEqual([{ name: "d.png", reason: TOO_MUCH_WAITING }]);
+    expect(refusalText({ name: "d.png", reason: TOO_MUCH_WAITING })).toMatch(/^d\.png was not taken: too much is waiting/);
+  });
+
+  it("tells a drop with no project open to open one, and a dropped folder how to open it", () => {
+    expect(dropWithoutProject({ files: [{ name: "a.png", base64: b64("A") }], refused: [] })).toBe("Open a project, then drop captures.");
+    expect(dropWithoutProject({ files: [], refused: [FOLDER] })).toBe(
+      "shots is a folder: to open one as a project, choose Open folder… and pick it. To record captures, open a project, then drop them.",
+    );
+    expect(dropWithoutProject({ files: [], refused: [FOLDER, { ...FOLDER, name: "app" }] })).toMatch(/^shots, app are folders/);
+    expect(dropWithoutProject({ files: [], refused: [{ name: "x", reason: "is over 64 MiB" }] })).toBe("Open a project, then drop captures.");
   });
 
   it("sizes base64 by the bytes it holds", () => {

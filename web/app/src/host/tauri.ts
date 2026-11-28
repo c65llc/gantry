@@ -297,7 +297,8 @@ export class TauriHost implements Host {
   /**
    * onCaptures calls handle with each set of files brought in for a
    * capture: a drop onto the window (with what Rust refused of it), or a
-   * file settled in this root's watch folder. It gives the way to stop.
+   * file settled in this root's watch folder (or why it was not taken).
+   * It gives the way to stop.
    */
   async onCaptures(handle: (incoming: CaptureDropped) => void, warn: (message: string) => void = console.warn): Promise<() => void> {
     const ignored = (error: string) => warn(`Gantry ignored an event from the desktop app: ${error}`);
@@ -311,7 +312,7 @@ export class TauriHost implements Host {
       stopReady = await this.bridge.listen(CAPTURE_READY, (e) => {
         const got = checkCaptureReady(e.payload);
         if (!got.ok) ignored(got.error);
-        else if (got.value.rootId === this.rootId) handle({ files: [{ name: got.value.name, base64: got.value.base64 }], refused: [] });
+        else if (got.value.rootId === this.rootId) handle({ files: got.value.files, refused: got.value.refused });
       });
     } catch (err) {
       stopDropped();
@@ -388,6 +389,19 @@ export function onOpenRecent(bridge: Bridge, handle: (path: string) => void, war
   return bridge.listen(OPEN_RECENT, (e) => {
     const got = checkOpenRecent(e.payload);
     if (got.ok) handle(got.value.path);
+    else warn(`Gantry ignored an event from the desktop app: ${got.error}`);
+  });
+}
+
+/**
+ * onDropped calls handle with each drop onto the window, whatever project
+ * is open or none: the Open screen's way to answer a drop made before one
+ * is. It gives the way to stop.
+ */
+export function onDropped(bridge: Bridge, handle: (dropped: CaptureDropped) => void, warn: (message: string) => void = console.warn): Promise<() => void> {
+  return bridge.listen(CAPTURE_DROPPED, (e) => {
+    const got = checkCaptureDropped(e.payload);
+    if (got.ok) handle(got.value);
     else warn(`Gantry ignored an event from the desktop app: ${got.error}`);
   });
 }

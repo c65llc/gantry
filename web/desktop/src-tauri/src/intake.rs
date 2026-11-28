@@ -7,7 +7,11 @@
 //! folder, is what lets Rust read a path outside every opened root; the
 //! page is sent each file's base name and bytes, never a path on the
 //! machine. Only regular files are read, each to at most MAX_CAPTURE_BYTES,
-//! the cap core.capture holds a file to.
+//! the cap core.capture holds a file to, and one drop to at most
+//! MAX_DROP_FILES files and MAX_DROP_BYTES in all. A dropped link is
+//! followed (the user chose it); a link in the watch folder never is
+//! (read_capture_nofollow), since anyone who can write there, a checkout's
+//! own files included, could point one anywhere.
 
 use std::fs;
 use std::io::Read;
@@ -19,6 +23,16 @@ use crate::fsops::MAX_FILE_BYTES;
 
 /// The most bytes one capture file may hold: core.capture's 64 MiB.
 pub const MAX_CAPTURE_BYTES: u64 = MAX_FILE_BYTES;
+
+/// The most files one drop takes; the rest are refused.
+pub const MAX_DROP_FILES: usize = 50;
+
+/// The most bytes one drop takes in all; a file past it is refused.
+pub const MAX_DROP_BYTES: u64 = 256 * 1024 * 1024;
+
+/// The reason a dropped folder is refused with: the page knows a folder by it.
+pub const FOLDER_REASON: &str =
+    "is a folder; Gantry records files, so drop the files in it instead";
 
 /// The event a drop onto the window is sent to that window as.
 pub const CAPTURE_DROPPED: &str = "capture-dropped";
@@ -57,9 +71,9 @@ pub fn base_name(path: &Path) -> String {
 /// not a regular file, and a file over MAX_CAPTURE_BYTES, whether by its
 /// size before the read or by what the read found.
 pub fn read_capture(path: &Path) -> Result<Vec<u8>, String> {
-    let meta = fs::metadata(path).map_err(|e| format!("could not be read: {e}"))?;
+    let meta = fs::metadata(path).map_err(unreadable)?;
     if meta.is_dir() {
-        return Err("is a folder; Gantry records files, so drop the files in it instead".into());
+        return Err(FOLDER_REASON.into());
     }
     if !meta.is_file() {
         return Err("is not a regular file".into());
@@ -67,12 +81,88 @@ pub fn read_capture(path: &Path) -> Result<Vec<u8>, String> {
     if meta.len() > MAX_CAPTURE_BYTES {
         return Err(too_big());
     }
-    let f = fs::File::open(path).map_err(|e| format!("could not be read: {e}"))?;
-    let mut buf = Vec::with_capacity(meta.len() as usize);
+    let f = fs::File::open(path).map_err(unreadable)?;
+    read_open(f, meta.len())
+}
+
+fn unreadable(e: std::io::Error) -> String {
+    format!("could not be read: {e}")
+}
+
+const LINK_REASON: &str = "is a link; the watch folder takes only files saved in it";
+
+/// read_capture_nofollow reads the regular file at path itself, never
+/// what a link there points to: path must not be a link (nor, on Windows,
+/// any reparse point), and the file opened must be the one looked at
+/// (on Unix, the same device and inode), so a link swapped in between is
+/// not followed either. The watch folder reads through it.
+pub fn read_capture_nofollow(path: &Path) -> Result<Vec<u8>, String> {
+    let before = fs::symlink_metadata(path).map_err(unreadable)?;
+    if before.file_type().is_symlink() || is_reparse_point(&before) {
+        return Err(LINK_REASON.into());
+    }
+    if !before.is_file() {
+        return Err("is not a regular file".into());
+    }
+    if before.len() > MAX_CAPTURE_BYTES {
+        return Err(too_big());
+    }
+    let f = open_nofollow(path).map_err(unreadable)?;
+    let opened = f.metadata().map_err(unreadable)?;
+    if !opened.is_file() || is_reparse_point(&opened) || !same_file(&before, &opened) {
+        return Err(LINK_REASON.into());
+    }
+    read_open(f, opened.len())
+}
+
+#[cfg(unix)]
+fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(not(unix))]
+fn same_file(_: &fs::Metadata, _: &fs::Metadata) -> bool {
+    // Windows opens the reparse point itself (open_nofollow), which
+    // is_reparse_point then refuses: no link is followed to compare.
+    true
+}
+
+#[cfg(windows)]
+fn is_reparse_point(m: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_reparse_point(_: &fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn open_nofollow(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // FILE_FLAG_OPEN_REPARSE_POINT: open a link itself, not its target.
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+}
+
+#[cfg(not(windows))]
+fn open_nofollow(path: &Path) -> std::io::Result<fs::File> {
+    fs::File::open(path)
+}
+
+/// read_open reads an opened file of size bytes (as stat gave it), to at most MAX_CAPTURE_BYTES.
+fn read_open(f: fs::File, size: u64) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::with_capacity(size.min(MAX_CAPTURE_BYTES) as usize);
     // One byte past the cap tells a file that grew since its stat.
     f.take(MAX_CAPTURE_BYTES + 1)
         .read_to_end(&mut buf)
-        .map_err(|e| format!("could not be read: {e}"))?;
+        .map_err(unreadable)?;
     if buf.len() as u64 > MAX_CAPTURE_BYTES {
         return Err(too_big());
     }
@@ -86,21 +176,59 @@ fn too_big() -> String {
     )
 }
 
-/// read_dropped reads each path dropped onto the window, in order.
+/// read_dropped reads each path dropped onto the window, in order: at
+/// most MAX_DROP_FILES files, and MAX_DROP_BYTES in all. A file past
+/// either is refused, unread, and says why.
 pub fn read_dropped<P: AsRef<Path>>(paths: &[P]) -> Dropped {
+    read_dropped_within(paths, MAX_DROP_FILES, MAX_DROP_BYTES)
+}
+
+fn read_dropped_within<P: AsRef<Path>>(paths: &[P], max_files: usize, max_bytes: u64) -> Dropped {
     let mut out = Dropped::default();
+    let mut total: u64 = 0;
     for path in paths {
         let path = path.as_ref();
         let name = base_name(path);
-        match read_capture(path) {
-            Ok(bytes) => out.files.push(Incoming {
+        if out.files.len() >= max_files {
+            let reason =
+                format!("is past the {max_files} files one drop takes; drop it again with fewer");
+            out.refused.push(Refused { name, reason });
+            continue;
+        }
+        let size = fs::metadata(path).map_or(0, |m| if m.is_file() { m.len() } else { 0 });
+        if total + size > max_bytes {
+            out.refused.push(Refused {
                 name,
-                base64: encode_base64(&bytes),
-            }),
+                reason: past_total(max_bytes),
+            });
+            continue;
+        }
+        match read_capture(path) {
+            // The read, not the stat, counts: a file may have grown.
+            Ok(bytes) if total + bytes.len() as u64 > max_bytes => {
+                out.refused.push(Refused {
+                    name,
+                    reason: past_total(max_bytes),
+                });
+            }
+            Ok(bytes) => {
+                total += bytes.len() as u64;
+                out.files.push(Incoming {
+                    name,
+                    base64: encode_base64(&bytes),
+                });
+            }
             Err(reason) => out.refused.push(Refused { name, reason }),
         }
     }
     out
+}
+
+fn past_total(max_bytes: u64) -> String {
+    format!(
+        "would take the drop past {} MiB, the most one drop takes; drop it again on its own",
+        max_bytes / (1024 * 1024)
+    )
 }
 
 /// encode_base64 is data as standard base64 (RFC 4648, with padding), the
@@ -207,6 +335,63 @@ mod tests {
     }
 
     #[test]
+    fn a_drop_takes_at_most_its_file_count_and_total_bytes() {
+        let d = TestDir::new();
+        for i in 0..5 {
+            d.write(&format!("f{i}.png"), "12345");
+        }
+        let paths: Vec<_> = (0..5).map(|i| d.path().join(format!("f{i}.png"))).collect();
+        // Three files at most: the fourth and fifth are refused, unread.
+        let by_count = read_dropped_within(&paths, 3, 1000);
+        assert_eq!(by_count.files.len(), 3);
+        assert_eq!(by_count.refused.len(), 2);
+        assert!(
+            by_count.refused[0].reason.contains("past the 3 files"),
+            "{:?}",
+            by_count.refused
+        );
+        // Twelve bytes at most: two five-byte files, then refusals.
+        let by_bytes = read_dropped_within(&paths, 50, 12);
+        assert_eq!(by_bytes.files.len(), 2);
+        assert_eq!(by_bytes.refused.len(), 3);
+        assert!(by_bytes.refused[0]
+            .reason
+            .starts_with("would take the drop past"));
+        // A folder counts for nothing.
+        d.write("dir/x", "x");
+        let mixed = read_dropped_within(&[d.path().join("dir"), paths[0].clone()], 1, 5);
+        assert_eq!(mixed.files.len(), 1);
+        assert_eq!(mixed.refused[0].reason, FOLDER_REASON);
+        assert_eq!((MAX_DROP_FILES, MAX_DROP_BYTES), (50, 256 * 1024 * 1024));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_watch_folder_read_never_follows_a_link() {
+        let d = TestDir::new();
+        d.write("outside/secret", "SECRET");
+        d.write("captures/real.png", "PNG");
+        std::os::unix::fs::symlink(
+            d.path().join("outside/secret"),
+            d.path().join("captures/id.png"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(d.path().join("outside"), d.path().join("captures/dir"))
+            .unwrap();
+        assert_eq!(
+            read_capture_nofollow(&d.path().join("captures/real.png")).unwrap(),
+            b"PNG"
+        );
+        for link in ["captures/id.png", "captures/dir"] {
+            let err = read_capture_nofollow(&d.path().join(link)).unwrap_err();
+            assert!(err.starts_with("is a link"), "{link}: {err}");
+        }
+        assert!(read_capture_nofollow(&d.path().join("captures"))
+            .unwrap_err()
+            .contains("not a regular file"));
+    }
+
+    #[test]
     fn a_file_over_the_cap_is_refused_and_one_at_it_is_read() {
         let d = TestDir::new();
         let at = d.path().join("at.bin");
@@ -218,5 +403,8 @@ mod tests {
         assert_eq!(read_capture(&at).unwrap().len() as u64, MAX_CAPTURE_BYTES);
         let err = read_capture(&over).unwrap_err();
         assert!(err.contains("over 64 MiB"), "{err}");
+        assert!(read_capture_nofollow(&over)
+            .unwrap_err()
+            .contains("over 64 MiB"));
     }
 }

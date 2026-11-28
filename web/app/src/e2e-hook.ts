@@ -19,7 +19,7 @@ import { StubDesktop } from "./e2e-tauri.ts";
 import type { Written } from "./e2e-tauri.ts";
 import { MemoryHost } from "./host/memory.ts";
 import type { EditOutcome } from "./state.ts";
-import { app, openDesktopOn, openMemory } from "./store.ts";
+import { app, followDropsOn, openDesktopOn, openMemory } from "./store.ts";
 
 export interface E2EHook {
   open(files: Files, name: string, blobs?: Record<string, number[]>): Promise<void>;
@@ -32,6 +32,8 @@ export interface E2EHook {
   apply(ops: EditOp[]): Promise<EditOutcome>;
   /** Opens files in the desktop app's host, over a stand-in for Rust whose HEAD is commit. */
   openDesktop(files: Files, name: string, commit: string): Promise<void>;
+  /** Listens, as the desktop app's Open screen does, for drops made before a project is open, over a fresh stand-in for Rust. */
+  desktopOpenScreen(): Promise<void>;
   /** Sends an event as the desktop app's Rust side would. */
   desktopEmit(event: string, payload: unknown): void;
   /** What the app has written through the desktop stand-in. */
@@ -66,6 +68,10 @@ export function install(): void {
     openDesktop: (files, name, commit) => {
       desktop = new StubDesktop(files, name, commit);
       return openDesktopOn(desktop.bridge());
+    },
+    desktopOpenScreen: async () => {
+      desktop = new StubDesktop({}, "none", "");
+      await followDropsOn(desktop.bridge());
     },
     desktopEmit: (event, payload) => desktop?.emit(event, payload),
     desktopWrites: () => desktop?.writes() ?? null,

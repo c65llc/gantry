@@ -22,6 +22,7 @@ import {
   isBaseName,
   MAX_HEAD_BYTES,
 } from "../../src/host/tauri-messages.ts";
+import { FOLDER_REASON } from "../../src/model/ingest.ts";
 import type { Command } from "../../src/host/tauri-messages.ts";
 
 const BAD_PATHS = ["", "/etc/hosts", "../outside", "a/../../b", "a//b", "./a", "a\\b", "C:\\x", "\\\\?\\C:\\x"];
@@ -211,10 +212,23 @@ describe("the capture events", () => {
     }
   });
 
-  it("reads capture-ready's root and file", () => {
-    expect(checkCaptureReady({ rootId: 1, ...file })).toEqual({ ok: true, value: { rootId: 1, ...file } });
-    for (const bad of [{ ...file }, { rootId: -1, ...file }, { rootId: 1, ...file, name: "../x.png" }, { rootId: 1, ...file, path: "/x" }]) {
+  it("reads capture-ready's root and its file, read or refused", () => {
+    expect(checkCaptureReady({ rootId: 1, files: [file], refused: [] })).toEqual({ ok: true, value: { rootId: 1, files: [file], refused: [] } });
+    expect(checkCaptureReady({ rootId: 1, files: [], refused: [folder] })).toEqual({ ok: true, value: { rootId: 1, files: [], refused: [folder] } });
+    for (const bad of [
+      { rootId: 1, ...file },
+      { files: [file], refused: [] },
+      { rootId: -1, files: [file], refused: [] },
+      { rootId: 1, files: [{ ...file, name: "../x.png" }], refused: [] },
+      { rootId: 1, files: [file], refused: [], path: "/x" },
+    ]) {
       expect(checkCaptureReady(bad).ok, JSON.stringify(bad)).toBe(false);
     }
+  });
+
+  it("knows a dropped folder by the very reason Rust gives it", () => {
+    const intake = readFileSync(new URL("../../../desktop/src-tauri/src/intake.rs", import.meta.url), "utf8");
+    const rust = /pub const FOLDER_REASON: &str =\s*"([^"]+)";/.exec(intake)?.[1];
+    expect(rust).toBe(FOLDER_REASON);
   });
 });

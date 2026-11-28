@@ -39,21 +39,30 @@ access confined to the project folder the user opened.
   - `intake.rs`: the files a capture brings in from outside the project.
     A drop onto the window is the user's say-so for Rust to read what was
     dropped: regular files only (a folder, or a link to one, is refused),
-    each at most 64 MiB, core.capture's cap. The window is sent
+    each at most 64 MiB, core.capture's cap, and one drop at most 50
+    files and 256 MiB in all (the rest are refused, with why). Drops are
+    read in turn by one worker. The window is sent
     `capture-dropped {files: [{name, base64}], refused: [{name, reason}]}`,
-    by base name: no path on the machine reaches the page.
+    by base name: no path on the machine reaches the page. With no
+    project open, the Open screen says to open one first, or that a
+    dropped folder may be the project to open.
   - `watch.rs`: the two watchers, on `notify`, for the root the window has
     open. The project watcher (`.git` and `node_modules` aside) emits
     `files-changed` after 300 ms of quiet, passing over the paths the
     app's own write just wrote. The watch folder, chosen per project with
     **Watch folder…** (`set_watch_folder`, the native dialog: the page
     names no path) and kept by the project's path in
-    `<config dir>/gantry/watch.json`, emits `capture-ready {rootId, name,
-    base64}` for a file once its size and modified time are unchanged at
-    two polls 500 ms apart, once per path and modification. It may be any
-    folder but the project's own or one inside `.git`; dotfiles, `*.tmp`,
-    `*.part`, `*.crdownload`, `~$*` and links are skipped, and files there
-    when watching starts are not captures.
+    `<config dir>/gantry/watch.json`, emits `capture-ready {rootId, files,
+    refused}` for a file once its size and modified time are unchanged at
+    two polls 500 ms apart, once per path and modification; a file it
+    cannot take (over 64 MiB, unreadable) comes as a refusal, which the
+    prompt lists. It may be any folder but the project's own, one inside
+    `.git`, or one in `<content>/evidence`; dotfiles, `*.tmp`, `*.part`,
+    `*.crdownload` and `~$*` are skipped, a link there is never followed
+    nor read, and files there when watching starts are not captures. The
+    project watcher also emits at least every 2 s while changes keep
+    coming, and on Linux registers folder by folder so `.git` and
+    `node_modules` are never watched at all.
   - `main.rs`: the commands. A page names a root only by the id
     `open_dialog` (the native folder dialog) or `open_recent` (a path
     already in the recents) gave it.

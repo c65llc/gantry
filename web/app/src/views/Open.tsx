@@ -16,6 +16,7 @@ import type { RecentCheckout } from "../host/tauri-messages.ts";
 import {
   desktop,
   desktopRecents,
+  dropNotice,
   openDesktopFolder,
   openDesktopRecent,
   openDropped,
@@ -250,6 +251,11 @@ export function Open() {
           {busy ? (
             <p class="open__hint" role="status">
               Opening…
+            </p>
+          ) : null}
+          {dropNotice.value ? (
+            <p class="open__hint" role="status">
+              {dropNotice.value}
             </p>
           ) : null}
           {error ? (

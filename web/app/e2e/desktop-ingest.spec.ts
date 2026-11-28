@@ -38,6 +38,7 @@ const DIRTY_UNCHECKED = "uncommitted changes were not checked: the desktop app d
 
 interface DesktopHook {
   openDesktop(files: Record<string, string>, name: string, commit: string): Promise<void>;
+  desktopOpenScreen(): Promise<void>;
   desktopEmit(event: string, payload: unknown): void;
   desktopWrites(): { files: Record<string, string>; blobs: Record<string, string> } | null;
 }
@@ -122,14 +123,37 @@ test("Cancel drops the files, and the next drop starts afresh", async ({ page })
   expect((await writes(page))?.files).toEqual({});
 
   // A file settled in the watch folder, then a second drop: only those two.
-  await emit(page, "capture-ready", { rootId: 0, name: "two.png", base64: b64(storedPng(2, 2, 0)) });
+  await emit(page, "capture-ready", { rootId: 0, files: [{ name: "two.png", base64: b64(storedPng(2, 2, 0)) }], refused: [] });
   await expect(dialog.getByRole("list", { name: "1 file" }).getByRole("listitem")).toHaveText(["two.png 74 bytes"]);
   await emit(page, "capture-dropped", { files: [{ name: "three.png", base64: b64(storedPng(1, 2, 0)) }], refused: [] });
   await expect(dialog.getByRole("list", { name: "2 files" }).getByRole("listitem")).toHaveText([/^two\.png/, /^three\.png/]);
   // Another root's watch folder, and a payload naming a path, are ignored.
-  await emit(page, "capture-ready", { rootId: 5, name: "other.png", base64: b64(storedPng(1, 1, 0)) });
+  await emit(page, "capture-ready", { rootId: 5, files: [{ name: "other.png", base64: b64(storedPng(1, 1, 0)) }], refused: [] });
   await emit(page, "capture-dropped", { files: [{ name: "/Users/x/evil.png", base64: "AAAA" }], refused: [] });
   await expect(dialog.getByRole("list", { name: "2 files" }).getByRole("listitem")).toHaveCount(2);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("a file the watch folder could not take is listed as not taken", async ({ page }) => {
+  await page.goto("./");
+  await openDesktop(page);
+  await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
+  await emit(page, "capture-ready", { rootId: 0, files: [], refused: [{ name: "huge.mov", reason: "is over 64 MiB, the most one capture takes" }] });
+  const dialog = page.getByRole("dialog", { name: "Record captures" });
+  await expect(dialog.getByRole("list", { name: "Not taken" }).getByRole("listitem")).toHaveText(["huge.mov is over 64 MiB, the most one capture takes."]);
+  await expect(dialog.getByRole("button", { name: /^Record/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a drop with no project open says to open one, and a dropped folder how to open it", async ({ page }) => {
+  await page.goto("./");
+  await page.waitForFunction(() => "__gantryE2E" in globalThis);
+  await page.evaluate(() => (globalThis as unknown as HookWindow).__gantryE2E.desktopOpenScreen());
+  await emit(page, "capture-dropped", { files: [{ name: "shot.png", base64: b64(storedPng(1, 1, 0)) }], refused: [] });
+  await expect(page.getByRole("status").filter({ hasText: "Open a project, then drop captures." })).toBeVisible();
+  await emit(page, "capture-dropped", { files: [], refused: [{ name: "my-app", reason: "is a folder; Gantry records files, so drop the files in it instead" }] });
+  await expect(page.getByRole("status").filter({ hasText: "my-app is a folder: to open one as a project, choose Open folder… and pick it." })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

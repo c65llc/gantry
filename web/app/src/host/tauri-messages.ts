@@ -82,8 +82,12 @@ export interface CaptureDropped {
   refused: RefusedFile[];
 }
 
-/** capture-ready's payload: the root whose watch folder the file settled in, and the file. */
-export interface CaptureReady extends IncomingFile {
+/**
+ * capture-ready's payload: the root whose watch folder the file settled
+ * in, and the file, in files when Rust read it or in refused (with why)
+ * when it could not take it.
+ */
+export interface CaptureReady extends CaptureDropped {
   rootId: number;
 }
 
@@ -341,20 +345,24 @@ function isRefused(v: unknown): v is RefusedFile {
   return isObject(v) && keysAre(v, ["name", "reason"]) && isBaseName(v["name"]) && typeof v["reason"] === "string";
 }
 
-/** checkCaptureDropped reads capture-dropped's payload: files by base name and base64, and refusals. */
-export function checkCaptureDropped(payload: unknown): Checked<CaptureDropped> {
-  if (!isObject(payload) || !keysAre(payload, ["files", "refused"])) return refuse("capture-dropped carries files and refused");
-  const { files, refused } = payload;
-  if (!Array.isArray(files) || !files.every(isIncoming)) return refuse("capture-dropped's files are base names and base64");
-  if (!Array.isArray(refused) || !refused.every(isRefused)) return refuse("capture-dropped's refusals are base names and reasons");
+/** checkIntake reads a files-and-refusals payload, of the event named. */
+function checkIntake(event: string, files: unknown, refused: unknown): Checked<CaptureDropped> {
+  if (!Array.isArray(files) || !files.every(isIncoming)) return refuse(`${event}'s files are base names and base64`);
+  if (!Array.isArray(refused) || !refused.every(isRefused)) return refuse(`${event}'s refusals are base names and reasons`);
   return { ok: true, value: { files: files.map((f) => ({ name: f.name, base64: f.base64 })), refused: refused.map((r) => ({ name: r.name, reason: r.reason })) } };
 }
 
-/** checkCaptureReady reads capture-ready's payload: a root, and one file by base name and base64. */
+/** checkCaptureDropped reads capture-dropped's payload: files by base name and base64, and refusals. */
+export function checkCaptureDropped(payload: unknown): Checked<CaptureDropped> {
+  if (!isObject(payload) || !keysAre(payload, ["files", "refused"])) return refuse("capture-dropped carries files and refused");
+  return checkIntake("capture-dropped", payload["files"], payload["refused"]);
+}
+
+/** checkCaptureReady reads capture-ready's payload: a root, and its file read or refused. */
 export function checkCaptureReady(payload: unknown): Checked<CaptureReady> {
-  if (!isObject(payload) || !keysAre(payload, ["rootId", "name", "base64"]) || !isRootId(payload["rootId"])) {
-    return refuse("capture-ready names a root and a file");
+  if (!isObject(payload) || !keysAre(payload, ["rootId", "files", "refused"]) || !isRootId(payload["rootId"])) {
+    return refuse("capture-ready names a root, its files and its refusals");
   }
-  const file = { name: payload["name"], base64: payload["base64"] };
-  return isIncoming(file) ? { ok: true, value: { rootId: payload["rootId"], ...file } } : refuse("capture-ready's file is a base name and base64");
+  const got = checkIntake("capture-ready", payload["files"], payload["refused"]);
+  return got.ok ? { ok: true, value: { rootId: payload["rootId"], ...got.value } } : got;
 }

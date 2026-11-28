@@ -19,7 +19,7 @@
 import { batch, signal } from "@preact/signals";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
-import { DEFAULT_CONTENT, manifestPath } from "./host/host.ts";
+import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath } from "./host/host.ts";
 import type { Host, Stamp } from "./host/host.ts";
 
 /** The part of core the state calls. */
@@ -91,6 +91,14 @@ const ALLOCATES: Readonly<Record<string, { dir: string; counts: (rest: string) =
 // not seen: an inherent limit of stat-based change detection.
 function same(a: Stamp | null, b: Stamp | null): boolean {
   return a === b || (a !== null && b !== null && a.mtime === b.mtime && a.size === b.size);
+}
+
+const headDecoder = new TextDecoder();
+
+/** headText is the first HEAD_BYTES of base64 data as text, as a read gives an evidence blob's head. */
+function headText(data: string): string {
+  const bin = atob(data.slice(0, Math.ceil(HEAD_BYTES / 3) * 4));
+  return headDecoder.decode(Uint8Array.from(bin.slice(0, HEAD_BYTES), (c) => c.charCodeAt(0)));
 }
 
 export function createState(core: StateCore) {
@@ -501,8 +509,9 @@ export function createState(core: StateCore) {
    * edit it never writes over a newer file: if the evidence manifest moved
    * on disk since it was read, the project is reloaded and nothing is
    * written (reloaded). Otherwise the manifest and the new blobs are
-   * written, and the project is read afresh, so the new frames and their
-   * blobs are what the app shows. It gives the outcome, and core's result
+   * written and taken into the files in place, as a save's are (the
+   * manifest stamped, each blob as its head), with no fresh read, so open
+   * drafts stay; the model and lint follow. It gives the outcome, and core's result
    * (the frames and warnings to show) when it wrote. A write that fails
    * rejects, and the next capture computes afresh; so does core refusing
    * the inputs or options. Only a host with capture takes one.
@@ -533,8 +542,25 @@ export function createState(core: StateCore) {
         if (gen === generation && Object.hasOwn(result.files, manifest)) unverified.set(manifest, result.files[manifest] ?? null);
         throw err;
       }
-      // Read afresh, the new frames and their blobs come in as any file does.
-      if (gen === generation && host.value === h) await load(h, ++generation);
+      // As a save does: the manifest takes its new stamp, the blobs come in
+      // as their heads (as a read gives them), and the model and lint follow.
+      const written = Object.keys(result.files);
+      let now: (Stamp | null)[];
+      try {
+        now = await Promise.all(written.map((p) => h.stat(p)));
+      } catch (err) {
+        if (gen === generation) for (const p of written) unverified.set(p, result.files[p] ?? null);
+        throw err;
+      }
+      if (gen !== generation) return { outcome: "discarded", result };
+      written.forEach((p, i) => {
+        stamps.set(p, now[i] ?? null);
+        unverified.delete(p);
+      });
+      const heads = Object.fromEntries(Object.entries(result.blobs).map(([p, data]) => [p, headText(data)]));
+      for (const p of [...written, ...Object.keys(heads)]) loaded.add(p);
+      files.value = { ...files.value, ...result.files, ...heads };
+      await derive(files.value, gen).done;
       return { outcome: "saved", result };
     });
   }

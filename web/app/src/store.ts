@@ -19,7 +19,7 @@ import { inTauri } from "./host/tauri-messages.ts";
 import type { RecentCheckout } from "./host/tauri-messages.ts";
 import { badgeFor, noBadge } from "./model/badge.ts";
 import type { Badge } from "./model/badge.ts";
-import { addIntake } from "./model/ingest.ts";
+import { addIntake, dropWithoutProject } from "./model/ingest.ts";
 import type { Intake } from "./model/ingest.ts";
 import { navigate } from "./router.ts";
 import { createState } from "./state.ts";
@@ -86,6 +86,23 @@ const tauriHost = () => import("./host/tauri.ts");
  */
 export const intake = signal<Intake | null>(null);
 
+/** What the Open screen says of a drop made with no project open; null when there was none. */
+export const dropNotice = signal<string | null>(null);
+
+/**
+ * followDropsOn has the Open screen answer a drop onto the window made
+ * with no project open: it says to open one first (or that a dropped
+ * folder may be the project), and keeps nothing. Once a project is open,
+ * its own subscription (openDesktop) takes the drops. The e2e hook calls
+ * it over its stand-in for Rust; the desktop app, over Tauri's.
+ */
+export async function followDropsOn(bridge: Bridge): Promise<() => void> {
+  const m = await tauriHost();
+  return m.onDropped(bridge, (dropped) => {
+    if (app.host.value === null) dropNotice.value = dropWithoutProject(dropped);
+  });
+}
+
 // The open desktop project's files-changed and capture subscriptions,
 // stopped when another project is opened.
 let unfollow: (() => void) | undefined;
@@ -104,6 +121,7 @@ function openDesktop(make: (m: Awaited<ReturnType<typeof tauriHost>>, bridge: Br
     unfollow?.();
     unfollow = undefined;
     intake.value = null;
+    dropNotice.value = null;
     const stopChanges = await m.followChanges(host, app);
     const stopCaptures = await host.onCaptures((more) => {
       if (app.host.value === host) intake.value = addIntake(intake.value, more);
@@ -131,7 +149,7 @@ export async function chooseWatchFolder(): Promise<void> {
   if (host?.kind !== "tauri") return;
   try {
     const set = await (host as TauriHost).setWatchFolder();
-    if (set) app.notices.value = `Watching ${set.name} for captures: each file saved there is offered for recording.`;
+    if (set) app.notices.value = `Watching ${set.name} for captures: each file saved there from now on is offered for recording.`;
   } catch (err) {
     app.notices.value = describe(err);
   }
@@ -142,6 +160,13 @@ export const desktopRecents = async (): Promise<RecentCheckout[]> => {
   const m = await tauriHost();
   return m.recentCheckouts(m.tauriBridge());
 };
+
+// Drops onto the window before a project is open.
+if (desktop) {
+  void tauriHost()
+    .then((m) => followDropsOn(m.tauriBridge()))
+    .catch((err: unknown) => console.warn("Gantry could not listen for drops onto the window:", err));
+}
 
 // The tray: the badge follows the model (or says why there is none), and a
 // recent checkout chosen in the tray's menu opens like one chosen in the app.

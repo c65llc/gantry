@@ -57,12 +57,18 @@ function IngestSlot() {
   const waiting = intake.value !== null;
   const [Prompt, setPrompt] = useState<IngestPrompt | null>(null);
   const [open, setOpen] = useState(false);
+  // Each opening is a fresh prompt: a file that comes in as one shuts opens the next.
+  const [session, setSession] = useState(0);
   useEffect(() => {
     if (!waiting) return;
     setOpen(true);
     if (!Prompt) void import("./components/Ingest.tsx").then((m) => setPrompt(() => m.Ingest));
   }, [waiting, Prompt]);
-  return open && Prompt ? <Prompt onClose={() => setOpen(false)} /> : null;
+  const close = () => {
+    setOpen(false);
+    setSession((n) => n + 1);
+  };
+  return (open || waiting) && Prompt ? <Prompt key={session} onClose={close} /> : null;
 }
 
 /** focusMain focuses the view's main landmark; the skip link and a route change use it. */

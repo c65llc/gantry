@@ -208,18 +208,23 @@ impl Desktop {
     /// reported and left out; the project still opens.
     fn watch(&self, id: u32, sink: &Sink) -> Result<(), Refusal> {
         let root = self.root(id)?;
-        let mut watching = self.watching.lock().unwrap_or_else(|e| e.into_inner());
-        // The old watchers stop first, so no two run for one folder.
-        *watching = None;
+        // The old watchers stop first, so no two run for one folder; the
+        // new ones start (walking the project, perhaps) off the lock.
+        let old = self
+            .watching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        drop(old);
         let project = watch::watch_project(id, root.clone(), self.suppress.clone(), sink.clone())
             .map_err(|e| eprintln!("gantry: could not watch {}: {e}", root.display()))
             .ok();
-        let folder = self.kept_folder(&root).and_then(|f| {
+        let folder = self.kept_folder(id, &root).and_then(|f| {
             watch::watch_folder(id, f.clone(), sink.clone())
                 .map_err(|e| eprintln!("gantry: could not watch {}: {e}", f.display()))
                 .ok()
         });
-        *watching = Some(Watching {
+        *self.watching.lock().unwrap_or_else(|e| e.into_inner()) = Some(Watching {
             root_id: id,
             _project: project,
             folder,
@@ -227,11 +232,16 @@ impl Desktop {
         Ok(())
     }
 
+    /// content is root id's content directory as Rust read it, if it could.
+    fn content(&self, id: u32) -> Option<String> {
+        self.lock().get(id).ok()?.content.clone().ok()
+    }
+
     /// kept_folder is the watch folder kept for root, if it is still one it may have.
-    fn kept_folder(&self, root: &Path) -> Option<PathBuf> {
+    fn kept_folder(&self, id: u32, root: &Path) -> Option<PathBuf> {
         let kept = watch::load(&self.watch_file()?);
         let folder = kept.get(&*root.to_string_lossy())?;
-        watch::check_folder(root, Path::new(folder)).ok()
+        watch::check_folder(root, self.content(id).as_deref(), Path::new(folder)).ok()
     }
 
     /// set_watch_folder keeps folder (which the user chose in the dialog)
@@ -244,7 +254,7 @@ impl Desktop {
         sink: &Sink,
     ) -> Result<WatchFolder, Refusal> {
         let root = self.root(id)?;
-        let real = watch::check_folder(&root, folder)?;
+        let real = watch::check_folder(&root, self.content(id).as_deref(), folder)?;
         let file = self.watch_file().ok_or_else(|| {
             Refusal::new(
                 "IoError",
@@ -383,13 +393,14 @@ impl Desktop {
             (r.path.clone(), r.content.clone(), r.heads.clone())
         };
         let bounds = fsops::bounds(&root, &content?)?;
-        let written = fsops::write(&root, &bounds, changes, blobs, &heads)?;
-        // The project watcher passes over these: the app made them.
+        // The project watcher passes over these, the app's own, from
+        // before the first byte lands (a write refused whole lands none).
+        let named: Vec<String> = changes.keys().chain(blobs.keys()).cloned().collect();
         self.suppress
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .note(id, &written, std::time::Instant::now());
-        Ok(written)
+            .note(id, &named, std::time::Instant::now());
+        fsops::write(&root, &bounds, changes, blobs, &heads)
     }
 
     fn git_head(&self, id: u32) -> Result<Option<git::Head>, Refusal> {
@@ -465,16 +476,43 @@ fn opened<R: Runtime>(app: &tauri::AppHandle<R>, desktop: &Desktop, o: Opened) -
     Ok(o)
 }
 
-/// on_drop reads what was dropped onto window, off the window's thread,
-/// and sends it to that window as capture-dropped.
+/// IntakeQueue is the one worker that reads drops, in turn: a drop
+/// waits for the one before, so a burst of drops holds one in memory at
+/// a time, not one per thread.
+struct IntakeQueue(Mutex<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>>);
+
+impl IntakeQueue {
+    fn start() -> Self {
+        let (tx, rx) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+        std::thread::Builder::new()
+            .name("gantry-intake".into())
+            .spawn(move || {
+                for job in rx {
+                    job();
+                }
+            })
+            .expect("could not start the intake worker");
+        Self(Mutex::new(tx))
+    }
+
+    fn push(&self, job: Box<dyn FnOnce() + Send>) {
+        let tx = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if tx.send(job).is_err() {
+            eprintln!("gantry: the intake worker has stopped; the drop was not read");
+        }
+    }
+}
+
+/// on_drop queues the reading of what was dropped onto window, off the
+/// window's thread, and sends it to that window as capture-dropped.
 fn on_drop<R: Runtime>(window: &tauri::Window<R>, paths: Vec<PathBuf>) {
-    let window = window.clone();
-    std::thread::spawn(move || {
+    let w = window.clone();
+    window.state::<IntakeQueue>().push(Box::new(move || {
         let dropped = intake::read_dropped(&paths);
-        if let Err(e) = window.emit_to(window.label(), intake::CAPTURE_DROPPED, dropped) {
+        if let Err(e) = w.emit_to(w.label(), intake::CAPTURE_DROPPED, dropped) {
             eprintln!("gantry: could not emit {}: {e}", intake::CAPTURE_DROPPED);
         }
-    });
+    }));
 }
 
 // ---------------------------------------------------------------------
@@ -715,6 +753,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Desktop::new(recents::recents_file()));
+            app.manage(IntakeQueue::start());
             tray::build(app.handle())?;
             Ok(())
         })
@@ -1081,6 +1120,13 @@ mod tests {
         assert!(desk
             .set_watch_folder(9, &p.join("captures"), &no_sink())
             .is_err());
+        d.write("alpha/docs/design/evidence/blobs/.keep", "");
+        assert_eq!(
+            desk.set_watch_folder(id, &p.join("docs/design/evidence"), &no_sink())
+                .unwrap_err()
+                .name,
+            "WatchFolderError"
+        );
         let set = desk
             .set_watch_folder(id, &p.join("captures"), &no_sink())
             .unwrap();
@@ -1101,7 +1147,7 @@ mod tests {
             kept.get(&*root.to_string_lossy()).map(String::as_str),
             Some(&*root.join("captures").to_string_lossy())
         );
-        assert_eq!(desk.kept_folder(&root), Some(root.join("captures")));
+        assert_eq!(desk.kept_folder(id, &root), Some(root.join("captures")));
         // A fresh session finds it again, and watches it.
         let later = Desktop::new(Some(d.path().join("cfg/gantry/recents.json")));
         let id = later.open(&p).unwrap().root_id;
@@ -1126,9 +1172,33 @@ mod tests {
         let changes: BTreeMap<String, Option<String>> = [(rel.clone(), Some("x".into()))].into();
         desk.write(id, &changes, &BTreeMap::new()).unwrap();
         let now = std::time::Instant::now();
-        let s = desk.suppress.lock().unwrap();
-        assert!(s.covers(id, &rel, now));
-        assert!(!s.covers(id, "docs/design/rulings/b.md", now));
+        {
+            let s = desk.suppress.lock().unwrap();
+            assert!(s.covers(id, &rel, now));
+            assert!(!s.covers(id, "docs/design/rulings/b.md", now));
+        }
+        // In production order: the project watched, the app writes (noted
+        // before the bytes land), and no files-changed comes of it; a write
+        // from outside then does.
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let g = got.clone();
+        let sink: Sink = Arc::new(move |e| g.lock().unwrap().push(e));
+        desk.watch(id, &sink).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let mine: BTreeMap<String, Option<String>> =
+            [("docs/design/rulings/c.md".to_string(), Some("mine".into()))].into();
+        desk.write(id, &mine, &BTreeMap::new()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        assert!(got.lock().unwrap().is_empty(), "{:?}", got.lock().unwrap());
+        d.write("alpha/docs/design/rulings/theirs.md", "x");
+        let start = std::time::Instant::now();
+        while got.lock().unwrap().is_empty() && start.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert_eq!(
+            got.lock().unwrap().first(),
+            Some(&Emit::FilesChanged { root_id: id })
+        );
     }
 
     #[test]

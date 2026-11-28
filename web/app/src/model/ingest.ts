@@ -18,18 +18,50 @@ export interface Intake {
   refused: RefusedFile[];
 }
 
+/** The most bytes of files the prompt holds at once, waiting to be recorded or cancelled. */
+export const MAX_HELD_BYTES = 256 * 1024 * 1024;
+
+/** The reason a file is not taken when MAX_HELD_BYTES are already waiting. */
+export const TOO_MUCH_WAITING = "was not taken: too much is waiting already; record or cancel those first, then bring it in again";
+
+/** The reason Rust refuses a dropped folder with (intake.rs's FOLDER_REASON). */
+export const FOLDER_REASON = "is a folder; Gantry records files, so drop the files in it instead";
+
 /**
  * addIntake is held with more brought in after it: the new files after the
  * old, a file already held (the same name and bytes) once, and every
- * refusal. It is null when that holds nothing at all.
+ * refusal. A file that would take what is held past max bytes is refused
+ * instead (TOO_MUCH_WAITING). It is null when that holds nothing at all.
  */
-export function addIntake(held: Intake | null, more: Intake): Intake | null {
+export function addIntake(held: Intake | null, more: Intake, max = MAX_HELD_BYTES): Intake | null {
   const files = [...(held?.files ?? [])];
-  for (const f of more.files) {
-    if (!files.some((g) => g.name === f.name && g.base64 === f.base64)) files.push(f);
-  }
   const refused = [...(held?.refused ?? []), ...more.refused];
+  let total = files.reduce((n, f) => n + byteSize(f.base64), 0);
+  for (const f of more.files) {
+    if (files.some((g) => g.name === f.name && g.base64 === f.base64)) continue;
+    const size = byteSize(f.base64);
+    if (total + size > max) {
+      refused.push({ name: f.name, reason: TOO_MUCH_WAITING });
+      continue;
+    }
+    total += size;
+    files.push(f);
+  }
   return files.length + refused.length === 0 ? null : { files, refused };
+}
+
+/**
+ * dropWithoutProject is what the Open screen says of a drop made before a
+ * project is open: open one first; and of a dropped folder, that it may be
+ * the project, to open with Open folder…. Nothing dropped is kept.
+ */
+export function dropWithoutProject(dropped: Intake): string {
+  const folders = dropped.refused.filter((r) => r.reason === FOLDER_REASON).map((r) => r.name);
+  if (folders.length > 0) {
+    const named = folders.length === 1 ? `${folders[0]} is a folder` : `${folders.join(", ")} are folders`;
+    return `${named}: to open one as a project, choose Open folder… and pick it. To record captures, open a project, then drop them.`;
+  }
+  return "Open a project, then drop captures.";
 }
 
 /** byteSize is how many bytes base64 data decodes to. */

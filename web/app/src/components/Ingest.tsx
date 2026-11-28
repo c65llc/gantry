@@ -85,7 +85,15 @@ export function Ingest({ onClose }: Props) {
     }
   }
 
-  const shut = () => dialog.current?.close();
+  // Cancel, Done or Escape drops the files shown, there and then: one that
+  // comes in as the dialog shuts is kept, for the next prompt.
+  const drop = () => {
+    intake.value = null;
+  };
+  const shut = () => {
+    drop();
+    dialog.current?.close();
+  };
   const waiting = held.files.length + held.refused.length > 0;
 
   return (
@@ -93,11 +101,8 @@ export function Ingest({ onClose }: Props) {
       ref={dialog}
       class="defect-dialog ingest"
       aria-labelledby={id("h")}
-      onClose={() => {
-        // Cancel, Done or Escape: the files not recorded are dropped.
-        intake.value = null;
-        onClose();
-      }}
+      onCancel={drop}
+      onClose={onClose}
     >
       <form class="defect-form" onSubmit={save}>
         <div class="defect-dialog__head">
