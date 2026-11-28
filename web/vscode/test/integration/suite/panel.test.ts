@@ -132,7 +132,7 @@ describe("panel", () => {
     });
 
     it("cannot have core speak of files it forged: core reads the project itself", async () => {
-      const { files } = (await gantry.projects.all()[0]?.host.readAll()) ?? { files: {} };
+      const files: Record<string, string> = (await gantry.projects.all()[0]?.host.readAll())?.files ?? {};
       const real = files[RULING];
       assert.ok(real, "the fixture has no ruling");
       const marker = "Forged by the page, never read from the project";
