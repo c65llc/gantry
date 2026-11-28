@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The project's lint findings, by severity, as `gantry lint` reports them
+// for the same files. A finding in a ruling's or a pass's file is a link
+// to it; the rest are plain rows. Beside each, a link opens its rule's
+// page on the website (the finding's docs URL) in a new tab. Long lists
+// show their first rows until asked for the rest, so a large project's
+// findings stay quick.
+//
+// The history rules compare the project with an earlier version from git,
+// which a browser does not have; they are listed by name as skipped, as
+// the CLI skips them without --base.
+
+import { useState } from "preact/hooks";
+import type { Diagnostic, LintResult, Model, RuleInfo, Severity } from "@c65llc/gantry-core";
+
+import { hrefFor } from "../router.ts";
+import { app } from "../store.ts";
+import "./lint-panel.css";
+
+const FIRST = 50;
+
+const SECTIONS: { severity: Exclude<Severity, "off">; title: string; label: string }[] = [
+  { severity: "error", title: "Errors", label: "error" },
+  { severity: "warn", title: "Warnings", label: "warning" },
+  { severity: "info", title: "Info", label: "info" },
+];
+
+function where(d: Diagnostic): string {
+  return d.line ? `${d.file}:${d.line}` : d.file;
+}
+
+/** targetOf is the page of the record whose file d is in, or null. */
+function targetOf(d: Diagnostic, model: Model | null): string | null {
+  const ruling = model?.rulings.find((r) => r.file === d.file);
+  if (ruling) return hrefFor({ name: "ruling", id: ruling.id });
+  const pass = model?.passes.find((p) => p.file === d.file);
+  if (pass) return hrefFor({ name: "pass", id: pass.id });
+  return null;
+}
+
+function Docs({ href, rule }: { href: string; rule: string }) {
+  return href.startsWith("https://") ? (
+    <a class="finding__docs" href={href} target="_blank" rel="noopener noreferrer">
+      Docs<span class="visually-hidden"> for {rule}</span>
+    </a>
+  ) : null;
+}
+
+function Finding({ d, label, model }: { d: Diagnostic; label: string; model: Model | null }) {
+  const target = targetOf(d, model);
+  const body = (
+    <>
+      <span class={`finding__severity finding__severity--${d.severity}`}>{label}</span>{" "}
+      <code class="finding__rule">{d.rule}</code> <span class="finding__message">{d.message}</span>{" "}
+      <code class="finding__where">{where(d)}</code>
+    </>
+  );
+  return (
+    <li class="finding">
+      {target === null ? (
+        <div class="finding__row">{body}</div>
+      ) : (
+        <a class="finding__row finding__row--link" href={target}>
+          {body}
+        </a>
+      )}
+      <Docs href={d.docs} rule={d.rule} />
+    </li>
+  );
+}
+
+function Section({ title, label, findings, model }: { title: string; label: string; findings: Diagnostic[]; model: Model | null }) {
+  const [all, setAll] = useState(false);
+  const id = `lint-${label}`;
+  const shown = all ? findings : findings.slice(0, FIRST);
+  return (
+    <section class="lint-panel__section" aria-labelledby={id}>
+      <h2 id={id} class="lint-panel__title">
+        {title} ({findings.length})
+      </h2>
+      <ul class="lint-panel__list">
+        {shown.map((d, i) => (
+          <Finding key={`${d.file}:${d.line ?? 0}:${d.rule}:${i}`} d={d} label={label} model={model} />
+        ))}
+      </ul>
+      {!all && findings.length > FIRST ? (
+        <button type="button" class="link-button lint-panel__more" onClick={() => setAll(true)}>
+          Show all {findings.length} {title.toLowerCase()}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+/** historyRules is the rules on the history rung, which need git: the CLI runs them only with --base. */
+export function historyRules(rules: readonly RuleInfo[]): RuleInfo[] {
+  return rules.filter((r) => r.rung === "history");
+}
+
+interface Props {
+  lint: LintResult | null;
+  model: Model | null;
+  rules: readonly RuleInfo[] | null;
+}
+
+export function LintPanel({ lint, model, rules }: Props) {
+  const diagnostics = lint?.diagnostics ?? [];
+  const skipped = historyRules(rules ?? []);
+  return (
+    <div class="lint-panel">
+      {!lint ? (
+        <p class="lint-panel__note">Linting…</p>
+      ) : diagnostics.length === 0 ? (
+        <p class="lint-panel__note">No findings: the project lints clean.</p>
+      ) : (
+        SECTIONS.map((s) => {
+          const findings = diagnostics.filter((d) => d.severity === s.severity);
+          return findings.length > 0 ? (
+            <Section key={s.severity} title={s.title} label={s.label} findings={findings} model={model} />
+          ) : null;
+        })
+      )}
+      {skipped.length > 0 ? (
+        <section class="lint-panel__section" aria-labelledby="lint-skipped">
+          <h2 id="lint-skipped" class="lint-panel__title">
+            Skipped (needs git)
+          </h2>
+          <p class="lint-panel__note">
+            These rules compare the project with an earlier version of it, which this app cannot read. Run{" "}
+            <code>gantry lint --base &lt;ref&gt;</code> in a checkout to run them.
+          </p>
+          <ul class="lint-panel__list">
+            {skipped.map((r) => (
+              <li key={r.id} class="finding">
+                <div class="finding__row">
+                  <code class="finding__rule">{r.id}</code> <span class="finding__message">{r.summary}</span>
+                </div>
+                <Docs href={r.docs} rule={r.id} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/** LintView is the #/lint page: the open project's lint panel. */
+export function LintView() {
+  return (
+    <main id="main" class="view">
+      <h1>Lint</h1>
+      <LintPanel lint={app.lint.value} model={app.model.value} rules={app.rules.value} />
+    </main>
+  );
+}

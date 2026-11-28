@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+import { describe, expect, it } from "vitest";
+
+import { checkChanges, DeletionRefusedError, HEAD_BYTES, manifestPath, NoProjectError, selectFiles } from "../../src/host/host.ts";
+import type { ScopeFn, Tree } from "../../src/host/host.ts";
+import { createMemoryHost } from "../../src/host/memory.ts";
+
+/** tree serves texts as a folder would, recording what was listed, read and read in part. */
+function tree(texts: Record<string, string>): Tree & { reads: string[]; heads: string[] } {
+  const reads: string[] = [];
+  const heads: string[] = [];
+  return {
+    reads,
+    heads,
+    list: () => Promise.resolve(Object.keys(texts)),
+    read: (path) => {
+      reads.push(path);
+      return Promise.resolve(texts[path] ?? "");
+    },
+    readHead: (path, n) => {
+      heads.push(`${path}:${n}`);
+      return Promise.resolve((texts[path] ?? "").slice(0, n));
+    },
+  };
+}
+
+// scope stands in for core.scope on a project whose content directory is
+// kb: everything under kb/ but its blobs is read, and a blob is a head once
+// the manifest, read in, names it. calls records what each call was given.
+function kbScope(calls: Record<string, string>[]): ScopeFn {
+  return (files) => {
+    calls.push({ ...files });
+    const manifest = files["kb/evidence/manifest.yaml"] ?? "";
+    const paths = Object.keys(files).sort();
+    return Promise.resolve({
+      content: "kb",
+      read: paths.filter((p) => p === "gantry.yaml" || (p.startsWith("kb/") && !p.startsWith("kb/evidence/blobs/"))),
+      heads: paths.filter((p) => p.startsWith("kb/evidence/blobs/") && manifest.includes(p.split("/").pop() ?? "\0")),
+    });
+  };
+}
+
+const kb = {
+  "gantry.yaml": "version: 1\ncontent: kb\n",
+  "kb/rulings/a.md": "---\nid: a\n---\n",
+  "kb/evidence/manifest.yaml": "frames:\n  - {id: f1, blob: one.png}\n",
+  "kb/evidence/blobs/one.png": `head${"x".repeat(2000)}`,
+  "kb/evidence/blobs/stray.png": "not named\n",
+  "src/app.ts": "export {}\n",
+};
+
+describe("selectFiles", () => {
+  it("lists the folder, reads gantry.yaml, scopes, reads the manifest in, scopes again", async () => {
+    const calls: Record<string, string>[] = [];
+    const t = tree(kb);
+    const { files, content, heads } = await selectFiles(t, kbScope(calls));
+    expect(content).toBe("kb");
+    // The first call has the whole listing, only gantry.yaml read.
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toEqual({
+      "gantry.yaml": kb["gantry.yaml"],
+      "kb/rulings/a.md": "",
+      "kb/evidence/manifest.yaml": "",
+      "kb/evidence/blobs/one.png": "",
+      "kb/evidence/blobs/stray.png": "",
+      "src/app.ts": "",
+    });
+    // The second has the manifest too.
+    expect(calls[1]?.["kb/evidence/manifest.yaml"]).toBe(kb["kb/evidence/manifest.yaml"]);
+    expect(files).toEqual({
+      "gantry.yaml": kb["gantry.yaml"],
+      "kb/rulings/a.md": kb["kb/rulings/a.md"],
+      "kb/evidence/manifest.yaml": kb["kb/evidence/manifest.yaml"],
+      "kb/evidence/blobs/one.png": kb["kb/evidence/blobs/one.png"].slice(0, HEAD_BYTES),
+    });
+    expect([...heads]).toEqual(["kb/evidence/blobs/one.png"]);
+    // Each file read once; the blob only in part; nothing else.
+    expect(t.reads.sort()).toEqual(["gantry.yaml", "kb/evidence/manifest.yaml", "kb/rulings/a.md"]);
+    expect(t.heads).toEqual([`kb/evidence/blobs/one.png:${HEAD_BYTES}`]);
+  });
+
+  it("scopes once when the content directory has no manifest", async () => {
+    const calls: Record<string, string>[] = [];
+    const noManifest = Object.fromEntries(Object.entries(kb).filter(([p]) => p !== "kb/evidence/manifest.yaml"));
+    const { files, heads } = await selectFiles(tree(noManifest), kbScope(calls));
+    expect(calls).toHaveLength(1);
+    expect(heads.size).toBe(0);
+    expect(Object.keys(files).sort()).toEqual(["gantry.yaml", "kb/rulings/a.md"]);
+  });
+
+  it("reads starboard.yaml in the first listing, when the folder holds one", async () => {
+    const calls: Record<string, string>[] = [];
+    await selectFiles(tree({ ...kb, "starboard.yaml": "version: 1\n" }), kbScope(calls));
+    expect(calls[0]?.["starboard.yaml"]).toBe("version: 1\n");
+  });
+
+  it("finds the manifest of the content directory '.' at the top", () => {
+    expect(manifestPath(".")).toBe("evidence/manifest.yaml");
+    expect(manifestPath("docs/design")).toBe("docs/design/evidence/manifest.yaml");
+  });
+});
+
+describe("checkChanges", () => {
+  it("deletes only under <content>/generated/", () => {
+    expect(() => checkChanges({ "kb/generated/ledger.md": null, "kb/rulings/a.md": "x\n" }, "kb")).not.toThrow();
+    expect(() => checkChanges({ "kb/rulings/a.md": null }, "kb")).toThrow(DeletionRefusedError);
+    expect(() => checkChanges({ "generated/x.md": null }, "kb")).toThrow(DeletionRefusedError);
+  });
+
+  it("with content '.', deletes only under the top-level generated/", () => {
+    expect(() => checkChanges({ "generated/ledger.md": null }, ".")).not.toThrow();
+    expect(() => checkChanges({ "rulings/a.md": null }, ".")).toThrow(DeletionRefusedError);
+  });
+
+  it("refuses a path that is not project-relative", () => {
+    for (const bad of ["", "/abs", "a/../b", "./a", "a//b", "a\\b"]) {
+      expect(() => checkChanges({ [bad]: "x" }, "kb"), bad).toThrow(/not a path inside the project/);
+    }
+  });
+});
+
+describe("the memory host", () => {
+  it("given scope, reads as the folder hosts do and takes its content directory from it", async () => {
+    const host = createMemoryHost(kb, { name: "p", scope: kbScope([]) });
+    const files = await host.readAll();
+    expect(Object.keys(files).sort()).toEqual([
+      "gantry.yaml",
+      "kb/evidence/blobs/one.png",
+      "kb/evidence/manifest.yaml",
+      "kb/rulings/a.md",
+    ]);
+    expect([...host.partial()]).toEqual(["kb/evidence/blobs/one.png"]);
+    await host.write({ "kb/generated/old.md": "x" });
+    await host.write({ "kb/generated/old.md": null });
+    expect(await host.stat("kb/generated/old.md")).toBeNull();
+    await expect(host.write({ "kb/rulings/a.md": null })).rejects.toBeInstanceOf(DeletionRefusedError);
+  });
+
+  it("refuses a project without gantry.yaml, as the folder hosts do, before asking scope", async () => {
+    let asked = false;
+    const scope: ScopeFn = (files) => {
+      asked = true;
+      return kbScope([])(files);
+    };
+    const host = createMemoryHost({ "kb/rulings/a.md": "x" }, { name: "loose", scope });
+    await expect(host.readAll()).rejects.toBeInstanceOf(NoProjectError);
+    await expect(host.readAll()).rejects.toThrow(/^loose has no gantry\.yaml/);
+    expect(asked).toBe(false);
+  });
+
+  it("reads one file, or null for a missing one", async () => {
+    const host = createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "p" });
+    expect(await host.read("gantry.yaml")).toBe("version: 1\n");
+    expect(await host.read("nope.md")).toBeNull();
+    expect(await host.readHead("gantry.yaml", 3)).toBe("ver");
+    expect(await host.readHead("nope.md", 3)).toBeNull();
+  });
+
+  it("stamps each write with a later time, and its size in bytes", async () => {
+    const host = createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "p" });
+    const before = await host.stat("gantry.yaml");
+    await host.write({ "gantry.yaml": "é\n" });
+    const after = await host.stat("gantry.yaml");
+    expect(after?.size).toBe(3);
+    expect(after?.mtime).toBeGreaterThan(before?.mtime ?? Infinity);
+  });
+
+  it("a host that cannot write changes nothing, but still checks the write", async () => {
+    const host = createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "p", canWrite: false });
+    await host.write({ "docs/design/rulings/a.md": "x" });
+    expect(await host.read("docs/design/rulings/a.md")).toBeNull();
+    await expect(host.write({ "gantry.yaml": null })).rejects.toBeInstanceOf(DeletionRefusedError);
+  });
+});

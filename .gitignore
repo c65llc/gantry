@@ -4,3 +4,7 @@ coverage.out
 bin/
 web/core/dist/
 web/**/node_modules/
+# web/app: the Vite build's dev output and Playwright's
+web/app/dev-dist/
+web/app/test-results/
+web/app/playwright-report/

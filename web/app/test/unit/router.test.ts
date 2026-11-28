@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+import { describe, expect, it } from "vitest";
+
+import { hrefFor, parseRoute } from "../../src/router.ts";
+import type { Route } from "../../src/router.ts";
+
+describe("parseRoute", () => {
+  it.each<[string, Route]>([
+    ["", { name: "open" }],
+    ["#", { name: "open" }],
+    ["#/", { name: "open" }],
+    ["#/open", { name: "open" }],
+    ["#/ledger", { name: "ledger" }],
+    ["#/ledger/", { name: "ledger" }],
+    ["#/ruling/mobile-tab-bar", { name: "ruling", id: "mobile-tab-bar" }],
+    ["#/defects", { name: "defects" }],
+    ["#/pass/037-editor-iphone", { name: "pass", id: "037-editor-iphone" }],
+    ["#/compare", { name: "compare" }],
+    ["#/lint", { name: "lint" }],
+    ["#/ruling/a%20b", { name: "ruling", id: "a b" }],
+  ])("%s", (hash, route) => {
+    expect(parseRoute(hash)).toEqual(route);
+  });
+
+  it("an unknown or malformed route is not found", () => {
+    for (const bad of [
+      "#/nope",
+      "#/ruling",
+      "#/pass",
+      "#/ruling/a/b",
+      "#/ledger/x",
+      "#/lint/x",
+      "#/ruling/%E0%A4%A",
+      "#/ledger?x=1",
+      "#/notFound",
+    ]) {
+      expect(parseRoute(bad), bad).toEqual({ name: "notFound" });
+    }
+  });
+});
+
+describe("hrefFor", () => {
+  it("is the inverse of parseRoute", () => {
+    const routes: Route[] = [
+      { name: "open" },
+      { name: "ledger" },
+      { name: "ruling", id: "mobile-tab-bar" },
+      { name: "defects" },
+      { name: "pass", id: "037-editor-iphone" },
+      { name: "compare" },
+      { name: "lint" },
+    ];
+    for (const r of routes) expect(parseRoute(hrefFor(r))).toEqual(r);
+    expect(hrefFor({ name: "open" })).toBe("#/");
+    expect(hrefFor({ name: "notFound" })).toBe("#/");
+  });
+
+  it("round-trips an ID with ? / # and a space", () => {
+    for (const id of ["a b", "a?b", "a/b", "a#b", "a%b"]) {
+      const r: Route = { name: "ruling", id };
+      expect(parseRoute(hrefFor(r))).toEqual(r);
+    }
+  });
+});

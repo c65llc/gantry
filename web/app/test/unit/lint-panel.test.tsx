@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+// @vitest-environment jsdom
+
+// The lint panel on the real core's results: findings by severity, each
+// with its rule, file, message and docs link, a finding in a ruling's file
+// linking to the ruling, and the history rules (core.rules' history rung)
+// named as skipped, as the CLI skips them without --base.
+
+import type { Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
+import { h, render } from "preact";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { blobPath, kbProject, PNG, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
+import { historyRules, LintPanel } from "../../src/views/LintPanel.tsx";
+import { realCore } from "./real-core.ts";
+
+let core: GantryCore;
+let rules: RuleInfo[];
+
+beforeAll(async () => {
+  core = realCore();
+  rules = await core.rules();
+});
+afterAll(() => core.close());
+afterEach(() => render(null, document.body));
+
+/** kb is the fixture as a host reads it: the pulled image as its first 1024 bytes. */
+function kb(): Files {
+  return { ...kbProject().files, [blobPath(PULLED_SHA)]: new TextDecoder().decode(PNG.slice(0, 1024)) };
+}
+
+async function show(files: Files): Promise<{ lint: LintResult; model: Model }> {
+  const [lint, model] = await Promise.all([core.lint(files), core.model(files)]);
+  render(h(LintPanel, { lint, model, rules }), document.body);
+  return { lint, model };
+}
+
+function section(name: RegExp): HTMLElement {
+  const heading = [...document.querySelectorAll("h2")].find((el) => name.test(el.textContent ?? ""));
+  const found = heading?.closest("section");
+  if (!found) throw new Error(`no section ${String(name)}`);
+  return found;
+}
+
+describe("LintPanel", () => {
+  it("lists the history rules as skipped, by name, with their docs", async () => {
+    const history = historyRules(rules).map((r) => r.id);
+    // Not vacuous: these are the rules `gantry lint` skips without --base.
+    expect(history).toEqual([
+      "baseline-grew",
+      "defect-id-collision",
+      "defect-id-removed",
+      "defect-id-suffix-new",
+      "ruling-edited-without-amendment",
+    ]);
+    const { lint } = await show(kb());
+    const skippedInTally = lint.tally.filter((t) => t.skipped === "no --base").map((t) => t.rule);
+    expect(skippedInTally).toEqual(history);
+
+    const skipped = section(/^Skipped \(needs git\)$/);
+    expect([...skipped.querySelectorAll(".finding__rule")].map((el) => el.textContent)).toEqual(history);
+    expect(skipped.textContent).toContain("gantry lint --base <ref>");
+    const docs = [...skipped.querySelectorAll<HTMLAnchorElement>("a.finding__docs")].map((a) => a.href);
+    expect(docs).toEqual(history.map((id) => `https://gantry.c65llc.com/rules/${id}/`));
+  });
+
+  it("groups the findings by severity, each with rule, file, message and docs link", async () => {
+    await show(kb());
+    expect(section(/^Errors \(1\)$/).textContent).toContain("evidence-blob-missing");
+    const warnings = section(/^Warnings \(3\)$/);
+    expect(warnings.querySelectorAll("li.finding")).toHaveLength(3);
+    const info = section(/^Info \(1\)$/);
+    const row = info.querySelector("li.finding");
+    expect(row?.querySelector(".finding__rule")?.textContent).toBe("evidence-not-pulled");
+    expect(row?.querySelector(".finding__where")?.textContent).toBe("kb/evidence/manifest.yaml:1");
+    expect(row?.querySelector(".finding__message")?.textContent).toContain("f-pointer");
+    const docs = row?.querySelector<HTMLAnchorElement>("a.finding__docs");
+    expect(docs?.href).toBe("https://gantry.c65llc.com/rules/evidence-not-pulled/");
+    expect(docs?.target).toBe("_blank");
+    expect(docs?.rel).toBe("noopener noreferrer");
+  });
+
+  it("links a finding in a ruling's file to the ruling", async () => {
+    const files = kb();
+    files["kb/rulings/tabs.md"] = `${files["kb/rulings/tabs.md"] ?? ""}\n\n\n`; // not in canonical form
+    await show(files);
+    const link = section(/^Errors/).querySelector<HTMLAnchorElement>("a.finding__row");
+    expect(link?.textContent).toContain("not-formatted");
+    expect(link?.getAttribute("href")).toBe("#/ruling/tabs");
+  });
+
+  it("says when the project lints clean, and still names the skipped rules", async () => {
+    const lint: LintResult = { diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true };
+    render(h(LintPanel, { lint, model: null, rules }), document.body);
+    expect(document.body.textContent).toContain("No findings: the project lints clean.");
+    expect(section(/^Skipped/).querySelectorAll("li")).toHaveLength(5);
+  });
+
+  it("says it is linting before the first result", () => {
+    render(h(LintPanel, { lint: null, model: null, rules: null }), document.body);
+    expect(document.body.textContent).toContain("Linting…");
+  });
+});

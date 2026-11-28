@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    // Type-check against @c65llc/gantry-core's sources (its "source"
+    // export), so tsc needs no build of web/core first; the bundler and the
+    // tests still import its built dist/.
+    "customConditions": ["source"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "types": ["node", "vite/client", "vite-plugin-pwa/client"],
+    "noEmit": true
+  },
+  "include": ["src", "test", "e2e", "scripts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+}
