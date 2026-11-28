@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The defects board (#/defects): one column per status, in the defect
+// schema's order, of cards filtered by platform, class and severity. The
+// filters live in the URL's query (#/defects?platform=ios&class=unread),
+// so a filtered board can be linked to and survives a reload; changing one
+// replaces the history entry rather than adding one. New defect opens the
+// filing dialog, and each card not yet done opens its close dialog; when
+// a dialog shuts, focus goes back to what opened it, or, when that is gone
+// (the card moved column), to New defect.
+
+import { useRef, useState } from "preact/hooks";
+import type { Model } from "@c65llc/gantry-core";
+
+import { CloseDefect } from "../components/CloseDefect.tsx";
+import { DefectCard } from "../components/DefectCard.tsx";
+import { NewDefect } from "../components/NewDefect.tsx";
+import { columns, filterDefects, filterOfQuery, queryOfFilter } from "../model/defects.ts";
+import type { DefectFilter } from "../model/defects.ts";
+import { replaceRoute } from "../router.ts";
+import type { Route } from "../router.ts";
+import { app } from "../store.ts";
+import "./defects.css";
+
+function Select({
+  id,
+  text,
+  value,
+  all,
+  options,
+  onChange,
+}: {
+  id: string;
+  text: string;
+  value: string;
+  all: string;
+  options: readonly string[];
+  onChange: (v: string) => void;
+}) {
+  // A value from the URL that gantry.yaml does not list is still shown, so the filter is visible.
+  const shown = value === "" || options.includes(value) ? options : [...options, value];
+  return (
+    <div class="defects__field">
+      <label for={id}>{text}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+        <option value="">{all}</option>
+        {shown.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const title = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
+
+type Open = { kind: "new" } | { kind: "close"; id: string } | null;
+
+export function DefectsBoard({ model, filter }: { model: Model; filter: DefectFilter }) {
+  const [open, setOpen] = useState<Open>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const shown = filterDefects(model.defects, filter);
+  const setFilter = (k: keyof DefectFilter, v: string) => replaceRoute({ name: "defects", query: queryOfFilter({ ...filter, [k]: v }) });
+
+  // The opener is the button clicked, not document.activeElement: WebKit
+  // does not focus a button on click.
+  const show = (o: Open, from: HTMLElement) => {
+    opener.current = from;
+    setStatus(null);
+    setOpen(o);
+  };
+  const done = (said: string | null) => {
+    setOpen(null);
+    if (said !== null) setStatus(said);
+    const back = opener.current;
+    // After the render that unmounts the dialog, and moves a closed card.
+    setTimeout(() => (back?.isConnected ? back : newButton.current)?.focus());
+  };
+  const closing = open?.kind === "close" ? model.defects.find((d) => d.id === open.id) : undefined;
+
+  return (
+    <>
+      <div class="defects__bar">
+        <div class="defects__filters" role="group" aria-label="Filter defects">
+          <Select id="defects-platform" text="Platform" all="All platforms" value={filter.platform} options={model.config.platforms} onChange={(v) => setFilter("platform", v)} />
+          <Select id="defects-class" text="Class" all="All classes" value={filter.class} options={model.config.classes} onChange={(v) => setFilter("class", v)} />
+          <Select id="defects-severity" text="Severity" all="All severities" value={filter.severity} options={model.config.severities} onChange={(v) => setFilter("severity", v)} />
+        </div>
+        <button ref={newButton} type="button" class="button button--primary" onClick={(e) => show({ kind: "new" }, e.currentTarget)}>
+          New defect
+        </button>
+      </div>
+      <p class="defects__status" role="status">
+        {status}
+      </p>
+      <p class="defects__count" role="status">
+        {shown.length} of {model.defects.length} defects
+      </p>
+      <div class="defects__board">
+        {columns(shown).map((c) => {
+          const heading = `defects-col-${c.status}`;
+          return (
+            <section key={c.status} class="defects__column" aria-labelledby={heading}>
+              <h2 id={heading}>
+                {title(c.status)} <span class="defects__n">{c.defects.length}</span>
+              </h2>
+              {c.defects.length === 0 ? (
+                <p class="defects__empty">None.</p>
+              ) : (
+                <ul class="defects__cards">
+                  {c.defects.map((d) => (
+                    <li key={d.id}>
+                      <DefectCard defect={d} model={model} onClose={(id, from) => show({ kind: "close", id }, from)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      {open?.kind === "new" ? <NewDefect model={model} onDone={done} /> : null}
+      {closing ? <CloseDefect key={closing.id} model={model} defect={closing} onDone={done} /> : null}
+    </>
+  );
+}
+
+/** DefectsView is the #/defects page. */
+export function DefectsView({ route }: { route: Route }) {
+  const model = app.model.value;
+  const filter = filterOfQuery(route.name === "defects" ? route.query : undefined);
+  return (
+    <main id="main" class="view">
+      <h1>Defects</h1>
+      {model === null ? <p class="view__note">Reading the project…</p> : <DefectsBoard model={model} filter={filter} />}
+    </main>
+  );
+}

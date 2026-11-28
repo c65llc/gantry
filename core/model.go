@@ -38,18 +38,31 @@ type ModelResult struct {
 
 // ModelConfig is the part of gantry.yaml a UI needs. Platforms are in the
 // order gantry.yaml writes them, and Core says whether the project has a
-// core platform.
+// core platform. Classes are the defect classes in gantry.yaml's order, and
+// ClassOwes is what closing a defect of each one must carry.
 type ModelConfig struct {
-	Content              string   `json:"content"`
-	Platforms            []string `json:"platforms"`
-	Core                 bool     `json:"core"`
-	Apps                 []string `json:"apps"`
-	Appearances          []string `json:"appearances"`
-	Severities           []string `json:"severities"`
-	Classes              []string `json:"classes"`
-	Owners               []string `json:"owners"`
-	RequiredRulingFields []string `json:"requiredRulingFields"`
-	DefectPrefix         string   `json:"defectPrefix"`
+	Content              string               `json:"content"`
+	Platforms            []string             `json:"platforms"`
+	Core                 bool                 `json:"core"`
+	Apps                 []string             `json:"apps"`
+	Appearances          []string             `json:"appearances"`
+	Severities           []string             `json:"severities"`
+	Classes              []string             `json:"classes"`
+	ClassOwes            map[string]ClassOwes `json:"classOwes"`
+	Owners               []string             `json:"owners"`
+	RequiredRulingFields []string             `json:"requiredRulingFields"`
+	DefectPrefix         string               `json:"defectPrefix"`
+}
+
+// ClassOwes is what closing a defect of one class must carry, as
+// defect-closed-owing checks it: an owe of one of the kinds in AnyOf, or one
+// of every kind in AllOf, and, when AssertionKinds is set, an assertion of
+// one of those kinds (a gate check counts as a ui-test). The lists are
+// never nil.
+type ClassOwes struct {
+	AnyOf          []string `json:"anyOf"`
+	AllOf          []string `json:"allOf"`
+	AssertionKinds []string `json:"assertionKinds"`
 }
 
 // Assertion is a test that holds a ruling.
@@ -279,6 +292,10 @@ func modelConfig(c *config.Config) ModelConfig {
 	if c == nil {
 		c = &config.Config{}
 	}
+	owes := make(map[string]ClassOwes, len(c.Classes))
+	for name, o := range c.Classes {
+		owes[name] = ClassOwes{AnyOf: nonNil(o.AnyOf), AllOf: nonNil(o.AllOf), AssertionKinds: nonNil(o.AssertionKinds)}
+	}
 	return ModelConfig{
 		Content:              c.Content,
 		Platforms:            nonNil(c.PlatformOrder),
@@ -287,6 +304,7 @@ func modelConfig(c *config.Config) ModelConfig {
 		Appearances:          nonNil(c.Appearances),
 		Severities:           nonNil(c.Severities),
 		Classes:              nonNil(c.ClassOrder),
+		ClassOwes:            owes,
 		Owners:               nonNil(c.Owners),
 		RequiredRulingFields: nonNil(c.RequiredRulingFields),
 		DefectPrefix:         c.DefectID.Prefix,

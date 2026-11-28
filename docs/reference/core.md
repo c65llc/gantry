@@ -224,6 +224,10 @@ The read view of the project, as far as it loaded.
   `state`: `pulled` (the blob is the real file), `pointer` (a Git LFS pointer
   not yet pulled, which a UI draws as a "not pulled" tile, never a broken
   image) or `missing` (no file), read from the blob's first 1024 bytes.
+  `config.classes` lists the defect classes in `gantry.yaml`'s order, and
+  `config.classOwes` maps each to what closing a defect of that class must
+  carry, as `defect-closed-owing` checks it: `{"anyOf": [], "allOf": [],
+  "assertionKinds": []}`, each list never null.
 
 ### `query(files, expr) → object[]`
 

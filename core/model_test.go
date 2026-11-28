@@ -248,3 +248,27 @@ func TestModelCitedByOmitsDanglingRefs(t *testing.T) {
 	assert.NotContains(t, m.CitedBy, "ruling:nope")
 	assert.Contains(t, m.CitedBy["defect:D-042"], "ruling:editability")
 }
+
+func TestModelClassOwes(t *testing.T) {
+	m, err := Model(referenceSlice(t))
+	require.NoError(t, err)
+	require.Len(t, m.Config.ClassOwes, len(m.Config.Classes))
+	for _, c := range m.Config.Classes {
+		assert.Contains(t, m.Config.ClassOwes, c)
+	}
+	assert.Equal(t, ClassOwes{AnyOf: []string{"gate", "assertion"}, AllOf: []string{}, AssertionKinds: []string{"ui-test"}}, m.Config.ClassOwes["unseen"])
+	assert.Equal(t, ClassOwes{AnyOf: []string{"amendment"}, AllOf: []string{}, AssertionKinds: []string{}}, m.Config.ClassOwes["unruled"])
+
+	f := Files{"gantry.yaml": "version: 1\ncontent: docs\nplatforms:\n  web:\n    label: Web\n" +
+		"defects:\n  classes:\n    both:\n      owes:\n        allOf: [primer, amendment]\n"}
+	m, err = Model(f)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]ClassOwes{"both": {AnyOf: []string{}, AllOf: []string{"primer", "amendment"}, AssertionKinds: []string{}}}, m.Config.ClassOwes)
+	data, err := json.Marshal(m.Config)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"classOwes":{"both":{"anyOf":[],"allOf":["primer","amendment"],"assertionKinds":[]}}`)
+
+	m, err = Model(Files{"gantry.yaml": "version: [\n"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]ClassOwes{}, m.Config.ClassOwes)
+}

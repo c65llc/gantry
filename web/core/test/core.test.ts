@@ -22,6 +22,7 @@ import {
   AMENDMENT,
   ASSERTION,
   CELL,
+  CLASS_OWES,
   DEFECT,
   DIAGNOSTIC,
   EDIT,
@@ -222,6 +223,9 @@ describe("gantry.wasm", () => {
     const model = await core.model(files);
     expect(keysMatch(model, MODEL)).toEqual(none);
     expect(keysMatch(model.config, MODEL_CONFIG)).toEqual(none);
+    expect(Object.keys(model.config.classOwes).sort()).toEqual([...model.config.classes].sort()); // not vacuous
+    for (const o of Object.values(model.config.classOwes)) expect(keysMatch(o, CLASS_OWES)).toEqual(none);
+    expect(model.config.classOwes["unseen"]).toEqual({ anyOf: ["gate", "assertion"], allOf: [], assertionKinds: ["ui-test"] });
     expect(model.rulings.length).toBeGreaterThan(0); // not vacuous
     for (const r of model.rulings) {
       expect(keysMatch(r, RULING)).toEqual(none);

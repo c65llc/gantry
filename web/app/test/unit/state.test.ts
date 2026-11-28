@@ -28,6 +28,7 @@ const EMPTY_MODEL: Model = {
     appearances: [],
     severities: [],
     classes: [],
+    classOwes: {},
     owners: [],
     requiredRulingFields: [],
     defectPrefix: "D-",

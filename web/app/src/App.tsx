@@ -12,6 +12,7 @@ import { Toasts } from "./components/Toasts.tsx";
 import { route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
 import { app } from "./store.ts";
+import { DefectsView } from "./views/Defects.tsx";
 import { LedgerView } from "./views/Ledger.tsx";
 import { LintView } from "./views/LintPanel.tsx";
 import { NotFound } from "./views/NotFound.tsx";
@@ -22,6 +23,7 @@ type ProjectRoute = Exclude<RouteName, "open">;
 
 /** The view for each route inside a project. */
 const views: Partial<Record<ProjectRoute, ComponentType<{ route: Route }>>> = {
+  defects: DefectsView,
   ledger: LedgerView,
   lint: LintView,
   notFound: NotFound,

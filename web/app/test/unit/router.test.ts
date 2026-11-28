@@ -16,6 +16,10 @@ describe("parseRoute", () => {
     ["#/ledger/", { name: "ledger" }],
     ["#/ruling/mobile-tab-bar", { name: "ruling", id: "mobile-tab-bar" }],
     ["#/defects", { name: "defects" }],
+    ["#/defects?platform=ios&class=unread", { name: "defects", query: { platform: "ios", class: "unread" } }],
+    ["#/defects/?severity=polish", { name: "defects", query: { severity: "polish" } }],
+    ["#/defects?platform=&class=", { name: "defects" }],
+    ["#/defects?", { name: "defects" }],
     ["#/pass/037-editor-iphone", { name: "pass", id: "037-editor-iphone" }],
     ["#/compare", { name: "compare" }],
     ["#/lint", { name: "lint" }],
@@ -34,6 +38,8 @@ describe("parseRoute", () => {
       "#/lint/x",
       "#/ruling/%E0%A4%A",
       "#/ledger?x=1",
+      "#/ruling/a?x=1",
+      "#/defects/x?platform=ios",
       "#/notFound",
     ]) {
       expect(parseRoute(bad), bad).toEqual({ name: "notFound" });
@@ -48,6 +54,7 @@ describe("hrefFor", () => {
       { name: "ledger" },
       { name: "ruling", id: "mobile-tab-bar" },
       { name: "defects" },
+      { name: "defects", query: { platform: "ios", class: "unread", severity: "polish" } },
       { name: "pass", id: "037-editor-iphone" },
       { name: "compare" },
       { name: "lint" },
@@ -55,6 +62,13 @@ describe("hrefFor", () => {
     for (const r of routes) expect(parseRoute(hrefFor(r))).toEqual(r);
     expect(hrefFor({ name: "open" })).toBe("#/");
     expect(hrefFor({ name: "notFound" })).toBe("#/");
+  });
+
+  it("writes the defects query, dropping empty values, and round-trips & = # and a space", () => {
+    expect(hrefFor({ name: "defects", query: { platform: "ios", class: "" } })).toBe("#/defects?platform=ios");
+    expect(hrefFor({ name: "defects", query: { class: "" } })).toBe("#/defects");
+    const r: Route = { name: "defects", query: { class: "a&b=c #d" } };
+    expect(parseRoute(hrefFor(r))).toEqual(r);
   });
 
   it("round-trips an ID with ? / # and a space", () => {
