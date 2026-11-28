@@ -123,6 +123,8 @@ jobs:
         run: node website/scripts/site-check.mjs
         env:
           GANTRY_VERSION: ${{ inputs.version }}
+      - name: site-check fails, naming each problem, on a broken copy of the build
+        run: bash website/scripts/test-site-check.sh
       - name: Every internal link and image resolves
         run: node website/scripts/check-links.mjs
       - name: Site end-to-end tests (Chromium)

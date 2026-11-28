@@ -10,18 +10,17 @@
 // Each page gets:
 //   - the title <id>, so the sidebar and the browser tab name the rule as
 //     every finding does;
-//   - the description: the rule's summary from `gantry rules --json`. Two
-//     pages document findings the CLI reports itself while reading --base,
-//     with no lint rule behind them (lint.CLIFindings: base-empty and
-//     base-unavailable), so `gantry rules` does not list them; theirs is the
-//     first paragraph of the page's "What it catches";
+//   - the description: the rule's summary from `gantry rules --json`. The
+//     pages of CLI_FINDINGS (below), which `gantry rules` does not list,
+//     take the first paragraph of their "What it catches";
 //   - an "Edit page" link to its source under docs/rules/;
 //   - in place of the page's own "# <id>" heading (Starlight shows the
 //     title as the H1), one line with its rung, kind and default severity,
 //     as `gantry explain` heads the page.
 //
-// A rule the binary lists with no page fails the build, as does a page
-// whose front matter does not name its own file.
+// A rule the binary lists (or a CLI finding) with no page fails the build,
+// as does a page that is neither (a stray), and a page whose front matter
+// does not name its own file.
 //
 // Usage: node scripts/rule-pages.mjs [--bin <gantry>] [--out <dir>]
 //   --bin defaults to $GANTRY_BIN, else bin/gantry at the repository root.
@@ -34,6 +33,13 @@ import { fileURLToPath } from 'node:url';
 const websiteDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(websiteDir, '..');
 const GITHUB = 'https://github.com/c65llc/gantry';
+
+// Findings the CLI reports itself while reading --base, with no lint rule
+// behind them (internal/lint's CLIFindings): `gantry rules` does not list
+// them, but each finding links its page, so the site publishes one. The one
+// list of them: site-check.mjs imports it. A docs/rules page that is neither
+// a rule nor one of these fails the build.
+export const CLI_FINDINGS = ['base-empty', 'base-unavailable'];
 
 function parseArgs(argv) {
   let bin = process.env.GANTRY_BIN ?? join(repoRoot, 'bin', 'gantry');
@@ -90,24 +96,35 @@ export function rulePage(id, text, summary) {
   ].join('\n');
 }
 
-function main() {
-  const { bin, out } = parseArgs(process.argv.slice(2));
+/** Writes the rule pages for src (docs/rules) into out, from bin's rule list. */
+export function writeRulePages({ bin, out, src = join(repoRoot, 'docs', 'rules') }) {
   if (!existsSync(bin)) throw new Error(`${bin} does not exist: run make build first (the rule pages take their summaries from it)`);
   const listed = JSON.parse(execFileSync(bin, ['rules', '--json'], { encoding: 'utf8' })).rules;
   const summaries = new Map(listed.map((r) => [r.id, r.summary]));
-  const src = join(repoRoot, 'docs', 'rules');
   const pages = readdirSync(src)
     .filter((f) => f.endsWith('.md'))
     .map((f) => f.slice(0, -3))
     .sort();
-  const missing = [...summaries.keys()].filter((id) => !pages.includes(id));
-  if (missing.length > 0) throw new Error(`gantry rules lists ${missing.join(', ')}, with no page under docs/rules/`);
+  const missing = [...summaries.keys(), ...CLI_FINDINGS].filter((id) => !pages.includes(id));
+  if (missing.length > 0) throw new Error(`${missing.join(', ')}: no page under docs/rules/ (gantry rules lists it, or it is a CLI finding)`);
+  const stray = pages.filter((id) => !summaries.has(id) && !CLI_FINDINGS.includes(id));
+  if (stray.length > 0) {
+    throw new Error(
+      `docs/rules/${stray.join('.md, docs/rules/')}.md: not a rule \`gantry rules\` lists, nor a CLI finding (CLI_FINDINGS); ` +
+        'remove the page, or add the finding to CLI_FINDINGS in website/scripts/rule-pages.mjs',
+    );
+  }
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   for (const id of pages) {
     writeFileSync(join(out, `${id}.md`), rulePage(id, readFileSync(join(src, `${id}.md`), 'utf8'), summaries.get(id)));
   }
-  console.log(`[rule-pages] ${pages.length} rule page(s), ${summaries.size} with the summary gantry rules gives`);
+  return { pages: pages.length, listed: summaries.size };
+}
+
+function main() {
+  const { pages, listed } = writeRulePages(parseArgs(process.argv.slice(2)));
+  console.log(`[rule-pages] ${pages} rule page(s), ${listed} with the summary gantry rules gives`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

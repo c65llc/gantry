@@ -27,7 +27,8 @@
 //      web app needs ('wasm-unsafe-eval', worker-src 'self'), and *.wasm is
 //      served as application/wasm;
 //   6. the set of /rules/<id>/ pages is exactly the rules `gantry rules
-//      --json` lists plus the findings the CLI reports itself (CLI_FINDINGS),
+//      --json` lists plus the findings the CLI reports itself (CLI_FINDINGS,
+//      from rule-pages.mjs),
 //      no more and no fewer; each page is titled by its ID and described by
 //      the rule's summary; every rule's docs URL is its page; and the base
 //      URL the binary links (internal/diag's docsBase, and the one
@@ -37,9 +38,10 @@
 //      one's $id is its own URL;
 //   8. the web app is at /app/ (index.html and its service worker), without
 //      Vite's build metadata or source maps, and /app/* sends the app's own
-//      CSP, only: the site's policy is detached, and every directive of the
-//      CSP meta tag in /app/index.html is in the header, with the same
-//      sources;
+//      CSP, only: the site's policy is detached, every directive of the CSP
+//      meta tag in /app/index.html is in the header with the same sources,
+//      and the header has no other directive but frame-ancestors, base-uri,
+//      object-src and form-action, which a meta tag cannot carry;
 //   9. every page `gantry generate` writes for an example project is
 //      published at /examples/<name>/<page>/.
 //
@@ -51,6 +53,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { CLI_FINDINGS } from './rule-pages.mjs';
 import { siteVersion } from './version.mjs';
 
 const SITE = 'https://gantry.c65llc.com';
@@ -252,10 +255,6 @@ function checkHeaders(dist) {
   if (!wasm.includes('Content-Type: application/wasm')) fail('_headers does not serve *.wasm as application/wasm');
 }
 
-// Findings the CLI reports itself while reading --base, with no lint rule
-// behind them (internal/lint's CLIFindings): `gantry rules` does not list
-// them, but each finding links its page, so the site publishes one.
-const CLI_FINDINGS = ['base-empty', 'base-unavailable'];
 
 /** A page's <title> less " | Gantry", and its meta description, decoded. */
 function pageMeta(file) {
@@ -324,6 +323,10 @@ function checkSchemas(dist, bin) {
   for (const f of published) if (!kinds.includes(f.replace(/\.json$/, ''))) fail(`/schema/v1/${f} is published, with no internal/schema/ source`);
 }
 
+// The directives a CSP meta tag cannot carry, so /app/*'s header adds them
+// to the app's own policy; any other directive must be the app's.
+const HEADER_ONLY = ['frame-ancestors', 'base-uri', 'object-src', 'form-action'];
+
 /** A CSP as a map of directive to its sources, hashes left out. */
 function directives(policy) {
   const out = new Map();
@@ -352,9 +355,16 @@ function checkApp(dist, rules) {
   if (!appRule.includes('! Content-Security-Policy')) fail("/app/* does not detach the site's Content-Security-Policy: /app/ would be under both policies");
   const header = appRule.find((l) => l.startsWith('Content-Security-Policy:'));
   if (!header) return;
+  // Both ways: every directive of the app's meta is in the header with the
+  // same sources (a widened one fails), and the header adds only what a
+  // meta tag cannot carry (HEADER_ONLY).
   const have = directives(header.slice('Content-Security-Policy:'.length));
-  for (const [name, sources] of directives(meta)) {
+  const want = directives(meta);
+  for (const [name, sources] of want) {
     if (have.get(name) !== sources) fail(`/app/* CSP ${name} is "${have.get(name) ?? '(absent)'}", not the app's "${sources}"`);
+  }
+  for (const name of have.keys()) {
+    if (!want.has(name) && !HEADER_ONLY.includes(name)) fail(`/app/* CSP has ${name}, which the app's own CSP (its meta tag) does not`);
   }
   const site = (rules.get('/*') ?? []).find((l) => l.startsWith('Content-Security-Policy:')) ?? '';
   if (/blob:/.test(site)) fail('the /* CSP allows blob:, which only the app needs');

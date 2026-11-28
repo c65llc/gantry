@@ -158,7 +158,8 @@ site: build wasm web-install ## Build gantry.c65llc.com into website/dist
 
 # The site's checks: publish.yml's guards against fixture trees, the CSP and
 # link checkers' own tests, the unit tests,
-# site-check (the site against bin/gantry and the repository), check-links
+# site-check (the site against bin/gantry and the repository) and its own
+# test on a broken copy of the build, check-links
 # (every internal link and image) and the Playwright e2e in Chromium.
 site-test: site ## Build the site, then run its checks and its Playwright e2e (Chromium)
 	bash scripts/test-publish-guards.sh
@@ -166,6 +167,7 @@ site-test: site ## Build the site, then run its checks and its Playwright e2e (C
 	bash website/scripts/test-check-links.sh
 	cd website && pnpm test:unit
 	node website/scripts/site-check.mjs
+	bash website/scripts/test-site-check.sh
 	node website/scripts/check-links.mjs
 	cd website && pnpm exec playwright install chromium
 	cd website && pnpm e2e

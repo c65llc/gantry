@@ -33,6 +33,9 @@ for (let i = 0; i < argv.length; i += 1) {
   else if (argv[i] === '--dist') dist = resolve(argv[++i]);
 }
 
+// No '.wasm' here on purpose: _headers' /*.wasm rule supplies
+// application/wasm, as it must on Cloudflare, so e2e/site-app.spec.ts's
+// wasm test fails if that rule goes missing.
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -46,7 +49,6 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
-  '.wasm': 'application/wasm',
   '.xml': 'application/xml; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.map': 'application/json',
