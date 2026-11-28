@@ -189,7 +189,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: make desktop-bundle BUNDLES="$BUNDLES" VERSION="${TAG#v}"
 
-      - name: Stage it under its release name and check it
+      - name: Stage it under its release name, check it and hash it
         env:
           TAG: ${{ github.ref_name }}
           MADE: ${{ matrix.made }}
@@ -206,13 +206,20 @@ jobs:
             echo "::error::expected one $MADE, found: $*"
             exit 1
           fi
-          cp "$1" "web/desktop/bundles/${NAME//@@/$version}"
+          name="${NAME//@@/$version}"
+          cp "$1" "web/desktop/bundles/$name"
           sh scripts/check-desktop-bundles.sh "$version" web/desktop/bundles "$KIND"
+          # The bundle's SHA-256 as this leg built it: release checks the
+          # download against it, as it checks the .vsix.
+          cd web/desktop/bundles
+          (sha256sum "$name" 2>/dev/null || shasum -a 256 "$name") > "leg-$KIND.sha256"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.kind }}
-          path: web/desktop/bundles/Gantry_*
+          path: |
+            web/desktop/bundles/Gantry_*
+            web/desktop/bundles/leg-*.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -276,6 +283,12 @@ jobs:
           set -euo pipefail
           sh scripts/check-desktop-bundles.sh "${TAG#v}" web/desktop/bundles
           cd web/desktop/bundles
+          # Each bundle is the one its leg built and hashed: all three legs' sums, and nothing unhashed.
+          for kind in dmg exe appimage; do
+            [ -f "leg-$kind.sha256" ] || { echo "::error::no SHA-256 from the $kind leg"; exit 1; }
+          done
+          sha256sum -c leg-dmg.sha256 leg-exe.sha256 leg-appimage.sha256
+          rm leg-*.sha256
           sha256sum Gantry_* > gantry-desktop.sha256
           sha256sum -c gantry-desktop.sha256
 

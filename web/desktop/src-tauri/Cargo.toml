@@ -4,8 +4,8 @@
 # Gantry's desktop shell: Tauri v2 around web/app's PWA build. Every
 # dependency is pinned exactly (=x.y.z), published at least 3 days before it
 # was added, and locked in the committed Cargo.lock; the allowed crates are
-# tauri, tauri-build, tauri-plugin-dialog, serde, serde_json, dirs and notify
-# (with sha2 to come), and what they pull in.
+# tauri, tauri-build, tauri-plugin-dialog, serde, serde_json, dirs and notify,
+# and what they pull in.
 [package]
 name = "gantry-desktop"
 version = "0.1.0"
