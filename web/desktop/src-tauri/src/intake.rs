@@ -403,7 +403,8 @@ mod tests {
         let d = TestDir::new();
         d.write("outside/secret.png", "SECRET");
         d.write("captures/real.png", "PNG");
-        let junction = d.path().join("captures/jct");
+        // cmd.exe reads a / in mklink's arguments as a switch: join by part.
+        let junction = d.path().join("captures").join("jct");
         let made = std::process::Command::new("cmd")
             .args(["/C", "mklink", "/J"])
             .arg(&junction)
@@ -412,8 +413,9 @@ mod tests {
             .expect("running cmd.exe");
         assert!(
             made.status.success(),
-            "mklink /J failed: {}",
-            String::from_utf8_lossy(&made.stdout)
+            "mklink /J failed: {}{}",
+            String::from_utf8_lossy(&made.stdout),
+            String::from_utf8_lossy(&made.stderr)
         );
         assert!(fs::symlink_metadata(&junction)
             .unwrap()
