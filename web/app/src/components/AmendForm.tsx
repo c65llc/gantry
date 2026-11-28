@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Amend a ruling: summary, what it replaces (a section of the ruling as of
+// an earlier pass, or nothing), the kind of change, who, in which pass,
+// the assertions that now hold it and the frames that show it. The form
+// builds one amend op, dated from the browser's clock, and shows what
+// core.edit would write (a line diff against the file as it is) and the
+// lint findings in it before anything is saved. Save goes through
+// app.apply, so the write is checked against the disk like every other.
+// A view-only folder queues the change for download instead; a host that
+// can do neither keeps Save disabled.
+
+import { useEffect, useId, useRef, useState } from "preact/hooks";
+import type { Diagnostic, EditOp, Model, Ruling } from "@c65llc/gantry-core";
+
+import { getCore } from "../core.ts";
+import { amendOp, emptyDraft, localDate, replacesOptions, saveMode } from "../model/amend.ts";
+import type { AmendDraft } from "../model/amend.ts";
+import { lineDiff } from "../model/linediff.ts";
+import type { DiffLine } from "../model/linediff.ts";
+import type { EditOutcome } from "../state.ts";
+import { app } from "../store.ts";
+import { where } from "./Frame.tsx";
+
+const CONTEXT = 3;
+
+/** A preview: of op, the changed files with their diffs and findings, or why core refused it. */
+type Preview =
+  | { op: EditOp; files: { path: string; diff: DiffLine[] }[]; diagnostics: Diagnostic[] }
+  | { op: EditOp; error: string };
+
+/** hunks is diff with runs of unchanged lines beyond CONTEXT of a change folded to null. */
+function hunks(diff: DiffLine[]): (DiffLine | null)[] {
+  const near = diff.map((_, i) =>
+    diff.slice(Math.max(0, i - CONTEXT), i + CONTEXT + 1).some((l) => l.op !== "same"),
+  );
+  const out: (DiffLine | null)[] = [];
+  diff.forEach((l, i) => {
+    if (near[i]) out.push(l);
+    else if (out[out.length - 1] !== null) out.push(null);
+  });
+  return out;
+}
+
+const MARK: Record<DiffLine["op"], string> = { same: " ", add: "+", del: "-" };
+
+function message(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : String(err);
+}
+
+const OUTCOME: Record<EditOutcome, string> = {
+  saved: "Amendment saved.",
+  pending: "Amendment queued for download: download it from Pending changes in the header.",
+  reloaded: "The ruling changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then save again.",
+  failed: "Not saved: the notice says why.",
+  discarded: "Another project was opened, so the amendment was dropped.",
+};
+
+function touched(d: AmendDraft): boolean {
+  return Object.values(d).some((v) => (Array.isArray(v) ? v.length > 0 : v !== ""));
+}
+
+export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
+  const ids = useId();
+  const id = (name: string) => `${ids}-${name}`;
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<AmendDraft>(emptyDraft);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  /** close shuts the form and gives focus back to its toggle, as the form it held is gone. */
+  const close = () => {
+    setOpen(false);
+    toggle.current?.focus();
+  };
+  const files = app.files.value;
+  const mode = saveMode(app.host.value);
+  const op = amendOp(ruling.id, draft, localDate(new Date()));
+  const key = JSON.stringify(op);
+
+  // The preview follows the form and the files: core.edit on the files as
+  // they are, compared with them. A late answer for an older form is dropped.
+  useEffect(() => {
+    if (!open || !touched(draft)) {
+      setPreview(null);
+      return;
+    }
+    let live = true;
+    const asked: EditOp = JSON.parse(key) as EditOp;
+    getCore()
+      .edit(files, [asked])
+      .then(
+        (res) => {
+          if (!live) return;
+          const changed = Object.keys(res.files).sort();
+          setPreview({
+            op: asked,
+            files: changed.map((path) => ({ path, diff: lineDiff(files[path] ?? "", res.files[path] ?? "") })),
+            diagnostics: res.diagnostics,
+          });
+        },
+        (err: unknown) => {
+          if (live) setPreview({ op: asked, error: message(err) });
+        },
+      );
+    return () => {
+      live = false;
+    };
+  }, [open, key, files]);
+
+  const set = <K extends keyof AmendDraft>(k: K, v: AmendDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const ready = preview !== null && !("error" in preview) && JSON.stringify(preview.op) === key;
+  const canSave = ready && !saving && mode !== "none";
+
+  async function save(e: Event) {
+    e.preventDefault();
+    if (!canSave || !preview) return;
+    setSaving(true);
+    setStatus(null);
+    try {
+      const outcome = await app.apply([preview.op]);
+      setStatus(OUTCOME[outcome]);
+      if (outcome === "saved" || outcome === "pending") {
+        setDraft(emptyDraft());
+        close();
+      }
+    } catch (err) {
+      setStatus(`Not saved: ${message(err)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const passes = [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
+  return (
+    <section class="ruling__section amend" aria-labelledby={id("h")}>
+      <h2 id={id("h")}>Amend</h2>
+      <p class="amend__status" role="status">
+        {status}
+      </p>
+      <button
+        ref={toggle}
+        type="button"
+        class="button"
+        aria-expanded={open}
+        aria-controls={open ? id("form") : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        Amend this ruling
+      </button>
+      {open ? (
+        <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} onSubmit={save}>
+          <div class="amend__field">
+            <label for={id("summary")}>Summary</label>
+            <input id={id("summary")} type="text" value={draft.summary} onInput={(e) => set("summary", e.currentTarget.value)} />
+          </div>
+          <div class="amend__row">
+            <div class="amend__field">
+              <label for={id("replaces")}>Replaces</label>
+              <select id={id("replaces")} value={draft.replaces} onChange={(e) => set("replaces", e.currentTarget.value)}>
+                <option value="">Choose what this replaces…</option>
+                {replacesOptions(ruling).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="amend__field">
+              <label for={id("change")}>Change</label>
+              <select id={id("change")} value={draft.change} onChange={(e) => set("change", e.currentTarget.value)}>
+                <option value="">Not said</option>
+                <option value="answer">answer: the rule itself changed</option>
+                <option value="scope">scope: where it applies changed</option>
+                <option value="none">none: wording only</option>
+              </select>
+            </div>
+          </div>
+          <div class="amend__row">
+            <div class="amend__field">
+              <label for={id("by")}>By</label>
+              <input id={id("by")} type="text" value={draft.by} onInput={(e) => set("by", e.currentTarget.value)} />
+            </div>
+            <div class="amend__field">
+              <label for={id("pass")}>Pass</label>
+              <select id={id("pass")} value={draft.pass} onChange={(e) => set("pass", e.currentTarget.value)}>
+                <option value="">No pass</option>
+                {passes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id}
+                    {p.title ? `: ${p.title}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div class="amend__field">
+            <label for={id("assertions")}>Assertions</label>
+            <textarea
+              id={id("assertions")}
+              rows={3}
+              aria-describedby={id("assertions-hint")}
+              value={draft.assertions}
+              onInput={(e) => set("assertions", e.currentTarget.value)}
+            />
+            <span id={id("assertions-hint")} class="amend__hint">
+              One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
+            </span>
+          </div>
+          <fieldset class="amend__evidence">
+            <legend>Evidence</legend>
+            {model.frames.length === 0 ? (
+              <p class="amend__hint">This project's manifest has no frames.</p>
+            ) : (
+              model.frames.map((f) => (
+                <label key={f.id} class="amend__check">
+                  <input
+                    type="checkbox"
+                    checked={draft.evidence.includes(f.id)}
+                    onChange={(e) =>
+                      set(
+                        "evidence",
+                        e.currentTarget.checked ? [...draft.evidence, f.id] : draft.evidence.filter((x) => x !== f.id),
+                      )
+                    }
+                  />{" "}
+                  <code>{f.id}</code> {where(f)}
+                  {f.pass ? `, pass ${f.pass}` : ""}
+                </label>
+              ))
+            )}
+          </fieldset>
+
+          <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={touched(draft) && !ready} />
+
+          {mode === "none" ? (
+            <p class="amend__hint">This folder is open view-only and cannot take changes here.</p>
+          ) : null}
+          <div class="amend__actions">
+            <button type="submit" class="button button--primary" disabled={!canSave}>
+              {mode === "queue" ? "Queue amendment for download" : "Save amendment"}
+            </button>
+            <button type="button" class="button" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </section>
+  );
+}
+
+function PreviewPane({ preview, pendingPreview }: { preview: Preview | null; pendingPreview: boolean }) {
+  const heading = useId();
+  if (preview !== null && "error" in preview) {
+    return (
+      <p class="amend__error" role="alert">
+        Core refused this amendment: {preview.error}
+      </p>
+    );
+  }
+  return (
+    <section class="amend__preview" aria-labelledby={heading}>
+      <h3 id={heading}>Preview</h3>
+      {preview === null ? (
+        <p class="amend__hint">{pendingPreview ? "Working out the change…" : "Fill in the form to see what it writes."}</p>
+      ) : (
+        <>
+          {preview.files.map((f) => (
+            <div key={f.path} class="amend__file">
+              <code class="amend__path">{f.path}</code>
+              <div class="amend__diff" role="region" aria-label={`Changes to ${f.path}`} tabIndex={0}>
+                <pre>
+                {hunks(f.diff).map((l, i) =>
+                  l === null ? (
+                    <span key={i} class="amend__fold">
+                      {"…\n"}
+                    </span>
+                  ) : (
+                    <span key={i} class={`amend__line amend__line--${l.op}`}>
+                      {MARK[l.op]}
+                      {l.text}
+                      {"\n"}
+                    </span>
+                  ),
+                )}
+                </pre>
+              </div>
+            </div>
+          ))}
+          {preview.diagnostics.length === 0 ? (
+            <p class="amend__hint">Lint finds nothing in the changed files.</p>
+          ) : (
+            <ul class="amend__findings" aria-label="Lint findings in the changed files">
+              {preview.diagnostics.map((d, i) => (
+                <li key={i}>
+                  <span class={`finding__severity finding__severity--${d.severity}`}>{d.severity}</span>{" "}
+                  <code>{d.rule}</code> {d.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

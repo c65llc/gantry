@@ -76,7 +76,7 @@ test.describe("Open a project", () => {
     await expect(lintPill(page, /0 errors/)).toBeVisible({ timeout: 30_000 });
     for (const [hash, heading] of [
       ["#/ledger", "Ledger"],
-      ["#/ruling/naming-labels", "Ruling naming-labels"],
+      ["#/ruling/naming-labels", "Naming labels naming-labels"],
       ["#/defects", "Defects"],
       ["#/pass/037-editor-iphone", "Pass 037-editor-iphone"],
       ["#/compare", "Compare"],

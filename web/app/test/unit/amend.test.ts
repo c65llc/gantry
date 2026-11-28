@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The amend form's model: the op it builds (equal to the one
+// test/fixtures/amend-golden.json's Go test gives `gantry amend`), the
+// browser's local date, and the choices for what an amendment replaces.
+
+import { readFileSync } from "node:fs";
+
+import type { Ruling } from "@c65llc/gantry-core";
+import { describe, expect, it } from "vitest";
+
+import { amendOp, emptyDraft, localDate, replacesOptions, saveMode } from "../../src/model/amend.ts";
+
+const golden = JSON.parse(readFileSync(new URL("../fixtures/amend-golden.json", import.meta.url), "utf8")) as {
+  date: string;
+  op: Record<string, unknown>;
+};
+
+describe("amendOp", () => {
+  it("builds the op the Go golden records for the same input", () => {
+    const op = amendOp(
+      "mobile-tab-bar",
+      {
+        summary: "  The capsule sits above the home indicator. ",
+        replaces: "mobile-tab-bar:037",
+        change: "answer",
+        by: "design",
+        pass: "037",
+        assertions: "ui-test:ios:TabBarIOSTests.testBarClearsTheHomeIndicator\n\n",
+        evidence: ["f-tabbar-light"],
+      },
+      golden.date,
+    );
+    expect(op).toEqual({ ...golden.op, date: golden.date });
+  });
+
+  it("leaves out what is empty", () => {
+    expect(amendOp("r", { ...emptyDraft(), summary: "s", replaces: "none" }, "2026-01-02")).toEqual({
+      op: "amend",
+      ruling: "r",
+      summary: "s",
+      replaces: "none",
+      date: "2026-01-02",
+    });
+  });
+});
+
+describe("localDate", () => {
+  it("is the local calendar day, zero-padded", () => {
+    expect(localDate(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
+    expect(localDate(new Date(2026, 10, 27, 0, 1))).toBe("2026-11-27");
+  });
+});
+
+describe("replacesOptions", () => {
+  const ruling = {
+    id: "tabs",
+    amendments: [{ pass: "034" }, { pass: "" }, { pass: "037" }, { pass: "034" }],
+    body: "Intro\n\n## Rule 4\n\ntext\n\n### Spacing: tight\n\n```\n# not a heading\n```\n\n# Order\n",
+  } as unknown as Ruling;
+
+  it("is none, then each earlier pass's answer and its sections, newest pass first", () => {
+    expect(replacesOptions(ruling).map((o) => o.value)).toEqual([
+      "none",
+      "tabs:037",
+      "tabs:037:Rule 4",
+      "tabs:037:Order",
+      "tabs:034",
+      "tabs:034:Rule 4",
+      "tabs:034:Order",
+    ]);
+  });
+
+  it("labels each choice in words", () => {
+    const labels = replacesOptions(ruling).map((o) => o.label);
+    expect(labels[0]).toBe("Nothing (a new rule)");
+    expect(labels[1]).toBe("The whole ruling, as of pass 037");
+    expect(labels[2]).toBe("Section “Rule 4”, as of pass 037");
+  });
+});
+
+describe("saveMode", () => {
+  it("writes on a host that writes, queues on a view-only folder, and does nothing on one that can do neither", () => {
+    expect(saveMode({ canWrite: true })).toBe("write");
+    expect(saveMode({ canWrite: false, pending: () => ({}) })).toBe("queue");
+    expect(saveMode({ canWrite: false })).toBe("none");
+    expect(saveMode(null)).toBe("none");
+  });
+});
