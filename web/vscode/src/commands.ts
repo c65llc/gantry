@@ -16,7 +16,7 @@
 
 import * as vscode from "vscode";
 
-import type { Defect, Diagnostic as Finding, EditOp, EditResult, Model, Ruling } from "@c65llc/gantry-core";
+import type { Defect, Diagnostic as Finding, EditOp, EditResult, Model, Ruling, Selection } from "@c65llc/gantry-core";
 
 import { amendOp, emptyDraft, localDate, replacesOptions } from "../../app/src/model/amend.ts";
 import { ASSERTION_KINDS, BLOCKING_RULES, DONE, newDefectOp, oweOf, oweString, stillOwed } from "../../app/src/model/defects.ts";
@@ -435,9 +435,10 @@ export class Commands implements vscode.Disposable {
     // Only a result worked out again now, that refuse still lets through and
     // that is exactly what was shown, is written.
     let again: EditResult;
+    let scope: Selection;
     try {
-      const { files } = await project.host.readAll();
-      again = await project.core.edit(files, ops);
+      scope = await project.host.readAll();
+      again = await project.core.edit(scope.files, ops);
     } catch (err) {
       void this.ui.error(`Gantry could not ${what.toLowerCase()}: ${message(err)}`);
       return undefined;
@@ -451,17 +452,18 @@ export class Commands implements vscode.Disposable {
       void this.ui.error(`${what}: the project changed while the preview was open, so nothing was written. Run it again to see the new preview.`);
       return undefined;
     }
-    return (await this.write(worked)) ? worked : undefined;
+    return (await this.write(worked, scope)) ? worked : undefined;
   }
 
   /**
    * write applies the edit through writeFiles (write.ts), which stops
    * when a file changed since the edit read it, so a change made while
-   * the preview was open is never overwritten.
+   * the preview was open is never overwritten, and refuses a file outside
+   * the project's records on scope, the read the edit was checked on.
    */
-  private async write(w: Worked): Promise<boolean> {
+  private async write(w: Worked, scope: Selection): Promise<boolean> {
     try {
-      await writeFiles(w.project.root, w.result.files, w.before);
+      await writeFiles(w.project.root, w.result.files, w.before, scope);
       return true;
     } catch (err) {
       void this.ui.error(message(err));
