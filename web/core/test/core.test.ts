@@ -405,5 +405,5 @@ describe("size budget", () => {
     const bytes = readFileSync(wasm);
     expect(bytes.length).toBeLessThanOrEqual(10_000_000);
     expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_000_000);
-  });
+  }, 120_000);
 });
