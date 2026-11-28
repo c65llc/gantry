@@ -16,6 +16,8 @@ export default tseslint.config(
       "vscode/dist-test/",
       "vscode/.vscode-test/",
       "vscode/test-results/",
+      "desktop/src-tauri/target/",
+      "desktop/src-tauri/gen/",
     ],
   },
   js.configs.recommended,

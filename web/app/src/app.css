@@ -398,6 +398,15 @@ a.pill--ok:hover {
   color: var(--color-secondary);
 }
 
+/* A desktop checkout's path: long, so it is cut at the end rather than wrapped. */
+.recent__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
 .recent__denied {
   margin: 0;
   max-width: 360px;

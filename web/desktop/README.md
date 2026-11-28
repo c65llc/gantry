@@ -1,0 +1,51 @@
+# @c65llc/gantry-desktop
+
+Gantry's desktop app: a [Tauri v2](https://v2.tauri.app) window around the
+PWA (`web/app`), for macOS, Windows and Linux. It gives every platform,
+Safari's and Firefox's users included, in-place editing through native file
+access confined to the project folder the user opened.
+
+## How it fits together
+
+- **The page is the PWA's own build.** Tauri serves `web/app/dist` (no
+  copy) under the `/app/` base the build expects (`PwaAssets` in
+  `src-tauri/src/main.rs`), without the web deployment's CSP meta tag: the
+  policy is `tauri.conf.json`'s. The service worker is not registered in
+  the app (`web/app/src/pwa.ts`).
+- **The `tauri` host** (`web/app/src/host/tauri.ts`) reads and writes
+  through the Rust commands; `tauri-messages.ts` guards every argument and
+  answer. Core runs in the page's worker, as in the PWA. The host writes
+  only a change equal to a `core.edit` or `core.capture` result it computed
+  from its own read, as the VS Code panel does.
+- **Rust** (`src-tauri/src/`) does file I/O and one `git` call, and
+  nothing else:
+  - `confine.rs`: the one guard every path goes through. A path is
+    project-relative, written with `/`; `..`, absolute paths, backslashes,
+    drive and verbatim prefixes, and symbolic links that lead out of the
+    root are refused.
+  - `fsops.rs`: list, read, stat and atomic writes (a temporary file
+    beside the target, synced, then renamed). Deletions outside
+    `<content>/generated/` and writes to a file read only in part are
+    refused.
+  - `git.rs`: `git rev-parse HEAD` and `git status --porcelain
+    --untracked-files=no`, with a fixed argv and `core.fsmonitor` off.
+  - `recents.rs`: the ten most recent checkouts, in
+    `<config dir>/gantry/recents.json`.
+  - `main.rs`: the commands. A page names a root only by the id
+    `open_dialog` (the native folder dialog) or `open_recent` (a path
+    already in the recents) gave it.
+- After every write, and on `refresh` (the window regaining focus), Rust
+  emits `files-changed`, which runs the app's check of the files on disk.
+
+## Commands
+
+From the repository root:
+
+- `make desktop-test`: builds the PWA, then runs `cargo test` here and the
+  tauri host's Vitest in `web/app`.
+- `make desktop-build`: the bundles for this OS (`pnpm tauri build`),
+  unsigned.
+
+Every crate is pinned exactly (`=x.y.z`) and locked in the committed
+`Cargo.lock`, each version published at least three days before it was
+added; the only Tauri plugin is `tauri-plugin-dialog`.

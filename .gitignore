@@ -21,3 +21,6 @@ web/vscode/*.vsix
 web/vscode/gantry-vscode.sha256
 # The root LICENSE, copied in by make vscode-package so the .vsix carries it.
 web/vscode/LICENSE
+# web/desktop: cargo's build output, and the schemas tauri-build generates
+web/desktop/src-tauri/target/
+web/desktop/src-tauri/gen/

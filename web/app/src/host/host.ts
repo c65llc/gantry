@@ -6,9 +6,10 @@
 // Code) can supply their own. Three ship here: fsaccess (a folder opened
 // with the File System Access API, read and write), readonly (a folder
 // picked or dropped where that API is missing; edits collect as downloads)
-// and memory (tests and the bundled example).
+// and memory (tests and the bundled example); vscode (VS Code's panel) and
+// tauri (the desktop app) are the shells' own.
 
-import type { Files } from "@c65llc/gantry-core";
+import type { EditOp, EditResult, Files } from "@c65llc/gantry-core";
 
 // selectFiles, the two-step read every host shares, lives in core so the
 // VS Code extension reads a project exactly as the app does.
@@ -30,7 +31,7 @@ export interface Stamp {
 }
 
 export interface Host {
-  kind: "fsaccess" | "readonly" | "memory" | "vscode";
+  kind: "fsaccess" | "readonly" | "memory" | "vscode" | "tauri";
   /** The project folder's name, shown in the header. */
   name: string;
   /** Whether write changes the files themselves; false collects them for download. */
@@ -78,6 +79,17 @@ export interface Host {
    * false): text to write, or null to delete. Absent on a host that writes.
    */
   pending?(): Readonly<Record<string, string | null>>;
+  /**
+   * core.edit of ops as this host will write its result: on its own read
+   * of the project, whatever files are passed, so that write takes only a
+   * change core made. Absent on a host that writes whatever it is given.
+   */
+  edit?(files: Files, ops: EditOp[]): Promise<EditResult>;
+  /**
+   * Asks the host to have the app check the files on disk (the desktop
+   * app emits files-changed); absent where the app checks them itself.
+   */
+  refresh?(): Promise<void>;
 }
 
 /** The content directory when the folder has not been scoped yet. */

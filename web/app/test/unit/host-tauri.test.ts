@@ -1,0 +1,458 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The tauri host over a mocked invoke: a fake of the Rust commands that
+// keeps the project in memory. It reads through selectFiles, sends only
+// root ids and clean paths, writes only what core computed from its own
+// read, and the files-changed event drives the app's external-change
+// check, as focus does in the PWA (Review Focus 4).
+
+import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, Head, LintResult, Model, RuleInfo, ScopeResult } from "@c65llc/gantry-core";
+import { describe, expect, it, vi } from "vitest";
+
+import { DeletionRefusedError, InvalidPathError, NoProjectError, PartialWriteError } from "../../src/host/host.ts";
+import { followChanges, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
+import type { Bridge, HostCore } from "../../src/host/tauri.ts";
+import { FILES_CHANGED } from "../../src/host/tauri-messages.ts";
+import { createState, RELOADED_NOTICE } from "../../src/state.ts";
+
+const CONTENT = "docs/design";
+const RULING = `${CONTENT}/rulings/a.md`;
+const BLOB = `${CONTENT}/evidence/blobs/aa.png`;
+const MANIFEST = `${CONTENT}/evidence/manifest.yaml`;
+const GENERATED = `${CONTENT}/generated/index.md`;
+
+interface Entry {
+  bytes: Uint8Array;
+  mtime: number;
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+/**
+ * FakeDesktop answers the commands as main.rs does, for one root (id 0)
+ * holding files, and emits files-changed after a write and on refresh.
+ */
+class FakeDesktop {
+  files = new Map<string, Entry>();
+  calls: [string, Record<string, unknown>][] = [];
+  listeners = new Map<string, ((e: { payload: unknown }) => void)[]>();
+  clock = 1;
+  /** A refusal the next write answers with, as Rust would. */
+  refuseWrite: { name: string; message: string } | undefined;
+  head: Head | null = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false };
+  picked: string | null = "/home/someone/proj";
+  recents = [{ path: "/home/someone/proj", name: "proj", openedAt: 5 }];
+
+  constructor(files: Record<string, string | Uint8Array>) {
+    for (const [p, v] of Object.entries(files)) this.put(p, v);
+  }
+
+  put(path: string, v: string | Uint8Array): void {
+    this.files.set(path, { bytes: typeof v === "string" ? enc.encode(v) : v, mtime: this.clock++ });
+  }
+
+  text(path: string): string | undefined {
+    const e = this.files.get(path);
+    return e && dec.decode(e.bytes);
+  }
+
+  emit(event: string, payload: unknown): void {
+    for (const h of this.listeners.get(event) ?? []) h({ payload });
+  }
+
+  bridge(): Bridge {
+    return {
+      invoke: (cmd, args = {}) => this.invoke(cmd, args),
+      listen: (event, handler) => {
+        const list = this.listeners.get(event) ?? [];
+        list.push(handler);
+        this.listeners.set(event, list);
+        return Promise.resolve(() => {
+          this.listeners.set(event, (this.listeners.get(event) ?? []).filter((h) => h !== handler));
+        });
+      },
+    };
+  }
+
+  invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+    this.calls.push([cmd, args]);
+    const path = args["path"] as string;
+    const refuse = (name: string, message = name) => Promise.reject({ name, message });
+    if ("rootId" in args && args["rootId"] !== 0) return refuse("UnknownRootError");
+    switch (cmd) {
+      case "open_dialog":
+        return Promise.resolve(this.picked === null ? null : { rootId: 0, name: "proj" });
+      case "open_recent":
+        return this.recents.some((r) => r.path === path) ? Promise.resolve({ rootId: 0, name: "proj" }) : refuse("NotRecentError");
+      case "recents":
+        return Promise.resolve(this.recents);
+      case "list":
+        return Promise.resolve([...this.files.keys()].sort());
+      case "read_text":
+        return Promise.resolve(this.files.has(path) ? this.text(path) : null);
+      case "read_head": {
+        const e = this.files.get(path);
+        return Promise.resolve(e ? dec.decode(e.bytes.subarray(0, args["n"] as number)) : null);
+      }
+      case "read_blob": {
+        const e = this.files.get(path);
+        // Tauri gives a raw Response's bytes as an ArrayBuffer.
+        return e ? Promise.resolve(e.bytes.slice().buffer) : refuse("NotFoundError");
+      }
+      case "stat": {
+        const e = this.files.get(path);
+        return Promise.resolve(e ? { mtime: e.mtime, size: e.bytes.length } : null);
+      }
+      case "write": {
+        if (this.refuseWrite) {
+          const r = this.refuseWrite;
+          this.refuseWrite = undefined;
+          return Promise.reject(r);
+        }
+        const changes = args["changes"] as Record<string, string | null>;
+        const blobs = args["blobs"] as Record<string, string>;
+        for (const [p, t] of Object.entries(changes)) {
+          if (t === null) this.files.delete(p);
+          else this.put(p, t);
+        }
+        for (const [p, b] of Object.entries(blobs)) this.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
+        this.emit(FILES_CHANGED, { rootId: 0 });
+        return Promise.resolve([...Object.keys(changes), ...Object.keys(blobs)].sort());
+      }
+      case "git_head":
+        return Promise.resolve(this.head);
+      case "refresh":
+        this.emit(FILES_CHANGED, { rootId: 0 });
+        return Promise.resolve(null);
+      default:
+        return refuse("UnknownCommand");
+    }
+  }
+
+  called(cmd: string): Record<string, unknown>[] {
+    return this.calls.filter(([c]) => c === cmd).map(([, a]) => a);
+  }
+}
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+
+function project(): Record<string, string | Uint8Array> {
+  return {
+    "gantry.yaml": "version: 1\n",
+    [RULING]: "# A\n",
+    [MANIFEST]: "frames: []\n",
+    [BLOB]: PNG,
+    [GENERATED]: "generated\n",
+    "node_modules/x/a.md": "# not a record\n",
+    "README.md": "not scoped\n",
+  };
+}
+
+const EMPTY_MODEL = { config: { content: CONTENT } } as unknown as Model;
+
+/**
+ * fakeCore scopes the content directory's markdown and yaml in full and
+ * its evidence blobs as heads; edit sets each op's ruling path to its
+ * summary; capture writes the manifest and one blob per input.
+ */
+function fakeCore(log: string[] = []) {
+  const core = {
+    scope(files: Files): Promise<ScopeResult> {
+      const paths = Object.keys(files).sort();
+      return Promise.resolve({
+        content: CONTENT,
+        read: paths.filter((p) => p === "gantry.yaml" || (p.startsWith(`${CONTENT}/`) && !p.includes("/blobs/"))),
+        heads: Object.hasOwn(files, MANIFEST) ? paths.filter((p) => p.includes("/evidence/blobs/")) : [],
+      });
+    },
+    edit(files: Files, ops: EditOp[]): Promise<EditResult> {
+      log.push(`edit:${Object.keys(files).length}`);
+      const out: Record<string, string> = {};
+      for (const op of ops) out[op.ruling ?? ""] = `${op.summary ?? ""} (from ${files[op.ruling ?? ""] === undefined ? "nothing" : "a read"})`;
+      return Promise.resolve({ files: out, created: [], diagnostics: [] });
+    },
+    capture(files: Files, inputs: CaptureInput[], options: CaptureOptions, head: Head): Promise<CaptureResult> {
+      log.push(`capture:${head.commit}:${Object.hasOwn(files, MANIFEST)}`);
+      const blobs: Record<string, string> = {};
+      inputs.forEach((x, i) => {
+        blobs[`${CONTENT}/evidence/blobs/new${i}.png`] = x.data;
+      });
+      return Promise.resolve({ files: { [MANIFEST]: `frames: ${inputs.length} ${options.platform}\n` }, blobs, frames: [], warnings: [] });
+    },
+    model: (): Promise<Model> => Promise.resolve(EMPTY_MODEL),
+    lint: (): Promise<LintResult> => Promise.resolve({ diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true }),
+    rules: (): Promise<RuleInfo[]> => Promise.resolve([]),
+  };
+  return core satisfies HostCore;
+}
+
+async function opened(files = project(), log: string[] = []) {
+  const desk = new FakeDesktop(files);
+  const core = fakeCore(log);
+  const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+  return { desk, core, host };
+}
+
+describe("TauriHost reads", () => {
+  it("is a writing host named for its folder", async () => {
+    const { host } = await opened();
+    expect(host.kind).toBe("tauri");
+    expect(host.canWrite).toBe(true);
+    expect(host.name).toBe("proj");
+  });
+
+  it("reads the project in selectFiles' two steps: the scoped files in full, the evidence blobs' heads", async () => {
+    const { desk, host } = await opened();
+    const files = await host.readAll();
+    expect(Object.keys(files).sort()).toEqual([BLOB, GENERATED, MANIFEST, RULING, "gantry.yaml"].sort());
+    expect(files[BLOB]).toBe(dec.decode(PNG));
+    expect([...host.partial()]).toEqual([BLOB]);
+    expect(desk.called("read_head")).toEqual([{ rootId: 0, path: BLOB, n: 1024 }]);
+    // Only what scope named is read; README.md and node_modules never are.
+    expect(desk.called("read_text").map((a) => a["path"]).sort()).toEqual([GENERATED, MANIFEST, RULING, "gantry.yaml"].sort());
+  });
+
+  it("refuses a folder with no gantry.yaml", async () => {
+    const { host } = await opened({ "README.md": "x" });
+    await expect(host.readAll()).rejects.toBeInstanceOf(NoProjectError);
+  });
+
+  it("reads one file, a head, a blob, a stat and a directory", async () => {
+    const { host } = await opened();
+    expect(await host.read(RULING)).toBe("# A\n");
+    expect(await host.read(`${CONTENT}/missing.md`)).toBeNull();
+    expect(await host.readHead(BLOB, 4)).toBe(dec.decode(PNG.subarray(0, 4)));
+    const blob = await host.readBlob(BLOB);
+    expect(new Uint8Array(await (blob as Blob).arrayBuffer())).toEqual(PNG);
+    expect(await host.readBlob(`${CONTENT}/evidence/blobs/none.png`)).toBeNull();
+    expect(await host.stat(RULING)).toEqual({ mtime: expect.any(Number), size: 4 });
+    expect(await host.stat("nope.md")).toBeNull();
+    expect(await host.listDir(`${CONTENT}/rulings`)).toEqual([RULING]);
+    expect(await host.listDir(`${CONTENT}/nothing`)).toEqual([]);
+  });
+
+  it("never sends a path that is not project-relative", async () => {
+    const { desk, host } = await opened();
+    for (const bad of ["../x", "/etc/hosts", "C:\\x", "\\\\?\\C:\\x", "a//b", ""]) {
+      await expect(host.read(bad)).rejects.toBeInstanceOf(InvalidPathError);
+      await expect(host.readHead(bad, 4)).rejects.toBeInstanceOf(InvalidPathError);
+      await expect(host.readBlob(bad)).rejects.toBeInstanceOf(InvalidPathError);
+      await expect(host.stat(bad)).rejects.toBeInstanceOf(InvalidPathError);
+      await expect(host.listDir(bad)).rejects.toBeInstanceOf(InvalidPathError);
+    }
+    expect(desk.calls).toEqual([]);
+  });
+
+  it("refuses an answer that is not what was asked for", async () => {
+    const desk = new FakeDesktop(project());
+    const bridge = desk.bridge();
+    const lying: Bridge = { ...bridge, invoke: (cmd, args) => (cmd === "list" ? Promise.resolve(["../../etc/passwd"]) : bridge.invoke(cmd, args)) };
+    const host = new TauriHost(lying, { rootId: 0, name: "proj" }, { core: fakeCore() });
+    await expect(host.readAll()).rejects.toThrow(/list did not answer paths inside the project/);
+  });
+});
+
+describe("TauriHost writes only what core computed from its own read", () => {
+  it("writes an edit's result, with the content directory, and only once", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "new" } as EditOp]);
+    expect(res.files).toEqual({ [RULING]: "new (from a read)" });
+    await host.write(res.files);
+    expect(desk.text(RULING)).toBe("new (from a read)");
+    expect(desk.called("write")).toEqual([{ rootId: 0, content: CONTENT, changes: res.files, blobs: {} }]);
+    // Once written, the same result is not written again.
+    await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
+  });
+
+  it("computes from its own read, never the files the page passes", async () => {
+    const log: string[] = [];
+    const { host } = await opened(project(), log);
+    await host.readAll();
+    const forged = { [RULING]: "forged", "secret.md": "x" };
+    const res = await host.edit(forged, [{ op: "amend", ruling: RULING, summary: "s" } as EditOp]);
+    expect(res.files[RULING]).toBe("s (from a read)");
+    expect(log).toEqual(["edit:5"]);
+  });
+
+  it("refuses a write core did not compute, or one that differs from it at all", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    await expect(host.write({ [RULING]: "made up" })).rejects.toBeInstanceOf(WriteRefusedError);
+    const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "x" } as EditOp]);
+    await expect(host.write({ [RULING]: `${res.files[RULING]}!` })).rejects.toBeInstanceOf(WriteRefusedError);
+    await expect(host.write({ ...res.files, [`${CONTENT}/rulings/b.md`]: "extra" })).rejects.toBeInstanceOf(WriteRefusedError);
+    await expect(host.write(res.files, { [`${CONTENT}/evidence/blobs/z.png`]: "eA==" })).rejects.toBeInstanceOf(WriteRefusedError);
+    expect(desk.called("write")).toEqual([]);
+  });
+
+  it("forgets every result at a fresh read", async () => {
+    const { host } = await opened();
+    await host.readAll();
+    const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "x" } as EditOp]);
+    await host.readAll();
+    await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
+  });
+
+  it("keeps a result whose write failed, for Save again, and passes Rust's refusal on by name", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "x" } as EditOp]);
+    desk.refuseWrite = { name: "IoError", message: "docs/design/rulings/a.md: disk full" };
+    const err = await host.write(res.files).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: "IoError", message: "docs/design/rulings/a.md: disk full" });
+    await host.write(res.files);
+    expect(desk.text(RULING)).toBe("x (from a read)");
+  });
+
+  it("refuses, before Rust, a deletion outside generated/ and a write to a partial head", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    await expect(host.write({ [RULING]: null })).rejects.toBeInstanceOf(DeletionRefusedError);
+    await expect(host.write({ [BLOB]: "truncated" })).rejects.toBeInstanceOf(PartialWriteError);
+    await expect(host.write({}, { [BLOB]: "eA==" })).rejects.toBeInstanceOf(PartialWriteError);
+    await expect(host.write({ "../x.md": "x" })).rejects.toBeInstanceOf(InvalidPathError);
+    expect(desk.called("write")).toEqual([]);
+  });
+
+  it("writes nothing for an empty write", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    await host.write({});
+    expect(desk.called("write")).toEqual([]);
+  });
+
+  it("writes a capture's manifest and blobs, stamped with git's head, exactly as core gave them", async () => {
+    const log: string[] = [];
+    const { desk, host } = await opened(project(), log);
+    await host.readAll();
+    const options = { platform: "ios", appearance: "light", pass: "", device: "", app: "", label: "", note: "" };
+    const res = await host.capture([{ name: "a.png", data: "iVBORw==" }], options);
+    expect(log).toEqual(["capture:0123456789abcdef0123456789abcdef01234567:true"]);
+    await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    await host.write(res.files, res.blobs);
+    expect(desk.text(MANIFEST)).toBe("frames: 1 ios\n");
+    expect([...(desk.files.get(`${CONTENT}/evidence/blobs/new0.png`)?.bytes ?? [])]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    // The new blob is the host's now, read in part like any other.
+    expect(host.partial().has(`${CONTENT}/evidence/blobs/new0.png`)).toBe(true);
+  });
+
+  it("captures with no commit when git has none", async () => {
+    const log: string[] = [];
+    const { desk, host } = await opened(project(), log);
+    desk.head = null;
+    await host.readAll();
+    expect(await host.gitHead()).toBeNull();
+    const options = { platform: "ios", appearance: "light", pass: "", device: "", app: "", label: "", note: "" };
+    await host.capture([{ name: "a.png", data: "iVBORw==" }], options);
+    expect(log).toEqual(["capture::true"]);
+  });
+
+  it("a later edit sees the host's own earlier write", async () => {
+    const { host } = await opened();
+    await host.readAll();
+    const first = await host.edit({}, [{ op: "amend", ruling: `${CONTENT}/rulings/new.md`, summary: "one" } as EditOp]);
+    expect(first.files[`${CONTENT}/rulings/new.md`]).toBe("one (from nothing)");
+    await host.write(first.files);
+    const second = await host.edit({}, [{ op: "amend", ruling: `${CONTENT}/rulings/new.md`, summary: "two" } as EditOp]);
+    expect(second.files[`${CONTENT}/rulings/new.md`]).toBe("two (from a read)");
+  });
+});
+
+describe("opening a folder and the recent checkouts", () => {
+  it("opens through the dialog, or gives null when it is cancelled", async () => {
+    const desk = new FakeDesktop(project());
+    const host = await openDialog(desk.bridge(), { core: fakeCore() });
+    expect(host).toBeInstanceOf(TauriHost);
+    expect(host?.name).toBe("proj");
+    desk.picked = null;
+    expect(await openDialog(desk.bridge(), { core: fakeCore() })).toBeNull();
+  });
+
+  it("reopens a recent checkout by Rust's own path, and lists them", async () => {
+    const desk = new FakeDesktop(project());
+    expect(await recentCheckouts(desk.bridge())).toEqual(desk.recents);
+    const host = await openRecentCheckout(desk.bridge(), "/home/someone/proj", { core: fakeCore() });
+    expect(host.name).toBe("proj");
+    await expect(openRecentCheckout(desk.bridge(), "/etc", { core: fakeCore() })).rejects.toMatchObject({ name: "NotRecentError" });
+  });
+});
+
+describe("the external-change path, driven by files-changed (Review Focus 4)", () => {
+  async function running() {
+    const desk = new FakeDesktop(project());
+    const core = fakeCore();
+    const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+    const state = createState(core);
+    await state.open(host);
+    const warn = vi.fn();
+    const stop = await followChanges(host, state, warn);
+    return { desk, host, state, stop, warn };
+  }
+
+  /** settled waits until the state's queue (checkDisk, reload) has run. */
+  async function settled(state: ReturnType<typeof createState>) {
+    await state.checkDisk();
+  }
+
+  it("a file changed on disk reloads it and says Reloaded", async () => {
+    const { desk, state } = await running();
+    desk.put(RULING, "# A, changed by an agent\n");
+    desk.emit(FILES_CHANGED, { rootId: 0 });
+    await settled(state);
+    expect(state.notices.value).toBe(RELOADED_NOTICE);
+    expect(state.files.value[RULING]).toBe("# A, changed by an agent\n");
+  });
+
+  it("the app's own write emits files-changed and reloads nothing", async () => {
+    const { desk, state } = await running();
+    const outcome = await state.apply([{ op: "amend", ruling: RULING, summary: "mine" } as EditOp]);
+    expect(outcome).toBe("saved");
+    expect(desk.called("write")).toHaveLength(1);
+    await settled(state);
+    expect(state.notices.value).toBeNull();
+    expect(state.files.value[RULING]).toBe("mine (from a read)");
+  });
+
+  it("an edit to a file that changed on disk reloads instead of overwriting it", async () => {
+    const { desk, state } = await running();
+    desk.put(RULING, "# theirs\n");
+    const outcome = await state.apply([{ op: "amend", ruling: RULING, summary: "mine" } as EditOp]);
+    expect(outcome).toBe("reloaded");
+    expect(desk.text(RULING)).toBe("# theirs\n");
+    expect(state.notices.value).toBe(RELOADED_NOTICE);
+  });
+
+  it("an explicit refresh runs the same check", async () => {
+    const { desk, host, state } = await running();
+    desk.put(RULING, "# refreshed\n");
+    await host.refresh();
+    await settled(state);
+    expect(state.notices.value).toBe(RELOADED_NOTICE);
+    expect(desk.called("refresh")).toEqual([{ rootId: 0 }]);
+  });
+
+  it("ignores another root's event and a malformed one, and stops when told", async () => {
+    const { desk, state, stop, warn } = await running();
+    const check = vi.spyOn(state, "checkDisk");
+    desk.emit(FILES_CHANGED, { rootId: 4 });
+    desk.emit(FILES_CHANGED, { path: "/etc/hosts" });
+    expect(check).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    desk.emit(FILES_CHANGED, { rootId: 0 });
+    expect(check).toHaveBeenCalledTimes(1);
+    stop();
+    expect(desk.listeners.get(FILES_CHANGED)).toEqual([]);
+  });
+
+  it("does nothing once another project is open", async () => {
+    const { desk, state } = await running();
+    const other = new TauriHost(new FakeDesktop(project()).bridge(), { rootId: 0, name: "other" }, { core: fakeCore() });
+    await state.open(other);
+    const check = vi.spyOn(state, "checkDisk");
+    desk.emit(FILES_CHANGED, { rootId: 0 });
+    expect(check).not.toHaveBeenCalled();
+  });
+});

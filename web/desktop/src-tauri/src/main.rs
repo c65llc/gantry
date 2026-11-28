@@ -1,0 +1,765 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+//! Gantry's desktop app: a Tauri window around web/app's PWA build, whose
+//! `tauri` host (web/app/src/host/tauri.ts) reads and writes a project
+//! through the commands here. The page names files only as project-relative
+//! slash paths under a root the user opened, by its root_id: a root is
+//! added only through the folder dialog (open_dialog) or a recent checkout
+//! (open_recent), and every path goes through confine. All ledger logic
+//! stays in the wasm core in the page; Rust does file I/O and one fixed
+//! `git` call, and nothing else.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod confine;
+mod fsops;
+mod git;
+mod recents;
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
+use tauri::{Assets, Emitter, Manager, Runtime};
+
+use crate::confine::{canonical_root, confine};
+use crate::recents::Recent;
+
+/// The event the page's external-change check runs on: a write completed,
+/// or the page asked for a check (refresh). Task 3's watcher emits it too.
+pub const FILES_CHANGED: &str = "files-changed";
+
+/// A refusal, as the page receives it: the name of the error (the host's
+/// own names, such as DeletionRefusedError, where it has one) and a
+/// sentence saying what was refused and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Refusal {
+    pub name: String,
+    pub message: String,
+}
+
+impl Refusal {
+    pub fn new(name: &str, message: String) -> Self {
+        Self {
+            name: name.to_string(),
+            message,
+        }
+    }
+
+    pub fn invalid_path(rel: &str) -> Self {
+        Self::new(
+            "InvalidPathError",
+            format!(
+                "{} is not a path inside the project; use a relative path written with /.",
+                json_string(rel)
+            ),
+        )
+    }
+
+    pub fn deletion_refused(rel: &str) -> Self {
+        Self::new(
+            "DeletionRefusedError",
+            format!(
+                "Gantry deletes only generated pages, under the content directory's generated/ folder; \
+                 {rel} was not deleted. Delete it yourself if you meant to."
+            ),
+        )
+    }
+
+    pub fn partial_write(rel: &str) -> Self {
+        Self::new(
+            "PartialWriteError",
+            format!("{rel} is an evidence file Gantry read only the start of, so it cannot be written here."),
+        )
+    }
+
+    pub fn io(rel: &str, err: &std::io::Error) -> Self {
+        Self::new("IoError", format!("{rel}: {err}"))
+    }
+
+    fn unknown_root(id: u32) -> Self {
+        Self::new(
+            "UnknownRootError",
+            format!("No folder is open as {id}; open the project again."),
+        )
+    }
+}
+
+fn json_string(s: &str) -> String {
+    serde_json::to_string(s).unwrap_or_else(|_| s.to_string())
+}
+
+/// What opening a folder gives the page: the id it names the root by from
+/// then on, and the folder's name for the header.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opened {
+    pub root_id: u32,
+    pub name: String,
+}
+
+/// One opened root: its canonical path, and every path a read has given
+/// only the head of (an evidence blob), which no write may touch.
+struct Root {
+    path: PathBuf,
+    heads: HashSet<String>,
+}
+
+/// The roots the user opened this session; a root_id is an index. The
+/// same folder opened again keeps its id.
+#[derive(Default)]
+struct Roots(Vec<Root>);
+
+impl Roots {
+    fn add(&mut self, path: PathBuf) -> u32 {
+        if let Some(i) = self.0.iter().position(|r| r.path == path) {
+            return i as u32;
+        }
+        self.0.push(Root {
+            path,
+            heads: HashSet::new(),
+        });
+        (self.0.len() - 1) as u32
+    }
+
+    fn get(&self, id: u32) -> Result<&Root, Refusal> {
+        self.0
+            .get(id as usize)
+            .ok_or_else(|| Refusal::unknown_root(id))
+    }
+
+    fn get_mut(&mut self, id: u32) -> Result<&mut Root, Refusal> {
+        self.0
+            .get_mut(id as usize)
+            .ok_or_else(|| Refusal::unknown_root(id))
+    }
+}
+
+/// Desktop is the commands' state and their logic, apart from Tauri so the
+/// tests drive it directly.
+pub struct Desktop {
+    roots: Mutex<Roots>,
+    /// Where the recent checkouts are kept; None when the OS gives no config folder.
+    recents_file: Option<PathBuf>,
+}
+
+fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+impl Desktop {
+    pub fn new(recents_file: Option<PathBuf>) -> Self {
+        Self {
+            roots: Mutex::new(Roots::default()),
+            recents_file,
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Roots> {
+        // A panic elsewhere never leaves the list half changed: each change is one push.
+        self.roots.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// root is the canonical path of the root id names.
+    fn root(&self, id: u32) -> Result<PathBuf, Refusal> {
+        Ok(self.lock().get(id)?.path.clone())
+    }
+
+    /// open adds the folder at path as a root, once it is seen to be a
+    /// Gantry project (it holds gantry.yaml), and puts it first in the
+    /// recent checkouts. Only open_dialog and open_recent call it.
+    fn open(&self, path: &Path) -> Result<Opened, Refusal> {
+        let root = canonical_root(path)?;
+        let name = root.file_name().map_or_else(
+            || root.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let config = confine(&root, "gantry.yaml")?;
+        if !config.is_file() {
+            return Err(Refusal::new(
+                "NoProjectError",
+                format!(
+                    "{name} has no gantry.yaml, so it is not a Gantry project. \
+                     Choose the folder that holds gantry.yaml, or run `gantry init` in it first."
+                ),
+            ));
+        }
+        let key = root.to_string_lossy().into_owned();
+        let root_id = self.lock().add(root);
+        if let Some(file) = &self.recents_file {
+            let list = recents::remember(&recents::load(file), &key, &name, now_ms());
+            // Not remembering it is no reason to refuse the folder.
+            if let Err(e) = recents::save(file, &list) {
+                eprintln!(
+                    "gantry: could not save the recent checkouts to {}: {e}",
+                    file.display()
+                );
+            }
+        }
+        Ok(Opened { root_id, name })
+    }
+
+    /// open_recent opens path, which must be one of the recent checkouts.
+    fn open_recent(&self, path: &str) -> Result<Opened, Refusal> {
+        let listed = self
+            .recents_file
+            .as_deref()
+            .map(recents::load)
+            .unwrap_or_default();
+        if !recents::contains(&listed, path) {
+            return Err(Refusal::new(
+                "NotRecentError",
+                "That folder is not among the recent checkouts; open it with Open folder… instead."
+                    .to_string(),
+            ));
+        }
+        self.open(Path::new(path))
+    }
+
+    fn recents(&self) -> Vec<Recent> {
+        self.recents_file
+            .as_deref()
+            .map(recents::load)
+            .unwrap_or_default()
+    }
+
+    fn list(&self, id: u32) -> Result<Vec<String>, Refusal> {
+        fsops::list(&self.root(id)?)
+    }
+
+    fn read_text(&self, id: u32, path: &str) -> Result<Option<String>, Refusal> {
+        fsops::read_text(&self.root(id)?, path)
+    }
+
+    /// read_head reads the head and remembers path as read only in part.
+    fn read_head(&self, id: u32, path: &str, n: u64) -> Result<Option<String>, Refusal> {
+        let head = fsops::read_head(&self.root(id)?, path, n)?;
+        if head.is_some() {
+            self.lock().get_mut(id)?.heads.insert(path.to_string());
+        }
+        Ok(head)
+    }
+
+    fn read_blob(&self, id: u32, path: &str) -> Result<Vec<u8>, Refusal> {
+        fsops::read_bytes(&self.root(id)?, path)?
+            .ok_or_else(|| Refusal::new("NotFoundError", format!("{path} does not exist.")))
+    }
+
+    fn stat(&self, id: u32, path: &str) -> Result<Option<fsops::Stamp>, Refusal> {
+        fsops::stat(&self.root(id)?, path)
+    }
+
+    fn write(
+        &self,
+        id: u32,
+        content: &str,
+        changes: &BTreeMap<String, Option<String>>,
+        blobs: &BTreeMap<String, String>,
+    ) -> Result<Vec<String>, Refusal> {
+        let (root, heads) = {
+            let roots = self.lock();
+            let r = roots.get(id)?;
+            (r.path.clone(), r.heads.clone())
+        };
+        fsops::write(&root, content, changes, blobs, &heads)
+    }
+
+    fn git_head(&self, id: u32) -> Result<Option<git::Head>, Refusal> {
+        Ok(git::git_head(&self.root(id)?))
+    }
+}
+
+/// The files-changed event's payload: which root changed.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FilesChanged {
+    root_id: u32,
+}
+
+fn files_changed<R: Runtime>(app: &tauri::AppHandle<R>, root_id: u32) {
+    if let Err(e) = app.emit(FILES_CHANGED, FilesChanged { root_id }) {
+        eprintln!("gantry: could not emit {FILES_CHANGED}: {e}");
+    }
+}
+
+// ---------------------------------------------------------------------
+// The commands. Each is async, so Tauri runs it off the main thread and
+// file I/O never stalls the window.
+
+type Reply<T> = Result<T, Refusal>;
+
+#[tauri::command]
+async fn open_dialog<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+) -> Reply<Option<Opened>> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Open a Gantry project")
+        .blocking_pick_folder()
+    else {
+        return Ok(None);
+    };
+    let path = picked
+        .into_path()
+        .map_err(|e| Refusal::new("IoError", e.to_string()))?;
+    desktop.open(&path).map(Some)
+}
+
+#[tauri::command]
+async fn open_recent(desktop: tauri::State<'_, Desktop>, path: String) -> Reply<Opened> {
+    desktop.open_recent(&path)
+}
+
+#[tauri::command]
+async fn recents(desktop: tauri::State<'_, Desktop>) -> Reply<Vec<Recent>> {
+    Ok(desktop.recents())
+}
+
+#[tauri::command]
+async fn list(desktop: tauri::State<'_, Desktop>, root_id: u32) -> Reply<Vec<String>> {
+    desktop.list(root_id)
+}
+
+#[tauri::command]
+async fn read_text(
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+    path: String,
+) -> Reply<Option<String>> {
+    desktop.read_text(root_id, &path)
+}
+
+#[tauri::command]
+async fn read_head(
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+    path: String,
+    n: u64,
+) -> Reply<Option<String>> {
+    desktop.read_head(root_id, &path, n)
+}
+
+/// read_blob answers with the raw bytes (an ArrayBuffer in the page), not a JSON list of numbers.
+#[tauri::command]
+async fn read_blob(
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+    path: String,
+) -> Reply<tauri::ipc::Response> {
+    desktop
+        .read_blob(root_id, &path)
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn stat(
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+    path: String,
+) -> Reply<Option<fsops::Stamp>> {
+    desktop.stat(root_id, &path)
+}
+
+#[tauri::command]
+async fn write<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+    content: String,
+    changes: BTreeMap<String, Option<String>>,
+    blobs: BTreeMap<String, String>,
+) -> Reply<Vec<String>> {
+    let written = desktop.write(root_id, &content, &changes, &blobs)?;
+    files_changed(&app, root_id);
+    Ok(written)
+}
+
+#[tauri::command]
+async fn git_head(desktop: tauri::State<'_, Desktop>, root_id: u32) -> Reply<Option<git::Head>> {
+    desktop.git_head(root_id)
+}
+
+/// refresh asks for the external-change check: it emits files-changed for root_id.
+#[tauri::command]
+async fn refresh<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+) -> Reply<()> {
+    desktop.root(root_id)?;
+    files_changed(&app, root_id);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------
+// Serving the PWA build.
+
+/// pwa_key maps a request for the PWA's base path, /app/…, to the file in
+/// web/app/dist: the build is made for the web, where it is served from
+/// /app/, and Tauri serves dist/ itself from /. None for any other path.
+fn pwa_key(key: &str) -> Option<String> {
+    key.strip_prefix("/app/").map(|rest| format!("/{rest}"))
+}
+
+/// strip_csp_meta takes the PWA's own Content-Security-Policy meta tag out
+/// of its page. The web deployment's policy allows no IPC, and a page with
+/// two policies is held to both; under Tauri the policy is the one
+/// tauri.conf.json gives, which Tauri sends with the page.
+fn strip_csp_meta(html: &str) -> Cow<'_, str> {
+    const OPEN: &str = "<meta http-equiv=\"Content-Security-Policy\"";
+    let Some(start) = html.find(OPEN) else {
+        return Cow::Borrowed(html);
+    };
+    let Some(len) = html[start..].find('>') else {
+        return Cow::Borrowed(html);
+    };
+    let mut end = start + len + 1;
+    // The line it stood on goes too.
+    if html[end..].starts_with('\n') {
+        end += 1;
+    }
+    let line_start = html[..start].rfind('\n').map_or(start, |i| {
+        if html[i + 1..start].trim().is_empty() {
+            i + 1
+        } else {
+            start
+        }
+    });
+    Cow::Owned(format!("{}{}", &html[..line_start], &html[end..]))
+}
+
+/// PwaAssets is web/app/dist as Tauri embeds it, served under the /app/
+/// base the build expects, its page without the web's CSP meta tag.
+struct PwaAssets<R: Runtime> {
+    inner: Box<dyn Assets<R>>,
+}
+
+impl<R: Runtime> PwaAssets<R> {
+    fn key(key: &AssetKey) -> AssetKey {
+        pwa_key(key.as_ref()).map_or_else(|| key.clone(), AssetKey::from)
+    }
+}
+
+impl<R: Runtime> Assets<R> for PwaAssets<R> {
+    fn setup(&self, app: &tauri::App<R>) {
+        self.inner.setup(app);
+    }
+
+    fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
+        let key = Self::key(key);
+        let bytes = self.inner.get(&key)?;
+        if key.as_ref() != "/index.html" {
+            return Some(bytes);
+        }
+        let html = String::from_utf8_lossy(&bytes);
+        Some(Cow::Owned(strip_csp_meta(&html).into_owned().into_bytes()))
+    }
+
+    fn iter(&self) -> Box<AssetsIter<'_>> {
+        self.inner.iter()
+    }
+
+    fn csp_hashes(&self, html_path: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
+        self.inner.csp_hashes(&Self::key(html_path))
+    }
+}
+
+/// Empty stands in for the assets while PwaAssets takes them over.
+struct Empty;
+
+impl<R: Runtime> Assets<R> for Empty {
+    fn get(&self, _: &AssetKey) -> Option<Cow<'_, [u8]>> {
+        None
+    }
+    fn iter(&self) -> Box<AssetsIter<'_>> {
+        Box::new(std::iter::empty())
+    }
+    fn csp_hashes(&self, _: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
+        Box::new(std::iter::empty())
+    }
+}
+
+fn main() {
+    let mut context = tauri::generate_context!();
+    let inner = context.set_assets(Box::new(Empty));
+    context.set_assets(Box::new(PwaAssets { inner }));
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            app.manage(Desktop::new(recents::recents_file()));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            open_dialog,
+            open_recent,
+            recents,
+            list,
+            read_text,
+            read_head,
+            read_blob,
+            stat,
+            write,
+            git_head,
+            refresh
+        ])
+        .run(context)
+        .expect("error while running Gantry");
+}
+
+#[cfg(test)]
+pub mod testdir {
+    //! TestDir is a fresh folder under the system's temporary folder,
+    //! removed when it is dropped.
+
+    use std::path::{Path, PathBuf};
+
+    pub struct TestDir(PathBuf);
+
+    impl Default for TestDir {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    impl TestDir {
+        pub fn new() -> Self {
+            use std::hash::{BuildHasher, Hasher};
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u32(std::process::id());
+            let dir = std::env::temp_dir().join(format!("gantry-desktop-test-{:016x}", h.finish()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        pub fn path(&self) -> &Path {
+            &self.0
+        }
+
+        pub fn write(&self, rel: &str, text: &str) {
+            let p = self.0.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+
+        pub fn read(&self, rel: &str) -> String {
+            std::fs::read_to_string(self.0.join(rel)).unwrap()
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testdir::TestDir;
+
+    fn project(d: &TestDir, name: &str) -> PathBuf {
+        d.write(&format!("{name}/gantry.yaml"), "version: 1\n");
+        d.path().join(name)
+    }
+
+    #[test]
+    fn opening_a_project_gives_a_root_id_and_remembers_it() {
+        let d = TestDir::new();
+        let desk = Desktop::new(Some(d.path().join("cfg/recents.json")));
+        let a = desk.open(&project(&d, "alpha")).unwrap();
+        assert_eq!(
+            a,
+            Opened {
+                root_id: 0,
+                name: "alpha".into()
+            }
+        );
+        let b = desk.open(&project(&d, "beta")).unwrap();
+        assert_eq!(b.root_id, 1);
+        // The same folder again keeps its id.
+        assert_eq!(desk.open(&d.path().join("alpha")).unwrap().root_id, 0);
+        let names: Vec<String> = desk.recents().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["alpha", "beta"]);
+        let canonical = std::fs::canonicalize(d.path().join("alpha")).unwrap();
+        assert_eq!(desk.recents()[0].path, canonical.to_string_lossy());
+    }
+
+    #[test]
+    fn a_folder_without_gantry_yaml_is_refused_and_not_remembered() {
+        let d = TestDir::new();
+        d.write("plain/readme.md", "x");
+        let desk = Desktop::new(Some(d.path().join("recents.json")));
+        assert_eq!(
+            desk.open(&d.path().join("plain")).unwrap_err().name,
+            "NoProjectError"
+        );
+        assert_eq!(
+            desk.open(&d.path().join("missing")).unwrap_err().name,
+            "IoError"
+        );
+        assert!(desk.recents().is_empty());
+        assert!(desk.list(0).is_err());
+    }
+
+    #[test]
+    fn open_recent_takes_only_a_listed_path() {
+        let d = TestDir::new();
+        let desk = Desktop::new(Some(d.path().join("recents.json")));
+        let p = project(&d, "alpha");
+        project(&d, "other");
+        assert_eq!(
+            desk.open_recent(&p.to_string_lossy()).unwrap_err().name,
+            "NotRecentError"
+        );
+        desk.open(&p).unwrap();
+        let listed = desk.recents()[0].path.clone();
+        // A fresh session: the list is read from the file.
+        let later = Desktop::new(Some(d.path().join("recents.json")));
+        assert_eq!(later.open_recent(&listed).unwrap().name, "alpha");
+        for bad in [
+            d.path().join("other").to_string_lossy().into_owned(),
+            "/".into(),
+            "".into(),
+            format!("{listed}/.."),
+        ] {
+            assert_eq!(
+                later.open_recent(&bad).unwrap_err().name,
+                "NotRecentError",
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_root_id_is_refused_by_every_command() {
+        let d = TestDir::new();
+        let desk = Desktop::new(None);
+        desk.open(&project(&d, "alpha")).unwrap();
+        let (none, no_blobs): (BTreeMap<String, Option<String>>, BTreeMap<String, String>) =
+            (BTreeMap::new(), BTreeMap::new());
+        assert_eq!(desk.list(7).unwrap_err().name, "UnknownRootError");
+        assert!(desk.read_text(7, "gantry.yaml").is_err());
+        assert!(desk.read_head(7, "gantry.yaml", 4).is_err());
+        assert!(desk.read_blob(7, "gantry.yaml").is_err());
+        assert!(desk.stat(7, "gantry.yaml").is_err());
+        assert!(desk.write(7, ".", &none, &no_blobs).is_err());
+        assert!(desk.git_head(7).is_err());
+    }
+
+    #[test]
+    fn every_command_refuses_a_path_that_escapes_the_root() {
+        let d = TestDir::new();
+        d.write("secret.txt", "secret");
+        let desk = Desktop::new(None);
+        let id = desk.open(&project(&d, "alpha")).unwrap().root_id;
+        for bad in ["../secret.txt", "/etc/hosts", "C:\\x", "\\\\?\\C:\\x"] {
+            assert!(desk.read_text(id, bad).is_err(), "{bad}");
+            assert!(desk.read_head(id, bad, 4).is_err(), "{bad}");
+            assert!(desk.read_blob(id, bad).is_err(), "{bad}");
+            assert!(desk.stat(id, bad).is_err(), "{bad}");
+            let changes: BTreeMap<String, Option<String>> =
+                [(bad.to_string(), Some("x".to_string()))].into();
+            assert!(
+                desk.write(id, ".", &changes, &BTreeMap::new()).is_err(),
+                "{bad}"
+            );
+        }
+        assert_eq!(d.read("secret.txt"), "secret");
+    }
+
+    #[test]
+    fn a_head_read_is_never_written_afterwards() {
+        let d = TestDir::new();
+        let p = project(&d, "alpha");
+        d.write("alpha/docs/evidence/blobs/x.png", "PNGDATA");
+        let desk = Desktop::new(None);
+        let id = desk.open(&p).unwrap().root_id;
+        assert_eq!(
+            desk.read_head(id, "docs/evidence/blobs/x.png", 3)
+                .unwrap()
+                .as_deref(),
+            Some("PNG")
+        );
+        let changes: BTreeMap<String, Option<String>> = [(
+            "docs/evidence/blobs/x.png".to_string(),
+            Some("PNG".to_string()),
+        )]
+        .into();
+        assert_eq!(
+            desk.write(id, "docs", &changes, &BTreeMap::new())
+                .unwrap_err()
+                .name,
+            "PartialWriteError"
+        );
+        assert_eq!(d.read("alpha/docs/evidence/blobs/x.png"), "PNGDATA");
+        // A head of a missing file marks nothing.
+        assert_eq!(desk.read_head(id, "docs/a.md", 3).unwrap(), None);
+        let ok: BTreeMap<String, Option<String>> =
+            [("docs/a.md".to_string(), Some("x".to_string()))].into();
+        assert!(desk.write(id, "docs", &ok, &BTreeMap::new()).is_ok());
+    }
+
+    #[test]
+    fn read_blob_of_a_missing_file_is_not_found() {
+        let d = TestDir::new();
+        let desk = Desktop::new(None);
+        let id = desk.open(&project(&d, "alpha")).unwrap().root_id;
+        assert_eq!(
+            desk.read_blob(id, "nope.png").unwrap_err().name,
+            "NotFoundError"
+        );
+        assert_eq!(desk.read_blob(id, "gantry.yaml").unwrap(), b"version: 1\n");
+    }
+
+    #[test]
+    fn pwa_paths_map_to_dist() {
+        assert_eq!(
+            pwa_key("/app/assets/index.js").as_deref(),
+            Some("/assets/index.js")
+        );
+        assert_eq!(pwa_key("/app/index.html").as_deref(), Some("/index.html"));
+        assert_eq!(
+            pwa_key("/app/core/gantry.wasm").as_deref(),
+            Some("/core/gantry.wasm")
+        );
+        assert_eq!(pwa_key("/index.html"), None);
+        assert_eq!(pwa_key("/application.js"), None);
+    }
+
+    #[test]
+    fn the_web_csp_meta_tag_is_taken_out() {
+        let html = "<head>\n    <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; connect-src 'self'\" />\n    <meta charset=\"utf-8\" />\n</head>";
+        assert_eq!(
+            strip_csp_meta(html),
+            "<head>\n    <meta charset=\"utf-8\" />\n</head>"
+        );
+        let none = "<head><meta charset=\"utf-8\" /></head>";
+        assert_eq!(strip_csp_meta(none), none);
+    }
+
+    #[test]
+    fn refusals_serialize_with_name_and_message() {
+        let v = serde_json::to_value(Refusal::deletion_refused("docs/a.md")).unwrap();
+        assert_eq!(v["name"], "DeletionRefusedError");
+        assert!(v["message"]
+            .as_str()
+            .unwrap()
+            .contains("docs/a.md was not deleted"));
+        let o = serde_json::to_value(Opened {
+            root_id: 3,
+            name: "x".into(),
+        })
+        .unwrap();
+        assert_eq!(o, serde_json::json!({"rootId": 3, "name": "x"}));
+    }
+}

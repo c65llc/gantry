@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The host inside the desktop app's window (web/desktop): each read and
+// write is a Rust command (tauri-messages.ts), on a root the user opened
+// with the folder dialog or from the recent checkouts, named by its id.
+// Core runs here in the page, in the PWA's own worker; the host keeps the
+// results of the core.edit and core.capture calls it made from its own
+// read of the project, and writes only a change equal to one of them, as
+// the VS Code panel does (web/vscode/src/panel.ts). Rust re-checks the
+// deletion and partial-head rules and confines every path to the root.
+//
+// Loaded only in the desktop app (store.ts imports it dynamically), so the
+// PWA does not carry @tauri-apps/api.
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore, Head } from "@c65llc/gantry-core";
+
+import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, selectFiles } from "./host.ts";
+import type { Host, Stamp } from "./host.ts";
+import { checkArgs, checkFilesChanged, checkRefusal, checkResult, FILES_CHANGED } from "./tauri-messages.ts";
+import type { Args, Command, GitHead, Opened, RecentCheckout, Results } from "./tauri-messages.ts";
+
+/** The two ends of Tauri the host needs: a command call, and an event to listen to. */
+export interface Bridge {
+  invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>;
+  listen(event: string, handler: (e: { payload: unknown }) => void): Promise<() => void>;
+}
+
+/** tauriBridge is Tauri's own invoke and listen. */
+export function tauriBridge(): Bridge {
+  return {
+    invoke: (cmd, args) => invoke(cmd, args),
+    listen: (event, handler) => listen(event, handler),
+  };
+}
+
+/** The part of core the host calls itself: scope to read, edit and capture to make what it may write. */
+export type HostCore = Pick<GantryCore, "scope" | "edit" | "capture">;
+
+/** How many of core's results a host keeps, the newest, for a write to match: the panel's MAX_EDITS. */
+export const MAX_RESULTS = 8;
+
+/** A write that is not, exactly, a change core worked out from the host's read. */
+export class WriteRefusedError extends Error {
+  override name = "WriteRefusedError";
+  constructor() {
+    super("The write is not a change Gantry's core worked out from the project as read, so nothing was written. Reload, then try again.");
+  }
+}
+
+/** A command the desktop app refused, under the name of Rust's own refusal. */
+export class DesktopError extends Error {
+  override name = "DesktopError";
+  constructor(name: string, message: string) {
+    super(message);
+    this.name = name;
+  }
+}
+
+/**
+ * call sends one command, its arguments checked first, and gives its
+ * answer, checked against what was asked. A refusal rejects with a
+ * DesktopError named as Rust named it.
+ */
+export async function call<C extends Command>(bridge: Bridge, cmd: C, args: Args[C]): Promise<Results[C]> {
+  const sent = checkArgs(cmd, args);
+  if (!sent.ok) throw new DesktopError("InvalidArgument", `Gantry did not send ${cmd}: ${sent.error}`);
+  let value: unknown;
+  try {
+    value = await bridge.invoke(cmd, sent.value as Record<string, unknown>);
+  } catch (err) {
+    const r = checkRefusal(err);
+    throw new DesktopError(r.name, r.message);
+  }
+  const got = checkResult(cmd, value);
+  if (!got.ok) throw new DesktopError("InvalidAnswer", `The desktop app's answer was refused: ${got.error}`);
+  return got.value;
+}
+
+/** A change core computed: its text files (null deletes) and its base64 blobs. */
+interface Result {
+  files: Readonly<Record<string, string | null>>;
+  blobs: Readonly<Record<string, string>>;
+}
+
+function sameMap<T>(a: Readonly<Record<string, T>>, b: Readonly<Record<string, T>>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && b[k] === a[k]);
+}
+
+/**
+ * ResultLog is the newest MAX_RESULTS changes core computed for a host. A
+ * write is taken only if it equals one exactly, and each once.
+ */
+class ResultLog {
+  private list: Result[] = [];
+
+  add(r: Result): void {
+    this.list.push({ files: { ...r.files }, blobs: { ...r.blobs } });
+    if (this.list.length > MAX_RESULTS) this.list.shift();
+  }
+
+  clear(): void {
+    this.list = [];
+  }
+
+  find(files: Readonly<Record<string, string | null>>, blobs: Readonly<Record<string, string>>): number {
+    return this.list.findIndex((r) => sameMap(r.files, files) && sameMap(r.blobs, blobs));
+  }
+
+  take(at: number): void {
+    this.list.splice(at, 1);
+  }
+}
+
+const decoder = new TextDecoder();
+
+/** headOf is the first HEAD_BYTES of base64 data as text, as read_head would give it. */
+function headOf(data: string, n = 1024): string {
+  const bin = atob(data.slice(0, Math.ceil(n / 3) * 4));
+  const bytes = Uint8Array.from(bin.slice(0, n), (c) => c.charCodeAt(0));
+  return decoder.decode(bytes);
+}
+
+export interface TauriHostOptions {
+  core: HostCore;
+}
+
+/** TauriHost is a Host whose files the desktop app's Rust side reads and writes, under one opened root. */
+export class TauriHost implements Host {
+  readonly kind = "tauri";
+  readonly name: string;
+  readonly canWrite = true;
+  readonly rootId: number;
+  private readonly bridge: Bridge;
+  private readonly core: HostCore;
+  private content = DEFAULT_CONTENT;
+  private heads = new Set<string>();
+  // The project as the host last read it, with its own writes since laid
+  // over: what core computes from, whatever files the page passes.
+  private view: Files = {};
+  private readonly results = new ResultLog();
+
+  constructor(bridge: Bridge, opened: Opened, options: TauriHostOptions) {
+    this.bridge = bridge;
+    this.rootId = opened.rootId;
+    this.name = opened.name;
+    this.core = options.core;
+  }
+
+  private call<C extends Command>(cmd: C, args: Omit<Args[C], "rootId">): Promise<Results[C]> {
+    return call(this.bridge, cmd, { ...args, rootId: this.rootId } as unknown as Args[C]);
+  }
+
+  async readAll(): Promise<Files> {
+    const missing = (path: string) =>
+      path === CONFIG_FILE ? new NoProjectError(this.name) : new DesktopError("NotFoundError", `${path} disappeared while Gantry read the project; reload it.`);
+    const sel = await selectFiles(
+      {
+        list: () => this.call("list", {}),
+        read: async (path) => {
+          const text = await this.call("read_text", { path });
+          if (text === null) throw missing(path);
+          return text;
+        },
+        readHead: async (path, n) => (await this.call("read_head", { path, n })) ?? "",
+      },
+      (files) => this.core.scope(files),
+    );
+    this.content = sel.content;
+    this.heads = new Set(sel.heads);
+    this.view = { ...sel.files };
+    // A fresh read: what core worked out from the old one is stale.
+    this.results.clear();
+    return sel.files;
+  }
+
+  async read(path: string): Promise<string | null> {
+    checkPath(path);
+    return this.call("read_text", { path });
+  }
+
+  async readHead(path: string, n: number): Promise<string | null> {
+    checkPath(path);
+    return this.call("read_head", { path, n });
+  }
+
+  async readBlob(path: string): Promise<Blob | null> {
+    checkPath(path);
+    try {
+      const bytes = await this.call("read_blob", { path });
+      return new Blob([bytes as Uint8Array<ArrayBuffer>]);
+    } catch (err) {
+      if (err instanceof DesktopError && err.name === "NotFoundError") return null;
+      throw err;
+    }
+  }
+
+  async stat(path: string): Promise<Stamp | null> {
+    checkPath(path);
+    return this.call("stat", { path });
+  }
+
+  async listDir(dir: string): Promise<string[]> {
+    checkPath(dir);
+    const prefix = `${dir}/`;
+    return (await this.call("list", {})).filter((p) => p.startsWith(prefix));
+  }
+
+  partial(): ReadonlySet<string> {
+    return this.heads;
+  }
+
+  /** edit is core.edit of ops on the host's own read (files is ignored), kept so its result may be written. */
+  async edit(_files: Files, ops: EditOp[]): Promise<EditResult> {
+    const res = await this.core.edit({ ...this.view }, ops);
+    this.results.add({ files: res.files, blobs: {} });
+    return res;
+  }
+
+  /** gitHead is the root's commit and whether tracked files differ from it, or null without git. */
+  gitHead(): Promise<GitHead | null> {
+    return this.call("git_head", {});
+  }
+
+  /**
+   * capture is core.capture of inputs on the host's own read, stamped with
+   * git's head (none without git: core then warns), kept so its files and
+   * blobs may be written.
+   */
+  async capture(inputs: CaptureInput[], options: CaptureOptions): Promise<CaptureResult> {
+    const head: Head = (await this.gitHead()) ?? { commit: "", dirty: false };
+    const res = await this.core.capture({ ...this.view }, inputs, options, head);
+    this.results.add({ files: res.files, blobs: res.blobs });
+    return res;
+  }
+
+  /**
+   * write writes changes (null deletes) and blobs (base64), which must
+   * equal, exactly, a result of edit or capture since the last readAll; it
+   * is then forgotten, so it is written once. A write that fails keeps it,
+   * for Save again. checkChanges runs first; Rust checks again.
+   */
+  async write(changes: Record<string, string | null>, blobs: Record<string, string> = {}): Promise<void> {
+    if (Object.keys(changes).length + Object.keys(blobs).length === 0) return;
+    checkChanges(changes, this.content, this.heads);
+    for (const path of Object.keys(blobs)) {
+      checkPath(path);
+      if (this.heads.has(path)) throw new PartialWriteError(path);
+    }
+    const at = this.results.find(changes, blobs);
+    if (at < 0) throw new WriteRefusedError();
+    await this.call("write", { content: this.content, changes, blobs });
+    this.results.take(at);
+    const view = { ...this.view, ...changes };
+    for (const [path, data] of Object.entries(blobs)) {
+      view[path] = headOf(data);
+      this.heads.add(path);
+    }
+    this.view = Object.fromEntries(Object.entries(view).filter((e): e is [string, string] => e[1] !== null));
+  }
+
+  /** refresh asks Rust for files-changed, which runs the app's check of the files on disk. */
+  async refresh(): Promise<void> {
+    await this.call("refresh", {});
+  }
+
+  /** onFilesChanged calls handle on each files-changed event for this root; it gives the way to stop. */
+  onFilesChanged(handle: () => void, warn: (message: string) => void = console.warn): Promise<() => void> {
+    return this.bridge.listen(FILES_CHANGED, (e) => {
+      const got = checkFilesChanged(e.payload);
+      if (!got.ok) {
+        warn(`Gantry ignored an event from the desktop app: ${got.error}`);
+        return;
+      }
+      if (got.value.rootId === this.rootId) handle();
+    });
+  }
+}
+
+/** The part of the app's state the external-change path drives. */
+export interface Followed {
+  host: { readonly value: Host | null };
+  notices: { value: string | null };
+  checkDisk(): Promise<boolean>;
+}
+
+/**
+ * followChanges runs state's check of the files on disk (checkDisk: the
+ * stamp check, and "Reloaded: changed on disk" when one moved) on each
+ * files-changed event for host, while host is the project open. It gives
+ * the way to stop.
+ */
+export function followChanges(host: TauriHost, state: Followed, warn?: (message: string) => void): Promise<() => void> {
+  return host.onFilesChanged(() => {
+    if (state.host.value !== host) return;
+    // checkDisk turns its own failures into a notice; it never rejects.
+    void state.checkDisk();
+  }, warn);
+}
+
+/** openDialog asks the user for a folder (the native dialog) and gives its host, or null when they cancel. */
+export async function openDialog(bridge: Bridge, options: TauriHostOptions): Promise<TauriHost | null> {
+  const opened = await call(bridge, "open_dialog", {});
+  return opened === null ? null : new TauriHost(bridge, opened, options);
+}
+
+/** openRecentCheckout reopens a recent checkout by the path recentCheckouts gave. */
+export async function openRecentCheckout(bridge: Bridge, path: string, options: TauriHostOptions): Promise<TauriHost> {
+  return new TauriHost(bridge, await call(bridge, "open_recent", { path }), options);
+}
+
+/** recentCheckouts is the recent checkouts, newest first. */
+export function recentCheckouts(bridge: Bridge): Promise<RecentCheckout[]> {
+  return call(bridge, "recents", {});
+}

@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The calls between the page and the desktop app's Rust side
+// (web/desktop/src-tauri/src/main.rs), and the guards each crosses: the
+// arguments the page sends, checked before invoke, so a bad path is
+// refused here as well as in Rust; each command's answer, checked against
+// what was asked; a refusal's name and message; and the files-changed
+// event. Every file is named by root_id (rootId here: Tauri maps the
+// case) and a project-relative slash path. The page never sends an
+// absolute path, but to reopen a recent checkout by the path Rust itself
+// listed (openRecent).
+
+import { checkPath, HEAD_BYTES } from "./host.ts";
+
+/** inTauri reports whether the page runs in the desktop app's window. */
+export function inTauri(win: object = globalThis): boolean {
+  return "__TAURI_INTERNALS__" in win;
+}
+
+/** The event the page checks the files on disk on (state.checkDisk). */
+export const FILES_CHANGED = "files-changed";
+
+/** The most bytes read_head may ask for: Rust's MAX_HEAD_BYTES. */
+export const MAX_HEAD_BYTES = 64 * HEAD_BYTES;
+
+/** A folder Rust opened: the id the page names it by, and its name. */
+export interface Opened {
+  rootId: number;
+  name: string;
+}
+
+/** One recent checkout, newest first: its path (Rust's own), its folder name, and when it was opened (ms). */
+export interface RecentCheckout {
+  path: string;
+  name: string;
+  openedAt: number;
+}
+
+/** The commit HEAD names and whether tracked files differ from it. */
+export interface GitHead {
+  commit: string;
+  dirty: boolean;
+}
+
+export interface StampValue {
+  mtime: number;
+  size: number;
+}
+
+/** Each command's arguments, as the page sends them. */
+export interface Args {
+  open_dialog: Record<string, never>;
+  open_recent: { path: string };
+  recents: Record<string, never>;
+  list: { rootId: number };
+  read_text: { rootId: number; path: string };
+  read_head: { rootId: number; path: string; n: number };
+  read_blob: { rootId: number; path: string };
+  stat: { rootId: number; path: string };
+  /** changes: text, or null to delete; blobs: base64 bytes. content is the content directory, which Rust's deletion rule needs. */
+  write: { rootId: number; content: string; changes: Record<string, string | null>; blobs: Record<string, string> };
+  git_head: { rootId: number };
+  refresh: { rootId: number };
+}
+
+/** What each command answers. */
+export interface Results {
+  open_dialog: Opened | null;
+  open_recent: Opened;
+  recents: RecentCheckout[];
+  list: string[];
+  read_text: string | null;
+  read_head: string | null;
+  read_blob: Uint8Array;
+  stat: StampValue | null;
+  write: string[];
+  git_head: GitHead | null;
+  refresh: null;
+}
+
+export type Command = keyof Args;
+
+export const COMMANDS: readonly Command[] = [
+  "open_dialog",
+  "open_recent",
+  "recents",
+  "list",
+  "read_text",
+  "read_head",
+  "read_blob",
+  "stat",
+  "write",
+  "git_head",
+  "refresh",
+];
+
+/** A refusal from Rust: its error's name and its sentence. */
+export interface Refusal {
+  name: string;
+  message: string;
+}
+
+/** A guard's verdict: the value, typed, or why it was refused. */
+export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
+
+const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v) && !ArrayBuffer.isView(v) && !(v instanceof ArrayBuffer);
+}
+
+function isRootId(v: unknown): v is number {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 0xffff_ffff;
+}
+
+/** isPath reports whether v is a clean project-relative slash path (host.ts's checkPath). */
+export function isPath(v: unknown): v is string {
+  if (typeof v !== "string") return false;
+  try {
+    checkPath(v);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** keysAre reports whether v has exactly the keys named. */
+function keysAre(v: Record<string, unknown>, keys: string[]): boolean {
+  const have = Object.keys(v);
+  return have.length === keys.length && keys.every((k) => Object.hasOwn(v, k));
+}
+
+function checkWriteArgs(a: Record<string, unknown>): string | undefined {
+  const content = a["content"];
+  if (!(content === "." || isPath(content))) return `content ${JSON.stringify(content)} is not a folder inside the project`;
+  const changes = a["changes"];
+  const blobs = a["blobs"];
+  if (!isObject(changes) || !isObject(blobs)) return "a write carries changes and blobs";
+  if (Object.keys(changes).length + Object.keys(blobs).length === 0) return "a write changes at least one file";
+  for (const [path, text] of Object.entries(changes)) {
+    if (!isPath(path)) return `${JSON.stringify(path)} is not a path inside the project`;
+    if (!(typeof text === "string" || text === null)) return `${path}: a change is text, or null to delete`;
+  }
+  for (const [path, data] of Object.entries(blobs)) {
+    if (!isPath(path)) return `${JSON.stringify(path)} is not a path inside the project`;
+    if (Object.hasOwn(changes, path)) return `${path} is both a change and a blob`;
+    if (typeof data !== "string" || !BASE64.test(data)) return `${path}: a blob is base64`;
+  }
+  return undefined;
+}
+
+/** checkArgs checks a command's arguments before the page sends them. */
+export function checkArgs<C extends Command>(cmd: C, args: unknown): Checked<Args[C]> {
+  if (!(COMMANDS as readonly unknown[]).includes(cmd)) return refuse(`no command ${JSON.stringify(cmd)}`);
+  if (!isObject(args)) return refuse(`${cmd} takes an object of arguments`);
+  const a = args;
+  const shape = (keys: string[], bad?: string): Checked<Args[C]> => {
+    if (!keysAre(a, keys)) return refuse(`${cmd} takes ${keys.length === 0 ? "no arguments" : keys.join(", ")}`);
+    if (keys.includes("rootId") && !isRootId(a["rootId"])) return refuse(`${cmd}: rootId is not a root's id`);
+    if (keys.includes("path") && cmd !== "open_recent" && !isPath(a["path"])) {
+      return refuse(`${cmd}: ${JSON.stringify(a["path"])} is not a path inside the project`);
+    }
+    return bad === undefined ? { ok: true, value: a as Args[C] } : refuse(`${cmd}: ${bad}`);
+  };
+  switch (cmd) {
+    case "open_dialog":
+    case "recents":
+      return shape([]);
+    case "open_recent":
+      return shape(["path"], typeof a["path"] === "string" && a["path"] !== "" ? undefined : "path is a recent checkout's path");
+    case "list":
+    case "git_head":
+    case "refresh":
+      return shape(["rootId"]);
+    case "read_text":
+    case "read_blob":
+    case "stat":
+      return shape(["rootId", "path"]);
+    case "read_head": {
+      const n = a["n"];
+      const good = typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= MAX_HEAD_BYTES;
+      return shape(["rootId", "path", "n"], good ? undefined : `n is not 0 to ${MAX_HEAD_BYTES}`);
+    }
+    case "write":
+      return shape(["rootId", "content", "changes", "blobs"], checkWriteArgs(a));
+  }
+  return refuse(`no command ${JSON.stringify(cmd)}`);
+}
+
+function isOpened(v: unknown): v is Opened {
+  return isObject(v) && isRootId(v["rootId"]) && typeof v["name"] === "string";
+}
+
+function isRecent(v: unknown): v is RecentCheckout {
+  return isObject(v) && typeof v["path"] === "string" && v["path"] !== "" && typeof v["name"] === "string" && typeof v["openedAt"] === "number";
+}
+
+/**
+ * checkResult checks a command's answer against what it was asked for,
+ * so a listing is paths inside the project, a stat is a stamp, and
+ * read_blob's bytes are bytes. read_blob's ArrayBuffer is given as a
+ * Uint8Array.
+ */
+export function checkResult<C extends Command>(cmd: C, value: unknown): Checked<Results[C]> {
+  const ok = (good: boolean, what: string, v: unknown = value): Checked<Results[C]> =>
+    good ? { ok: true, value: v as Results[C] } : refuse(`${cmd} did not answer ${what}`);
+  switch (cmd) {
+    case "open_dialog":
+      return ok(value === null || isOpened(value), "a folder or nothing");
+    case "open_recent":
+      return ok(isOpened(value), "a folder");
+    case "recents":
+      return ok(Array.isArray(value) && value.every(isRecent), "the recent checkouts");
+    case "list":
+    case "write":
+      return ok(Array.isArray(value) && value.every(isPath), "paths inside the project");
+    case "read_text":
+    case "read_head":
+      return ok(value === null || typeof value === "string", "text");
+    case "read_blob":
+      if (value instanceof ArrayBuffer) return ok(true, "bytes", new Uint8Array(value));
+      return ok(value instanceof Uint8Array, "bytes");
+    case "stat":
+      return ok(
+        value === null ||
+          (isObject(value) && typeof value["mtime"] === "number" && Number.isFinite(value["mtime"]) && typeof value["size"] === "number" && Number.isSafeInteger(value["size"]) && value["size"] >= 0),
+        "a stamp",
+      );
+    case "git_head":
+      return ok(
+        value === null || (isObject(value) && typeof value["commit"] === "string" && /^[0-9a-f]{4,64}$/.test(value["commit"]) && typeof value["dirty"] === "boolean"),
+        "a commit",
+      );
+    case "refresh":
+      return ok(value === null || value === undefined, "nothing", null);
+  }
+  return refuse(`no command ${JSON.stringify(cmd)}`);
+}
+
+/** checkRefusal reads what a command rejected with; anything not a refusal is described, never trusted as one. */
+export function checkRefusal(err: unknown): Refusal {
+  if (isObject(err) && typeof err["name"] === "string" && /^[A-Za-z]{1,64}$/.test(err["name"]) && typeof err["message"] === "string") {
+    return { name: err["name"], message: err["message"] };
+  }
+  return { name: "TauriError", message: typeof err === "string" ? err : `the desktop app failed (${String(err)})` };
+}
+
+/** checkFilesChanged reads the files-changed event's payload: the root that changed. */
+export function checkFilesChanged(payload: unknown): Checked<{ rootId: number }> {
+  return isObject(payload) && keysAre(payload, ["rootId"]) && isRootId(payload["rootId"])
+    ? { ok: true, value: { rootId: payload["rootId"] } }
+    : refuse("files-changed names a root");
+}

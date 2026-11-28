@@ -467,8 +467,11 @@ export function createState(core: StateCore) {
    */
   async function edit(ops: EditOp[]): Promise<{ outcome: EditOutcome; created: string[] }> {
     let created: string[] = [];
+    // A host that writes only what core made for it (Host.edit) runs the edit itself.
+    const h = host.value;
+    const run = (f: Files) => (h?.edit ? h.edit(f, ops) : core.edit(f, ops));
     const outcome = await change(async (f) => {
-      const res = await core.edit(f, ops);
+      const res = await run(f);
       created = res.created;
       return res.files;
     }, ops);

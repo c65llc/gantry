@@ -32,7 +32,8 @@ const built = existsSync(manifestPath);
 const SHELL_GZIP_LIMIT = 250_000;
 
 /** Every dynamic import the app makes, by source path (a library by package name). */
-const EXPECTED_LAZY_ENTRIES = ["src/e2e-hook.ts", "src/example.ts", "workbox-window"];
+// src/host/tauri.ts loads only in the desktop app (store.ts), and carries @tauri-apps/api.
+const EXPECTED_LAZY_ENTRIES = ["src/e2e-hook.ts", "src/example.ts", "src/host/tauri.ts", "workbox-window"];
 
 interface ManifestChunk {
   file: string;

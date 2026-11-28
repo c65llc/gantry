@@ -9,8 +9,10 @@
 # tested against gantry.wasm and the CLI. The vscode job is
 # `make vscode-test`: the extension's integration tests in VS Code 1.105.0,
 # under xvfb-run for a display, then `make vscode-package` and
-# scripts/check-vsix.sh: the .vsix the release attaches. Actions are pinned
-# to a full commit SHA.
+# scripts/check-vsix.sh: the .vsix the release attaches. The desktop job is
+# `make desktop-test` (cargo test of web/desktop's Rust and the tauri
+# host's Vitest) and a cargo build of the app, on all three platforms.
+# Actions are pinned to a full commit SHA.
 # `CI Gate` is the one job to mark as a required status check: it passes only
 # when every other job passed, so adding a matrix entry never means editing
 # the ruleset.
@@ -161,19 +163,69 @@ jobs:
           path: web/vscode/test-results/*/logs/
           retention-days: 14
 
+  # The desktop app's Rust on each platform, with the runner's own rustup
+  # (no toolchain action to pin) set to the toolchain the app is built with.
+  # Linux needs WebKitGTK and friends for Tauri. The cargo registry and the
+  # target dir are cached by Cargo.lock.
+  desktop:
+    name: desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+      - name: Enable corepack
+        run: corepack enable
+      - name: Install Tauri's Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Rust 1.99.0
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup default 1.99.0
+      - name: Cache cargo's registry and the target dir
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            web/desktop/src-tauri/target/
+          key: desktop-${{ runner.os }}-rust-1.99.0-${{ hashFiles('web/desktop/src-tauri/Cargo.lock') }}
+      - name: Test (cargo test and the tauri host's Vitest)
+        run: make desktop-test
+      - name: Build the app
+        run: cargo build --locked --manifest-path web/desktop/src-tauri/Cargo.toml
+
   # The ONLY job to list as a required status check: it passes only when
   # every other job passed. It gives the ruleset one stable check name across
   # matrix changes.
   ci-gate:
     name: CI Gate
-    needs: [test, lint, web, vscode]
+    needs: [test, lint, web, vscode, desktop]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
         env:
-          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }} ${{ needs.vscode.result }}
+          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }} ${{ needs.vscode.result }} ${{ needs.desktop.result }}
         run: |
           set -euo pipefail
           echo "Job results: $LANE_RESULTS"

@@ -19,8 +19,11 @@ startPwa();
 // checks before each save). checkDisk turns its own failures into a
 // notice; anything else that escapes is shown too, never dropped as an
 // unhandled rejection.
+// In the desktop app the host is asked instead (Host.refresh), and its
+// files-changed event runs the same check, as the folder watcher will.
 addEventListener("focus", () => {
-  app.checkDisk().catch((err: unknown) => {
+  const host = app.host.value;
+  (host?.refresh ? host.refresh().then(() => undefined) : app.checkDisk()).catch((err: unknown) => {
     app.notices.value = checkFailedNotice(err);
   });
 });
