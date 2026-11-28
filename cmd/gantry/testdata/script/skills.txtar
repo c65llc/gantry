@@ -2,7 +2,9 @@
 # and edits nothing; install writes each agent's shape, is idempotent, and
 # never overwrites an edited file.
 exec gantry skills list
-stdout '^gantry  Use before changing or reviewing any UI'
+stdout '^gantry +Use before changing or reviewing any UI'
+stdout '^gantry-file +Use when a screenshot or report disagrees with a ruling'
+stdout '^gantry-adopt +Use when bringing an existing ledger into Gantry'
 
 exec gantry skills hooks pre-commit
 stdout 'gantry fmt --check && gantry lint'
@@ -28,12 +30,14 @@ stdout '\(dry run\)'
 exec gantry skills install --agent claude-code --agent codex
 stdout '^wrote \.claude/skills/gantry/SKILL\.md$'
 stdout '^wrote AGENTS\.md$'
-stdout '^2 written, 0 unchanged, 0 staged$'
+stdout '^7 written, 0 unchanged, 0 staged$'
+exists .claude/skills/gantry-close/SKILL.md
+exists .claude/skills/gantry-adopt/SKILL.md
 exists .gantry/skills.lock.json
 grep '<!-- gantry:skills:start -->' AGENTS.md
 
 exec gantry skills install --agent claude-code --agent codex
-stdout '^0 written, 2 unchanged, 0 staged$'
+stdout '^0 written, 7 unchanged, 0 staged$'
 
 # A file edited by hand is kept; the new version is staged.
 cp mine.md .claude/skills/gantry/SKILL.md

@@ -1,9 +1,9 @@
 # Gantry — design
 
-- **Status:** v1 design; steps 1 to 3 (core, CLI, lint, Action; the public core; evidence) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
+- **Status:** v1 design; steps 1 to 4 (core, CLI, lint, Action; the public core; evidence; skills, hooks and MCP) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
 - **Family:** [Starboard](https://github.com/c65llc/starboard) (screens and flows) · [Airframe](https://github.com/c65llc/airframe) (design systems) · **Gantry** (decisions, defects, evidence)
 
-Where this document describes something not yet built, it says so: §6.8 (the core, wasm and editing surfaces) and §6.9 (skills and MCP) are design for later plans, and §7 orders them.
+Where this document describes something not yet built, it says so: the editing surfaces of §6.8 (the PWA, the VS Code extension and the desktop app) are design for later plans, and §7 orders them.
 
 ---
 
@@ -392,7 +392,7 @@ An owe on the command line is `assertion:<kind>:<platform>:<symbol>`, `primer:<p
 
 `doctor` finds the project root by walking up from `--dir` to the nearest `gantry.yaml`, so a Gantry project can live in a subdirectory of a monorepo. It accepts the `.gitattributes` line in the project root, or in the work-tree root with the path prefixed by the project's subdirectory (gitattributes patterns are relative to the file they sit in).
 
-Roadmap: `gantry skills install|list|hooks`, `gantry hook claude-code` and `gantry mcp` (§6.9), and `gantry migrate` for the first format change.
+Built in step 4 (§6.9): `gantry skills install|list|hooks|mcp`, `gantry hook claude-code` and `gantry mcp [--read-only]`. Roadmap: `gantry migrate` for the first format change.
 
 ### 6.8 Surfaces
 
@@ -439,9 +439,9 @@ The VS Code extension and the Tauri desktop app join the `web/` pnpm workspace a
 - commands: New defect, Amend ruling, Close defect, Add evidence;
 - a webview reusing the PWA's Ruling and Pass views.
 
-### 6.9 AI: skills and MCP (roadmap)
+### 6.9 AI: skills and MCP
 
-Not built in plan 1. The CLI's JSON output (`lint --json`, `show --json`, `query --json`, `explain`) is what agents use today.
+Built in step 4: six skills embedded in the binary, `gantry skills install|list|hooks|mcp`, the Claude Code hook `gantry hook claude-code`, and the MCP server `gantry mcp [--read-only]`. The guide is `docs/guides/agents.md` and the tool reference `docs/reference/mcp.md`.
 
 **Skills.** Installed by `gantry skills install`, using Starboard's mechanism: agent detection, a lock file with a SHA-256 per file, staging of user-edited files under `.gantry/pending/`, and `hooks` printing config without editing it.
 
@@ -481,7 +481,7 @@ Writes go through `edit` → `fmt` and return the lint result for the touched re
 1. **Plan 1, built:** core, CLI, records, references, the schema/refs/assertions/owes/history rules, baseline, `fmt`, `generate`, the gate protocol and `sweep`, `doctor`, the two profiles and examples, the Action and GoReleaser releases.
 2. **The public core:** `core/` and the wasm build (`cmd/gantry-wasm`, `web/core`), with CLI parity tests showing `core.Lint` and `gantry lint` agree. Every later surface sits on it.
 3. **Evidence, built:** the manifest, LFS-tracked blobs, pointer-aware lint, `evidence add|pull|verify|ls`, and evidence in `core.Model`.
-4. **Skills, hooks and MCP**, over `core`.
+4. **Skills, hooks and MCP, built:** the six skills, `gantry skills install|list|hooks|mcp`, `gantry hook claude-code` and `gantry mcp`, over `core`.
 5. **The PWA** (`web/app`), with the evidence views from the start.
 6. **The VS Code extension.**
 7. **The Tauri desktop app.**

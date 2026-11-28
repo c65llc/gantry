@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -120,7 +121,8 @@ func TestSkillsInstall(t *testing.T) {
 	code, out, errOut = run("--dir", filepath.Join(dir, "sub"), "skills", "install")
 	assert.Equal(t, 0, code, errOut)
 	assert.Contains(t, out, "wrote .claude/skills/gantry/SKILL.md\n")
-	assert.Contains(t, out, "2 written, 0 unchanged, 0 staged\n")
+	n := len(skillsfs.All()) // one file per skill for Claude Code, one section for Codex
+	assert.Contains(t, out, fmt.Sprintf("%d written, 0 unchanged, 0 staged\n", n+1))
 	assert.Empty(t, errOut)
 	assert.FileExists(t, filepath.Join(dir, ".gantry", "skills.lock.json"))
 	assert.True(t, strings.HasPrefix(read(t, dir, "AGENTS.md"), "# Mine\n\n"+skills.StartMarker))
@@ -130,7 +132,7 @@ func TestSkillsInstall(t *testing.T) {
 	code, out, errOut = run("--dir", dir, "skills", "install", "--agent", "claude-code")
 	assert.Equal(t, 0, code)
 	assert.Contains(t, out, "staged .claude/skills/gantry/SKILL.md as .gantry/pending/.claude/skills/gantry/SKILL.md\n")
-	assert.Contains(t, out, "0 written, 0 unchanged, 1 staged\n")
+	assert.Contains(t, out, fmt.Sprintf("0 written, %d unchanged, 1 staged\n", n-1))
 	assert.Contains(t, errOut, "warning: 1 file was edited or not installed by Gantry")
 	assert.Equal(t, "mine\n", read(t, dir, ".claude/skills/gantry/SKILL.md"))
 
@@ -191,7 +193,7 @@ func TestSkillsInstallReportsDroppedSkills(t *testing.T) {
 	assert.Equal(t, 0, code, errOut)
 	assert.Contains(t, out, "would remove .claude/skills/old/SKILL.md (no longer shipped)\n")
 	assert.Contains(t, out, "no longer shipped: .claude/skills/old-edited/SKILL.md (edited; delete it yourself)\n")
-	assert.Contains(t, out, "1 written, 0 unchanged, 0 staged, 1 removed (dry run)\n")
+	assert.Contains(t, out, fmt.Sprintf("%d written, 0 unchanged, 0 staged, 1 removed (dry run)\n", len(skillsfs.All())))
 	assert.FileExists(t, filepath.Join(dir, ".claude", "skills", "old", "SKILL.md"))
 
 	code, out, _ = run("--dir", dir, "skills", "install", "--agent", "claude-code")

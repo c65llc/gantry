@@ -15,7 +15,7 @@ import (
 )
 
 // wantSkills are the skills this release ships, by name.
-var wantSkills = []string{"gantry"}
+var wantSkills = []string{"gantry", "gantry-adopt", "gantry-amend", "gantry-close", "gantry-file", "gantry-pass"}
 
 // sources returns every embedded skill file's stem and raw content.
 func sources(t *testing.T) map[string]string {

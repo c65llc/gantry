@@ -28,8 +28,8 @@ Everything is files in git. There is no server.
 
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
-> Evidence (screenshots in Git LFS) is built; the editing surfaces arrive in
-> later releases.
+> Evidence (screenshots in Git LFS), agent skills and the MCP server are
+> built; the other editing surfaces arrive in later releases.
 
 ## Install
 
@@ -106,6 +106,27 @@ verify` does, and `gantry evidence pull` prints `nothing to pull` when every
 blob is already there. `evidence add` warns when the new blobs are not stored through LFS by the project's own `.gitattributes` (fix it with `git lfs track "docs/design/evidence/blobs/**"` run from the project directory). `evidence pull` passes the blob paths to `git lfs pull --include`, so a content directory whose path contains `,`, `*`, `?` or `[` is unsupported by it. `evidence add` refuses a symlink that points outside
 the directory it sits in.
 
+## Agents
+
+Coding agents can read and edit the records through six skills (`gantry`,
+`gantry-file`, `gantry-close`, `gantry-pass`, `gantry-amend` and
+`gantry-adopt`) that ship inside the binary, and through an MCP server.
+
+```bash
+gantry skills install           # the skills, for every agent the project already uses
+gantry skills hooks claude-code # a hook that lints each edit (prints it; edits nothing)
+gantry skills mcp claude-code   # MCP client configuration (prints it; edits nothing)
+gantry mcp --read-only          # the server: reads only, for CI and unattended agents
+```
+
+The server's tools read a ruling's rule for one platform with its primer
+lines and open defects (`gantry_ruling_for_platform`), show a screenshot to the
+model (`gantry_evidence_get`), and file a defect, close one, amend a ruling
+and record a screenshot (previewed first, refused when the record changed
+since it was read). Everything an agent reads from the records is fenced as
+untrusted data. See [Working with coding agents](docs/guides/agents.md) and
+the [MCP reference](docs/reference/mcp.md).
+
 ## In CI
 
 The recommended pull-request job:
@@ -170,6 +191,10 @@ arguments and result, and the bridge underneath.
   GitHub Action.
 - [`docs/reference/core.md`](docs/reference/core.md): the core from
   JavaScript, `@c65llc/gantry-core` and `gantry.wasm`.
+- [`docs/guides/agents.md`](docs/guides/agents.md): skills, hooks and the MCP
+  server for coding agents.
+- [`docs/reference/mcp.md`](docs/reference/mcp.md): every MCP tool, its
+  arguments and its result.
 - [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md):
   the design.
 - [`docs/releasing.md`](docs/releasing.md): how a release is cut.

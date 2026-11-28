@@ -135,7 +135,7 @@ func TestRenderClaudeCodeIsTheSourceFile(t *testing.T) {
 		src, err := fs.ReadFile(skillsfs.FS, s.Name+".md")
 		require.NoError(t, err)
 		assert.Equal(t, string(src), Render(ClaudeCode, s), s.Name)
-		assert.True(t, strings.HasPrefix(Render(Cursor, s), "---\ndescription: "+s.Description+"\n---\n\n"))
+		assert.True(t, strings.HasPrefix(Render(Cursor, s), "---\ndescription: "+yamlScalar(s.Description)+"\n---\n\n"))
 		assert.True(t, strings.HasSuffix(Render(Copilot, s), s.Body))
 	}
 }
@@ -789,4 +789,17 @@ func TestInstallIgnoresLockEntriesThatAreNotSkills(t *testing.T) {
 	assert.Empty(t, res.Removed)
 	assert.Empty(t, res.Retired)
 	assert.Contains(t, m, ".cursor/commands/My_Notes.md")
+}
+
+// TestGuideDetectionTable pins the guide's detection table to detectors.
+func TestGuideDetectionTable(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "guides", "agents.md"))
+	require.NoError(t, err)
+	for _, a := range Agents {
+		found := make([]string, len(detectors[a]))
+		for i, d := range detectors[a] {
+			found[i] = "`" + d + "`"
+		}
+		assert.Contains(t, string(data), "\n| "+strings.Join(found, " or ")+" | `"+string(a)+"` |", a)
+	}
 }

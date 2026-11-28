@@ -5,11 +5,15 @@ package skills
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	skillsfs "github.com/c65llc/gantry/skills"
 )
 
 func TestHooksClaudeCodeIsValidJSON(t *testing.T) {
@@ -79,4 +83,24 @@ func TestHookNoteNamesWhereItGoes(t *testing.T) {
 		assert.NotContains(t, note, "\n", "one line")
 	}
 	assert.Len(t, HookNames, len(want))
+}
+
+// TestGuideShowsTheRealHooks: the guide quotes the hooks' output, so it
+// cannot drift from what the command prints.
+func TestGuideShowsTheRealHooks(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "guides", "agents.md"))
+	require.NoError(t, err)
+	guide := string(data)
+	for _, name := range []string{"claude-code", "codex"} {
+		out, err := Hooks(name)
+		require.NoError(t, err)
+		assert.Contains(t, guide, out, name)
+	}
+	assert.Contains(t, guide, "\ngantry fmt --check && gantry lint\n")
+	for _, a := range Agents {
+		assert.Contains(t, guide, "`"+string(a)+"`", a)
+	}
+	for _, s := range skillsfs.All() {
+		assert.Contains(t, guide, "| `"+s.Name+"` |", s.Name)
+	}
 }
