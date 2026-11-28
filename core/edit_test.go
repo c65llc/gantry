@@ -6,6 +6,7 @@ package core_test
 import (
 	"maps"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,9 +68,9 @@ func TestEditUnknownRuling(t *testing.T) {
 func TestEditBadGrammar(t *testing.T) {
 	f := minimalFiles(t)
 	for name, op := range map[string]EditOp{
-		"replaces":  {Op: "amend", Ruling: "safe-area", Summary: "s", Replaces: "bogus"},
-		"assertion": {Op: "amend", Ruling: "safe-area", Summary: "s", Replaces: "none", Assertions: []string{"bogus"}},
-		"change":    {Op: "amend", Ruling: "safe-area", Summary: "s", Replaces: "none", Change: "bogus"},
+		"replaces":  {Op: "amend", Ruling: "safe-area", Summary: "s", Date: "2026-11-27", Replaces: "bogus"},
+		"assertion": {Op: "amend", Ruling: "safe-area", Summary: "s", Date: "2026-11-27", Replaces: "none", Assertions: []string{"bogus"}},
+		"change":    {Op: "amend", Ruling: "safe-area", Summary: "s", Date: "2026-11-27", Replaces: "none", Change: "bogus"},
 		"owe":       {Op: "close", Defect: "D-0001", Owes: []string{"bogus"}},
 		"ruling":    {Op: "new-ruling", ID: "tabs"},
 	} {
@@ -127,4 +128,54 @@ func TestEditReportsTouchedFindings(t *testing.T) {
 		rules = append(rules, d.Rule)
 	}
 	assert.Contains(t, rules, "defect-closed-owing")
+}
+
+// withContent is examples/minimal with its content directory moved to dir.
+func withContent(t *testing.T, dir string) Files {
+	t.Helper()
+	f := noDefects(t)
+	f["gantry.yaml"] = strings.Replace(f["gantry.yaml"], "content: docs/design", "content: "+dir, 1)
+	return f
+}
+
+func TestEditRefusesPathsOutsideTheProject(t *testing.T) {
+	ops := map[string]EditOp{
+		"new-ruling": {Op: "new-ruling", ID: "scroll", Noun: "Scroll"},
+		"new-defect": {Op: "new-defect", Title: "Bar clips", Class: "unseen", Severity: "polish", Platforms: []string{"ios"}},
+		"new-pass":   {Op: "new-pass", Slug: "first", Title: "First", Date: "2026-11-27"},
+	}
+	for _, dir := range []string{"../out", "/abs", "a/../../x"} {
+		for name, op := range ops {
+			t.Run(dir+"/"+name, func(t *testing.T) {
+				res, err := Edit(withContent(t, dir), []EditOp{op})
+				require.ErrorIs(t, err, ErrInvalidPath)
+				assert.Contains(t, err.Error(), "op 0 ("+name+")")
+				assert.Equal(t, EditResult{}, res)
+			})
+		}
+	}
+}
+
+func TestEditRequiresADate(t *testing.T) {
+	amend := EditOp{Op: "amend", Ruling: "safe-area", Summary: "s", Replaces: "none"}
+	pass := EditOp{Op: "new-pass", Slug: "first", Title: "First"}
+	for _, tc := range []struct {
+		op   EditOp
+		date string
+		want string
+	}{
+		{amend, "", "op 0 (amend): date is required"},
+		{pass, "", "op 0 (new-pass): date is required"},
+		{amend, "27/11/2026", "op 0 (amend): date must be YYYY-MM-DD"},
+		{pass, "2026-11-27T10:00:00Z", "op 0 (new-pass): date must be YYYY-MM-DD"},
+	} {
+		t.Run(tc.op.Op+"/"+tc.date, func(t *testing.T) {
+			op := tc.op
+			op.Date = tc.date
+			res, err := Edit(minimalFiles(t), []EditOp{op})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Equal(t, EditResult{}, res)
+		})
+	}
 }

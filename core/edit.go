@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/records"
@@ -61,7 +62,9 @@ type EditResult struct {
 // before, through the scaffolding `gantry new`, `amend` and `close` use. Any
 // op's error fails the whole call, with a zero result, as
 // "op <i> (<op>): <message>"; an amend or close of a record that does not
-// exist wraps ErrUnknownRecord. Edit changes nothing it was given.
+// exist wraps ErrUnknownRecord, and an op whose file would not be a
+// project-relative path (a content directory outside the project) wraps
+// ErrInvalidPath. new-pass and amend need a Date in YYYY-MM-DD form. Edit changes nothing it was given.
 func Edit(f Files, ops []EditOp) (EditResult, error) {
 	work := maps.Clone(f)
 	changed := map[string]string{}
@@ -70,6 +73,9 @@ func Edit(f Files, ops []EditOp) (EditResult, error) {
 		file, data, id, err := apply(work, op)
 		if err != nil {
 			return EditResult{}, fmt.Errorf("op %d (%s): %w", i, op.Op, err)
+		}
+		if !validName(file) {
+			return EditResult{}, fmt.Errorf("op %d (%s): %w: %q", i, op.Op, ErrInvalidPath, file)
 		}
 		work[file], changed[file] = string(data), string(data)
 		if id != "" {
@@ -109,10 +115,15 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 			Rulings: op.Rulings, Platforms: op.Platforms, Apps: op.Apps, Frames: op.Frames,
 		})
 	case "new-pass":
-		id, file, data, err = scaffold.NewPass(p, op.Slug, op.Title, op.Date)
+		if err = checkDate(op.Date); err == nil {
+			id, file, data, err = scaffold.NewPass(p, op.Slug, op.Title, op.Date)
+		}
 	case "amend":
 		if _, ok := p.Rulings[op.Ruling]; !ok {
 			return "", nil, "", fmt.Errorf("%w: ruling %s", ErrUnknownRecord, op.Ruling)
+		}
+		if err = checkDate(op.Date); err != nil {
+			return "", nil, "", err
 		}
 		var a records.Amendment
 		if a, err = amendment(op); err == nil {
@@ -135,6 +146,18 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 		err = fmt.Errorf("unknown op %q", op.Op)
 	}
 	return file, data, id, err
+}
+
+// checkDate checks the Date a new-pass or amend op carries: the host
+// passes it, since core reads no clock, and it must be a calendar day.
+func checkDate(date string) error {
+	if date == "" {
+		return errors.New("date is required")
+	}
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return errors.New("date must be YYYY-MM-DD")
+	}
+	return nil
 }
 
 // amendment builds the amendment an amend op describes, checking what

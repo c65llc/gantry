@@ -55,8 +55,8 @@ project-relative path to file contents (UTF-8 text).
 
 - A key is a slash path relative to the project root: `gantry.yaml`,
   `docs/design/rulings/safe-area.md`. A key that is absolute, has a `.` or
-  `..` element, a leading or trailing slash, a backslash or a drive colon
-  (`C:x`) is refused: the call fails with
+  `..` element, a leading or trailing slash, a backslash, a colon anywhere
+  (`C:x`, `a/b:stream`) or a NUL byte is refused: the call fails with
   `file name must be a project-relative path written with /`, naming the key.
 - `Files` must hold `gantry.yaml`, or the call fails with
   `no gantry.yaml found`.
@@ -146,8 +146,8 @@ Which of a folder's files the project uses.
   and `infos` lists are these, by severity.
 - A `TallyRow` is
   `{"rung", "rule", "examined", "findings", "baselined"?, "skipped"}`.
-- A `gantry.yaml` that does not parse is a finding (`config-invalid`), not an
-  error.
+- A `gantry.yaml` that does not parse is a finding (`yaml-syntax` or
+  `config-invalid`), not an error.
 
 ### `format(files) → Record<string, string>`
 
@@ -220,7 +220,11 @@ comes back.
   | `amend` | `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `date`, `assertions` |
   | `close` | `defect`, `owes` |
 
-  Core reads no clock, so the host always passes `date`.
+  Core reads no clock, so the host always passes `date`, as `YYYY-MM-DD`:
+  `new-pass` and `amend` fail with `date is required` without one and
+  `date must be YYYY-MM-DD` for any other form. An op whose file would land
+  outside the project (a `content` directory of `../out` or `/abs`) fails
+  with the invalid-path error, naming the file.
 - Result: `{"files": {path: contents}, "created": [id], "diagnostics": [Diagnostic]}`:
   the full new contents of every changed or new file, the IDs the ops
   created in op order, and the lint findings in the changed files. The host

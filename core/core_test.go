@@ -44,7 +44,7 @@ func readDir(t *testing.T, dir string) Files {
 }
 
 func TestFilesRejectsBadPaths(t *testing.T) {
-	for _, key := range []string{"/abs", "a/../b", `a\b`, "C:x", "./a", "a/", ""} {
+	for _, key := range []string{"/abs", "a/../b", `a\b`, "C:x", "a/b:stream", "a/C:x", "a\x00b", "./a", "a/", ""} {
 		t.Run(key, func(t *testing.T) {
 			_, _, _, err := load(Files{key: "x"})
 			require.ErrorIs(t, err, ErrInvalidPath)

@@ -43,7 +43,7 @@ Copy patterns from it, renaming `starboard` to `gantry` and `Starboard` to `Gant
 
 ## Review Focus
 
-1. **A project whose `gantry.yaml` does not parse.** `core.Lint` returns the same `config-invalid` findings as the CLI, with a nil error. `Format` and `Generate` return empty results, not errors. → Task 3, `TestLintUnreadableConfig`.
+1. **A project whose `gantry.yaml` does not parse.** `core.Lint` returns the same findings (`yaml-syntax` or `config-invalid`) as the CLI, with a nil error. `Format` and `Generate` return empty results, not errors. → Task 3, `TestLintUnreadableConfig`.
 2. **A `Files` key a host could plausibly send:** a leading `./`, a trailing slash, backslashes on Windows, a `..` segment. Each invalid one is `ErrInvalidPath` naming the key, and nothing panics. → Task 2, `TestFilesRejectsBadPaths`.
 3. **A host that sends files outside `Scope`'s list** (for example `node_modules/` or evidence blobs). They're ignored, and the result equals linting with only the scoped files. → Task 3, `TestLintIgnoresUnscopedFiles`.
 4. **An Edit op that fails halfway in a batch** (the second of two ops names an unknown defect). The whole batch fails, and no partial file set comes back. → Task 5, `TestEditAtomicOnError`.

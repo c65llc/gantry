@@ -51,13 +51,12 @@ var (
 )
 
 // validName reports whether name is a project-relative slash path: no
-// leading or trailing slash, no "." or ".." element, no backslash and no
-// drive colon.
+// leading or trailing slash, no "." or ".." element, no backslash, no colon
+// anywhere (a drive or an alternate data stream on Windows) and no NUL. It
+// is as strict as osfs on its strictest OS, so a name core accepts can be
+// written on every host.
 func validName(name string) bool {
-	if !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`) {
-		return false
-	}
-	return len(name) < 2 || name[1] != ':'
+	return fs.ValidPath(name) && name != "." && !strings.ContainsAny(name, "\\:\x00")
 }
 
 // load checks f's names and loads it as a project. p is nil when
