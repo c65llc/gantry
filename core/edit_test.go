@@ -100,13 +100,13 @@ func TestEditMatchesCLI(t *testing.T) {
 	date := time.Now().Format("2006-01-02")
 	dir := writeTree(t, f)
 	gantry(t, "--dir", dir, "amend", "safe-area", "--summary", "Tighten", "--replaces", "none",
-		"--change", "none", "--by", "don", "--pass", "001",
+		"--change", "none", "--by", "reviewer", "--pass", "001",
 		"--assertion", "ui-test:ios:TabsUITests.testBarClearsTheHomeIndicator")
 	want := readTree(t, dir)
 
 	res, err := Edit(f, []EditOp{{
 		Op: "amend", Ruling: "safe-area", Summary: "Tighten", Replaces: "none", Change: "none",
-		By: "don", Pass: "001", Date: date,
+		By: "reviewer", Pass: "001", Date: date,
 		Assertions: []string{"ui-test:ios:TabsUITests.testBarClearsTheHomeIndicator"},
 	}})
 	require.NoError(t, err)

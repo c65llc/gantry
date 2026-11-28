@@ -115,7 +115,7 @@ func TestNewRulingMinimalFields(t *testing.T) {
 func TestAmend(t *testing.T) {
 	p := load(t, project.MemFS{"gantry.yaml": []byte(cfgWidth3), "docs/design/rulings/tab-bar.md": []byte(rulingFile)})
 	file, data, err := Amend(p, "tab-bar", records.Amendment{
-		Date: "2026-11-27", Pass: "050", By: "don", Summary: "Tab bar is 49pt", Change: "answer",
+		Date: "2026-11-27", Pass: "050", By: "reviewer", Summary: "Tab bar is 49pt", Change: "answer",
 		Replaces:   records.Replaces{Ruling: "tab-bar", Pass: "049", Section: "geometry"},
 		Assertions: []records.Assertion{{Kind: "ui-test", Ref: "T.testBar", Platform: "ios"}},
 	})
@@ -124,7 +124,7 @@ func TestAmend(t *testing.T) {
 	got := string(data)
 	assert.Contains(t, got, "# keep me\n", "comments survive")
 	assert.True(t, strings.HasSuffix(got, "---\nBody text.\n"), "body untouched")
-	assert.Contains(t, got, "amendments:\n  - date: \"2026-11-27\"\n    pass: \"050\"\n    by: don\n    summary: Tab bar is 49pt\n    change: answer\n    replaces: {ruling: tab-bar, pass: \"049\", section: geometry}\n    assertions:\n      - {kind: ui-test, ref: T.testBar, platform: ios}\n")
+	assert.Contains(t, got, "amendments:\n  - date: \"2026-11-27\"\n    pass: \"050\"\n    by: reviewer\n    summary: Tab bar is 49pt\n    change: answer\n    replaces: {ruling: tab-bar, pass: \"049\", section: geometry}\n    assertions:\n      - {kind: ui-test, ref: T.testBar, platform: ios}\n")
 
 	// A second amendment appends, and `replaces: none` is the scalar.
 	p2 := load(t, project.MemFS{"gantry.yaml": []byte(cfgWidth3), "docs/design/rulings/tab-bar.md": data})
