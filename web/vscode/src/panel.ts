@@ -303,9 +303,12 @@ class Panel {
         // write the same text again: only while each file holds what this
         // write gave it (checkWrite). Had it failed, each would be held to
         // its text before or after (begin).
-        this.edits.landed(lf(req.changes));
+        // Read straight after the save, which may have changed the text
+        // (format on save, trimTrailingWhitespace, insertFinalNewline):
+        // the file is held to that or to the text the write gave it.
         const now: Record<string, string> = {};
         for (const path of Object.keys(req.changes)) now[path] = (await currentText(this.uri(path))) ?? "";
+        this.edits.landed(lf(req.changes), lf(now));
         return now;
       }
       case "core": {

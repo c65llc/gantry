@@ -112,6 +112,17 @@ describe("what the panel writes", () => {
     edits.landed({ [A]: "a2", [B]: "b2" });
     disk.set(B, "made since");
     expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(false);
+    // A save that changed the text (format on save): held to either.
+    edits.landed({ [A]: "a2" }, { [A]: "a2\n" });
+    disk.set(B, "b2");
+    disk.set(A, "a2\n");
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(true);
+    edits.landed({ [A]: "a2" }, { [A]: "a2\n" });
+    disk.set(A, "a2");
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(true);
+    edits.landed({ [A]: "a2" }, { [A]: "a2\n" });
+    disk.set(A, "a2, typed");
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(false);
     // A fresh read forgets every write.
     edits.clear();
     expect(await edits.begin({ [A]: "a3" }, read)).toBe(true);

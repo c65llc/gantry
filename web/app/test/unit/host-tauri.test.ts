@@ -480,6 +480,33 @@ describe("TauriHost writes only what core computed from its own read", () => {
     expect(host.partial().has(`${CONTENT}/evidence/blobs/new0.png`)).toBe(true);
   });
 
+  it("holds a capture whose write failed part way to the manifest's text before or after it", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const options = { platform: "ios", appearance: "light", pass: "", device: "", app: "", label: "", note: "" };
+    const res = await host.capture([{ name: "a.png", data: "iVBORw==" }], options);
+    desk.failAfterFirst = true;
+    await expect(host.write(res.files, res.blobs)).rejects.toMatchObject({ name: "IoError" });
+    expect(desk.text(MANIFEST)).toBe("frames: 1 ios\n");
+    // The user edits the manifest that landed: the retry would write over it, so it is refused.
+    desk.put(MANIFEST, "frames: [the user's]\n");
+    await expect(host.write(res.files, res.blobs)).rejects.toBeInstanceOf(WriteRefusedError);
+    expect(desk.text(MANIFEST)).toBe("frames: [the user's]\n");
+    expect(desk.called("write")).toHaveLength(1);
+  });
+
+  it("retries a capture whose write failed part way when nothing else wrote the manifest", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const options = { platform: "ios", appearance: "light", pass: "", device: "", app: "", label: "", note: "" };
+    const res = await host.capture([{ name: "a.png", data: "iVBORw==" }], options);
+    desk.failAfterFirst = true;
+    await expect(host.write(res.files, res.blobs)).rejects.toMatchObject({ name: "IoError" });
+    await host.write(res.files, res.blobs);
+    expect(desk.text(MANIFEST)).toBe("frames: 1 ios\n");
+    expect(desk.files.has(`${CONTENT}/evidence/blobs/new0.png`)).toBe(true);
+  });
+
   it("captures with no commit when git has none", async () => {
     const log: string[] = [];
     const { desk, host } = await opened(project(), log);

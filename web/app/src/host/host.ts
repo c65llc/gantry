@@ -212,9 +212,16 @@ export class PendingEdits {
     return true;
   }
 
-  /** landed narrows each file of a write that landed to the text it gave it (null: deleted). */
-  landed(texts: Readonly<Record<string, string | null>>): void {
-    for (const [path, text] of Object.entries(texts)) this.allowed[path] = [text];
+  /**
+   * landed narrows each file of a write that landed to the text it gave
+   * it (null: deleted), or, for a file in saved, the text read straight
+   * after the save: a host whose save may change the text (format on
+   * save, a final newline) holds a file to either.
+   */
+  landed(texts: Readonly<Record<string, string | null>>, saved: Readonly<Record<string, string | null>> = {}): void {
+    for (const [path, text] of Object.entries(texts)) {
+      this.allowed[path] = Object.hasOwn(saved, path) && saved[path] !== text ? [text, saved[path] ?? null] : [text];
+    }
   }
 
   /** empty reports whether nothing is pending. */

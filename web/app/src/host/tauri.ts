@@ -312,9 +312,12 @@ export class TauriHost implements Host {
     const whole = Object.keys(blobs).length === 0 && this.edits.matches(changes);
     const at = whole || !this.edits.empty ? -1 : this.results.find(changes, blobs);
     if (!whole && at < 0) throw new WriteRefusedError();
-    if (whole && !(await this.edits.begin(changes, (path) => this.call("read_text", { path })))) throw new WriteRefusedError();
+    // Edits and captures alike are held as possibly landed before the
+    // write (Rust writes file by file), by their text files: a capture's
+    // blobs are new files named by their hash, not read back as text.
+    if (!(await this.edits.begin(changes, (path) => this.call("read_text", { path })))) throw new WriteRefusedError();
     await this.call("write", { changes, blobs });
-    if (whole) this.edits.landed(changes);
+    this.edits.landed(changes);
     if (at >= 0) this.results.take(at);
     const view = { ...this.view, ...changes };
     for (const [path, data] of Object.entries(blobs)) {

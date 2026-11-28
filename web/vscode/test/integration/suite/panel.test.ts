@@ -9,7 +9,7 @@
 // in the test-only messages GANTRY_PANEL_TEST turns on (runTest.ts).
 
 import * as assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -243,24 +243,59 @@ describe("panel", () => {
       assert.equal((await ask({ type: "readAll" })).ok, true);
     });
 
-    it("never writes a failed write's edits over text typed since it", async () => {
+    // The panel's refusal of a write over text written since its own.
+    const CHANGED_SINCE = "a file the panel wrote has changed since, in the editor or on disk, so nothing was written; reload the panel.";
+
+    // A file whose save fails (read-only on disk) takes the write in its
+    // buffer, then the save throws: a write that landed part way.
+    (process.platform === "win32" ? it.skip : it)("never writes a write that landed part way over text typed since it", async () => {
       assert.equal((await ask({ type: "readAll" })).ok, true);
-      const made = await edited("Failed, then typed over");
-      // The write fails (its base is stale) after the extension took it: held as possibly landed.
-      const failed = await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, "stale"])) });
-      assert.equal(failed.ok, false);
-      assert.match(failed.ok ? "" : failed.error, /changed in the editor since the panel read it/);
+      const made = await edited("Landed in the buffer, not saved");
       const doc = await vscode.workspace.openTextDocument(ruling);
+      chmodSync(ruling.fsPath, 0o444);
+      let failed: Awaited<ReturnType<typeof ask>>;
+      try {
+        failed = await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, textOf(p)])) });
+      } finally {
+        chmodSync(ruling.fsPath, 0o644);
+      }
+      assert.equal(failed.ok, false, JSON.stringify(failed));
+      assert.equal(failed.ok ? "" : failed.error, `${RULING} was changed but not saved.`);
+      assert.equal(doc.getText(), made[RULING], "the write did not land in the buffer");
+      // The user types into the buffer the write landed in.
       const typed = new vscode.WorkspaceEdit();
-      typed.insert(ruling, doc.positionAt(doc.getText().length), "\nTyped after the failed write.\n");
+      typed.insert(ruling, doc.positionAt(doc.getText().length), "\nTyped after the write landed.\n");
       assert.ok(await vscode.workspace.applyEdit(typed));
-      assert.ok(await doc.save());
       const mine = doc.getText();
-      const retry = await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, textOf(p)])) });
+      const retry = await ask({ type: "write", changes: made, base: { [RULING]: mine } });
       assert.equal(retry.ok, false);
-      assert.match(retry.ok ? "" : retry.error, /a file the panel wrote has changed since/);
+      assert.equal(retry.ok ? "" : retry.error, CHANGED_SINCE);
       assert.equal(doc.getText(), mine);
-      assert.equal(readFileSync(ruling.fsPath, "utf8"), mine);
+      assert.ok(await doc.save());
+    });
+
+    it("saves again a write whose save changed the text (format on save)", async () => {
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+      const made = await edited("Formatted on save");
+      // A save participant, as a formatter or insertFinalNewline is, adds a line as the file saves.
+      const FORMATTED = "<!-- formatted on save -->\n";
+      const formatter = vscode.workspace.onWillSaveTextDocument((e) => {
+        if (e.document.uri.toString() !== ruling.toString()) return;
+        e.waitUntil(Promise.resolve([vscode.TextEdit.insert(e.document.positionAt(e.document.getText().length), FORMATTED)]));
+      });
+      let wrote: Awaited<ReturnType<typeof ask>>;
+      try {
+        wrote = await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, textOf(p)])) });
+      } finally {
+        formatter.dispose();
+      }
+      assert.equal(wrote.ok, true, JSON.stringify(wrote));
+      const now = (wrote as { value: Record<string, string> }).value;
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), `${made[RULING] ?? ""}${FORMATTED}`, "the save did not change the text");
+      // Not confirmed (the stat after it failed), and no one else wrote it: Save again is taken.
+      const again = await ask({ type: "write", changes: made, base: now });
+      assert.equal(again.ok, true, JSON.stringify(again));
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), made[RULING]);
     });
 
     it("never writes a landed edit again over text typed since", async () => {
@@ -277,7 +312,7 @@ describe("panel", () => {
       const mine = doc.getText();
       const replay = await ask({ type: "write", changes: made, base: { ...(wrote as { value: Record<string, string> }).value, [RULING]: mine } });
       assert.equal(replay.ok, false);
-      assert.match(replay.ok ? "" : replay.error, /a file the panel wrote has changed since/);
+      assert.equal(replay.ok ? "" : replay.error, CHANGED_SINCE);
       assert.equal(doc.getText(), mine);
       assert.equal(readFileSync(ruling.fsPath, "utf8"), mine);
     });
