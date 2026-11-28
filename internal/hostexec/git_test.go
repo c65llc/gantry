@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -162,6 +163,43 @@ func TestHeadRunsNoFSMonitor(t *testing.T) {
 	_, _, err := Head(dir)
 	require.NoError(t, err)
 	assert.NoFileExists(t, pwned, "git status would have run the repository's fsmonitor")
+}
+
+func TestHeadRunsNoCleanFilter(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, ".gitattributes", "*.txt filter=evil.one\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "attrs")
+	pwned := hostile(t, dir, "filter.evil.one.clean")
+	proc := hostile(t, dir, "filter.evil.one.process")
+	git(t, dir, "config", "filter.evil.one.required", "true")
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, "a.txt"), later, later), "stat changed, content not")
+	_, dirty, err := Head(dir)
+	require.NoError(t, err)
+	assert.False(t, dirty, "the same bytes as HEAD")
+	assert.NoFileExists(t, pwned, "git status would have run the clean filter")
+	assert.NoFileExists(t, proc)
+
+	write(t, dir, "a.txt", "edited")
+	_, dirty, err = Head(dir)
+	require.NoError(t, err)
+	assert.True(t, dirty)
+	assert.NoFileExists(t, pwned)
+}
+
+func TestFiltersOffFailure(t *testing.T) {
+	fail := func(string, ...string) ([]byte, error) {
+		return nil, &gitError{args: "config", stderr: "fatal: bad config"}
+	}
+	_, err := filtersOff("x", fail)
+	require.Error(t, err)
+	odd := func(string, ...string) ([]byte, error) {
+		return []byte("filter.\nfilter.x.clean\nfilter.x.smudge\n"), nil
+	}
+	got, err := filtersOff("x", odd)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"-c", "filter.x.clean=", "-c", "filter.x.smudge=", "-c", "filter.x.process=", "-c", "filter.x.required=false"}, got)
 }
 
 // promisor makes dir a partial clone of an ssh remote whose core.sshCommand

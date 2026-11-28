@@ -175,11 +175,48 @@ func head(dir string, run gitRunner) (sha string, dirty bool, err error) {
 		return "", false, err
 	}
 	sha = strings.TrimSpace(string(out))
-	status, err := run(dir, "status", "--porcelain", "--untracked-files=no")
+	// status hashes a file whose stat changed through its clean filter, a
+	// command the checkout's config names: every driver is emptied first.
+	off, err := filtersOff(dir, run)
+	if err != nil {
+		return "", false, err
+	}
+	status, err := run(dir, append(off, "status", "--porcelain", "--untracked-files=no")...)
 	if err != nil {
 		return "", false, err
 	}
 	return sha, len(bytes.TrimSpace(status)) > 0, nil
+}
+
+// filtersOff is the -c options that empty every filter driver dir's config
+// names (filter.<driver>.clean, .smudge and .process, and .required off),
+// so no command of the checkout's runs. Reading config runs nothing.
+func filtersOff(dir string, run gitRunner) ([]string, error) {
+	out, err := run(dir, "config", "--name-only", "--get-regexp", `^filter\.`)
+	var ge *gitError
+	if errors.As(err, &ge) && strings.TrimSpace(ge.stderr) == "" {
+		return nil, nil // exit 1 and no message: no filter is configured
+	}
+	if err != nil {
+		return nil, err
+	}
+	var args []string
+	seen := map[string]bool{}
+	for _, key := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		at := strings.LastIndexByte(key, '.')
+		if at <= len("filter.") {
+			continue
+		}
+		driver := key[len("filter."):at]
+		if seen[driver] {
+			continue
+		}
+		seen[driver] = true
+		for _, k := range []string{"clean=", "smudge=", "process=", "required=false"} {
+			args = append(args, "-c", "filter."+driver+"."+k)
+		}
+	}
+	return args, nil
 }
 
 // gitError is git exiting non-zero; stderr is what it said.
