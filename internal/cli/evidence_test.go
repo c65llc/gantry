@@ -8,9 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
-	"image/color"
-	"image/gif"
-	"image/jpeg"
 	"image/png"
 	"io/fs"
 	"os"
@@ -211,34 +208,6 @@ func TestAddUnknownTypeThenLint(t *testing.T) {
 	assert.Contains(t, out.String(), "evidence evidence-blob-missing: examined 1, findings 0\n")
 	assert.Contains(t, out.String(), "evidence evidence-hash-mismatch: examined 0, findings 0\n")
 	assert.NotContains(t, out.String(), "error evidence-blob-missing")
-}
-
-func TestAddMIMEAndSize(t *testing.T) {
-	var jb, gb bytes.Buffer
-	require.NoError(t, jpeg.Encode(&jb, image.NewGray(image.Rect(0, 0, 4, 5)), nil))
-	require.NoError(t, gif.Encode(&gb, image.NewPaletted(image.Rect(0, 0, 6, 7), color.Palette{color.Black}), nil))
-	for _, tc := range []struct {
-		name, mime string
-		data       []byte
-		w, h       int
-	}{
-		{"a.jpg", "image/jpeg", jb.Bytes(), 4, 5},
-		{"a.gif", "image/gif", gb.Bytes(), 6, 7},
-		{"a.txt", "text/plain", []byte("hello"), 0, 0},
-		{"a.svg", "image/svg+xml", []byte{0, 1, 2, 3}, 0, 0},
-		{"a", "application/octet-stream", []byte{0, 1, 2, 3}, 0, 0},
-		{"a.png", "image/png", []byte("\x89PNG\r\n\x1a\nnot a png"), 0, 0},
-	} {
-		f := describe(addInput{tc.name, tc.data}, addOpts{label: "x"})
-		assert.Equal(t, tc.mime, f.MIME, tc.name)
-		assert.Equal(t, tc.w, f.Width, tc.name)
-		assert.Equal(t, tc.h, f.Height, tc.name)
-	}
-}
-
-func TestDefaultLabel(t *testing.T) {
-	assert.Equal(t, "001-ios-dark-home-screen-2", defaultLabel(addOpts{pass: "001", platform: "ios", appearance: "dark"}, "/x/Home  Screen_2.PNG"))
-	assert.Equal(t, "web-light-s", defaultLabel(addOpts{platform: "web", appearance: "light"}, "s.png"))
 }
 
 func TestAddWithoutAWorkTree(t *testing.T) {

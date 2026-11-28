@@ -4,43 +4,26 @@
 package cli
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/gif"  // registers the decoder DecodeConfig uses
-	_ "image/jpeg" // registers the decoder DecodeConfig uses
-	_ "image/png"  // registers the decoder DecodeConfig uses
 	"io"
 	"io/fs"
-	"mime"
-	"net/http"
 	"path"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/c65llc/gantry/core"
-	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/capture"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/evidence"
-	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/yamlschema"
-)
-
-var (
-	kebabLabel = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	nonLabel   = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
 // addInput is one file given to `evidence add`: its name as typed, and its
@@ -54,7 +37,7 @@ type addInput struct {
 type addOpts struct{ platform, appearance, pass, device, app, label, note string }
 
 // headFunc reports the commit the frames are captured at, as hostexec.Head.
-type headFunc func() (sha string, dirty bool, err error)
+type headFunc = capture.HeadFunc
 
 func runEvidenceAdd(inv *invocation) int {
 	if len(inv.args) == 0 {
@@ -113,262 +96,64 @@ func readFile(name string) ([]byte, error) {
 	return fs.ReadFile(d, filepath.Base(abs))
 }
 
-// addEvidence records each input as a frame: its blob goes under the
-// content directory (once per hash) and the manifest is rewritten in its
-// canonical form with the new frames. Everything is checked before anything
-// is written: an unknown platform, appearance, pass or app, a label that is
-// not kebab-case or is taken, or an unreadable file (bad) is reported on
-// stderr, writes nothing and returns 1. A project that does not load is 1,
-// and a write that fails is 2.
+// addEvidence records each input as a frame through capture.Add and says
+// what to commit. Everything is checked before anything is written: an
+// unknown platform, appearance, pass or app, a label that is not kebab-case
+// or is taken, or an unreadable file (bad) is reported on stderr, writes
+// nothing and returns 1. A project that does not load is 1, and a write
+// that fails is 2.
 func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []string, o addOpts, stdout, stderr io.Writer) int {
-	p, ds, err := project.Load(fsys)
-	switch {
-	case err != nil:
-		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
-		return ExitUsage
-	case p == nil:
-		_, _ = fmt.Fprintln(stderr, "gantry: gantry.yaml does not load; run gantry lint")
-		return ExitFindings
+	opts := capture.Options{
+		Platform: o.platform, Appearance: o.appearance, Pass: o.pass,
+		Device: o.device, App: o.app, Label: o.label, Note: o.note,
 	}
-	content := path.Clean(p.Config.Content)
-	manifestFile := path.Join(content, "evidence", "manifest.yaml")
-	for _, d := range ds {
-		if d.File == manifestFile {
-			bad = append(bad, fmt.Sprintf("%s does not load (%s); fix it with gantry lint first", manifestFile, d.Message))
-			break
-		}
+	in := make([]capture.Input, len(inputs))
+	for i, x := range inputs {
+		in[i] = capture.Input{Name: x.name, Data: x.data}
 	}
-	bad = append(bad, checkContext(p, o)...)
-
-	taken := map[string]bool{}
-	for _, f := range p.Manifest.Frames {
-		taken[f.ID] = true
-	}
-	fromThisCall := map[string]bool{}
-	var added []records.Frame
-	blobs := map[string][]byte{}
-	for _, in := range inputs {
-		f := describe(in, o)
-		switch {
-		case !kebabLabel.MatchString(f.ID):
-			bad = append(bad, fmt.Sprintf("label %q is not kebab-case (lower-case words joined by -)", f.ID))
-			continue
-		case fromThisCall[f.ID]:
-			bad = append(bad, fmt.Sprintf("label %s is used by more than one file", f.ID))
-			continue
-		case taken[f.ID]:
-			bad = append(bad, fmt.Sprintf("label %s is already a frame", f.ID))
-			continue
-		}
-		fromThisCall[f.ID] = true
-		added = append(added, f)
-		blobs[evidence.BlobPath(content, f)] = in.data
-	}
+	var res capture.Result
+	var err error
 	if len(bad) > 0 {
+		var problems []capture.Problem
+		if problems, err = capture.Check(fsys, in, opts); err == nil {
+			err = &capture.InvalidError{Problems: problems}
+		}
+	} else {
+		res, err = capture.Add(fsys, head, in, opts)
+	}
+	var invalid *capture.InvalidError
+	switch {
+	case errors.Is(err, capture.ErrNotLoaded):
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitFindings
+	case errors.As(err, &invalid):
 		for _, b := range bad {
 			_, _ = fmt.Fprintf(stderr, "gantry: %s\n", b)
 		}
+		for _, pr := range invalid.Problems {
+			_, _ = fmt.Fprintf(stderr, "gantry: %s\n", pr)
+		}
 		return ExitFindings
-	}
-
-	sha, dirty, err := head()
-	switch {
-	case errors.Is(err, hostexec.ErrNotWorkTree):
-		_, _ = fmt.Fprintln(stderr, "gantry: not a git work tree; frames carry no commit")
-		sha, dirty = "", false
-	case errors.Is(err, hostexec.ErrNoCommits):
-		_, _ = fmt.Fprintln(stderr, "gantry: no commits yet; frames carry no commit")
-		sha, dirty = "", false
 	case err != nil:
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	for i := range added {
-		added[i].Commit, added[i].Dirty = sha, dirty
+	for _, w := range res.Warnings {
+		_, _ = fmt.Fprintf(stderr, "gantry: %s\n", w)
 	}
-	data, err := appendFrames(manifestFile, p.Sources[manifestFile], added, p.Config)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
-		return ExitUsage
-	}
-	// Blobs first: a manifest never names a blob that was not written.
-	written := 0
-	for _, name := range slices.Sorted(mapKeys(blobs)) {
-		if _, err := fs.Stat(fsys, name); err == nil {
-			continue // the same bytes are already stored
-		}
-		if err := fsys.WriteFile(name, blobs[name]); err != nil {
-			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
-			return ExitUsage
-		}
-		written++
-	}
-	if err := fsys.WriteFile(manifestFile, data); err != nil {
-		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
-		return ExitUsage
-	}
-	for _, f := range added {
+	for _, f := range res.Frames {
 		_, _ = fmt.Fprintf(stdout, "added %s (%s, %dx%d)\n", f.ID, f.SHA256[:12], f.Width, f.Height)
 	}
-	blobDir := path.Join(content, "evidence", "blobs")
-	attrs, _ := fs.ReadFile(fsys, ".gitattributes") // absent is empty
-	var untracked []string
-	for _, name := range slices.Sorted(mapKeys(blobs)) {
-		if !evidence.LFSTracked(string(attrs), name) {
-			untracked = append(untracked, name)
-		}
+	blobDir := path.Join(path.Dir(res.Manifest), "blobs")
+	switch {
+	case res.Tracked && res.WroteBlobs:
+		_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s; Git LFS stores the blobs\n", res.Manifest, blobDir)
+	case res.Tracked:
+		_, _ = fmt.Fprintf(stdout, "git add %s; every blob was already stored\n", res.Manifest)
+	default:
+		_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s\n", res.Manifest, blobDir)
 	}
-	if len(untracked) == 0 && written > 0 {
-		_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s; Git LFS stores the blobs\n", manifestFile, blobDir)
-		return ExitOK
-	}
-	if len(untracked) == 0 {
-		_, _ = fmt.Fprintf(stdout, "git add %s; every blob was already stored\n", manifestFile)
-		return ExitOK
-	}
-	_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s\n", manifestFile, blobDir)
-	_, _ = fmt.Fprintf(stderr, "gantry: warning: the project's .gitattributes does not store %s through Git LFS, so git would commit it as a regular object; run `git lfs track \"%s/**\"` from the project directory before git add\n",
-		untracked[0], blobDir)
 	return ExitOK
-}
-
-// mapKeys is the keys of m, as an iterator for slices.Sorted.
-func mapKeys(m map[string][]byte) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
-}
-
-// checkContext reports what in o the project does not know.
-func checkContext(p *project.Project, o addOpts) []string {
-	var bad []string
-	if _, ok := p.Config.Platforms[o.platform]; !ok {
-		bad = append(bad, fmt.Sprintf("no platform %s in gantry.yaml", o.platform))
-	}
-	if !slices.Contains(p.Config.Appearances, o.appearance) {
-		bad = append(bad, fmt.Sprintf("appearance %s is not one of gantry.yaml's appearances (%s)", o.appearance, strings.Join(p.Config.Appearances, ", ")))
-	}
-	if o.pass != "" {
-		if _, ok := p.Passes[o.pass]; !ok {
-			bad = append(bad, fmt.Sprintf("no pass %s", o.pass))
-		}
-	}
-	if o.app != "" && !slices.Contains(p.Config.Apps, o.app) {
-		bad = append(bad, fmt.Sprintf("no app %s in gantry.yaml", o.app))
-	}
-	return bad
-}
-
-// describe is the frame for one input, without its commit.
-func describe(in addInput, o addOpts) records.Frame {
-	sha, n, _ := evidence.Hash(bytes.NewReader(in.data)) // reading memory cannot fail
-	mt := mimeOf(in.name, in.data)
-	f := records.Frame{
-		ID: o.label, SHA256: sha, Bytes: n, MIME: mt,
-		Platform: o.platform, Device: o.device, Appearance: o.appearance, App: o.app, Pass: o.pass, Note: o.note,
-	}
-	if f.ID == "" {
-		f.ID = defaultLabel(o, in.name)
-	}
-	if slices.Contains([]string{"image/png", "image/jpeg", "image/gif"}, mt) {
-		if cfg, _, err := image.DecodeConfig(bytes.NewReader(in.data)); err == nil {
-			f.Width, f.Height = cfg.Width, cfg.Height
-		}
-	}
-	return f
-}
-
-// mimeOf is the media type of data, sniffed from its first 512 bytes, else
-// guessed from name's extension, without parameters.
-func mimeOf(name string, data []byte) string {
-	t := http.DetectContentType(data[:min(len(data), 512)])
-	if t == "application/octet-stream" {
-		if byExt := mime.TypeByExtension(filepath.Ext(name)); byExt != "" {
-			t = byExt
-		}
-	}
-	if base, _, err := mime.ParseMediaType(t); err == nil {
-		return base
-	}
-	return t
-}
-
-// defaultLabel is <pass>-<platform>-<appearance>-<stem>, skipping empty
-// parts, lower-cased, with runs of anything but a-z and 0-9 made one dash.
-func defaultLabel(o addOpts, name string) string {
-	stem := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
-	var parts []string
-	for _, s := range []string{o.pass, o.platform, o.appearance, stem} {
-		if s != "" {
-			parts = append(parts, s)
-		}
-	}
-	label := nonLabel.ReplaceAllString(strings.ToLower(strings.Join(parts, "-")), "-")
-	return strings.Trim(label, "-")
-}
-
-// manifestFrame is a frame as the manifest writes it. The commit and the
-// dirty flag are always there, so that a frame outside a work tree says so.
-type manifestFrame struct {
-	ID         string `yaml:"id"`
-	SHA256     string `yaml:"sha256"`
-	Bytes      int64  `yaml:"bytes"`
-	MIME       string `yaml:"mime"`
-	Width      int    `yaml:"width"`
-	Height     int    `yaml:"height"`
-	Platform   string `yaml:"platform,omitempty"`
-	Device     string `yaml:"device,omitempty"`
-	Appearance string `yaml:"appearance,omitempty"`
-	App        string `yaml:"app,omitempty"`
-	Pass       string `yaml:"pass,omitempty"`
-	Commit     string `yaml:"commit"`
-	Dirty      bool   `yaml:"dirty"`
-	Note       string `yaml:"note,omitempty"`
-}
-
-// appendFrames is the manifest src with frames added to its frames
-// sequence, in the form gantry fmt leaves it. Everything already in src,
-// comments included, is kept as written; an empty or absent src starts a
-// new manifest.
-func appendFrames(file string, src []byte, frames []records.Frame, cfg *config.Config) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(src, &doc); err != nil {
-		return nil, err
-	}
-	if doc.Kind == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
-	}
-	root := doc.Content[0]
-	var seq *yaml.Node
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value == "frames" {
-			seq = root.Content[i+1]
-		}
-	}
-	if seq == nil {
-		seq = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "frames"}, seq)
-	}
-	for _, f := range frames {
-		var n yaml.Node
-		if err := n.Encode(manifestFrame{
-			ID: f.ID, SHA256: f.SHA256, Bytes: f.Bytes, MIME: f.MIME, Width: f.Width, Height: f.Height,
-			Platform: f.Platform, Device: f.Device, Appearance: f.Appearance, App: f.App, Pass: f.Pass,
-			Commit: f.Commit, Dirty: f.Dirty, Note: f.Note,
-		}); err != nil {
-			return nil, err
-		}
-		seq.Content = append(seq.Content, &n)
-	}
-	raw, err := yaml.Marshal(&doc)
-	if err != nil {
-		return nil, err
-	}
-	return format.File(file, raw, cfg)
 }
 
 // selected is p's frames that belong to pass, or all of them when pass is
