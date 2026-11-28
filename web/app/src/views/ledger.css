@@ -130,3 +130,35 @@
   font-size: var(--text-xs);
   color: var(--color-secondary);
 }
+
+.ledger__passes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.ledger__passes h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.ledger__pass-list {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.ledger__pass-date {
+  color: var(--color-secondary);
+  font-size: var(--text-sm);
+}
+
+.ledger__pass-status:empty {
+  display: none;
+}
+
+.ledger__pass-status {
+  margin: 0;
+  font-size: var(--text-sm);
+}

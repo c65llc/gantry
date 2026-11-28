@@ -352,3 +352,9 @@
   padding-left: var(--space-5);
   font-size: var(--text-sm);
 }
+
+/* A card focused by #/defects?focus=<id>: the ring shows however focus got there. */
+.defect-card:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

@@ -24,8 +24,14 @@ import { where } from "./Frame.tsx";
 
 interface Props {
   model: Model;
-  /** Called once the dialog has shut, with what to tell the board, if anything. */
-  onDone: (status: string | null) => void;
+  /** What the form starts with, over an empty draft: a frame's disagreement pre-fills it. */
+  initial?: Partial<NewDefectDraft>;
+  /**
+   * Called once the dialog has shut, with what to tell the view, if
+   * anything, and the ID of the defect written (null when nothing was, or
+   * the file was only queued for download).
+   */
+  onDone: (status: string | null, filed: string | null) => void;
 }
 
 function touched(d: NewDefectDraft): boolean {
@@ -85,12 +91,12 @@ export function Checks({
   );
 }
 
-export function NewDefect({ model, onDone }: Props) {
+export function NewDefect({ model, initial, onDone }: Props) {
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
   const dialog = useRef<HTMLDialogElement>(null);
-  const result = useRef<string | null>(null);
-  const [draft, setDraft] = useState<NewDefectDraft>(emptyNewDefect);
+  const result = useRef<{ said: string | null; filed: string | null }>({ said: null, filed: null });
+  const [draft, setDraft] = useState<NewDefectDraft>(() => ({ ...emptyNewDefect(), ...initial }));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const mode = saveMode(app.host.value);
@@ -105,8 +111,8 @@ export function NewDefect({ model, onDone }: Props) {
   }, []);
 
   const set = <K extends keyof NewDefectDraft>(k: K, v: NewDefectDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const shut = (said: string | null) => {
-    result.current = said;
+  const shut = (said: string | null, filed: string | null = null) => {
+    result.current = { said, filed };
     dialog.current?.close();
   };
 
@@ -118,7 +124,7 @@ export function NewDefect({ model, onDone }: Props) {
     setStatus(null);
     try {
       const outcome = await app.apply([preview.op]);
-      if (outcome === "saved") shut(`Filed ${filed}.`);
+      if (outcome === "saved") shut(`Filed ${filed}.`, preview.created[0] ?? null);
       else if (outcome === "pending") shut(`Queued ${filed} for download: download it from Pending changes in the header.`);
       else if (outcome === "discarded") shut("Another project was opened, so the defect was dropped.");
       else setStatus(STAYS[outcome] ?? null);
@@ -131,7 +137,7 @@ export function NewDefect({ model, onDone }: Props) {
 
   const { config } = model;
   return (
-    <dialog ref={dialog} class="defect-dialog" aria-labelledby={id("h")} onClose={() => onDone(result.current)}>
+    <dialog ref={dialog} class="defect-dialog" aria-labelledby={id("h")} onClose={() => onDone(result.current.said, result.current.filed)}>
       <form class="defect-form" onSubmit={save}>
         <div class="defect-dialog__head">
           <h2 id={id("h")}>New defect</h2>

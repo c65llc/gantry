@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// One design pass (#/pass/<id>): its front matter, its account (the body, as
+// Markdown that cannot run anything), the rulings it looked at and the
+// defects it found, and a grid of every frame captured in it, grouped by
+// platform, appearance and app. From a frame, "Disagrees with…" files a
+// defect. The app adds no frames: that needs hashing, LFS and a commit
+// stamp, so the command that does is shown to copy.
+
+import { useId, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import type { Model, Pass } from "@c65llc/gantry-core";
+
+import { FrameGrid } from "../components/FrameGrid.tsx";
+import { Markdown } from "../components/Markdown.tsx";
+import { RefChip } from "../components/RefChip.tsx";
+import { evidenceAddCommand } from "../model/pass.ts";
+import { framesIn } from "../model/evidence.ts";
+import { hrefFor } from "../router.ts";
+import type { Route } from "../router.ts";
+import { app } from "../store.ts";
+import "./pass.css";
+
+function Section({ title, children }: { title: string; children: ComponentChildren }) {
+  const heading = useId();
+  return (
+    <section class="pass__section" aria-labelledby={heading}>
+      <h2 id={heading}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** list is values joined for a fact line, or "none" when there are none. */
+function list(values: readonly string[]): string {
+  return values.length === 0 ? "none" : values.join(", ");
+}
+
+/**
+ * AddEvidence shows the command that adds frames, with a Copy button. When
+ * the clipboard cannot be written (an insecure context, a refused
+ * permission), the command is selected for the reader to copy.
+ */
+function AddEvidence({ pass }: { pass: Pass }) {
+  const command = evidenceAddCommand(pass);
+  const code = useRef<HTMLElement>(null);
+  const [said, setSaid] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setSaid("Copied.");
+    } catch {
+      const el = code.current;
+      if (el) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
+      setSaid("Could not reach the clipboard: the command is selected, so copy it.");
+    }
+  }
+  return (
+    <div class="pass__add">
+      <p>
+        Gantry does not add frames: that needs hashing, Git LFS and a commit stamp. Run this in the project's folder.
+      </p>
+      <div class="pass__command">
+        <code ref={code}>{command}</code>
+        <button type="button" class="button button--small" onClick={() => void copy()}>
+          Copy<span class="visually-hidden"> the command</span>
+        </button>
+      </div>
+      <p class="pass__copied" role="status">
+        {said}
+      </p>
+    </div>
+  );
+}
+
+export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
+  const frames = framesIn(model, pass.id);
+  return (
+    <>
+      <dl class="pass__facts">
+        <dt>Status</dt>
+        <dd>
+          <span class="pass__tag">{pass.status}</span>
+        </dd>
+        {pass.date ? (
+          <>
+            <dt>Date</dt>
+            <dd>
+              <time dateTime={pass.date}>{pass.date}</time>
+            </dd>
+          </>
+        ) : null}
+        <dt>Apps</dt>
+        <dd>{list(pass.apps)}</dd>
+        <dt>Platforms</dt>
+        <dd>{list(pass.platforms)}</dd>
+        <dt>Appearances</dt>
+        <dd>{list(pass.appearances)}</dd>
+        <dt>File</dt>
+        <dd>
+          <code class="pass__file">{pass.file}</code>
+        </dd>
+      </dl>
+      {pass.body.trim() === "" ? null : (
+        <Section title="Account">
+          <div class="pass__body">
+            <Markdown text={pass.body} model={model} />
+          </div>
+        </Section>
+      )}
+      <Section title="Rulings">
+        {pass.rulings.length === 0 ? (
+          <p class="view__note">This pass lists no rulings.</p>
+        ) : (
+          <ul class="ref-chips">
+            {pass.rulings.map((r) => (
+              <RefChip key={r} target={`ruling:${r}`} model={model} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section title="Defects">
+        {pass.defects.length === 0 ? (
+          <p class="view__note">This pass lists no defects.</p>
+        ) : (
+          <ul class="ref-chips">
+            {pass.defects.map((d) => (
+              <RefChip key={d} target={`defect:${d}`} model={model} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section title="Frames">
+        {frames.length === 0 ? (
+          <p class="view__note">No frame in the manifest belongs to this pass yet.</p>
+        ) : (
+          <FrameGrid key={pass.id} model={model} pass={pass} frames={frames} />
+        )}
+        <AddEvidence pass={pass} />
+      </Section>
+    </>
+  );
+}
+
+/** PassView is the #/pass/<id> page. */
+export function PassView({ route: r }: { route: Route }) {
+  const model = app.model.value;
+  const id = r.name === "pass" ? r.id : "";
+  const pass = model?.passes.find((p) => p.id === id);
+  return (
+    <main id="main" class="view pass">
+      <h1>
+        {pass ? (
+          <>
+            {pass.title || "Untitled pass"} <code class="pass__id">{pass.id}</code>
+          </>
+        ) : (
+          <>
+            Pass <code class="pass__id">{id}</code>
+          </>
+        )}
+      </h1>
+      {model === null ? (
+        <p class="view__note">Reading the project…</p>
+      ) : pass === undefined ? (
+        <p class="view__note">
+          This project has no pass {id}. <a href={hrefFor({ name: "ledger" })}>Back to the ledger</a>
+        </p>
+      ) : (
+        <PassPanel model={model} pass={pass} />
+      )}
+    </main>
+  );
+}

@@ -10,7 +10,7 @@
 // a dialog shuts, focus goes back to what opened it, or, when that is gone
 // (the card moved column), to New defect.
 
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Model } from "@c65llc/gantry-core";
 
 import { CloseDefect } from "../components/CloseDefect.tsx";
@@ -59,7 +59,7 @@ const title = (status: string) => status.charAt(0).toUpperCase() + status.slice(
 
 type Open = { kind: "new" } | { kind: "close"; id: string } | null;
 
-export function DefectsBoard({ model, filter }: { model: Model; filter: DefectFilter }) {
+export function DefectsBoard({ model, filter, focus }: { model: Model; filter: DefectFilter; focus?: string | undefined }) {
   const [open, setOpen] = useState<Open>(null);
   const [status, setStatus] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -81,6 +81,17 @@ export function DefectsBoard({ model, filter }: { model: Model; filter: DefectFi
     // After the render that unmounts the dialog, and moves a closed card.
     setTimeout(() => (back?.isConnected ? back : newButton.current)?.focus());
   };
+  // #/defects?focus=D-043 scrolls that card into view and focuses it, once
+  // per ID: filing from another view lands here.
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (focus === undefined || focused.current === focus) return;
+    const card = [...document.querySelectorAll<HTMLElement>("[data-defect]")].find((el) => el.dataset["defect"] === focus);
+    if (!card) return;
+    focused.current = focus;
+    card.scrollIntoView({ block: "center" });
+    card.focus();
+  }, [focus, model.defects]);
   const closing = open?.kind === "close" ? model.defects.find((d) => d.id === open.id) : undefined;
 
   return (
@@ -137,7 +148,7 @@ export function DefectsView({ route }: { route: Route }) {
   return (
     <main id="main" class="view">
       <h1>Defects</h1>
-      {model === null ? <p class="view__note">Reading the project…</p> : <DefectsBoard model={model} filter={filter} />}
+      {model === null ? <p class="view__note">Reading the project…</p> : <DefectsBoard model={model} filter={filter} focus={route.name === "defects" ? route.query?.["focus"] : undefined} />}
     </main>
   );
 }

@@ -12,6 +12,7 @@ import { useId, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model, Pass, Ruling } from "@c65llc/gantry-core";
 
 import { evidencePasses, framesIn } from "../model/evidence.ts";
+import { hrefFor } from "../router.ts";
 import { Frame } from "./Frame.tsx";
 
 interface Props {
@@ -97,7 +98,7 @@ function PassGrid({ model, pass, slider }: { model: Model; pass: Pass; slider: C
       <div class="strip__scroll" role="region" aria-label={`Frames of pass ${pass.id}`} tabIndex={0}>
         <table class="strip__grid">
           <caption class="strip__caption">
-            Evidence from pass {pass.id}
+            Evidence from pass <a href={hrefFor({ name: "pass", id: pass.id })}>{pass.id}</a>
             {pass.date ? `, ${pass.date}` : ""}
             {pass.title ? `: ${pass.title}` : ""}
           </caption>

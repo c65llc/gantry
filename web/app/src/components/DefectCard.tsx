@@ -34,7 +34,7 @@ export function DefectCard({ defect: d, model, onClose }: Props) {
   const heading = useId();
   const owes = d.owes.map((o) => oweOf(o) ?? o.kind);
   return (
-    <article class="defect-card" aria-labelledby={heading} data-severity={d.severity}>
+    <article class="defect-card" aria-labelledby={heading} data-severity={d.severity} data-defect={d.id} tabIndex={-1}>
       <h3 id={heading} class="defect-card__head">
         <span class="defect-card__id">{d.id}</span> <span class="defect-card__title">{d.title}</span>
       </h3>

@@ -89,7 +89,8 @@ test.describe("Ledger", () => {
   test("axe passes, light and dark, and the cells are reachable by keyboard", async ({ page }) => {
     await openLedger(page);
     await expectNoAxeViolations(page);
-    await page.emulateMedia({ colorScheme: "dark" });
+    // Reduced motion, so axe reads the dark colours, not a button's 120ms transition part way.
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await expectNoAxeViolations(page);
     const id = page.getByRole("link", { name: "mobile-tab-bar", exact: true });
     await id.focus();

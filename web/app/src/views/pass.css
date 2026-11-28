@@ -1,0 +1,208 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright 2026 C65 LLC */
+
+/* The pass view: its facts, the frame grid grouped by platform, appearance
+   and app, the picker of rulings, and the command that adds evidence. */
+
+.pass {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.pass__id {
+  font-size: 0.6em;
+  font-weight: var(--weight-regular);
+  color: var(--color-secondary);
+}
+
+.pass__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.pass__facts dt {
+  color: var(--color-secondary);
+}
+
+.pass__facts dd {
+  margin: 0;
+}
+
+.pass__file {
+  color: var(--color-muted);
+}
+
+.pass__tag {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+}
+
+.pass__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pass__section h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
+}
+
+.pass__body .markdown {
+  max-width: 70ch;
+}
+
+/* --- the frame grid ------------------------------------------------------ */
+
+.frame-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.frame-grid h3,
+.frame-grid h4,
+.frame-grid h5 {
+  margin: 0;
+  line-height: var(--leading-tight);
+}
+
+.frame-grid h3 {
+  font-size: var(--text-md);
+}
+
+.frame-grid h4,
+.frame-grid h5 {
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.frame-grid__platform,
+.frame-grid__appearance,
+.frame-grid__app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.frame-grid__appearance {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border);
+}
+
+.frame-grid__frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame-grid__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.frame-grid__item--selected {
+  border-color: var(--color-accent);
+  background: var(--color-surface-sunken);
+}
+
+.frame-grid__select {
+  align-self: flex-start;
+}
+
+.disagrees {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.disagrees .button {
+  align-self: flex-start;
+}
+
+.disagrees__status:empty {
+  display: none;
+}
+
+.disagrees__status {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* --- the ruling picker --------------------------------------------------- */
+
+.picker__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.picker__group h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picker__ruling {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* --- adding evidence ----------------------------------------------------- */
+
+.pass__add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pass__add p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.pass__command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pass__command code {
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+.pass__copied:empty {
+  display: none;
+}

@@ -103,4 +103,15 @@ test.describe("Defects board", () => {
     await expect(dialog).toBeHidden();
     await expect(button).toBeFocused();
   });
+
+  test("?focus=<id> scrolls that card into view and focuses it; an unknown one does nothing", async ({ page }) => {
+    await openBoard(page);
+    await page.evaluate(() => (location.hash = "#/defects?focus=D-045"));
+    const card = page.getByRole("article", { name: /D-045/ });
+    await expect(card).toBeFocused();
+    await expect(card).toBeInViewport();
+    await page.evaluate(() => (location.hash = "#/defects?focus=D-999"));
+    await expect(page.getByRole("heading", { level: 1, name: "Defects" })).toBeVisible();
+    await expect(page.locator(".defects__count")).toHaveText("4 of 4 defects");
+  });
 });

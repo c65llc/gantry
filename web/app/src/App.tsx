@@ -17,6 +17,7 @@ import { LedgerView } from "./views/Ledger.tsx";
 import { LintView } from "./views/LintPanel.tsx";
 import { NotFound } from "./views/NotFound.tsx";
 import { Open } from "./views/Open.tsx";
+import { PassView } from "./views/Pass.tsx";
 import { RulingView } from "./views/Ruling.tsx";
 
 type ProjectRoute = Exclude<RouteName, "open">;
@@ -27,6 +28,7 @@ const views: Partial<Record<ProjectRoute, ComponentType<{ route: Route }>>> = {
   ledger: LedgerView,
   lint: LintView,
   notFound: NotFound,
+  pass: PassView,
   ruling: RulingView,
 };
 

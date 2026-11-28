@@ -7,12 +7,13 @@
 // superseded rulings are hidden until asked for. A ruling whose apps are
 // "all" (core reports none) matches every app.
 
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { Model, Ruling } from "@c65llc/gantry-core";
 
+import { NewPass } from "../components/NewPass.tsx";
 import { cellState, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
-import { hrefFor } from "../router.ts";
+import { hrefFor, navigate } from "../router.ts";
 import { app } from "../store.ts";
 import "./ledger.css";
 
@@ -176,13 +177,64 @@ export function LedgerPanel({ model }: { model: Model }) {
   );
 }
 
+/** Passes lists the design passes, newest first, and starts a new one; a started pass opens. */
+function Passes({ model }: { model: Model }) {
+  const [asking, setAsking] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const passes = [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
+  return (
+    <section class="ledger__passes" aria-labelledby="ledger-passes">
+      <h2 id="ledger-passes">Passes</h2>
+      {passes.length === 0 ? (
+        <p class="view__note">This project has no design pass yet.</p>
+      ) : (
+        <ul class="ledger__pass-list">
+          {passes.map((p) => (
+            <li key={p.id}>
+              <a href={hrefFor({ name: "pass", id: p.id })}>
+                <code>{p.id}</code> {p.title}
+              </a>
+              {p.date ? <span class="ledger__pass-date"> {p.date}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <button ref={button} type="button" class="button" onClick={() => setAsking(true)}>
+        New pass
+      </button>
+      <p class="ledger__pass-status" role="status">
+        {status}
+      </p>
+      {asking ? (
+        <NewPass
+          onDone={(said, filed) => {
+            setAsking(false);
+            if (filed !== null) {
+              navigate({ name: "pass", id: filed });
+              return;
+            }
+            setStatus(said);
+            setTimeout(() => button.current?.focus());
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 /** LedgerView is the #/ledger page. */
 export function LedgerView() {
   const model = app.model.value;
   return (
     <main id="main" class="view">
       <h1>Ledger</h1>
-      {model === null ? <p class="view__note">Reading the project…</p> : <LedgerPanel model={model} />}
+      {model === null ? <p class="view__note">Reading the project…</p> : (
+        <>
+          <LedgerPanel model={model} />
+          <Passes model={model} />
+        </>
+      )}
     </main>
   );
 }
