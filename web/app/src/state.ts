@@ -68,6 +68,9 @@ export function checkFailedNotice(err: unknown): string {
   );
 }
 
+// A stamp is mtime and size, so an outside write of the same size within
+// the same mtime tick (a millisecond, or coarser on some file systems) is
+// not seen: an inherent limit of stat-based change detection.
 function same(a: Stamp | null, b: Stamp | null): boolean {
   return a === b || (a !== null && b !== null && a.mtime === b.mtime && a.size === b.size);
 }

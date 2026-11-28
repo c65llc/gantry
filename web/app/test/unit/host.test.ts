@@ -3,7 +3,17 @@
 
 import { describe, expect, it } from "vitest";
 
-import { checkChanges, DeletionRefusedError, HEAD_BYTES, manifestPath, NoProjectError, selectFiles } from "../../src/host/host.ts";
+import {
+  checkChanges,
+  DeletionRefusedError,
+  HEAD_BYTES,
+  InvalidPathError,
+  manifestPath,
+  NoProjectError,
+  PartialWriteError,
+  selectFiles,
+  skipped,
+} from "../../src/host/host.ts";
 import type { ScopeFn, Tree } from "../../src/host/host.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
 
@@ -96,6 +106,19 @@ describe("selectFiles", () => {
     expect(calls[0]?.["starboard.yaml"]).toBe("version: 1\n");
   });
 
+  it("never lists anything under .git or node_modules, at any depth", async () => {
+    const calls: Record<string, string>[] = [];
+    await selectFiles(
+      tree({ ...kb, "node_modules/x/gantry.yaml": "x", "kb/node_modules/y.md": "y", ".git/HEAD": "h", "kb/rulings/node_modules.md": "z" }),
+      kbScope(calls),
+    );
+    expect(Object.keys(calls[0] ?? {}).filter((p) => p.includes("node_modules") || p.includes(".git"))).toEqual([
+      "kb/rulings/node_modules.md",
+    ]);
+    expect(skipped("a/node_modules/b.ts")).toBe(true);
+    expect(skipped("node_modules")).toBe(false); // a file of that name is not a folder of it
+  });
+
   it("finds the manifest of the content directory '.' at the top", () => {
     expect(manifestPath(".")).toBe("evidence/manifest.yaml");
     expect(manifestPath("docs/design")).toBe("docs/design/evidence/manifest.yaml");
@@ -112,6 +135,12 @@ describe("checkChanges", () => {
   it("with content '.', deletes only under the top-level generated/", () => {
     expect(() => checkChanges({ "generated/ledger.md": null }, ".")).not.toThrow();
     expect(() => checkChanges({ "rulings/a.md": null }, ".")).toThrow(DeletionRefusedError);
+  });
+
+  it("refuses to write a file read only in part", () => {
+    const heads = new Set(["kb/evidence/blobs/one.png"]);
+    expect(() => checkChanges({ "kb/evidence/blobs/one.png": "x" }, "kb", heads)).toThrow(PartialWriteError);
+    expect(() => checkChanges({ "kb/rulings/a.md": "x" }, "kb", heads)).not.toThrow();
   });
 
   it("refuses a path that is not project-relative", () => {
@@ -148,6 +177,32 @@ describe("the memory host", () => {
     await expect(host.readAll()).rejects.toBeInstanceOf(NoProjectError);
     await expect(host.readAll()).rejects.toThrow(/^loose has no gantry\.yaml/);
     expect(asked).toBe(false);
+  });
+
+  it("refuses to write an evidence head it read in part, and the write changes nothing", async () => {
+    const host = createMemoryHost(kb, { name: "p", scope: kbScope([]) });
+    await host.readAll();
+    await expect(host.write({ "kb/rulings/a.md": "new\n", "kb/evidence/blobs/one.png": "x" })).rejects.toBeInstanceOf(
+      PartialWriteError,
+    );
+    expect(await host.read("kb/rulings/a.md")).toBe(kb["kb/rulings/a.md"]);
+  });
+
+  it("without scope, readAll gives the text files and leaves blobs out", async () => {
+    const host = createMemoryHost(
+      { "gantry.yaml": "version: 1\n" },
+      { name: "p", blobs: new Map([["docs/design/evidence/blobs/aa/x.png", new Uint8Array([137, 80])]]) },
+    );
+    expect(await host.readAll()).toEqual({ "gantry.yaml": "version: 1\n" });
+    expect(await host.readBlob("docs/design/evidence/blobs/aa/x.png")).not.toBeNull();
+  });
+
+  it("refuses a path that is not project-relative in every read", async () => {
+    const host = createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "p" });
+    await expect(host.read("../x")).rejects.toBeInstanceOf(InvalidPathError);
+    await expect(host.readHead("/abs", 1)).rejects.toBeInstanceOf(InvalidPathError);
+    await expect(host.readBlob("a//b")).rejects.toBeInstanceOf(InvalidPathError);
+    await expect(host.stat("./gantry.yaml")).rejects.toBeInstanceOf(InvalidPathError);
   });
 
   it("reads one file, or null for a missing one", async () => {

@@ -28,6 +28,8 @@ export interface MemoryOptions {
 interface Entry {
   bytes: Uint8Array;
   mtime: number;
+  /** Put as bytes (a blob), not text. */
+  binary: boolean;
 }
 
 const decoder = new TextDecoder();
@@ -54,8 +56,10 @@ export class MemoryHost implements Host {
   async readAll(): Promise<Files> {
     if (!this.files.has(CONFIG_FILE)) throw new NoProjectError(this.name);
     if (!this.scope) {
+      // Every text file; blobs are left out rather than decoded as text,
+      // so core sees what the CLI would without their heads.
       const out: Files = {};
-      for (const [path, entry] of this.files) out[path] = decoder.decode(entry.bytes);
+      for (const [path, entry] of this.files) if (!entry.binary) out[path] = decoder.decode(entry.bytes);
       return out;
     }
     const text = (path: string) => decoder.decode(this.entry(path).bytes);
@@ -78,22 +82,26 @@ export class MemoryHost implements Host {
     return entry;
   }
 
-  read(path: string): Promise<string | null> {
+  async read(path: string): Promise<string | null> {
+    checkPath(path);
     const entry = this.files.get(path);
     return Promise.resolve(entry ? decoder.decode(entry.bytes) : null);
   }
 
-  readHead(path: string, n: number): Promise<string | null> {
+  async readHead(path: string, n: number): Promise<string | null> {
+    checkPath(path);
     const entry = this.files.get(path);
     return Promise.resolve(entry ? decoder.decode(entry.bytes.slice(0, n)) : null);
   }
 
-  readBlob(path: string): Promise<Blob | null> {
+  async readBlob(path: string): Promise<Blob | null> {
+    checkPath(path);
     const entry = this.files.get(path);
     return Promise.resolve(entry ? new Blob([entry.bytes as Uint8Array<ArrayBuffer>]) : null);
   }
 
-  stat(path: string): Promise<Stamp | null> {
+  async stat(path: string): Promise<Stamp | null> {
+    checkPath(path);
     const entry = this.files.get(path);
     return Promise.resolve(entry ? { mtime: entry.mtime, size: entry.bytes.length } : null);
   }
@@ -103,7 +111,7 @@ export class MemoryHost implements Host {
   }
 
   async write(changes: Record<string, string | null>): Promise<void> {
-    checkChanges(changes, this.content);
+    checkChanges(changes, this.content, this.heads);
     if (!this.canWrite) return;
     for (const [path, text] of Object.entries(changes)) {
       if (text === null) this.remove(path);
@@ -114,8 +122,9 @@ export class MemoryHost implements Host {
   /** put sets a file, as a write or an outside editor would. */
   put(path: string, data: string | Uint8Array): void {
     checkPath(path);
-    const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
-    this.files.set(path, { bytes, mtime: ++this.clock });
+    const binary = typeof data !== "string";
+    const bytes = binary ? new Uint8Array(data) : new TextEncoder().encode(data);
+    this.files.set(path, { bytes, mtime: ++this.clock, binary });
   }
 
   /** remove deletes a file, as an outside editor would. */

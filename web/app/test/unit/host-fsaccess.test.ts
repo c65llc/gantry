@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { DeletionRefusedError, HEAD_BYTES, NoProjectError } from "../../src/host/host.ts";
+import { DeletionRefusedError, HEAD_BYTES, InvalidPathError, NoProjectError, PartialWriteError } from "../../src/host/host.ts";
 import type { ScopeFn } from "../../src/host/host.ts";
 import {
   canOpenInPlace,
@@ -224,13 +224,36 @@ describe("the fsaccess host", () => {
     ]);
   });
 
-  it("readAll lists the whole folder but .git", async () => {
+  it("readAll lists the whole folder but .git and node_modules, at any depth", async () => {
     const { dir, host } = await opened();
+    dir.put("tests/web/node_modules/kit/a.test.ts", "x");
+    dir.put("tests/web/a.test.ts", "x");
     await host.readAll();
     const listed = dir.log.ops.filter((op) => op.startsWith("list "));
-    expect(listed).toContain("list node_modules/x");
     expect(listed).toContain("list notes");
-    expect(listed.filter((op) => op.startsWith("list .git"))).toEqual([]);
+    expect(listed).toContain("list tests/web");
+    expect(listed.filter((op) => /(^| |\/)(\.git|node_modules)(\/|$)/.test(op))).toEqual([]);
+  });
+
+  it("refuses to write a file it read only in part (an evidence head)", async () => {
+    const { dir, host } = await opened();
+    await host.readAll();
+    await expect(host.write({ "docs/design/evidence/blobs/one.png": "x", "docs/design/rulings/a.md": "y\n" })).rejects.toBeInstanceOf(
+      PartialWriteError,
+    );
+    expect(dir.read("docs/design/rulings/a.md")).toBe("# A\n");
+  });
+
+  it("refuses a path that is not project-relative in every read", async () => {
+    const { host } = await opened();
+    for (const read of [
+      () => host.read("../x"),
+      () => host.readHead("/abs", 1),
+      () => host.readBlob("a//b"),
+      () => host.stat("a\\b"),
+    ]) {
+      await expect(read()).rejects.toBeInstanceOf(InvalidPathError);
+    }
   });
 
   it("a file the browser refuses to open counts as missing, as the CLI finds no such file", async () => {

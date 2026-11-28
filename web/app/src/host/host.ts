@@ -126,14 +126,30 @@ function generatedDir(content: string): string {
   return content === "." ? "generated/" : `${content}/generated/`;
 }
 
+/** A write named a file the host read only in part (an evidence blob's head), which would truncate it. */
+export class PartialWriteError extends Error {
+  override name = "PartialWriteError";
+  readonly path: string;
+  constructor(path: string) {
+    super(`${path} is an evidence file Gantry read only the start of, so it cannot be written here.`);
+    this.path = path;
+  }
+}
+
 /**
  * checkChanges validates a write before any of it happens: every path is
- * clean, and only files under <content>/generated/ are deleted.
+ * clean, none is a file the host read only in part (partial: the evidence
+ * heads), and only files under <content>/generated/ are deleted.
  */
-export function checkChanges(changes: Record<string, string | null>, content: string): void {
+export function checkChanges(
+  changes: Record<string, string | null>,
+  content: string,
+  partial: ReadonlySet<string> = new Set(),
+): void {
   const generated = generatedDir(content);
   for (const [path, value] of Object.entries(changes)) {
     checkPath(path);
+    if (partial.has(path)) throw new PartialWriteError(path);
     if (value === null && !path.startsWith(generated)) throw new DeletionRefusedError(path);
   }
 }
@@ -153,8 +169,19 @@ export interface Tree {
   readHead(path: string, n: number): Promise<string>;
 }
 
-/** Folders a listing skips anywhere: version control, never project files. */
-export const SKIPPED_DIRS: ReadonlySet<string> = new Set([".git"]);
+/**
+ * Folders a listing skips anywhere: version control, and installed
+ * packages, which can be most of a JS checkout's files and are never
+ * ledger records. A test glob that reaches into node_modules therefore
+ * finds nothing in the app, where the CLI would (ruled; the app guide says
+ * so).
+ */
+export const SKIPPED_DIRS: ReadonlySet<string> = new Set([".git", "node_modules"]);
+
+/** skipped reports whether path lies under a SKIPPED_DIRS folder. */
+export function skipped(path: string): boolean {
+  return path.split("/").slice(0, -1).some((part) => SKIPPED_DIRS.has(part));
+}
 
 /** What selectFiles read: the files, the content directory, and the paths read only in part (heads). */
 export interface Selection {
@@ -173,7 +200,7 @@ export interface Selection {
  */
 export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection> {
   const listing: Files = {};
-  for (const path of await tree.list()) listing[path] = "";
+  for (const path of await tree.list()) if (!skipped(path)) listing[path] = "";
   // What the listing already holds read, so no file is read twice.
   const known = new Map<string, string>();
   const readIn = async (path: string) => {

@@ -4,9 +4,9 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
 
-import { DeletionRefusedError, NoProjectError } from "../../src/host/host.ts";
+import { DeletionRefusedError, InvalidPathError, NoProjectError } from "../../src/host/host.ts";
 import type { ScopeFn } from "../../src/host/host.ts";
-import { fromDirectoryInput, fromDrop, ReservedPathError } from "../../src/host/readonly.ts";
+import { AmbiguousProjectError, fromDirectoryInput, fromDrop, ReservedPathError } from "../../src/host/readonly.ts";
 import type { DropEntry } from "../../src/host/readonly.ts";
 
 // scope stands in for core.scope: gantry.yaml and the default content
@@ -74,6 +74,47 @@ describe("fromDirectoryInput", () => {
     await host.readAll();
     expect(seen[0]?.some((p) => p.split("/").includes(".git"))).toBe(false);
     expect(seen[0]).toContain("README.md");
+  });
+
+  it("leaves out node_modules, which a picked folder hands over whole, and ignores a gantry.yaml inside it", async () => {
+    const seen: string[][] = [];
+    const host = await fromDirectoryInput(
+      picked("reference-slice", {
+        ...project,
+        "node_modules/pkg/gantry.yaml": "version: 1\n",
+        "node_modules/pkg/a.md": "x",
+        "tests/node_modules/kit/a.test.ts": "x",
+      }),
+      {
+        scope: (files) => {
+          seen.push(Object.keys(files));
+          return scope(files);
+        },
+      },
+    );
+    expect(host.name).toBe("reference-slice");
+    await host.readAll();
+    expect(seen[0]?.filter((p) => p.includes("node_modules"))).toEqual([]);
+    expect(await host.stat("node_modules/pkg/a.md")).toBeNull();
+  });
+
+  it("refuses a folder holding two projects at the same depth, naming both", async () => {
+    const files = picked("Projects", {
+      "one/gantry.yaml": "version: 1\n",
+      "two/gantry.yaml": "version: 1\n",
+      "two/deeper/three/gantry.yaml": "version: 1\n",
+    });
+    const err = await fromDirectoryInput(files, { scope }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AmbiguousProjectError);
+    expect((err as Error).message).toContain("one/gantry.yaml, two/gantry.yaml");
+  });
+
+  it("refuses a path that is not project-relative in every read", async () => {
+    const host = await fromDirectoryInput(picked("reference-slice", project), { scope });
+    await expect(host.read("../x")).rejects.toBeInstanceOf(InvalidPathError);
+    await expect(host.readHead("/abs", 1)).rejects.toBeInstanceOf(InvalidPathError);
+    await expect(host.readBlob("a//b")).rejects.toBeInstanceOf(InvalidPathError);
+    await expect(host.stat("a\\b")).rejects.toBeInstanceOf(InvalidPathError);
   });
 
   it("refuses a folder with no gantry.yaml", async () => {

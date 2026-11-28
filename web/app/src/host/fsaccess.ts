@@ -369,7 +369,7 @@ export class FsAccessHost implements Host {
   }
 
   async write(changes: Record<string, string | null>): Promise<void> {
-    checkChanges(changes, this.content);
+    checkChanges(changes, this.content, this.heads);
     for (const [path, text] of Object.entries(changes)) {
       const parts = path.split("/");
       const base = parts.pop() as string;

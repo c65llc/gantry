@@ -10,7 +10,7 @@
 
 import { strToU8, zipSync } from "fflate";
 
-import { checkChanges, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, selectFiles, SKIPPED_DIRS } from "./host.ts";
+import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, selectFiles, skipped, SKIPPED_DIRS } from "./host.ts";
 import type { Files, Host, ScopeFn, Stamp } from "./host.ts";
 
 /** Every zip entry's modified time: 1980-01-01, the earliest a zip can hold. */
@@ -84,22 +84,26 @@ export class ReadonlyHost implements Host {
     return merged;
   }
 
-  read(path: string): Promise<string | null> {
+  async read(path: string): Promise<string | null> {
+    checkPath(path);
     const file = this.files.get(path);
     return file ? file.text() : Promise.resolve(null);
   }
 
-  readHead(path: string, n: number): Promise<string | null> {
+  async readHead(path: string, n: number): Promise<string | null> {
+    checkPath(path);
     const file = this.files.get(path);
     return file ? file.slice(0, n).text() : Promise.resolve(null);
   }
 
-  readBlob(path: string): Promise<Blob | null> {
+  async readBlob(path: string): Promise<Blob | null> {
+    checkPath(path);
     return Promise.resolve(this.files.get(path) ?? null);
   }
 
   /** The stamp of the file as picked: pending changes are not on disk. */
-  stat(path: string): Promise<Stamp | null> {
+  async stat(path: string): Promise<Stamp | null> {
+    checkPath(path);
     const file = this.files.get(path);
     return Promise.resolve(file ? { mtime: file.lastModified, size: file.size } : null);
   }
@@ -113,7 +117,7 @@ export class ReadonlyHost implements Host {
   }
 
   async write(changes: Record<string, string | null>): Promise<void> {
-    checkChanges(changes, this.content);
+    checkChanges(changes, this.content, this.heads);
     if (DELETED_LIST in changes) throw new ReservedPathError(DELETED_LIST);
     if (Object.keys(changes).length > 0) this.lastDownload = {};
     const next = new Map(Object.entries(this.changes));
@@ -214,23 +218,40 @@ function summarize(changes: Record<string, string | null>): PendingSummary {
   };
 }
 
+/** Two gantry.yaml files sit equally near the top of what was chosen, so which is the project is unclear. */
+export class AmbiguousProjectError extends Error {
+  override name = "AmbiguousProjectError";
+  constructor(folder: string, configs: string[]) {
+    super(
+      `${folder} holds more than one project at the same depth (${configs.join(", ")}). ` +
+        `Choose the folder of the one you mean.`,
+    );
+  }
+}
+
 /**
  * locate finds the project among the paths below what the user chose: the
- * folder of the shallowest gantry.yaml. Its files are keyed by
- * project-relative path, and the host is named after that folder.
+ * folder of the shallowest gantry.yaml (outside SKIPPED_DIRS; two at that
+ * depth are refused, AmbiguousProjectError). Its files, but those under
+ * SKIPPED_DIRS (a picked folder hands over everything, node_modules
+ * included), are keyed by project-relative path, and the host is named
+ * after that folder.
  */
 function locate(chosen: string, all: Map<string, File>, scope: ScopeFn): ReadonlyHost {
+  const depth = (p: string) => p.split("/").length;
   const configs = [...all.keys()]
-    .filter((p) => p === CONFIG_FILE || p.endsWith(`/${CONFIG_FILE}`))
-    .sort((a, b) => a.split("/").length - b.split("/").length);
+    .filter((p) => (p === CONFIG_FILE || p.endsWith(`/${CONFIG_FILE}`)) && !skipped(p))
+    .sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : a > b ? 1 : 0));
   const config = configs[0];
   if (config === undefined) throw new NoProjectError(chosen);
+  const tied = configs.filter((p) => depth(p) === depth(config));
+  if (tied.length > 1) throw new AmbiguousProjectError(chosen, tied);
   const dir = config.slice(0, -CONFIG_FILE.length); // "" or "sub/"
   const files = new Map<string, File>();
   for (const [path, file] of all) {
     if (!path.startsWith(dir)) continue;
     const rel = path.slice(dir.length);
-    if (!rel.split("/").some((part) => SKIPPED_DIRS.has(part))) files.set(rel, file);
+    if (!skipped(rel)) files.set(rel, file);
   }
   const name = dir === "" ? chosen : (dir.slice(0, -1).split("/").pop() as string);
   return new ReadonlyHost(name, files, scope);
