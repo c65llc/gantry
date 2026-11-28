@@ -61,12 +61,15 @@
 }
 
 .markdown code {
-  color: var(--color-code);
+  padding: 0 0.25em;
+  color: var(--color-ink);
+  background: var(--color-code);
+  border-radius: var(--radius-sm, 3px);
 }
 
-/* A reference the app cannot link (@component, @token, @screen) reads as secondary text, as outside prose. */
-.markdown code.ref-unknown {
-  color: var(--color-secondary);
+.markdown pre code {
+  padding: 0;
+  background: none;
 }
 
 .markdown pre {

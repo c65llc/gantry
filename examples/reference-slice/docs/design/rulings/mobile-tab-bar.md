@@ -30,4 +30,4 @@ amendments:
 The bar is one row of destinations. Putting New beside the capsule, not inside
 it, keeps the five destinations a stable set that does not change position.
 The bar is the Airframe component @component:tab-bar. Its height is
-@token:tabbar.h and the space between destinations is @token:tabbar.gap.
+@token:tabbar-h and the space between destinations is @token:tabbar-gap.

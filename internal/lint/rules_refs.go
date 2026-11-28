@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/project"
@@ -229,11 +230,17 @@ func missing(p *project.Project, c cite) string {
 		}
 	case "token":
 		if !p.Siblings.Tokens[c.ID] {
-			return fmt.Sprintf("there is no token %s in Airframe's %s", c.ID, p.Siblings.AirframeDir)
+			why := fmt.Sprintf("there is no token %s in Airframe's %s", c.ID, p.Siblings.AirframeDir)
+			// Airframe names a token by its path joined with "-"; a dotted ref is
+			// the likely slip.
+			if hyphen := strings.ReplaceAll(c.ID, ".", "-"); hyphen != c.ID && p.Siblings.Tokens[hyphen] {
+				why += "; did you mean @token:" + hyphen + "?"
+			}
+			return why + airframeUnreadable(p)
 		}
 	case "component":
 		if !p.Siblings.Components[c.ID] {
-			return fmt.Sprintf("there is no component %s in Airframe's %s", c.ID, p.Siblings.AirframeDir)
+			return fmt.Sprintf("there is no component %s in Airframe's %s", c.ID, p.Siblings.AirframeDir) + airframeUnreadable(p)
 		}
 	case "screen":
 		regions, ok := p.Siblings.Screens[c.ID]
@@ -243,6 +250,15 @@ func missing(p *project.Project, c cite) string {
 		case c.Fragment != "" && !regions[c.Fragment]:
 			return fmt.Sprintf("screen %s has no region #%s", c.ID, c.Fragment)
 		}
+	}
+	return ""
+}
+
+// airframeUnreadable is the note that some of Airframe's files were left
+// out, which could be why a name is missing; "" when none were.
+func airframeUnreadable(p *project.Project) string {
+	if n := p.Siblings.AirframeUnreadable; n > 0 {
+		return fmt.Sprintf(" (%d Airframe files unreadable)", n)
 	}
 	return ""
 }

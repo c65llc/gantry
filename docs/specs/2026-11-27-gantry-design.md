@@ -66,7 +66,7 @@ The aim is a *simple* tool that supports cross-platform app development and desi
 | `@screen:trip.timeline`, `@screen:trip.timeline#add` | Starboard, when `starboard.yaml` is present |
 | `@component:tab-bar`, `@token:tabbar-h` | Airframe, when `airframe.yaml` is present |
 
-A sibling's references are checked only when that sibling's config is in the repo. Otherwise they are kept verbatim and reported once, at info level, as `sibling-unchecked` with a count and a reason ("no starboard.yaml"). They are never silently clean. As built, `@screen` refs resolve against Starboard's `screens.yaml`, including the `#region` part; `@component` and `@token` refs resolve against Airframe's tokens and components (dotted token names from `<content>/**/*.tokens.json`, component IDs from `<content>/components/*.yaml`), and are unchecked only when `airframe.yaml` cannot be read. A sibling config that exists but cannot be read is `sibling-unreadable`.
+A sibling's references are checked only when that sibling's config is in the repo. Otherwise they are kept verbatim and reported once, at info level, as `sibling-unchecked` with a count and a reason ("no starboard.yaml"). They are never silently clean. As built, `@screen` refs resolve against Starboard's `screens.yaml`, including the `#region` part; `@component` and `@token` refs resolve against Airframe's tokens and components (token names as Airframe prints them, hyphenated, from `<content>/**/*.tokens.json`, component IDs from `<content>/components/*.yaml`), and are unchecked only when `airframe.yaml` cannot be read. A sibling config that exists but cannot be read is `sibling-unreadable`.
 
 Shared family conventions (Gantry follows Starboard's choices; Airframe does the same):
 

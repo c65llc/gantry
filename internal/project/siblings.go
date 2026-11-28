@@ -36,6 +36,9 @@ type Siblings struct {
 	// not be.
 	AirframeDir string
 	AirframeWhy string
+	// AirframeUnreadable is how many Airframe files were left out because
+	// they could not be read.
+	AirframeUnreadable int
 }
 
 // airframeContent is where Airframe keeps its design system when its
@@ -120,21 +123,34 @@ func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
 	p.Siblings.AirframeDir = content
 	var ds []diag.Diagnostic
 	components, tokenSet := map[string]bool{}, map[string]bool{}
-	err = fs.WalkDir(p.FS, content, func(name string, d fs.DirEntry, err error) error {
+	// A read error below airframe.yaml is the file's (or directory's) own
+	// sibling-unreadable, never a failed load.
+	leave := func(name, why string) {
+		ds = append(ds, unreadable(name, "the Airframe file", why)...)
+		p.Siblings.AirframeUnreadable++
+	}
+	_ = fs.WalkDir(p.FS, content, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if name == content && errors.Is(err, fs.ErrNotExist) {
 				return fs.SkipAll
 			}
-			return err
+			leave(name, err.Error())
+			if d == nil || !d.IsDir() {
+				return fs.SkipAll // the root itself could not be read
+			}
+			return fs.SkipDir
 		}
-		isTokens, isComponent := airframeKind(content, name)
-		if d.IsDir() || !isTokens && !isComponent {
+		if d.IsDir() {
+			if d.Name() == ".git" || d.Name() == "node_modules" {
+				return fs.SkipDir
+			}
 			return nil
 		}
-		data, why, err := readAirframeFile(p.FS, name)
-		if err != nil {
-			return err
+		isTokens, isComponent := airframeKind(content, name)
+		if !isTokens && !isComponent {
+			return nil
 		}
+		data, why := readAirframeFile(p.FS, name)
 		if why == "" && isTokens {
 			var names []string
 			names, why = tokenNames(data)
@@ -150,29 +166,29 @@ func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
 			}
 		}
 		if why != "" {
-			ds = append(ds, unreadable(name, "the Airframe file", why)...)
+			leave(name, why)
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
 	p.Siblings.Tokens, p.Siblings.Components = tokenSet, components
 	return ds, nil
 }
 
-// readAirframeFile reads name unless it is over maxAirframeFile, which is
-// why, not an error: the size is checked before the bytes are read.
-func readAirframeFile(fsys fs.FS, name string) (data []byte, why string, err error) {
+// readAirframeFile reads name unless it is over maxAirframeFile or cannot be
+// read; why says so, and the size is checked before the bytes are read.
+func readAirframeFile(fsys fs.FS, name string) (data []byte, why string) {
 	info, err := fs.Stat(fsys, name)
 	if err != nil {
-		return nil, "", err
+		return nil, err.Error()
 	}
 	if info.Size() > maxAirframeFile {
-		return nil, "larger than 8 MiB", nil
+		return nil, "larger than 8 MiB"
 	}
 	data, err = fs.ReadFile(fsys, name)
-	return data, "", err
+	if err != nil {
+		return nil, err.Error()
+	}
+	return data, ""
 }
 
 // AirframeContent is the content directory the airframe.yaml cfg names
@@ -207,6 +223,12 @@ func airframeKind(content, name string) (tokens, component bool) {
 	if content != "." && !strings.HasPrefix(name, content+"/") {
 		return false, false
 	}
+	// Like every host's listing, skip what a checkout holds but never reads.
+	for _, seg := range strings.Split(path.Dir(name), "/") {
+		if seg == ".git" || seg == "node_modules" {
+			return false, false
+		}
+	}
 	tokens = strings.HasSuffix(name, ".tokens.json")
 	component = path.Dir(name) == path.Join(content, "components") &&
 		strings.HasSuffix(name, ".yaml") && path.Base(name) != ".yaml"
@@ -214,7 +236,9 @@ func airframeKind(content, name string) (tokens, component bool) {
 }
 
 // tokenNames is the name of every token in the DTCG tokens file data: the
-// dotted path of group keys down to each object with a $value. Keys that
+// path of group keys down to each object with a $value, joined with "-" as
+// Airframe names it (gray.50 in a file is the token gray-50). It does not
+// enforce Airframe's name pattern: a name Airframe would reject is kept. Keys that
 // start with $ are properties, not path segments, and a token's own contents
 // are not searched. why is set, and names nil, when data is not a JSON
 // object or nests deeper than maxTokenDepth.
@@ -277,7 +301,7 @@ func readGroup(dec *json.Decoder, at []string, depth int, names *[]string) error
 		return err
 	}
 	if token && len(at) > 0 {
-		*names = append((*names)[:mark], strings.Join(at, "."))
+		*names = append((*names)[:mark], strings.Join(at, "-"))
 	}
 	return nil
 }

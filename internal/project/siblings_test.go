@@ -51,8 +51,8 @@ func TestAirframeReader(t *testing.T) {
 	assert.Empty(t, ds)
 	assert.True(t, p.Siblings.Airframe)
 	assert.Equal(t, map[string]bool{
-		"gray.50": true, "gray.100": true, "space.sm": true, "brand.primary": true,
-	}, p.Siblings.Tokens, "nested groups join with a dot; $-keys and themes add nothing")
+		"gray-50": true, "gray-100": true, "space-sm": true, "brand-primary": true,
+	}, p.Siblings.Tokens, "nested groups join with a hyphen, as Airframe names them; $-keys and themes add nothing")
 	assert.Equal(t, map[string]bool{"tab-bar": true, "button": true}, p.Siblings.Components,
 		"the file stem is the ID, even when id: differs; only components/*.yaml counts")
 }
@@ -176,7 +176,7 @@ func TestAirframeReaderLimits(t *testing.T) {
 		}))
 		require.NoError(t, err)
 		assert.Len(t, p.Siblings.Tokens, 1, "the file at the limit is read")
-		assert.True(t, p.Siblings.Tokens[strings.Repeat("g.", maxTokenDepth-2)+"g"])
+		assert.True(t, p.Siblings.Tokens[strings.Repeat("g-", maxTokenDepth-2)+"g"])
 		files := map[string]string{}
 		for _, d := range ds {
 			assert.Equal(t, "sibling-unreadable", d.Rule)
@@ -205,13 +205,41 @@ func TestAirframeReaderLimits(t *testing.T) {
 }
 
 func TestAirframeReaderReadErrors(t *testing.T) {
-	m := airframeProject("", MemFS{"design-system/a.tokens.json": []byte(`{}`)})
-	for _, name := range []string{"airframe.yaml", "design-system", "design-system/a.tokens.json"} {
+	m := airframeProject("", MemFS{
+		"design-system/a.tokens.json":     []byte(`{"a": {"$value": 1}}`),
+		"design-system/b.tokens.json":     []byte(`{"b": {"$value": 1}}`),
+		"design-system/components/c.yaml": []byte("id: c\n"),
+	})
+	t.Run("airframe.yaml itself is a hard error", func(t *testing.T) {
+		_, _, err := Load(failFS{FS: m, name: "airframe.yaml"})
+		assert.Error(t, err)
+	})
+	for _, name := range []string{"design-system", "design-system/b.tokens.json", "design-system/components/c.yaml"} {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := Load(failFS{FS: m, name: name})
-			assert.Error(t, err)
+			p, ds, err := Load(failFS{FS: m, name: name})
+			require.NoError(t, err)
+			require.Len(t, ds, 1)
+			assert.Equal(t, "sibling-unreadable", ds[0].Rule)
+			assert.Equal(t, name, ds[0].File)
+			assert.Equal(t, 1, p.Siblings.AirframeUnreadable)
+			assert.NotNil(t, p.Siblings.Tokens)
 		})
 	}
+}
+
+func TestAirframeReaderSkipsVCSAndNodeModules(t *testing.T) {
+	p, ds, err := Load(airframeProject("", MemFS{
+		"design-system/a.tokens.json":                  []byte(`{"a": {"$value": 1}}`),
+		"design-system/node_modules/x/b.tokens.json":   []byte(`not json`),
+		"design-system/.git/c.tokens.json":             []byte(`not json`),
+		"design-system/components/node_modules/d.yaml": []byte("id: [\n"),
+	}))
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.Equal(t, map[string]bool{"a": true}, p.Siblings.Tokens)
+	assert.Empty(t, p.Siblings.Components)
+	assert.False(t, IsAirframeSource("design-system", "design-system/node_modules/x/b.tokens.json"))
+	assert.False(t, IsAirframeSource("design-system", "design-system/components/node_modules/d.yaml"))
 }
 
 func TestAirframeContent(t *testing.T) {

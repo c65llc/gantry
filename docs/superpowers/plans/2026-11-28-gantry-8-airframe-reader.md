@@ -14,7 +14,7 @@
 - `airframe.yaml` has `version: 1` and `content: <dir>`.
 - Token files are DTCG JSON under `<content>/**/*.tokens.json`.
   - A token is any object node with a `$value`.
-  - Its name is the path of keys from the root, joined with `.`, so `{"gray": {"50": {"$value": …}}}` names `gray.50`.
+  - Its name is the path of keys from the root, joined with `-` (Airframe v0.10.0, `internal/tokens/parse.go`: `strings.Join(cp, "-")`), so `{"gray": {"50": {"$value": …}}}` names `gray-50`. Airframe requires names to match `^[a-z0-9]+(-[a-z0-9]+)*$`; Gantry is lenient and keeps any name. An alias `{a.b}` is the token `a-b`.
   - Keys starting with `$` (`$type`, `$extensions`, `$description`) are not path segments.
   - Theme files (for example `themes/dark.tokens.json`) repeat names and add none.
 - A component is `<content>/components/<id>.yaml`. It has an `id:` that equals the file stem. When the two differ, the ID is the file stem; Airframe reports the mismatch.
@@ -32,7 +32,7 @@
 ## Review Focus
 
 1. **A token file that is valid JSON but deeply nested or huge.** Reading stops at a depth of 64, and a file over 8 MiB is `sibling-unreadable`. Neither ever crashes or hangs. Owner: Task 1, `TestAirframeReaderLimits`.
-2. **`@token:gray.50` and `@token:gray-50`.** Only the exact dotted name resolves; the other is a finding. Names are case-sensitive, as in Airframe. Owner: Task 2, `TestTokenRefsResolve`.
+2. **`@token:gray-50` and `@token:gray.50`.** Only the exact hyphenated name resolves; the dotted form is a finding that suggests `@token:gray-50`. Names are case-sensitive, as in Airframe. Owner: Task 2, `TestTokenRefsResolve`.
 3. **A browser host.** The PWA, VS Code and desktop hosts read only what `scope` lists. With Airframe present, `core.Lint` on the scoped files gives the CLI's ref findings. Owner: Task 1, `TestScopeListsAirframe` and a CLI parity test.
 4. **A project with `airframe.yaml` and no component directory.** An `@component:` ref is then a finding (unknown component), not unchecked. The reader did run; it found none. Owner: Task 2.
 

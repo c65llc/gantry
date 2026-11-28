@@ -19,6 +19,14 @@ export const STARBOARD_FILE = "starboard.yaml";
 /** Read in full in the first listing, beside CONFIG_FILE, when present: core.scope reads its content directory from it. */
 export const AIRFRAME_FILE = "airframe.yaml";
 
+/** The largest Airframe token or component file read; core.Load leaves a larger one out as unreadable. */
+export const AIRFRAME_MAX_BYTES = 8 * 1024 * 1024;
+
+/** airframeShaped reports whether path looks like a file the Airframe reader reads: a *.tokens.json, or a components/*.yaml. */
+export function airframeShaped(path: string): boolean {
+  return path.endsWith(".tokens.json") || /(^|\/)components\/[^/]+\.yaml$/.test(path);
+}
+
 /** How much of each evidence blob is read: enough to tell a Git LFS pointer from the image. */
 export const HEAD_BYTES = 1024;
 
@@ -88,7 +96,7 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
 
   const files: Files = {};
   const [full, heads] = await Promise.all([
-    Promise.all(scoped.read.map((p) => known.get(p) ?? tree.read(p))),
+    Promise.all(scoped.read.map((p) => known.get(p) ?? (airframeShaped(p) ? readCapped(tree, p) : tree.read(p)))),
     Promise.all(scoped.heads.map((p) => tree.readHead(p, HEAD_BYTES))),
   ]);
   scoped.read.forEach((p, i) => {
@@ -98,4 +106,13 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
     files[p] = heads[i] ?? "";
   });
   return { files, content: scoped.content, heads: new Set(scoped.heads) };
+}
+
+/**
+ * readCapped reads an Airframe file, but never more than AIRFRAME_MAX_BYTES + 1
+ * bytes: a larger file comes back as that many bytes, which core reports as
+ * unreadable (larger than 8 MiB) without the host loading it whole.
+ */
+async function readCapped(tree: Tree, path: string): Promise<string> {
+  return tree.readHead(path, AIRFRAME_MAX_BYTES + 1);
 }

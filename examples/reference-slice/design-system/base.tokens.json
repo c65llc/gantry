@@ -1,7 +1,28 @@
 {
   "$type": "dimension",
   "tabbar": {
-    "h": {"$value": "56px", "$description": "Height of the tab bar."},
-    "gap": {"$value": "8px"}
+    "h": {
+      "$value": {
+        "value": 56,
+        "unit": "px"
+      },
+      "$description": "Height of the tab bar.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "gap": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
   }
 }

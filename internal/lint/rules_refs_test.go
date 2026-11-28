@@ -377,7 +377,7 @@ func airframeTree(body string, files map[string]string) project.MemFS {
 }
 
 func TestTokenRefsResolve(t *testing.T) {
-	m := airframeTree("@token:gray.50 @token:gray-50 @token:Gray.50 @token:gray @token:space.sm\n", map[string]string{ //nolint:gosec // design tokens, not credentials
+	m := airframeTree("@token:gray-50 @token:gray.50 @token:Gray-50 @token:gray @token:space-sm @token:nope.x\n", map[string]string{ //nolint:gosec // design tokens, not credentials
 		"design-system/base.tokens.json":        `{"gray": {"50": {"$value": "#fff"}}, "space": {"sm": {"$value": "4px"}}}`,
 		"design-system/themes/dark.tokens.json": `{"gray": {"50": {"$value": "#000"}}}`,
 	})
@@ -388,11 +388,26 @@ func TestTokenRefsResolve(t *testing.T) {
 		msgs = append(msgs, d.Message)
 	}
 	assert.ElementsMatch(t, []string{
-		"@token:gray-50 does not resolve: there is no token gray-50 in Airframe's design-system",
-		"@token:Gray.50 does not resolve: there is no token Gray.50 in Airframe's design-system",
+		"@token:gray.50 does not resolve: there is no token gray.50 in Airframe's design-system; did you mean @token:gray-50?",
+		"@token:Gray-50 does not resolve: there is no token Gray-50 in Airframe's design-system",
 		"@token:gray does not resolve: there is no token gray in Airframe's design-system",
-	}, msgs, "only the exact dotted name resolves, and names are case-sensitive")
+		"@token:nope.x does not resolve: there is no token nope.x in Airframe's design-system",
+	}, msgs, "only Airframe's hyphenated name resolves, and names are case-sensitive")
 	assert.Empty(t, only(res, "sibling-unchecked"))
+}
+
+func TestUnreadableAirframeFilesAreNamedInTheFinding(t *testing.T) {
+	m := airframeTree("@token:a @component:b\n", map[string]string{ //nolint:gosec // design tokens, not credentials
+		"design-system/a.tokens.json": `{"a": `,
+	})
+	var msgs []string
+	for _, d := range only(lintFS(t, m), "ref-unresolved") {
+		msgs = append(msgs, d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@token:a does not resolve: there is no token a in Airframe's design-system (1 Airframe files unreadable)",
+		"@component:b does not resolve: there is no component b in Airframe's design-system (1 Airframe files unreadable)",
+	}, msgs)
 }
 
 func TestComponentRefsResolve(t *testing.T) {
