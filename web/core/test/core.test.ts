@@ -38,12 +38,14 @@ import {
   PRIMER,
   PRIMER_LINE,
   PRIMER_REF,
+  REF,
   REPLACEMENT,
   REPLACES,
   RULE_INFO,
   RULING,
   SCOPE,
   TALLY_ROW,
+  TEST_SYMBOL,
 } from "./keys.ts";
 import { dist, nodeTransport } from "./node-transport.ts";
 
@@ -215,6 +217,46 @@ describe("gantry.wasm", () => {
     const got = await core.query(await scoped(core, dir), "rulings");
     expect(got.length).toBeGreaterThan(0);
     expect(got).toEqual(want);
+  });
+
+  it("refs gives UTF-16 offsets a JavaScript string slices with", async () => {
+    const text = "🚀 é see @ruling:tabs#top and D-42, not `@pass:037`.";
+    const got = await core.refs(text, "D-", true);
+    expect(got).toEqual([
+      { kind: "ruling", id: "tabs", fragment: "top", offset: 9, length: 16 },
+      { kind: "defect", id: "D-42", fragment: "", offset: 30, length: 4 },
+    ]);
+    expect(got.map((r) => text.slice(r.offset, r.offset + r.length))).toEqual(["@ruling:tabs#top", "D-42"]);
+    // A source file's backticks are not Markdown.
+    expect((await core.refs(text, "D-", false)).map((r) => r.id)).toEqual(["tabs", "D-42", "037"]);
+    expect(await core.refs("nothing", "", false)).toEqual([]);
+  });
+
+  it("symbols gives each test of the example projects, scoped as lint names it, on its line", async () => {
+    const swift = "reference-slice/tests/ios/TabBarIOSTests.swift";
+    const text = readFileSync(join(examples, swift), "utf8");
+    const got = await core.symbols(swift, text, "ios");
+    expect(got.length).toBeGreaterThan(0);
+    const lines = text.split("\n");
+    for (const s of got) expect(lines[s.line]).toContain(s.name.split(".").at(-1));
+    // The ruling's assertion names one of them.
+    expect(got.map((s) => s.name)).toContain("TabBarIOSTests.testFiveDestinationsInOrder");
+    const ts = "minimal/tests/web/tabs.test.ts";
+    expect(await core.symbols(ts, readFileSync(join(examples, ts), "utf8"), "web")).toEqual([
+      { name: "tabs › shows the selected tab", line: 4 },
+    ]);
+    expect(await core.symbols(swift, text, "")).toEqual([]);
+    expect(await core.symbols("README.md", text, "ios")).toEqual([]);
+  });
+
+  it("refs and symbols keys match src/types.ts (Go to TypeScript drift)", async () => {
+    const none = { unknown: [], missing: [] };
+    const refs = await core.refs("@ruling:a#b and D-1", "D-", true);
+    expect(refs).toHaveLength(2); // not vacuous
+    for (const r of refs) expect(keysMatch(r, REF)).toEqual(none);
+    const syms = await core.symbols("a.test.ts", "describe('s', () => { it('x', f) })", "web");
+    expect(syms).toHaveLength(1); // not vacuous
+    for (const s of syms) expect(keysMatch(s, TEST_SYMBOL)).toEqual(none);
   });
 
   it("model keys match: results carry exactly the fields src/types.ts declares (Go to TypeScript drift)", async () => {

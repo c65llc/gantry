@@ -15,8 +15,10 @@ import type {
   LintResult,
   Model,
   QueryRecord,
+  Ref,
   RuleInfo,
   ScopeResult,
+  TestSymbol,
 } from "./types.ts";
 
 /** Gantry's core, each call answered by gantry.wasm in a worker. */
@@ -47,6 +49,20 @@ export interface GantryCore {
   edit(files: Files, ops: EditOp[]): Promise<EditResult>;
   /** Every lint rule, as `gantry rules --json` lists them. */
   rules(): Promise<RuleInfo[]>;
+  /**
+   * The references in text, in order, as lint finds them in a record:
+   * @kind:id references and bare defect IDs (defectPrefix and digits; an
+   * empty prefix finds none). markdown skips code spans and fenced blocks,
+   * as lint does in a record file; pass false for a source file, whose
+   * comments count whatever their backticks. Offsets are UTF-16 units.
+   */
+  refs(text: string, defectPrefix: string, markdown: boolean): Promise<Ref[]>;
+  /**
+   * The tests declared in text, the test file at path, found as lint's
+   * symbol index finds them, each with its 0-based line. platform is the
+   * platform whose test globs matched path; "" (no platform's) gives [].
+   */
+  symbols(path: string, text: string, platform: string): Promise<TestSymbol[]>;
   /** Stops the worker and rejects what is in flight; a later call starts a new one. */
   close(): void;
 }
@@ -213,6 +229,8 @@ export function createClient(spawn: TransportFactory, opts: ClientOptions = {}):
     query: (files, expr) => call("query", { files, expr }),
     edit: (files, ops) => call("edit", { files, ops }),
     rules: () => call("rules", {}),
+    refs: (text, defectPrefix, markdown) => call("refs", { text, defectPrefix, markdown }),
+    symbols: (path, text, platform) => call("symbols", { path, text, platform }),
     close: () => stop(new Error("gantry core closed")),
   };
 }

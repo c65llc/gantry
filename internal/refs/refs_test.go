@@ -81,3 +81,21 @@ func TestFindOffsetsSurviveMasking(t *testing.T) {
 func TestFindEmpty(t *testing.T) {
 	assert.Empty(t, Find(nil, "D-"))
 }
+
+func TestFindInSkipsMaskingOutsideMarkdown(t *testing.T) {
+	text := "// guards `@ruling:tabs` and D-7\n```\n@defect:D-8\n```\n"
+	var md, code []string
+	for _, r := range FindIn([]byte(text), "D-", true) {
+		md = append(md, r.ID)
+	}
+	for _, r := range FindIn([]byte(text), "D-", false) {
+		code = append(code, r.ID)
+	}
+	assert.Equal(t, []string{"D-7"}, md)
+	assert.Equal(t, []string{"tabs", "D-7", "D-8"}, code)
+}
+
+func TestFindInEmptyPrefixFindsNoBareIDs(t *testing.T) {
+	got := FindIn([]byte("@defect:D-1 and 42"), "", false)
+	assert.Equal(t, []Ref{{Kind: "defect", ID: "D-1", Offset: 0}}, got)
+}

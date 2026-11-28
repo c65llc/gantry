@@ -63,7 +63,7 @@ func wire(t *testing.T, v any, err error) string {
 }
 
 func TestNames(t *testing.T) {
-	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules"}, Names)
+	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols"}, Names)
 }
 
 func TestNamesMatchFuncs(t *testing.T) {
@@ -84,6 +84,8 @@ func TestCallEveryName(t *testing.T) {
 		"query":    {"files": f, "expr": "rulings"},
 		"edit":     {"files": f, "ops": []core.EditOp{}},
 		"rules":    {},
+		"refs":     {"text": "@ruling:tabs", "defectPrefix": "D-", "markdown": true},
+		"symbols":  {"path": "a.test.ts", "text": "it('x', f)", "platform": "web"},
 	}
 	for _, n := range Names {
 		t.Run(n, func(t *testing.T) {
@@ -103,6 +105,14 @@ func TestCallMatchesCore(t *testing.T) {
 	ok, v, _ = call(t, "rules", map[string]any{})
 	require.True(t, ok)
 	assert.JSONEq(t, wire(t, core.Rules(), nil), string(v))
+
+	ok, v, _ = call(t, "refs", map[string]any{"text": "é D-4 `@pass:1`", "defectPrefix": "D-", "markdown": false})
+	require.True(t, ok)
+	assert.JSONEq(t, wire(t, core.Refs("é D-4 `@pass:1`", "D-", false), nil), string(v))
+
+	ok, v, _ = call(t, "symbols", map[string]any{"path": "T.swift", "text": "class T { func testA() {} }", "platform": "ios"})
+	require.True(t, ok)
+	assert.JSONEq(t, `[{"name":"T.testA","line":0}]`, string(v))
 
 	q, err := core.Query(f, "rulings")
 	ok, v, _ = call(t, "query", map[string]any{"files": f, "expr": "rulings"})

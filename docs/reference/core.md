@@ -46,7 +46,9 @@ returns a Promise:
 
 `close()` stops the worker and rejects what is in flight; a later call starts
 a new one. `createClient(spawn)` builds the same client over any transport,
-such as Node's `worker_threads`, which the package's tests use.
+such as Node's `worker_threads`, which the package's tests and the VS Code
+extension use. The worker side of such a transport is `serve(port,
+instantiate)`, exported as `@c65llc/gantry-core/serve`.
 
 ## The Files contract
 
@@ -100,6 +102,12 @@ const files = Object.fromEntries([
 ]);
 const result = await core.lint(files);
 ```
+
+The package exports these steps as `selectFiles(tree, scope)`, which the
+web app's hosts and the VS Code extension both read through. `tree` lists
+the folder (as project-relative slash paths), reads a file and reads a
+file's first bytes; `selectFiles` skips anything under `.git` or
+`node_modules` and returns the files, the content directory and the heads.
 
 A blob may be passed truncated to its first 1024 bytes; core reads only LFS
 pointers from it. That is enough to tell a Git LFS pointer from the real
@@ -272,11 +280,50 @@ Every lint rule, by rung then ID, as `gantry rules --json` lists them.
 - Arguments: `{}`.
 - Result: `[{"id", "rung", "kind", "default", "summary", "docs"}]`.
 
+### `refs(text, defectPrefix, markdown) → Ref[]`
+
+The references in any text, in the order they appear, found as lint finds
+them in a record: `@ruling`, `@defect`, `@pass`, `@evidence`, `@screen`,
+`@component` and `@token` references, and bare defect IDs. An editor uses
+it to find the references in a record or in a source file's comments.
+
+- Arguments: `{"text": string, "defectPrefix": string, "markdown": boolean}`.
+  `defectPrefix` is the project's (`config.defectPrefix` in the model): a
+  bare defect ID is that prefix, digits and an optional letter `b` to `z`.
+  An empty prefix finds no bare IDs. `markdown` says the text is a record
+  file: its code spans and fenced code blocks are skipped, as lint skips
+  them. Pass `false` for a source file, whose backticks are not Markdown,
+  so a reference in a comment counts wherever it sits.
+- Result: `[{"kind", "id", "fragment", "offset", "length"}]`. `kind` is the
+  record kind (`defect` for a bare ID), `fragment` what follows a `#` or
+  `""`. `offset` and `length` are UTF-16 code units, as a JavaScript string
+  and an editor count them, so the reference is
+  `text.slice(offset, offset + length)`. Nothing found is `[]`.
+
+### `symbols(path, text, platform) → Symbol[]`
+
+The tests a test file declares, each with its line, so an editor can place
+what a ruling's assertion or a defect's owe names.
+
+- Arguments: `{"path": string, "text": string, "platform": string}`. `path`
+  is the file's project-relative path: its extension picks the language
+  (`.swift`, `.kt`, `.ts`, `.tsx`, `.js`, `.cs` or `.rs`), and `text` is its
+  contents. `platform` is the platform whose test globs matched `path`; `""`,
+  a file no platform's globs claim, gives `[]`.
+- Result: `[{"name", "line"}]` (`TestSymbol` in `types.ts`, as `Symbol` is
+  JavaScript's own), in the order the language's patterns find them. `name` is the symbol fully scoped, as an assertion names it:
+  `TabsUITests.testSelected` for a test in a Swift class, `tabs › shows the
+  selected tab` for a test in a `describe` block. `line` is 0-based. The
+  declarations are the ones lint's symbol index holds for the same file,
+  found with the same patterns, so a name here resolves for an assertion on
+  that platform. An unknown extension, a text over 2 MiB, or one that is not
+  valid UTF-8 gives `[]`, as lint skips such a file.
+
 ## The bridge
 
 `gantry.wasm` (`cmd/gantry-wasm`) sets `globalThis.__gantry` to an object
 holding one function per name: `scope`, `lint`, `format`, `generate`, `model`,
-`query`, `edit` and `rules`. Each takes one JSON string, the arguments
+`query`, `edit`, `rules`, `refs` and `symbols`. Each takes one JSON string, the arguments
 object, and returns one JSON string, the envelope:
 
 ```json

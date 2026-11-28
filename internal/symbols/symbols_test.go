@@ -124,3 +124,51 @@ func TestBuildUnreadableFileIsSkipped(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, idx["p"])
 }
+
+func TestDeclarationsAgreeWithBuild(t *testing.T) {
+	for name, src := range map[string]string{
+		"T.swift": "struct A {\n    func testOne() {}\n}\nfunc testTop() {}\n",
+		"T.kt":    "class RailTest {\n    @Test fun `drops below`() {}\n}\n",
+		"a.ts":    "describe('rail', () => {\n  it('places', () => {})\n})\n",
+		"T.cs":    "public class R\n{\n    [Fact]\n    public void P() {}\n}\n",
+		"t.rs":    "mod a {\n    mod b {\n        #[test]\n        fn c() {}\n    }\n}\n",
+	} {
+		got := Declarations(name, src)
+		require.NotEmpty(t, got, name)
+		want := build(t, name, src)
+		have := map[string]bool{}
+		for _, d := range got {
+			have[d.Name] = true
+			assert.True(t, want[d.Name], "%s: %s is not indexed", name, d.Name)
+			assert.Contains(t, strings.Split(src, "\n")[d.Line], bare(d.Name), name)
+		}
+		for sym := range want {
+			if have[sym] {
+				continue
+			}
+			found := false
+			for _, d := range got {
+				found = found || strings.HasSuffix(d.Name, "."+sym) || strings.HasSuffix(d.Name, " › "+sym) || strings.HasSuffix(d.Name, "::"+sym)
+			}
+			assert.True(t, found, "%s: Build indexes %s, which no declaration names or ends", name, sym)
+		}
+	}
+	assert.Equal(t, []Decl{{Name: "a::b::c", Line: 3}}, Declarations("t.rs", "mod a {\n    mod b {\n        #[test]\n        fn c() {}\n    }\n}\n"))
+}
+
+func TestDeclarationsSkipWhatBuildSkips(t *testing.T) {
+	assert.Nil(t, Declarations("T.m", "func testA() {}"))
+	assert.Nil(t, Declarations("T.swift", "func testA() {}\xff"))
+	assert.Nil(t, Declarations("T.swift", "func testA() {}"+strings.Repeat(" ", maxFileBytes)))
+	assert.Equal(t, []Decl{{Name: "testA", Line: 0}}, Declarations("T.swift", "func testA() {}"))
+}
+
+// bare is a declaration's test name without its scopes.
+func bare(name string) string {
+	for _, sep := range []string{".", "::", " › "} {
+		if i := strings.LastIndex(name, sep); i >= 0 {
+			name = name[i+len(sep):]
+		}
+	}
+	return name
+}

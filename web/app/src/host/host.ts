@@ -8,9 +8,20 @@
 // picked or dropped where that API is missing; edits collect as downloads)
 // and memory (tests and the bundled example).
 
-import type { Files, ScopeResult } from "@c65llc/gantry-core";
+import type { Files } from "@c65llc/gantry-core";
 
-export type { Files };
+// selectFiles, the two-step read every host shares, lives in core so the
+// VS Code extension reads a project exactly as the app does.
+export {
+  CONFIG_FILE,
+  HEAD_BYTES,
+  manifestPath,
+  selectFiles,
+  SKIPPED_DIRS,
+  skipped,
+  STARBOARD_FILE,
+} from "@c65llc/gantry-core";
+export type { Files, ScopeFn, Selection, Tree } from "@c65llc/gantry-core";
 
 /** A file's modified time (ms since the epoch, or a host's own counter) and size in bytes. */
 export interface Stamp {
@@ -69,24 +80,8 @@ export interface Host {
   pending?(): Readonly<Record<string, string | null>>;
 }
 
-/** Asks core which of a folder's files the project uses (GantryCore.scope). */
-export type ScopeFn = (files: Files) => Promise<ScopeResult>;
-
 /** The content directory when the folder has not been scoped yet. */
 export const DEFAULT_CONTENT = "docs/design";
-
-export const CONFIG_FILE = "gantry.yaml";
-
-/** Read in full in the first listing, beside CONFIG_FILE, when present: core.scope reads its screens registry from it. */
-export const STARBOARD_FILE = "starboard.yaml";
-
-/** How much of each evidence blob is read: enough to tell a Git LFS pointer from the image. */
-export const HEAD_BYTES = 1024;
-
-/** manifestPath is the evidence manifest of the content directory content. */
-export function manifestPath(content: string): string {
-  return content === "." ? "evidence/manifest.yaml" : `${content}/evidence/manifest.yaml`;
-}
 
 /** A write tried to delete a file that is not a generated page. */
 export class DeletionRefusedError extends Error {
@@ -168,75 +163,3 @@ export function byteLength(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
-/** A project folder as selectFiles reads it. */
-export interface Tree {
-  /** Every file in the folder as a project-relative slash path, skipping SKIPPED_DIRS. */
-  list(): Promise<string[]>;
-  /** The text of a file list found. */
-  read(path: string): Promise<string>;
-  /** The first n bytes of a file list found, as text. */
-  readHead(path: string, n: number): Promise<string>;
-}
-
-/**
- * Folders a listing skips anywhere: version control, and installed
- * packages, which can be most of a JS checkout's files and are never
- * ledger records. A test glob that reaches into node_modules therefore
- * finds nothing in the app, where the CLI would (ruled; the app guide says
- * so).
- */
-export const SKIPPED_DIRS: ReadonlySet<string> = new Set([".git", "node_modules"]);
-
-/** skipped reports whether path lies under a SKIPPED_DIRS folder. */
-export function skipped(path: string): boolean {
-  return path.split("/").slice(0, -1).some((part) => SKIPPED_DIRS.has(part));
-}
-
-/** What selectFiles read: the files, the content directory, and the paths read only in part (heads). */
-export interface Selection {
-  files: Files;
-  content: string;
-  heads: ReadonlySet<string>;
-}
-
-/**
- * selectFiles reads the project out of a folder in the steps
- * docs/reference/core.md gives. It lists the folder, every file as "" but
- * gantry.yaml and starboard.yaml, which it reads, and asks core.scope. When
- * the listing holds <content>/evidence/manifest.yaml it reads that in and
- * asks again, so heads names the evidence blobs. Then it reads each of
- * read in full and the first HEAD_BYTES of each of heads, and only those.
- */
-export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection> {
-  const listing: Files = {};
-  for (const path of await tree.list()) if (!skipped(path)) listing[path] = "";
-  // What the listing already holds read, so no file is read twice.
-  const known = new Map<string, string>();
-  const readIn = async (path: string) => {
-    const text = await tree.read(path);
-    known.set(path, text);
-    listing[path] = text;
-  };
-  await readIn(CONFIG_FILE);
-  if (Object.hasOwn(listing, STARBOARD_FILE)) await readIn(STARBOARD_FILE);
-
-  let scoped = await scope(listing);
-  const manifest = manifestPath(scoped.content);
-  if (Object.hasOwn(listing, manifest)) {
-    await readIn(manifest);
-    scoped = await scope(listing);
-  }
-
-  const files: Files = {};
-  const [full, heads] = await Promise.all([
-    Promise.all(scoped.read.map((p) => known.get(p) ?? tree.read(p))),
-    Promise.all(scoped.heads.map((p) => tree.readHead(p, HEAD_BYTES))),
-  ]);
-  scoped.read.forEach((p, i) => {
-    files[p] = full[i] ?? "";
-  });
-  scoped.heads.forEach((p, i) => {
-    files[p] = heads[i] ?? "";
-  });
-  return { files, content: scoped.content, heads: new Set(scoped.heads) };
-}

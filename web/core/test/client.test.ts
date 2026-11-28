@@ -79,6 +79,8 @@ describe("createClient", () => {
     void core.query(files, "defects status=open");
     void core.edit(files, ops);
     void core.rules();
+    void core.refs("see @ruling:tabs", "D-", false);
+    void core.symbols("a.test.ts", "it('x', f)", "web");
     expect(calls(at(spawned, 0)).map(({ fn, arg }) => ({ fn, arg }))).toEqual([
       { fn: "scope", arg: { files } },
       { fn: "lint", arg: { files, strict: false } },
@@ -90,6 +92,8 @@ describe("createClient", () => {
       { fn: "query", arg: { files, expr: "defects status=open" } },
       { fn: "edit", arg: { files, ops } },
       { fn: "rules", arg: {} },
+      { fn: "refs", arg: { text: "see @ruling:tabs", defectPrefix: "D-", markdown: false } },
+      { fn: "symbols", arg: { path: "a.test.ts", text: "it('x', f)", platform: "web" } },
     ]);
   });
 

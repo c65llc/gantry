@@ -24,7 +24,7 @@ import (
 )
 
 // Names are the functions the bridge exposes.
-var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules"}
+var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols"}
 
 // funcs maps each of Names to its decoder and core call.
 var funcs = map[string]func(arg []byte) (any, error){
@@ -70,6 +70,28 @@ var funcs = map[string]func(arg []byte) (any, error){
 			return nil, err
 		}
 		return core.Rules(), nil
+	},
+	"refs": func(arg []byte) (any, error) {
+		var a struct {
+			Text         string `json:"text"`
+			DefectPrefix string `json:"defectPrefix"`
+			Markdown     bool   `json:"markdown"`
+		}
+		if err := decode(arg, &a); err != nil {
+			return nil, err
+		}
+		return core.Refs(a.Text, a.DefectPrefix, a.Markdown), nil
+	},
+	"symbols": func(arg []byte) (any, error) {
+		var a struct {
+			Path     string `json:"path"`
+			Text     string `json:"text"`
+			Platform string `json:"platform"`
+		}
+		if err := decode(arg, &a); err != nil {
+			return nil, err
+		}
+		return core.Symbols(a.Path, a.Text, a.Platform), nil
 	},
 }
 
