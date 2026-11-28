@@ -46,6 +46,8 @@ class FakeDesktop {
   refuseStats = 0;
   /** How many stats to refuse once the next write lands. */
   refuseStatsAfterWrite = 0;
+  /** Fail the next write after its first file, as Rust writing file by file can. */
+  failAfterFirst = false;
   head: (Head & { dirtyChecked: boolean }) | null = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false, dirtyChecked: false };
   picked: string | null = "/home/someone/proj";
   recents = [{ path: "/home/someone/proj", name: "proj", openedAt: 5 }];
@@ -126,6 +128,10 @@ class FakeDesktop {
         for (const [p, t] of Object.entries(changes)) {
           if (t === null) this.files.delete(p);
           else this.put(p, t);
+          if (this.failAfterFirst) {
+            this.failAfterFirst = false;
+            return Promise.reject({ name: "IoError", message: `after ${p}: disk full` });
+          }
         }
         for (const [p, b] of Object.entries(blobs)) this.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
         this.refuseStats += this.refuseStatsAfterWrite;
@@ -355,6 +361,34 @@ describe("TauriHost writes only what core computed from its own read", () => {
     const fresh = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "again" } as EditOp]);
     await host.write(fresh.files);
     expect(desk.text(RULING)).toBe("again (from a read)");
+  });
+
+  it("holds a write that failed part way to each file's text before or after it", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const B = `${CONTENT}/rulings/b.md`;
+    const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "a" } as EditOp, { op: "amend", ruling: B, summary: "b" } as EditOp]);
+    desk.failAfterFirst = true;
+    await expect(host.write(res.files)).rejects.toMatchObject({ name: "IoError" });
+    expect(desk.text(RULING)).toBe("a (from a read)");
+    expect(desk.text(B)).toBeUndefined();
+    // The user edits the file that landed: the retry would write over it, so it is refused.
+    desk.put(RULING, "# the user's own text\n");
+    await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    expect(desk.text(RULING)).toBe("# the user's own text\n");
+    expect(desk.called("write")).toHaveLength(1);
+  });
+
+  it("retries a write that failed part way when nothing else wrote its files", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const B = `${CONTENT}/rulings/b.md`;
+    const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "a" } as EditOp, { op: "amend", ruling: B, summary: "b" } as EditOp]);
+    desk.failAfterFirst = true;
+    await expect(host.write(res.files)).rejects.toMatchObject({ name: "IoError" });
+    await host.write(res.files);
+    expect(desk.text(RULING)).toBe("a (from a read)");
+    expect(desk.text(B)).toBe("b (from nothing)");
   });
 
   it("never replays a written edit over a later one", async () => {

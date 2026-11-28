@@ -140,9 +140,13 @@ export interface EditMark {
  *   never one of them alone once a later edit is made, so no result is
  *   replayed over a later one;
  * - a write that lands keeps them until confirm, so a Save again after a
- *   failed stat writes the same text again; but only while every file
- *   that write produced still holds exactly its text (landed, holdsLanded):
+ *   failed stat writes the same text again; but only while every file it
+ *   wrote, or may have written, holds a text it allows (begin, landed):
  *   once anything else has written one, nothing is taken until a fresh read.
+ *   A write is taken as possibly landed before it starts (begin records,
+ *   for each file, its text then and the text the write gives it), since a
+ *   host writes file by file and one that fails part way leaves some
+ *   written; once it lands, only the text it gave is allowed (landed).
  *
  * clear (a fresh read) and confirm forget them.
  */
@@ -150,8 +154,10 @@ export class PendingEdits {
   private merged: Record<string, string | null> = {};
   private epoch = 0;
   private seq = 0;
-  // Each file's text as the last write that landed left it (null: deleted).
-  private wrote: Record<string, string | null> = {};
+  // For each file a write of the pending edits touched, the texts it may
+  // hold now: before that write and after it, or after it alone once it
+  // landed (null: no file).
+  private allowed: Record<string, (string | null)[]> = {};
 
   /** over is files with every pending change laid over (null deletes). */
   over(files: Readonly<Record<string, string>>): Files {
@@ -185,21 +191,30 @@ export class PendingEdits {
     );
   }
 
-  /** landed records each file's text (null: deleted) as a write of the pending edits left it. */
-  landed(texts: Readonly<Record<string, string | null>>): void {
-    this.wrote = { ...texts };
+  /**
+   * begin is called before a write of changes (the pending edits, which
+   * matches has taken), with read giving each file's text now (null: no
+   * file). It reports false, and the write must not happen, when a file an
+   * earlier write of them touched holds a text that write does not allow:
+   * someone else wrote it since. Otherwise it records, for each file, its
+   * text now and the text changes gives it, so a write that fails part
+   * way is held to either.
+   */
+  async begin(changes: Readonly<Record<string, string | null>>, read: (path: string) => Promise<string | null>): Promise<boolean> {
+    const now: Record<string, string | null> = {};
+    for (const path of new Set([...Object.keys(this.allowed), ...Object.keys(changes)])) {
+      const text = await read(path);
+      const may = this.allowed[path];
+      if (may && !may.includes(text)) return false;
+      now[path] = text;
+    }
+    for (const [path, text] of Object.entries(changes)) this.allowed[path] = [now[path] ?? null, text];
+    return true;
   }
 
-  /**
-   * holdsLanded reports whether every file the last landed write produced
-   * still holds exactly that text, as read gives it now (null: no file);
-   * true when no write has landed since the last clear.
-   */
-  async holdsLanded(read: (path: string) => Promise<string | null>): Promise<boolean> {
-    for (const [path, text] of Object.entries(this.wrote)) {
-      if ((await read(path)) !== text) return false;
-    }
-    return true;
+  /** landed narrows each file of a write that landed to the text it gave it (null: deleted). */
+  landed(texts: Readonly<Record<string, string | null>>): void {
+    for (const [path, text] of Object.entries(texts)) this.allowed[path] = [text];
   }
 
   /** empty reports whether nothing is pending. */
@@ -210,7 +225,7 @@ export class PendingEdits {
   /** clear forgets every pending change and landed write (a fresh read, or a confirmed write). */
   clear(): void {
     this.merged = {};
-    this.wrote = {};
+    this.allowed = {};
     this.epoch++;
   }
 }

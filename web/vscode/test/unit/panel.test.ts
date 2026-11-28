@@ -90,22 +90,31 @@ describe("what the panel writes", () => {
     expect(edits.matches({ [A]: "one, two" })).toBe(true);
   });
 
-  it("PendingEdits holds a landed write only while its files keep the text it left", async () => {
+  it("PendingEdits holds a write's files to their text before or after it, and after alone once it landed", async () => {
     const A = "docs/design/rulings/a.md";
-    const B = "docs/design/generated/x.md";
+    const B = "docs/design/rulings/b.md";
     const edits = new PendingEdits();
     const disk = new Map<string, string>([[A, "a"]]);
     const read = (p: string) => Promise.resolve(disk.get(p) ?? null);
-    expect(await edits.holdsLanded(read)).toBe(true);
-    edits.landed({ [A]: "a", [B]: null });
-    expect(await edits.holdsLanded(read)).toBe(true);
+    // A write of A and B that fails after A: either may be either.
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(true);
+    disk.set(A, "a2");
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(true);
+    // The user edits A since: the retry is refused, whatever it would write.
     disk.set(A, "typed since");
-    expect(await edits.holdsLanded(read)).toBe(false);
-    disk.set(A, "a");
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(false);
+    // Landed: only the text it gave is allowed.
+    disk.set(A, "a2");
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(true);
+    disk.set(B, "b2");
+    edits.landed({ [A]: "a2", [B]: "b2" });
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(true);
+    edits.landed({ [A]: "a2", [B]: "b2" });
     disk.set(B, "made since");
-    expect(await edits.holdsLanded(read)).toBe(false);
+    expect(await edits.begin({ [A]: "a2", [B]: "b2" }, read)).toBe(false);
+    // A fresh read forgets every write.
     edits.clear();
-    expect(await edits.holdsLanded(read)).toBe(true);
+    expect(await edits.begin({ [A]: "a3" }, read)).toBe(true);
   });
 
   it("outsideRecords keeps writes under the content directory, out of hidden and skipped folders", () => {

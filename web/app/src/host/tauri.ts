@@ -312,7 +312,7 @@ export class TauriHost implements Host {
     const whole = Object.keys(blobs).length === 0 && this.edits.matches(changes);
     const at = whole || !this.edits.empty ? -1 : this.results.find(changes, blobs);
     if (!whole && at < 0) throw new WriteRefusedError();
-    if (whole && !(await this.edits.holdsLanded((path) => this.call("read_text", { path })))) throw new WriteRefusedError();
+    if (whole && !(await this.edits.begin(changes, (path) => this.call("read_text", { path })))) throw new WriteRefusedError();
     await this.call("write", { changes, blobs });
     if (whole) this.edits.landed(changes);
     if (at >= 0) this.results.take(at);

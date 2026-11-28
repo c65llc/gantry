@@ -130,6 +130,11 @@ async function bytesOf(uri: vscode.Uri): Promise<Uint8Array | null> {
   }
 }
 
+/** lf is each file's text with CRLF line ends as LF. */
+function lf(files: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(files).map(([p, t]) => [p, t.replace(/\r\n/g, "\n")]));
+}
+
 /** One panel: a record of one project, and the page's messages. */
 class Panel {
   readonly panel: vscode.WebviewPanel;
@@ -296,10 +301,11 @@ class Panel {
         // The edits stay until the page confirms the write (it took the
         // files' stamps), so a Save again after a stat that failed may
         // write the same text again: only while each file holds what this
-        // write left (checkWrite).
+        // write gave it (checkWrite). Had it failed, each would be held to
+        // its text before or after (begin).
+        this.edits.landed(lf(req.changes));
         const now: Record<string, string> = {};
         for (const path of Object.keys(req.changes)) now[path] = (await currentText(this.uri(path))) ?? "";
-        this.edits.landed(now);
         return now;
       }
       case "core": {
@@ -347,7 +353,12 @@ class Panel {
       throw new PanelRefusal(err instanceof Error ? err.message : String(err));
     }
     if (!this.edits.matches(changes)) throw new PanelRefusal("the write is not a change core worked out for this panel, so nothing was written.");
-    if (!(await this.edits.holdsLanded(async (path) => (await currentText(this.uri(path))) ?? null))) {
+    // Held to the texts as the editor would hold them: LF (a CRLF buffer keeps its own line ends).
+    const read = async (path: string) => {
+      const text = await currentText(this.uri(path));
+      return text === undefined ? null : text.replace(/\r\n/g, "\n");
+    };
+    if (!(await this.edits.begin(lf(changes), read))) {
       throw new PanelRefusal("a file the panel wrote has changed since, in the editor or on disk, so nothing was written; reload the panel.");
     }
     return scope;

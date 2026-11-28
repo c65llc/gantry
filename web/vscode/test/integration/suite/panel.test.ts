@@ -188,6 +188,14 @@ describe("panel", () => {
     let next = 2_000_000;
     before(async () => {
       await vscode.commands.executeCommand("gantry.open", ruling.toString());
+      assert.ok(gantry.panels.find("ruling", "mobile-tab-bar"), "no panel for the ruling");
+      // Hide the panel behind the ruling's editor: its page is gone, so it
+      // cannot read the project afresh (clearing the edits) on the changes
+      // these tests make; the forged page alone (ask) speaks for it.
+      await vscode.window.showTextDocument(ruling, { viewColumn: vscode.ViewColumn.Active, preview: false });
+    });
+    after(async () => {
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     });
     const ask = (raw: Record<string, unknown>) => gantry.panels.testRequest("ruling", "mobile-tab-bar", { ...raw, id: next++ });
     const amend = (summary: string) => amendOp("mobile-tab-bar", { ...emptyDraft(), summary, replaces: "none", by: "panel" }, localDate(new Date()));
@@ -226,9 +234,6 @@ describe("panel", () => {
     });
 
     it("runs a page's edits one at a time, each laid over the one before", async () => {
-      // The page itself reads afresh after the last test's write (a reload
-      // follows a change by 300 ms), which would drop an edit in flight.
-      await new Promise((r) => setTimeout(r, 2_000));
       assert.equal((await ask({ type: "readAll" })).ok, true);
       const [one, two] = await Promise.all([ask({ type: "edit", ops: [amend("Raced one")] }), ask({ type: "edit", ops: [amend("Raced two")] })]);
       assert.equal(one.ok, true, JSON.stringify(one));
@@ -236,6 +241,26 @@ describe("panel", () => {
       const second = (two as { value: { files: Record<string, string> } }).value.files[RULING] ?? "";
       assert.ok(second.includes("Raced one") && second.includes("Raced two"), "the second edit was not worked out from the first");
       assert.equal((await ask({ type: "readAll" })).ok, true);
+    });
+
+    it("never writes a failed write's edits over text typed since it", async () => {
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+      const made = await edited("Failed, then typed over");
+      // The write fails (its base is stale) after the extension took it: held as possibly landed.
+      const failed = await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, "stale"])) });
+      assert.equal(failed.ok, false);
+      assert.match(failed.ok ? "" : failed.error, /changed in the editor since the panel read it/);
+      const doc = await vscode.workspace.openTextDocument(ruling);
+      const typed = new vscode.WorkspaceEdit();
+      typed.insert(ruling, doc.positionAt(doc.getText().length), "\nTyped after the failed write.\n");
+      assert.ok(await vscode.workspace.applyEdit(typed));
+      assert.ok(await doc.save());
+      const mine = doc.getText();
+      const retry = await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, textOf(p)])) });
+      assert.equal(retry.ok, false);
+      assert.match(retry.ok ? "" : retry.error, /a file the panel wrote has changed since/);
+      assert.equal(doc.getText(), mine);
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), mine);
     });
 
     it("never writes a landed edit again over text typed since", async () => {
@@ -252,8 +277,7 @@ describe("panel", () => {
       const mine = doc.getText();
       const replay = await ask({ type: "write", changes: made, base: { ...(wrote as { value: Record<string, string> }).value, [RULING]: mine } });
       assert.equal(replay.ok, false);
-      // Refused as changed since, or (once the page has read afresh on the change) as no pending edit.
-      assert.match(replay.ok ? "" : replay.error, /changed since|not a change core worked out/);
+      assert.match(replay.ok ? "" : replay.error, /a file the panel wrote has changed since/);
       assert.equal(doc.getText(), mine);
       assert.equal(readFileSync(ruling.fsPath, "utf8"), mine);
     });
