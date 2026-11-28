@@ -29,8 +29,9 @@ Everything is files in git. There is no server.
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
 > Evidence (screenshots in Git LFS), agent skills, the MCP server and the web
-> app are built; the VS Code extension and the desktop app arrive in later
-> releases.
+> app are built, and `@component` and `@token` refs resolve against Airframe's
+> tokens and components; the VS Code extension and the desktop app arrive in
+> later releases.
 
 ## Install
 

@@ -34,7 +34,7 @@ var refsRules = []Rule{
 	},
 	{
 		ID: "sibling-unreadable", Rung: diag.RungRefs, Default: diag.Info,
-		Summary: "starboard.yaml or Starboard's screens.yaml cannot be read, so @screen references go unchecked.",
+		Summary: "A sibling's file cannot be read: starboard.yaml or screens.yaml (so @screen references go unchecked), airframe.yaml (so @component and @token references go unchecked), or one Airframe token or component file (its names are left out).",
 	},
 }
 
@@ -192,13 +192,17 @@ func sibling(c cite) int {
 }
 
 // unchecked reports whether c belongs to a sibling whose references gantry
-// cannot check: no screens registry, or Airframe, which has no reader yet.
+// cannot check: no screens registry, or no Airframe tokens or components,
+// which it has only when airframe.yaml was read.
 func unchecked(p *project.Project, c cite) bool {
 	switch sibling(c) {
 	case siblingStarboard:
 		return p.Siblings.Screens == nil
 	case siblingAirframe:
-		return true
+		if c.Kind == "token" {
+			return p.Siblings.Tokens == nil
+		}
+		return p.Siblings.Components == nil
 	}
 	return false
 }
@@ -222,6 +226,14 @@ func missing(p *project.Project, c cite) string {
 	case "evidence":
 		if !hasFrame(p, c.ID) {
 			return "there is no frame " + c.ID + " in the evidence manifest"
+		}
+	case "token":
+		if !p.Siblings.Tokens[c.ID] {
+			return fmt.Sprintf("there is no token %s in Airframe's %s", c.ID, p.Siblings.AirframeDir)
+		}
+	case "component":
+		if !p.Siblings.Components[c.ID] {
+			return fmt.Sprintf("there is no component %s in Airframe's %s", c.ID, p.Siblings.AirframeDir)
 		}
 	case "screen":
 		regions, ok := p.Siblings.Screens[c.ID]
@@ -280,7 +292,7 @@ func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, in
 	if airframe > 0 {
 		why := "no airframe.yaml"
 		if p.Siblings.Airframe {
-			why = "airframe reader not available"
+			why = "airframe.yaml could not be read: " + p.Siblings.AirframeWhy
 		}
 		out = append(out, finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @component/@token refs unchecked (%s)", airframe, why)))
 	}

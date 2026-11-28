@@ -64,6 +64,11 @@
   color: var(--color-code);
 }
 
+/* A reference the app cannot link (@component, @token, @screen) reads as secondary text, as outside prose. */
+.markdown code.ref-unknown {
+  color: var(--color-secondary);
+}
+
 .markdown pre {
   overflow-x: auto;
   padding: var(--space-3);

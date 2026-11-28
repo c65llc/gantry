@@ -31,6 +31,11 @@ type Siblings struct {
 	Airframe   bool
 	Tokens     map[string]bool
 	Components map[string]bool
+	// AirframeDir is Airframe's content directory once airframe.yaml was
+	// read; AirframeWhy is what is wrong with airframe.yaml when it could
+	// not be.
+	AirframeDir string
+	AirframeWhy string
 }
 
 // airframeContent is where Airframe keeps its design system when its
@@ -109,8 +114,10 @@ func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
 	p.Siblings.Airframe = true
 	content, why := AirframeContent(cfg)
 	if why != "" {
+		p.Siblings.AirframeWhy = why
 		return unreadable("airframe.yaml", "airframe.yaml", why), nil
 	}
+	p.Siblings.AirframeDir = content
 	var ds []diag.Diagnostic
 	components, tokenSet := map[string]bool{}, map[string]bool{}
 	err = fs.WalkDir(p.FS, content, func(name string, d fs.DirEntry, err error) error {

@@ -23,4 +23,7 @@ Add the sibling tool's configuration to the project, or accept the notice. It is
 
 ```text
 info sibling-unchecked: 3 @screen refs unchecked (no starboard.yaml)
+info sibling-unchecked: 2 @component/@token refs unchecked (no airframe.yaml)
 ```
+
+With `airframe.yaml` present, `@token:<name>` resolves against the dotted names in `<content>/**/*.tokens.json` and `@component:<id>` against the file stems in `<content>/components/*.yaml` (`content` defaults to `design-system`). An unknown one is a `ref-unresolved` finding, as for `@screen`. Only an `airframe.yaml` that cannot be read leaves them unchecked (`airframe.yaml could not be read: <why>`).

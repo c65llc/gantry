@@ -1,0 +1,7 @@
+{
+  "$type": "dimension",
+  "tabbar": {
+    "h": {"$value": "56px", "$description": "Height of the tab bar."},
+    "gap": {"$value": "8px"}
+  }
+}
