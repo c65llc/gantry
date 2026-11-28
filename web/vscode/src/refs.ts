@@ -15,6 +15,7 @@ import * as vscode from "vscode";
 
 import type { Frame, Model, Ref } from "@c65llc/gantry-core";
 
+import { CONFIG_GLOB } from "./projects.ts";
 import type { Project, Projects } from "./projects.ts";
 
 /** The kinds of record a reference can open here. */
@@ -83,17 +84,37 @@ export function slug(heading: string): string {
     .replace(/\s+/g, "-");
 }
 
-/** headingLine is the 0-based line of the first Markdown heading whose slug is fragment, or -1. */
+/**
+ * headingLine is the 0-based line of the Markdown heading whose anchor is
+ * fragment, or -1. Front matter and fenced code (a fence ends only at its
+ * own kind, ``` or ~~~) hold no headings, and a repeated heading's anchor
+ * takes GitHub's -1, -2 suffix.
+ */
 export function headingLine(text: string, fragment: string): number {
   const want = fragment.toLowerCase();
   const lines = text.split("\n");
-  let fenced = false;
-  for (let i = 0; i < lines.length; i++) {
+  let i = 0;
+  if (lines[0]?.trimEnd() === "---") {
+    const end = lines.findIndex((l, n) => n > 0 && l.trimEnd() === "---");
+    if (end > 0) i = end + 1;
+  }
+  let fence = "";
+  const seen = new Map<string, number>();
+  for (; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced) continue;
+    const f = /^\s*(```|~~~)/.exec(line)?.[1];
+    if (f !== undefined) {
+      if (fence === "") fence = f;
+      else if (fence === f) fence = "";
+      continue;
+    }
+    if (fence !== "") continue;
     const m = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
-    if (m?.[1] !== undefined && slug(m[1]) === want) return i;
+    if (m?.[1] === undefined) continue;
+    const base = slug(m[1]);
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    if ((n === 0 ? base : `${base}-${n}`) === want) return i;
   }
   return -1;
 }
@@ -238,7 +259,7 @@ function finish(md: vscode.MarkdownString, root: vscode.Uri, file: string): vsco
 // The providers.
 
 /** The references of one document version, by document. */
-class RefsCache {
+export class RefsCache {
   private readonly entries = new Map<string, { version: number; key: string; refs: Promise<Ref[]> }>();
 
   get(doc: vscode.TextDocument, key: string, find: () => Promise<Ref[]>): Promise<Ref[]> {
@@ -279,11 +300,22 @@ class RefProviders implements vscode.HoverProvider, vscode.DefinitionProvider, v
     this.cache.drop(doc);
   }
 
+  /**
+   * projectOf is the project that answers for doc: the nearest above a
+   * file, or for an untitled buffer, which has no place, the workspace's
+   * only project.
+   */
+  private projectOf(doc: vscode.TextDocument): Project | undefined {
+    if (doc.uri.scheme !== "untitled") return this.projects.projectFor(doc.uri);
+    const all = this.projects.all();
+    return all.length === 1 ? all[0] : undefined;
+  }
+
   private async context(doc: vscode.TextDocument): Promise<Context | undefined> {
-    const project = this.projects.projectFor(doc.uri);
+    const project = this.projectOf(doc);
     if (!project) return undefined;
     const model = await this.projects.model(project);
-    const rel = this.projects.relativePath(project, doc.uri);
+    const rel = doc.uri.scheme === "untitled" ? "" : this.projects.relativePath(project, doc.uri);
     // Only a record's own file is Markdown with front matter.
     const markdown = isRecordFile(model, rel);
     const prefix = model.config.defectPrefix;
@@ -333,7 +365,7 @@ class RefProviders implements vscode.HoverProvider, vscode.DefinitionProvider, v
   }
 
   async provideCompletionItems(doc: vscode.TextDocument, pos: vscode.Position): Promise<vscode.CompletionItem[] | undefined> {
-    const project = this.projects.projectFor(doc.uri);
+    const project = this.projectOf(doc);
     if (!project) return undefined;
     const model = await this.projects.model(project).catch(() => undefined);
     if (!model) return undefined;
@@ -419,7 +451,22 @@ export function registerRefs(projects: Projects): vscode.Disposable {
     completion = vscode.languages.registerCompletionItemProvider(SELECTOR, providers, ...chars);
   };
   void register();
-  subscriptions.push(projects.onDidChange(() => void register()));
+  // A project added or removed, or a gantry.yaml edited (its defect ID
+  // prefix can change), can change the trigger characters. The edit
+  // drops the model first, so the prefix read is the new one.
+  const reconfigure = () => {
+    for (const p of projects.all()) projects.invalidate(p);
+    void register();
+  };
+  const configs = vscode.workspace.createFileSystemWatcher(CONFIG_GLOB);
+  subscriptions.push(
+    projects.onDidChange(() => void register()),
+    configs,
+    configs.onDidChange(reconfigure),
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.document.uri.path.endsWith("/gantry.yaml")) reconfigure();
+    }),
+  );
 
   return {
     dispose: () => {
@@ -436,7 +483,7 @@ export function registerRefs(projects: Projects): vscode.Disposable {
  * the argument is still checked: a string that is a file in a project, or
  * nothing happens.
  */
-async function openRecord(projects: Projects, arg: unknown): Promise<void> {
+export async function openRecord(projects: Projects, arg: unknown): Promise<void> {
   if (typeof arg !== "string") return;
   const uri = vscode.Uri.parse(arg);
   if (!projects.projectFor(uri)) return;

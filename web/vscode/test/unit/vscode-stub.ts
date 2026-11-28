@@ -199,3 +199,12 @@ export class MarkdownString {
     return this;
   }
 }
+
+/** The URIs window.showTextDocument was asked to open. */
+export const shown: string[] = [];
+
+export const window = {
+  showTextDocument: async (uri: Uri) => {
+    shown.push(uri.toString());
+  },
+};

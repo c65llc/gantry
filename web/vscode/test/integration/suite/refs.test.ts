@@ -164,3 +164,38 @@ describe("refs in a Markdown record", () => {
     assert.ok((await hoverMarkdown(ruling, inside(doc, "id: mobile-tab-bar", 1))).every((m) => !m.value.includes("command:gantry.open")));
   });
 });
+
+describe("refs in a buffer that changes, an untitled buffer, and the open command", () => {
+  before(async () => {
+    await api();
+  });
+
+  it("an edit that adds a ref is answered at once, and the old text's answer is not reused", async () => {
+    const doc = await open(ts);
+    const editor = await vscode.window.showTextDocument(doc);
+    const end = doc.lineAt(doc.lineCount - 1).range.end;
+    assert.ok(await editor.edit((e) => e.insert(end, "// new: @ruling:editability\n")));
+    const card = await gantryHover(ts, inside(doc, "@ruling:editability", 12));
+    assert.ok(card, "the edited text's ref has no card");
+    assert.match(plain(card.value), /ruling editability/);
+    await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+  });
+
+  it("an untitled buffer gets hover from the workspace's only project", async () => {
+    const doc = await vscode.workspace.openTextDocument({ content: "scratch: @ruling:mobile-tab-bar\n" });
+    assert.equal(doc.uri.scheme, "untitled");
+    const card = await gantryHover(doc.uri, inside(doc, "@ruling:mobile-tab-bar", 12));
+    assert.ok(card, "no card in an untitled buffer");
+    assert.match(plain(card.value), /Mobile tab bar/);
+  });
+
+  it("gantry.open opens a record's file, and ignores a bad argument or a path outside the project", async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    await vscode.commands.executeCommand("gantry.open", 42);
+    await vscode.commands.executeCommand("gantry.open", vscode.Uri.file("/etc/hosts").toString());
+    assert.equal(vscode.window.activeTextEditor === undefined, true);
+    await vscode.commands.executeCommand("gantry.open", ruling.toString());
+    const active = (): string | undefined => vscode.window.activeTextEditor?.document.uri.toString();
+    assert.equal(active(), ruling.toString());
+  });
+});

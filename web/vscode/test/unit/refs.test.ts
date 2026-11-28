@@ -9,8 +9,10 @@ import { describe, expect, it } from "vitest";
 
 import type { Model } from "@c65llc/gantry-core";
 
-import { candidates, completionContext, headingLine, platformFor, resolve } from "../../src/refs.ts";
+import { candidates, completionContext, headingLine, openRecord, platformFor, RefsCache, resolve } from "../../src/refs.ts";
 import { MarkdownString, Uri } from "vscode";
+import { disk, shown } from "./vscode-stub.ts";
+import { Projects } from "../../src/projects.ts";
 
 describe("completionContext", () => {
   it("offers a kind's IDs after its @tag", () => {
@@ -158,5 +160,73 @@ describe("candidates", () => {
     expect(candidates(model(), "defect").map((c) => c.id)).toEqual(["D-1", "D-2"]);
     expect(candidates(model(), "pass")).toEqual([{ id: "037", detail: "Editor" }]);
     expect(candidates(model(), "evidence")).toEqual([{ id: "f1", detail: "ios/dark" }]);
+  });
+});
+
+describe("headingLine, further", () => {
+  it("skips front matter, matches a fence's closer by kind, and numbers repeated headings", () => {
+    const text = [
+      "---",
+      "# not a heading: front matter",
+      "---",
+      "# Same",
+      "~~~",
+      "```",
+      "# still code, the ``` did not close ~~~",
+      "~~~",
+      "# Same",
+      "# Same",
+    ].join("\n");
+    expect(headingLine(text, "not-a-heading-front-matter")).toBe(-1);
+    expect(headingLine(text, "still-code-the--did-not-close-")).toBe(-1);
+    expect(headingLine(text, "same")).toBe(3);
+    expect(headingLine(text, "same-1")).toBe(8);
+    expect(headingLine(text, "same-2")).toBe(9);
+    expect(headingLine(text, "same-3")).toBe(-1);
+  });
+});
+
+describe("RefsCache", () => {
+  const doc = (version: number) => ({ uri: Uri.file("/w/a.ts"), version }) as never;
+  it("answers from the cache for one version, and asks again after an edit or a close", async () => {
+    const cache = new RefsCache();
+    let calls = 0;
+    const find = async () => {
+      calls++;
+      return [];
+    };
+    await cache.get(doc(1), "k", find);
+    await cache.get(doc(1), "k", find);
+    expect(calls).toBe(1);
+    await cache.get(doc(2), "k", find);
+    expect(calls).toBe(2);
+    await cache.get(doc(2), "other", find);
+    expect(calls).toBe(3);
+    cache.drop(doc(2));
+    await cache.get(doc(2), "other", find);
+    expect(calls).toBe(4);
+  });
+  it("does not keep a failed call", async () => {
+    const cache = new RefsCache();
+    await expect(cache.get(doc(1), "k", () => Promise.reject(new Error("x")))).rejects.toThrow("x");
+    let calls = 0;
+    await cache.get(doc(1), "k", async () => {
+      calls++;
+      return [];
+    });
+    expect(calls).toBe(1);
+  });
+});
+
+describe("openRecord", () => {
+  it("opens nothing for a non-string argument, or a path under no project", async () => {
+    disk.set("/w/a/gantry.yaml", new Uint8Array());
+    const projects = new Projects(() => ({ close: () => undefined }) as never);
+    await projects.refresh();
+    shown.length = 0;
+    for (const arg of [undefined, 42, ["file:///w/a/x.md"], { uri: "/w/a/x.md" }]) await openRecord(projects, arg);
+    await openRecord(projects, "/elsewhere/x.md");
+    expect(shown).toEqual([]);
+    projects.dispose();
   });
 });

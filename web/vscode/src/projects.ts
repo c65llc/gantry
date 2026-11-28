@@ -67,7 +67,7 @@ export class Projects implements vscode.Disposable {
     }
     for (const [k, root] of roots) {
       if (this.byRoot.has(k)) continue;
-      const core = this.makeCore();
+      const core = serial(this.makeCore());
       this.byRoot.set(k, { root, core, host: new WorkspaceHost(root, (files) => core.scope(files)) });
       changed = true;
     }
@@ -97,9 +97,9 @@ export class Projects implements vscode.Disposable {
 
   /**
    * model is p's model, read from its files with the open buffers laid over
-   * them. It is kept until the project changes (invalidate), and lint
-   * hands it over ready (setModel), so hover and completion cost no core
-   * call while the editor is quiet.
+   * them. It is read when first asked for and kept until the project
+   * changes (invalidate), so hover and completion cost no core call while
+   * the editor is quiet, and lint never reads it.
    */
   model(p: Project): Promise<Model> {
     if (p.modelCache) return p.modelCache;
@@ -115,11 +115,6 @@ export class Projects implements vscode.Disposable {
   /** invalidate drops p's model: a file or buffer of it changed. */
   invalidate(p: Project): void {
     p.modelCache = undefined;
-  }
-
-  /** setModel keeps model as p's, read from the files lint just read. */
-  setModel(p: Project, model: Model): void {
-    p.modelCache = Promise.resolve(model);
   }
 
   /** relativePath is uri's slash path inside project's root. */
@@ -155,4 +150,27 @@ function inside(uri: vscode.Uri, root: vscode.Uri): boolean {
     uri.authority === root.authority &&
     uri.path.startsWith(`${trimmed(root.path)}/`)
   );
+}
+
+/**
+ * serial is core with every call but close queued behind the one before
+ * it, so a project's core runs one call at a time whoever asks: lint,
+ * hover, completion. A call that fails does not stop the ones after it.
+ * close is not queued: it must end a call that is stuck.
+ */
+export function serial(core: GantryCore): GantryCore {
+  let tail: Promise<unknown> = Promise.resolve();
+  return new Proxy(core, {
+    get(target, prop) {
+      const value: unknown = Reflect.get(target, prop);
+      if (typeof value !== "function") return value;
+      const fn = value as (...args: unknown[]) => unknown;
+      if (prop === "close") return fn.bind(target);
+      return (...args: unknown[]) => {
+        const run = tail.then(() => fn.apply(target, args));
+        tail = run.catch(() => undefined);
+        return run;
+      };
+    },
+  });
 }
