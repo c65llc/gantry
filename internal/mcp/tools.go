@@ -989,7 +989,7 @@ const maxEvidenceBytes = 64 << 20
 
 // inGitDir reports whether any element of the slash path name is .git.
 func inGitDir(name string) bool {
-	return slices.ContainsFunc(strings.Split(name, "/"), func(e string) bool { return strings.EqualFold(e, ".git") })
+	return slices.ContainsFunc(strings.FieldsFunc(name, func(r rune) bool { return r == '/' || r == '\\' }), func(e string) bool { return strings.EqualFold(e, ".git") })
 }
 
 // A disk-backed project gives the two helpers below; any other file
@@ -1068,7 +1068,7 @@ func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
 		return toolResult{}, required("platform", "the platform it was captured on")
 	case a.Appearance == "":
 		return toolResult{}, required("appearance", "one of gantry.yaml's appearances, such as dark")
-	case !fs.ValidPath(a.Path) || a.Path == ".":
+	case !fs.ValidPath(a.Path) || a.Path == "." || strings.Contains(a.Path, `\`):
 		return toolResult{}, failf("path %q is not a file inside the project: give it relative to the project directory, written with /, without .. or a leading /", a.Path)
 	case inGitDir(a.Path):
 		return toolResult{}, failf("a file under .git cannot be recorded as evidence")

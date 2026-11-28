@@ -56,6 +56,17 @@ func TestEvidenceAddRefusesOversizeAndGit(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifest)))
 }
 
+func TestEvidenceAddRefusesBackslashPaths(t *testing.T) {
+	dir, root := diskProject(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[core]\n"), 0o600))
+	for _, p := range []string{`.git\config`, `sub\.GIT\config`} {
+		assert.Contains(t, refused(t, root, writeOpts, "gantry_evidence_add", addArgs(p)), "is not a file inside the project", p)
+	}
+	assert.True(t, inGitDir(`a\.git\b`))
+	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifest)))
+}
+
 func TestEvidenceAddRefusesLinkIntoGit(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
