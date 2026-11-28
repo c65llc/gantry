@@ -138,13 +138,13 @@ func TestSiblingUncheckedIsInfoOnce(t *testing.T) {
 
 func TestSiblingUncheckedWithSiblingConfigs(t *testing.T) {
 	m := clean()
-	m["airframe.yaml"] = []byte("version: 1\n")
+	m["airframe.yaml"] = []byte("content: ../x\n")
 	m["starboard.yaml"] = []byte("content: docs/flows\n") // no screens.yaml
 	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@component:a @token:c @screen:x.y\n"))
 	got := only(lintFS(t, m), "sibling-unchecked")
 	require.Len(t, got, 2)
 	assert.Equal(t, "1 @screen refs unchecked (no Starboard screens registry)", got[0].Message)
-	assert.Equal(t, "2 @component/@token refs unchecked (airframe reader not available)", got[1].Message)
+	assert.Equal(t, "2 @component/@token refs unchecked (airframe.yaml could not be read: content ../x must be a relative path inside the project)", got[1].Message)
 
 	// No refs, no info.
 	assert.Empty(t, only(lintFS(t, clean()), "sibling-unchecked"))
@@ -362,4 +362,113 @@ Body.
 		{"docs/design/defects/D-1.md", "title", 3, "@ruling:gone-title does not resolve: there is no ruling gone-title"},
 		{"docs/design/primers/ios.md", "lines[0].right", 4, "@ruling:gone-primer does not resolve: there is no ruling gone-primer"},
 	}, have)
+}
+
+// airframeTree is clean() with an Airframe design system under ds (default
+// design-system) and body as the tab-bar ruling's prose.
+func airframeTree(body string, files map[string]string) project.MemFS {
+	m := clean()
+	m["airframe.yaml"] = []byte("version: 1\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", body))
+	for k, v := range files {
+		m[k] = []byte(v)
+	}
+	return m
+}
+
+func TestTokenRefsResolve(t *testing.T) {
+	m := airframeTree("@token:gray-50 @token:gray.50 @token:Gray-50 @token:gray @token:space-sm @token:nope.x\n", map[string]string{ //nolint:gosec // design tokens, not credentials
+		"design-system/base.tokens.json":        `{"gray": {"50": {"$value": "#fff"}}, "space": {"sm": {"$value": "4px"}}}`,
+		"design-system/themes/dark.tokens.json": `{"gray": {"50": {"$value": "#000"}}}`,
+	})
+	res := lintFS(t, m)
+	var msgs []string
+	for _, d := range only(res, "ref-unresolved") {
+		assert.Equal(t, diag.Error, d.Severity)
+		msgs = append(msgs, d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@token:gray.50 does not resolve: there is no token gray.50 in Airframe's design-system; did you mean @token:gray-50?",
+		"@token:Gray-50 does not resolve: there is no token Gray-50 in Airframe's design-system",
+		"@token:gray does not resolve: there is no token gray in Airframe's design-system",
+		"@token:nope.x does not resolve: there is no token nope.x in Airframe's design-system",
+	}, msgs, "only Airframe's hyphenated name resolves, and names are case-sensitive")
+	assert.Empty(t, only(res, "sibling-unchecked"))
+}
+
+func TestUnreadableAirframeFilesAreNamedInTheFinding(t *testing.T) {
+	m := airframeTree("@token:a @component:b\n", map[string]string{ //nolint:gosec // design tokens, not credentials
+		"design-system/a.tokens.json": `{"a": `,
+	})
+	var msgs []string
+	for _, d := range only(lintFS(t, m), "ref-unresolved") {
+		msgs = append(msgs, d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@token:a does not resolve: there is no token a in Airframe's design-system (1 Airframe file unreadable)",
+		"@component:b does not resolve: there is no component b in Airframe's design-system (1 Airframe file unreadable)",
+	}, msgs)
+}
+
+func TestComponentRefsResolve(t *testing.T) {
+	m := airframeTree("@component:card @component:Card @component:ghost\n", map[string]string{
+		"design-system/components/card.yaml": "id: other\n",
+	})
+	var msgs []string
+	res := lintFS(t, m)
+	for _, d := range only(res, "ref-unresolved") {
+		msgs = append(msgs, d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@component:Card does not resolve: there is no component Card in Airframe's design-system",
+		"@component:ghost does not resolve: there is no component ghost in Airframe's design-system",
+	}, msgs)
+	assert.Empty(t, only(res, "sibling-unchecked"))
+
+	// airframe.yaml and no component directory: the reader ran and found none.
+	res = lintFS(t, airframeTree("@component:card @token:a\n", nil))
+	assert.Len(t, only(res, "ref-unresolved"), 2, "unknown, not unchecked")
+	assert.Empty(t, only(res, "sibling-unchecked"))
+
+	// A named content directory is named in the finding.
+	m = airframeTree("@component:card\n", map[string]string{"airframe.yaml": "content: ui/ds\n"})
+	got := only(lintFS(t, m), "ref-unresolved")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "in Airframe's ui/ds")
+}
+
+func TestAirframeUncheckedReasons(t *testing.T) {
+	res := lintFS(t, airframeTree("@token:a @component:b\n", map[string]string{"airframe.yaml": "content: [\n"}))
+	got := only(res, "sibling-unchecked")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "2 @component/@token refs unchecked (airframe.yaml could not be read: ")
+	assert.NotContains(t, got[0].Message, "reader not available")
+	assert.Empty(t, only(res, "ref-unresolved"))
+
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@token:a\n"))
+	got = only(lintFS(t, m), "sibling-unchecked")
+	require.Len(t, got, 1)
+	assert.Equal(t, "1 @component/@token refs unchecked (no airframe.yaml)", got[0].Message)
+}
+
+func TestMalformedAirframeFileLeavesItsNamesOut(t *testing.T) {
+	m := airframeTree("@token:a @token:b\n", map[string]string{ //nolint:gosec // design tokens, not credentials
+		"design-system/a.tokens.json": `{"a": {"$value": 1}}`,
+		"design-system/b.tokens.json": `{"b": `,
+	})
+	res := lintFS(t, m)
+	got := only(res, "ref-unresolved")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "@token:b")
+	assert.Len(t, only(res, "sibling-unreadable"), 1)
+}
+
+func TestAirframeUnreadableCountsInWords(t *testing.T) {
+	p := &project.Project{}
+	assert.Empty(t, airframeUnreadable(p))
+	p.Siblings.AirframeUnreadable = 1
+	assert.Equal(t, " (1 Airframe file unreadable)", airframeUnreadable(p))
+	p.Siblings.AirframeUnreadable = 3
+	assert.Equal(t, " (3 Airframe files unreadable)", airframeUnreadable(p))
 }

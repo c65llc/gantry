@@ -70,6 +70,62 @@ func TestScopeStarboardDefaultContent(t *testing.T) {
 	}
 }
 
+func TestScopeListsAirframe(t *testing.T) {
+	listing := func(airframe string) Files {
+		return Files{
+			"gantry.yaml":                        "version: 1\n",
+			"airframe.yaml":                      airframe,
+			"design-system/base.tokens.json":     "",
+			"design-system/a/b/c.tokens.json":    "",
+			"design-system/tokens.json":          "",
+			"design-system/components/card.yaml": "",
+			"design-system/components/card.json": "",
+			"design-system/components/x/y.yaml":  "",
+			"design-system/components/.yaml":     "",
+			"design-system/readme.yaml":          "",
+			"other/base.tokens.json":             "",
+			"ds2/base.tokens.json":               "",
+			"ds2/components/pill.yaml":           "",
+			"design-systemic/z.tokens.json":      "",
+			"src/main.go":                        "",
+		}
+	}
+	for name, tc := range map[string]struct {
+		airframe string
+		want     []string
+	}{
+		"default content": {"version: 1\n", []string{
+			"airframe.yaml", "design-system/a/b/c.tokens.json", "design-system/base.tokens.json",
+			"design-system/components/card.yaml", "gantry.yaml",
+		}},
+		"named content": {"content: ds2/\n", []string{
+			"airframe.yaml", "ds2/base.tokens.json", "ds2/components/pill.yaml", "gantry.yaml",
+		}},
+		"unreadable config": {"content: [\n", []string{"airframe.yaml", "gantry.yaml"}},
+		"escaping content":  {"content: ../x\n", []string{"airframe.yaml", "gantry.yaml"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := Scope(listing(tc.airframe))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, res.Read)
+		})
+	}
+
+	t.Run("the root as content", func(t *testing.T) {
+		res, err := Scope(Files{
+			"gantry.yaml": "version: 1\ncontent: docs\n", "airframe.yaml": "content: .\n",
+			"a.tokens.json": "", "components/c.yaml": "", "src/b.tokens.json": "", "src/components/c.yaml": "",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a.tokens.json", "airframe.yaml", "components/c.yaml", "gantry.yaml", "src/b.tokens.json"}, res.Read)
+	})
+	t.Run("airframe.yaml not listed", func(t *testing.T) {
+		res, err := Scope(Files{"gantry.yaml": "version: 1\n", "design-system/a.tokens.json": ""})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"gantry.yaml"}, res.Read)
+	})
+}
+
 func TestScopeUnparseableConfig(t *testing.T) {
 	res, err := Scope(Files{"gantry.yaml": "version: [", "docs/design/rulings/a.md": "", ".gantry/lint.baseline.json": ""})
 	require.NoError(t, err)

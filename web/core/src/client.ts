@@ -25,7 +25,7 @@ import type {
 export interface GantryCore {
   /**
    * Which of a folder's files the project uses, so a host reads only those.
-   * files is the folder as listed: gantry.yaml (and starboard.yaml) read,
+   * files is the folder as listed: gantry.yaml (and starboard.yaml, airframe.yaml) read,
    * the rest present with or without contents. Call it twice: when
    * `${content}/evidence/manifest.yaml` is listed, read it into the listing
    * and call scope again, so heads names the frames' blobs. Read each of

@@ -65,6 +65,8 @@ export class WorkspaceHost {
       },
       read: async (path) => this.buffers.get(path) ?? decoder.decode(await bytes(path)),
       readHead: async (path, n) => decoder.decode((await bytes(path)).subarray(0, n)),
+      // An unsaved buffer first, as read does: the disk may hold an older text, or none.
+      readCapped: async (path, n) => this.buffers.get(path)?.slice(0, n) ?? decoder.decode((await bytes(path)).subarray(0, n)),
     };
   }
 }
