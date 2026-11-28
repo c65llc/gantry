@@ -67,8 +67,9 @@ release:
   extra_files:
     - glob: web/vscode/gantry-vscode-*.vsix
     - glob: web/vscode/gantry-vscode.sha256
-  # The desktop app's bundles (unsigned) ride along the same way: release.yml
-  # builds them on macOS, Windows and Linux runners and downloads them into
-  # web/desktop/bundles/ after scripts/check-desktop-bundles.sh passes.
-  - glob: web/desktop/bundles/Gantry_*
-  - glob: web/desktop/bundles/gantry-desktop.sha256
+    # The desktop app's bundles (unsigned) ride along the same way:
+    # release.yml builds them on macOS, Windows and Linux runners and
+    # downloads them into web/desktop/bundles/ after
+    # scripts/check-desktop-bundles.sh passes.
+    - glob: web/desktop/bundles/Gantry_*
+    - glob: web/desktop/bundles/gantry-desktop.sha256
