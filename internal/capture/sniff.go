@@ -18,8 +18,10 @@ type signature struct {
 // the part of net/http.DetectContentType's table that frames are made of
 // (images, PDF, video, archives and fonts); a test holds it to the standard
 // library's answers. The standard library itself is not imported: it pulls
-// net/http into gantry.wasm, a megabyte and a half the web bundle does not
-// need.
+// net/http into gantry.wasm, about two megabytes the web bundle does not
+// need. It differs from the standard library on purpose in two places: an
+// HTML or XML document is text/plain, and audio (RIFF/WAVE, and the like)
+// is application/octet-stream, so the extension decides its type.
 var sniffTable = []signature{
 	{"\x89PNG\r\n\x1a\n", "", "image/png"},
 	{"\xff\xd8\xff", "", "image/jpeg"},

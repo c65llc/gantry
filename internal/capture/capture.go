@@ -39,6 +39,13 @@ var (
 	nonLabel   = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
+// MaxBytes is the largest file a capture records, whoever asks: the MCP
+// tool and core's Capture both refuse a larger one with ErrTooBig.
+const MaxBytes = 64 << 20
+
+// ErrTooBig is the sentence for a file over MaxBytes.
+const ErrTooBig = "the file is larger than 64 MiB, the most gantry_evidence_add records"
+
 // Input is one file to record: its name as the caller gave it (only its
 // base name and extension are used), and its bytes.
 type Input struct {

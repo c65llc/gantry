@@ -62,6 +62,20 @@ func TestSniffMatchesTheStandardLibrary(t *testing.T) {
 	}
 }
 
+// TestSniffDeviations pins where sniff differs from net/http on purpose.
+func TestSniffDeviations(t *testing.T) {
+	assert.Equal(t, "text/plain", sniff([]byte("<html><body>x</body></html>")))
+	assert.Equal(t, "text/html", mustStd("<html><body>x</body></html>"))
+	assert.Equal(t, "text/plain", sniff([]byte("<?xml version=\"1.0\"?><a/>")))
+	assert.Equal(t, "application/octet-stream", sniff([]byte("RIFF\x24\x00\x00\x00WAVEfmt ")))
+	assert.Equal(t, "audio/wave", mustStd("RIFF\x24\x00\x00\x00WAVEfmt "))
+}
+
+func mustStd(s string) string {
+	t, _, _ := mime.ParseMediaType(http.DetectContentType([]byte(s)))
+	return t
+}
+
 func TestMimeOfFallsBackToTheExtension(t *testing.T) {
 	assert.Equal(t, "image/svg+xml", mimeOf("a.svg", []byte{0, 1}))
 	assert.Equal(t, "application/octet-stream", mimeOf("a", []byte{0, 1}))

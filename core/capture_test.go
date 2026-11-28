@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	. "github.com/c65llc/gantry/core" //nolint:revive // the tests read as core's own
+	"github.com/c65llc/gantry/internal/capture"
 	"github.com/c65llc/gantry/internal/cli"
 )
 
@@ -73,54 +75,106 @@ func cliAdd(t *testing.T, dir string, ins []CaptureInput, flags ...string) strin
 	return stderr.String()
 }
 
-// TestCaptureMatchesCLI commits examples/reference-slice, runs `gantry
-// evidence add` on a PNG and a PDF, and checks that core.Capture, given the
-// project before and the commit the CLI read, returns the manifest text and
-// the blob bytes the CLI wrote, the frames it printed and the warnings it
-// gave. A second add, to the manifest the first wrote, is compared the same.
+// capSeedManifest is a manifest with comments and a frame, committed
+// before the CLI and core add to it: both must keep what is there.
+const capSeedManifest = "# Evidence for the tab bar.\nframes:\n  # the first capture\n  - id: old-shot\n    sha256: " +
+	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    bytes: 3\n    mime: image/png # keep me\n"
+
+// TestCaptureMatchesCLI commits examples/reference-slice with a commented
+// manifest, runs `gantry evidence add` on a PNG and a PDF and then on a
+// second PNG, and checks each time that core.Capture, given the project
+// before and the head the CLI read (commit and whether tracked files differ),
+// returns the manifest text and the blob bytes the CLI wrote, the commit and
+// dirty flag it stamped, and the warnings it gave, exactly. It does so on a
+// clean tree, on a tree with a modified tracked file, and on a project whose
+// .gitattributes does not store blobs through LFS.
 func TestCaptureMatchesCLI(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	before := readTree(t, filepath.Join("..", "examples", "reference-slice"))
-	dir := writeTree(t, before)
-	git(t, dir, "init", "-q", "-b", "main")
-	git(t, dir, "add", ".")
-	git(t, dir, "commit", "-q", "-m", "base")
-	commit := gitOut(t, dir, "rev-parse", "HEAD")
-
-	opts := CaptureOptions{Platform: "ios", Appearance: "dark", Pass: "037", Device: "iPhone 17", App: "edit", Note: "a note"}
-	flags := []string{"--platform", "ios", "--appearance", "dark", "--pass", "037", "--device", "iPhone 17", "--app", "edit", "--note", "a note"}
-	for round, ins := range [][]CaptureInput{
-		capInputs(t),
-		{{Name: "second.png", Data: b64(pngOf(t, 3, 9))}},
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, dir string)
+		dirty []bool // what the CLI sees at each round
+		warn  bool
+	}{
+		// The first add rewrites a tracked file (the seeded manifest), so
+		// the second sees a dirty tree.
+		{"clean tree", func(*testing.T, string) {}, []bool{false, true}, false},
+		{"dirty tracked file", func(t *testing.T, dir string) {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("changed\n"), 0o600))
+		}, []bool{true, true}, false},
+		{"no LFS attributes", func(t *testing.T, dir string) {
+			require.NoError(t, os.Remove(filepath.Join(dir, ".gitattributes")))
+			git(t, dir, "commit", "-q", "-am", "drop attributes")
+		}, []bool{false, true}, true},
 	} {
-		got, err := Capture(before, ins, opts, Head{Commit: commit})
-		require.NoError(t, err, "round %d", round)
-		cliWarn := cliAdd(t, dir, ins, flags...)
-		want := capWrites(t, dir, before)
+		t.Run(tc.name, func(t *testing.T) {
+			seed := readTree(t, filepath.Join("..", "examples", "reference-slice"))
+			seed[capManifest] = capSeedManifest
+			seed["notes.txt"] = "base\n"
+			dir := writeTree(t, seed)
+			git(t, dir, "init", "-q", "-b", "main")
+			git(t, dir, "add", ".")
+			git(t, dir, "commit", "-q", "-m", "base")
+			tc.setup(t, dir)
+			commit := gitOut(t, dir, "rev-parse", "HEAD")
+			before := readTree(t, dir)
+			delete(before, ".git")
 
-		assert.Equal(t, len(want), len(got.Files)+len(got.Blobs), "the same files, round %d", round)
-		assert.Contains(t, want, capManifest)
-		assert.Equal(t, want[capManifest], got.Files[capManifest], "the manifest text, round %d", round)
-		assert.Len(t, got.Files, 1)
-		assert.Len(t, got.Blobs, len(ins), "not vacuous")
-		for name, enc := range got.Blobs {
-			raw, err := base64.StdEncoding.DecodeString(enc)
-			require.NoError(t, err)
-			assert.Equal(t, want[name], string(raw), "blob %s, round %d", name, round)
-		}
-		assert.Equal(t, strings.TrimSpace(strings.ReplaceAll(cliWarn, "gantry: ", "")), strings.Join(got.Warnings, "\n"))
-		require.Len(t, got.Frames, len(ins))
-		for _, fr := range got.Frames {
-			assert.Equal(t, commit, fr.Commit)
-			assert.False(t, fr.Dirty)
-			assert.Equal(t, "pulled", fr.State)
-			assert.Contains(t, want[capManifest], "id: "+fr.ID+"\n")
-			assert.Contains(t, want[capManifest], "sha256: "+fr.SHA256+"\n")
-		}
-		before = readTree(t, dir)
+			opts := CaptureOptions{Platform: "ios", Appearance: "dark", Pass: "037", Device: "iPhone 17", App: "edit", Note: "a note"}
+			flags := []string{"--platform", "ios", "--appearance", "dark", "--pass", "037", "--device", "iPhone 17", "--app", "edit", "--note", "a note"}
+			for round, ins := range [][]CaptureInput{
+				capInputs(t),
+				{{Name: "second.png", Data: b64(pngOf(t, 3, 9))}},
+			} {
+				dirty := gitOut(t, dir, "status", "--porcelain", "--untracked-files=no") != ""
+				require.Equal(t, tc.dirty[round], dirty, "the scenario is what it says, round %d", round)
+				got, err := Capture(dropGit(before), ins, opts, Head{Commit: commit, Dirty: dirty})
+				require.NoError(t, err, "round %d", round)
+				cliWarn := cliAdd(t, dir, ins, flags...)
+				want := capWrites(t, dir, before)
+
+				assert.Equal(t, len(want), len(got.Files)+len(got.Blobs), "the same files, round %d", round)
+				assert.Equal(t, want[capManifest], got.Files[capManifest], "the manifest text, round %d", round)
+				assert.Contains(t, got.Files[capManifest], "# Evidence for the tab bar.\n", "comments kept")
+				assert.Contains(t, got.Files[capManifest], "mime: image/png # keep me\n", "comments kept")
+				assert.Len(t, got.Files, 1)
+				assert.Len(t, got.Blobs, len(ins), "not vacuous")
+				for name, enc := range got.Blobs {
+					raw, err := base64.StdEncoding.DecodeString(enc)
+					require.NoError(t, err)
+					assert.Equal(t, want[name], string(raw), "blob %s, round %d", name, round)
+				}
+				wantWarn := []string{}
+				if line := strings.TrimSpace(strings.ReplaceAll(cliWarn, "gantry: ", "")); line != "" {
+					wantWarn = strings.Split(line, "\n")
+				}
+				assert.Equal(t, wantWarn, got.Warnings, "round %d", round)
+				assert.Equal(t, tc.warn, len(wantWarn) > 0, "the scenario warns or not as it says")
+				require.Len(t, got.Frames, len(ins))
+				for _, fr := range got.Frames {
+					assert.Equal(t, commit, fr.Commit)
+					assert.Equal(t, dirty, fr.Dirty)
+					assert.Equal(t, "pulled", fr.State)
+					assert.Contains(t, want[capManifest], "id: "+fr.ID+"\n")
+				}
+				assert.Contains(t, want[capManifest], "dirty: "+strconv.FormatBool(dirty)+"\n", "the CLI stamped what the host passed")
+				before = readTree(t, dir)
+			}
+		})
 	}
+}
+
+// dropGit is f without the repository's own files.
+func dropGit(f Files) Files {
+	out := Files{}
+	for name, data := range f {
+		if !strings.HasPrefix(name, ".git/") {
+			out[name] = data
+		}
+	}
+	return out
 }
 
 // gitOut is the trimmed output of git in dir.
@@ -234,6 +288,9 @@ func TestCaptureValidation(t *testing.T) {
 		{"label with two files", f, []CaptureInput{one[0], one[0]}, CaptureOptions{Platform: "web", Appearance: "light", Label: "x"},
 			[]string{"label names one frame; it cannot be given with 2 files"}},
 		{"bad base64", f, []CaptureInput{{Name: "a.png", Data: "!!"}}, ok, []string{"cannot read a.png: the data is not base64"}},
+		{"empty file", f, []CaptureInput{{Name: "a.png", Data: ""}}, ok, []string{"cannot read a.png: the file is empty"}},
+		{"over 64 MiB", f, []CaptureInput{{Name: "big.png", Data: base64.StdEncoding.EncodeToString(make([]byte, capture.MaxBytes+1))}}, ok,
+			[]string{"cannot read big.png: the file is larger than 64 MiB, the most gantry_evidence_add records"}},
 		{"unknown platform", f, one, CaptureOptions{Platform: "beos", Appearance: "light"}, []string{"no platform beos in gantry.yaml"}},
 		{"unknown appearance", f, one, CaptureOptions{Platform: "web", Appearance: "sepia"},
 			[]string{"appearance sepia is not one of gantry.yaml's appearances (light, dark)"}},
@@ -280,4 +337,20 @@ func TestCaptureProjectErrors(t *testing.T) {
 	require.ErrorAs(t, err, &ce)
 	assert.Contains(t, ce.Problems[0], capManifest+" does not load")
 	assert.Contains(t, ce.Problems[0], "fix it with gantry lint first")
+}
+
+// TestCaptureSizeCapIsExact: a file of exactly 64 MiB is accepted, and a
+// huge base64 string is refused without being decoded.
+func TestCaptureSizeCapIsExact(t *testing.T) {
+	f := capProject(t)
+	ok := CaptureOptions{Platform: "web", Appearance: "light"}
+	atCap := base64.StdEncoding.EncodeToString(make([]byte, capture.MaxBytes))
+	res, err := Capture(f, []CaptureInput{{Name: "a.bin", Data: atCap}}, ok, Head{Commit: "c"})
+	require.NoError(t, err)
+	assert.Len(t, res.Blobs, 1)
+
+	_, err = Capture(f, []CaptureInput{{Name: "a.bin", Data: strings.Repeat("A", capture.MaxBytes*2)}}, ok, Head{Commit: "c"})
+	var ce *CaptureError
+	require.ErrorAs(t, err, &ce)
+	assert.Contains(t, ce.Problems[0], "larger than 64 MiB")
 }

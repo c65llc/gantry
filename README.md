@@ -104,7 +104,7 @@ manifest and reports the frame by name as `evidence-not-pulled`, so a CI job
 needs no LFS checkout and never reads a pointer as clean. `missing` is
 `evidence-blob-missing`. Lint never hashes a whole file; `gantry evidence
 verify` does, and `gantry evidence pull` prints `nothing to pull` when every
-blob is already there. `evidence add` warns when the new blobs are not stored through LFS by the project's own `.gitattributes` (fix it with `git lfs track "docs/design/evidence/blobs/**"` run from the project directory). `evidence pull` passes the blob paths to `git lfs pull --include`, so a content directory whose path contains `,`, `*`, `?` or `[` is unsupported by it. `evidence add` refuses a symlink that points outside
+blob is already there. `evidence add` records a frame's `mime` from its first bytes (images, PDF, video, archives and fonts) and, for anything else, from its extension; an HTML or XML file is `text/plain` and audio is `application/octet-stream` unless its extension says otherwise. It refuses a file over 64 MiB. `evidence add` warns when the new blobs are not stored through LFS by the project's own `.gitattributes` (fix it with `git lfs track "docs/design/evidence/blobs/**"` run from the project directory). `evidence pull` passes the blob paths to `git lfs pull --include`, so a content directory whose path contains `,`, `*`, `?` or `[` is unsupported by it. `evidence add` refuses a symlink that points outside
 the directory it sits in.
 
 ## Agents

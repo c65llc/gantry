@@ -79,7 +79,7 @@ var ErrCaptureNotLoaded = capture.ErrNotLoaded
 // Blobs.
 //
 // Refusals are a *CaptureError (no inputs, a missing platform or
-// appearance, a label with several files, a file that is not base64, an
+// appearance, a label with several files, a file that is not base64, empty or over 64 MiB, an
 // unknown platform, appearance, pass or app, a label that is not kebab-case
 // or is taken, an evidence manifest that does not load), ErrCaptureNotLoaded, ErrNoProject or
 // ErrInvalidPath.
@@ -145,9 +145,22 @@ func captureInputs(inputs []CaptureInput, o CaptureOptions) ([]capture.Input, er
 	}
 	out := make([]capture.Input, 0, len(inputs))
 	for _, x := range inputs {
+		// The size is checked before decoding, so a hostile host cannot
+		// make core allocate what it would refuse.
+		if base64.StdEncoding.DecodedLen(len(x.Data)) > capture.MaxBytes+2 {
+			bad = append(bad, fmt.Sprintf("cannot read %s: %s", x.Name, capture.ErrTooBig))
+			continue
+		}
 		data, err := base64.StdEncoding.DecodeString(x.Data)
-		if err != nil {
+		switch {
+		case err != nil:
 			bad = append(bad, fmt.Sprintf("cannot read %s: the data is not base64", x.Name))
+			continue
+		case len(data) == 0:
+			bad = append(bad, fmt.Sprintf("cannot read %s: the file is empty", x.Name))
+			continue
+		case len(data) > capture.MaxBytes:
+			bad = append(bad, fmt.Sprintf("cannot read %s: %s", x.Name, capture.ErrTooBig))
 			continue
 		}
 		out = append(out, capture.Input{Name: x.Name, Data: data})

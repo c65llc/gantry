@@ -361,8 +361,9 @@ checked before anything is returned.
   gantry lint` (`ErrCaptureNotLoaded`); a project without one is `ErrNoProject`.
 - The media type is sniffed from the first 512 bytes, as the CLI does, from a
   table of the types a capture is (images, PDF, video, archives, fonts) rather than
-  by `net/http`, which would add a megabyte and a half to `gantry.wasm`; an HTML
-  document is therefore `text/plain`.
+  by `net/http`, which would add about 2 MB to `gantry.wasm`; an HTML or XML
+  document is therefore `text/plain` and audio `application/octet-stream`
+  (its extension then decides). A file over 64 MiB, or an empty one, is refused.
 
 ## The bridge
 
