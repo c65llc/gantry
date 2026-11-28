@@ -64,21 +64,72 @@ Five destinations fit one thumb's reach; a sixth goes under More.
 ```
 
 Every platform has a cell: an answer, or `n/a: <reason>`. Each assertion
-names a test that holds the ruling; lint finds the symbol in that platform's
-test files (it searches, it does not run them). See
+names a test that holds the ruling. See
 [rulings and cells](../concepts/rulings-and-cells.md).
+
+## Write the tests it names
+
+Lint finds each assertion's symbol in that platform's test files, matched by
+the `tests` globs in `gantry.yaml`. It searches for the declaration; it never
+runs the tests. Until the tests exist, lint fails:
+
+```console
+$ gantry lint --strict
+docs/design/generated/ledger.md: error generated-stale: docs/design/generated/ledger.md is out of date
+…
+docs/design/rulings/mobile-tab-bar.md:11: error assertion-unresolved: ui-test TabBarUITests.testFiveDestinations is not declared in the ios test files (**/*UITests*/**/*.swift) (assertions[0])
+docs/design/rulings/mobile-tab-bar.md:12: error assertion-unresolved: ui-test TabBarTest.fiveDestinations is not declared in the android test files (**/src/*Test/**/*.kt) (assertions[1])
+…
+6 errors, 0 warnings, 4 infos
+```
+
+The four `generated-stale` errors go away in the next step; the two
+`assertion-unresolved` errors need the tests.
+
+In your app the tests already exist; here, write two that match the
+minimal profile's globs. `ios/TabBarUITests/TabBarUITests.swift`:
+
+```swift
+import XCTest
+
+final class TabBarUITests: XCTestCase {
+    func testFiveDestinations() throws {
+        // Launch the app and count the tab bar's buttons.
+    }
+}
+```
+
+and `android/app/src/androidTest/TabBarTest.kt`:
+
+```kotlin
+class TabBarTest {
+    @Test
+    fun fiveDestinations() {
+        // Launch the app and count the navigation bar's items.
+    }
+}
+```
 
 ## Generate and lint
 
-```bash
-gantry generate
-gantry lint --strict
+```console
+$ gantry generate
+docs/design/generated/ledger.md
+docs/design/generated/platforms/android.md
+docs/design/generated/platforms/ios.md
+docs/design/generated/platforms/web.md
+$ gantry lint --strict
+gantry.yaml:8: info test-globs-empty: web: no file matches "**/*.test.ts" (platforms.web.tests[0])
+gantry.yaml:8: info test-globs-empty: web: no file matches "**/e2e/**/*.ts" (platforms.web.tests[1])
+…
+0 errors, 0 warnings, 2 infos
 ```
 
-`generate` rewrites `docs/design/generated/`: `ledger.md`, the page to read
-before changing a UI, with one row per pattern; `defects.md`; and a page per
-platform. Lint fails with `generated-stale` whenever those pages are out of
-date, so run `generate` after every change to the records.
+`generate` rewrites `docs/design/generated/` and lists the files it
+changed: `ledger.md`, the page to read before changing a UI, with one row
+per pattern; `defects.md`; and a page per platform. Lint fails with `generated-stale` whenever those pages are out of
+date, so run `generate` after every change to the records. The two infos
+remain because the web platform has no tests yet; they never fail a run.
 
 ## File and close a defect
 
@@ -116,11 +167,18 @@ What keeps going wrong on iOS.
 
 then close the defect with that owe, regenerate and lint:
 
-```bash
-gantry close --owes primer:ios:pin-to-safe-area D-0001
-gantry generate
-gantry lint --strict
+```console
+$ gantry close --owes primer:ios:pin-to-safe-area D-0001
+wrote docs/design/defects/D-0001.md
+generated pages may be stale; run gantry generate
+$ gantry generate
+docs/design/generated/platforms/ios.md
+$ gantry lint --strict
+…
+0 errors, 0 warnings, 2 infos
 ```
+
+The iOS page now carries the primer line, and lint exits 0.
 
 See [defects and owes](../concepts/defects-and-owes.md) and
 [primers](../concepts/primers.md).

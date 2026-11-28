@@ -2,7 +2,7 @@
 // Copyright 2026 C65 LLC
 
 // WCAG 2.2 AA: axe finds no violation on the landing page, one page of each
-// docs section and the licence page, in the light and the dark colour scheme
+// docs section, the licence page and the not-found page, in the light and the dark colour scheme
 // (the docs follow the visitor's preference; the landing page is dark in
 // both).
 
@@ -16,6 +16,7 @@ const PAGES = [
   "/reference/github-action/",
   "/guides/agents/",
   "/agpl/",
+  "/no-such-page/",
 ];
 // Starlight's search button is left out, and only it: axe's experimental
 // label-content-name-mismatch rule flags it because its name, "Search", the

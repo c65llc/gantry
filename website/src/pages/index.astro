@@ -3,13 +3,14 @@
 // Copyright 2026 C65 LLC
 //
 // The landing page: PR #1's design (site/index.html), its copy, sections and
-// layout unchanged. The site adds what a page with docs needs: the main
-// navigation links into the docs and the web app at /app/, the header's
-// "Get started" opens the install page, and the quick start names the
-// release the site was built for (scripts/version.mjs) in its bar, its
-// install command and its download link. Its copy button is the design's
-// copy.js, bundled by Astro. No third-party font or script; the brand's
-// assets come from docs/brand/ (sync-content.sh).
+// layout unchanged; both "Get started" buttons open the quick start
+// (#workflow), as the design has them. The site adds what a page with docs
+// needs: the main navigation links into the docs and the web app at /app/,
+// and the quick start names the release the site was built for
+// (scripts/version.mjs) in its bar, its install command and its download
+// link. Its copy button is the design's copy.js, bundled by Astro. No
+// third-party font or script; the brand's assets come from docs/brand/
+// (sync-content.sh).
 
 import '../styles/landing.css';
 // Written by scripts/version.mjs (sync-content.sh): the release the site was built for, or "dev".
@@ -61,7 +62,7 @@ const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gant
       <nav aria-label="Main navigation">
         {nav.map((item) => <a href={item.href}>{item.label}</a>)}
       </nav>
-      <a class="button button-small" href={docs}>Get started</a>
+      <a class="button button-small" href="#workflow">Get started</a>
     </header>
     <main id="main">
       <section class="hero wrap corners" aria-labelledby="headline">

@@ -3,8 +3,8 @@
 //
 // Unit tests for scripts/version.mjs: GANTRY_VERSION wins, and must be a
 // stable vX.Y.Z or "dev"; without it the version is the newest stable tag
-// reachable from HEAD (a pre-release or a floating vX.Y tag is skipped),
-// else "dev". The tag cases run in a throwaway git repository.
+// merged into HEAD, sorted as versions (a pre-release, a floating vX.Y tag
+// and a tag on an unmerged branch are skipped), else "dev". The tag cases run in a throwaway git repository.
 //
 // Usage: node --test scripts/version.test.mjs
 
@@ -69,7 +69,7 @@ describe('without GANTRY_VERSION', () => {
     git('tag', 'v0.1.0');
     commit('two');
     git('tag', 'v0.2.0');
-    assert.deepEqual(siteVersion({ cwd: dir }), { version: 'v0.2.0', source: 'git describe' });
+    assert.deepEqual(siteVersion({ cwd: dir }), { version: 'v0.2.0', source: 'git tag --merged HEAD' });
   });
 
   test('a pre-release and a floating vX.Y tag are skipped for the stable tag before them', () => {
@@ -78,5 +78,26 @@ describe('without GANTRY_VERSION', () => {
     git('tag', 'v0.2.0-rc.1');
     git('tag', 'v0.2');
     assert.equal(siteVersion({ cwd: dir }).version, 'v0.1.0');
+  });
+
+  test('tags sort as versions, not as strings or by date', () => {
+    git('tag', 'v0.10.0');
+    commit('two');
+    git('tag', 'v0.9.0');
+    assert.equal(siteVersion({ cwd: dir }).version, 'v0.10.0');
+  });
+
+  test('a newer stable tag on a branch HEAD has not merged is not used', () => {
+    git('tag', 'v0.1.0');
+    git('checkout', '-q', '-b', 'other');
+    commit('on other');
+    git('tag', 'v0.2.0');
+    git('checkout', '-q', '-');
+    assert.equal(siteVersion({ cwd: dir }).version, 'v0.1.0');
+  });
+
+  test('outside a git checkout it is dev', () => {
+    rmSync(join(dir, '.git'), { recursive: true, force: true });
+    assert.equal(siteVersion({ cwd: dir }).version, 'dev');
   });
 });

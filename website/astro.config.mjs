@@ -49,6 +49,11 @@ export default defineConfig({
         replacesTitle: true,
       },
       favicon: '/favicon.svg',
+      // The not-found page is src/pages/404.astro, a StarlightPage. Starlight's
+      // own 404 route looks up a docs entry with the id 404 and warns on every
+      // build that there is none; a docs/404.md instead collides with the
+      // /[...slug] route and warns too.
+      disable404Route: true,
       // The default footer and, under it, the C65 credit (src/components/C65Credit.astro).
       components: { Footer: './src/components/Footer.astro' },
       social: [{ icon: 'github', label: 'GitHub', href: github }],

@@ -3,7 +3,7 @@
 // Copyright 2026 C65 LLC
 //
 // site-check.mjs — fail when the built site (website/dist) has drifted from
-// the binary and the repository it documents:
+// the repository it documents:
 //
 //   1. the release the site shows is the one scripts/version.mjs gives: the
 //      landing page's quick start names it in its bar (data-site-version),
@@ -27,7 +27,7 @@
 //      web app needs ('wasm-unsafe-eval', worker-src 'self'), and *.wasm is
 //      served as application/wasm.
 //
-// Usage, from the repository root after `make build` and the site build:
+// Usage, from the repository root after the site build:
 //   node website/scripts/site-check.mjs [--dist <dir>] [--bin <gantry>]
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -42,7 +42,9 @@ const repoRoot = resolve(websiteDir, '..');
 
 function parseArgs(argv) {
   let dist = join(websiteDir, 'dist');
-  let bin = process.env.GANTRY_BIN ?? join(repoRoot, 'bin', 'gantry');
+  // The gantry binary to compare the site with. No check uses it yet (the
+  // rule pages will), so it is optional: given, it must exist.
+  let bin = process.env.GANTRY_BIN;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--dist' && argv[i + 1]) dist = resolve(argv[++i]);
     else if (argv[i] === '--bin' && argv[i + 1]) bin = resolve(argv[++i]);
@@ -247,7 +249,7 @@ function checkHeaders(dist) {
 function main() {
   const { dist, bin } = parseArgs(process.argv.slice(2));
   if (!isDir(dist)) throw new Error(`${dist} does not exist: build the site first (cd website && pnpm build)`);
-  if (!isFile(bin)) throw new Error(`${bin} does not exist: run make build first`);
+  if (bin !== undefined && !isFile(bin)) throw new Error(`${bin} does not exist: run make build first`);
   checkVersion(dist);
   checkBrand(dist);
   checkDocs(dist);

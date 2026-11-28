@@ -98,24 +98,36 @@ test("the theme switch works from the keyboard", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("the keyboard reaches the skip link, then the docs' links, with visible focus", async ({ page }) => {
+test("the keyboard walks the docs page past the header into the sidebar and the content, with visible focus", async ({ page }) => {
   await page.goto("/getting-started/install/");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
-  for (let i = 0; i < 4; i += 1) {
+  const reached = new Set<string>();
+  for (let i = 0; i < 80 && !(reached.has("sidebar") && reached.has("content")); i += 1) {
     await page.keyboard.press("Tab");
-    const outline = await page.evaluate(() => {
+    const focus = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return "none";
+      if (!el || el === document.body) return { where: "none", outline: "none", what: "" };
       const s = getComputedStyle(el);
-      return s.outlineStyle === "none" || s.outlineWidth === "0px" ? "none" : `${s.outlineStyle} ${s.outlineWidth}`;
+      const where = el.closest("header") ? "header" : el.closest("#starlight__sidebar") ? "sidebar" : el.closest(".sl-markdown-content") ? "content" : "other";
+      return { where, outline: s.outlineStyle === "none" || s.outlineWidth === "0px" ? "none" : "visible", what: el.outerHTML.slice(0, 80) };
     });
-    expect(outline).not.toBe("none");
+    reached.add(focus.where);
+    expect(focus.outline, `focus is visible on ${focus.what}`).toBe("visible");
   }
+  expect([...reached]).toEqual(expect.arrayContaining(["header", "sidebar", "content"]));
 });
 
 test("docs/specs and docs/superpowers are not published", async ({ request }) => {
   for (const path of ["/specs/", "/superpowers/", "/specs/2026-11-27-gantry-design/"]) {
     expect((await request.get(path)).status()).toBe(404);
   }
+});
+
+test("a missing page is the site's not-found page, with status 404", async ({ page }) => {
+  const response = await page.goto("/no-such-page/");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("404");
+  await expect(page).toHaveTitle(/^Page not found \| Gantry$/);
+  await expect(page.getByRole("link", { name: "Install Gantry" })).toHaveAttribute("href", "/getting-started/install/");
 });

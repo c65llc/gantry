@@ -2,11 +2,13 @@
 /* Copyright 2026 C65 LLC */
 
 /*
- * The landing page (src/pages/index.astro): PR #1's design (site/style.css),
- * unchanged but for three things the site adds. The fonts are the brand's
- * own, self-hosted from docs/brand/ (sync-content.sh copies them into
- * src/assets/). The main navigation wraps on a phone, where it gained the
- * Docs and App links. The quick start's bar names the release.
+ * The landing page (src/pages/index.astro): PR #1's design (site/style.css,
+ * now removed; the brand's assets are in docs/brand/), unchanged but for
+ * two things. The fonts are the brand's own, self-hosted: the @font-face
+ * URLs point at src/assets/, where sync-content.sh copies them from
+ * docs/brand/. On a phone the main navigation, which gained the Docs and
+ * App links, may wrap onto a second line. The quick start's release label
+ * and install line need no style of their own.
  */
 
 @font-face {

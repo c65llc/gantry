@@ -56,9 +56,16 @@ test("the main navigation links into the docs and the web app", async ({ page })
   await expect(nav.getByRole("link")).toHaveText(["Features", "Workflow", "Docs", "App", "GitHub"]);
   await expect(nav.getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/getting-started/install/");
   await expect(nav.getByRole("link", { name: "App" })).toHaveAttribute("href", "/app/");
-  await page.getByRole("banner").getByRole("link", { name: "Get started" }).click();
+  await nav.getByRole("link", { name: "Docs" }).click();
   await expect(page).toHaveURL(/\/getting-started\/install\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Install");
+});
+
+test("both Get started buttons open the quick start, as the design has them", async ({ page }) => {
+  await page.goto("/");
+  const buttons = page.getByRole("link", { name: "Get started" });
+  await expect(buttons).toHaveCount(2);
+  for (const button of await buttons.all()) await expect(button).toHaveAttribute("href", "#workflow");
 });
 
 test("the copy button copies every quick start command and says so", async ({ page, context }) => {
@@ -92,9 +99,24 @@ test("on a phone every navigation link is visible", async ({ page }) => {
   for (const link of await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link").all()) await expect(link).toBeInViewport();
 });
 
-test("the keyboard reaches the skip link first, then the header, with visible focus", async ({ page }) => {
+test("the keyboard reaches every control in order, down to the Copy button, with visible focus", async ({ page, context }) => {
+  // The Copy button shows only where the clipboard can be written.
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  const expected = ["Skip to content", "Gantry", "Features", "Workflow", "Docs", "App", "GitHub", "Get started"];
+  const expected = [
+    "Skip to content",
+    "Gantry",
+    "Features",
+    "Workflow",
+    "Docs",
+    "App",
+    "GitHub",
+    "Get started",
+    "Get started",
+    "View on GitHub",
+    "Download Gantry",
+    "Copy commands",
+  ];
   for (const name of expected) {
     await page.keyboard.press("Tab");
     const focus = await page.evaluate(() => {
@@ -107,6 +129,9 @@ test("the keyboard reaches the skip link first, then the header, with visible fo
     expect(focus.name).toBe(name);
     expect(focus.outline).not.toBe("none");
   }
+  // Enter on the focused Copy button copies, as a click does.
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".quickstart button.copy")).toHaveText("Copied");
 });
 
 test("the skip link moves focus to the main content", async ({ page }) => {
