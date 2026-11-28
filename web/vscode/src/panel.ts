@@ -354,8 +354,14 @@ class Panel {
         return now;
       }
       case "core": {
+        // The page's files are not trusted: core speaks only of the files
+        // the extension reads itself, now. Of the page's arguments only
+        // edit's ops and lint's options are kept, as checkToExtension
+        // checked them.
+        const args = [...req.args];
+        if (req.fn !== "rules") args[0] = (await this.project.host.readAll()).files;
         const fn = this.project.core[req.fn] as (...args: unknown[]) => Promise<unknown>;
-        const value = await fn.apply(this.project.core, req.args);
+        const value = await fn.apply(this.project.core, args);
         if (req.fn === "edit") this.edits.add((value as { files: Record<string, string> }).files);
         return value;
       }

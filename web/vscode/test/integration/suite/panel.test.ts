@@ -131,6 +131,43 @@ describe("panel", () => {
       assert.equal(readFileSync(ruling.fsPath, "utf8"), disk);
     });
 
+    it("cannot have core speak of files it forged: core reads the project itself", async () => {
+      const { files } = (await gantry.projects.all()[0]?.host.readAll()) ?? { files: {} };
+      const real = files[RULING];
+      assert.ok(real, "the fixture has no ruling");
+      const marker = "Forged by the page, never read from the project";
+      const forgedFile = "docs/design/rulings/forged-by-page.md";
+      const forged: Record<string, string> = {
+        ...files,
+        [RULING]: real.replace(/^noun: .*$/m, `noun: ${marker}`),
+        [forgedFile]: real.replace(/mobile-tab-bar/g, "forged-by-page").replace(/^noun: .*$/m, `noun: ${marker}`),
+      };
+      const disk = readFileSync(ruling.fsPath, "utf8");
+
+      const model = await ask({ type: "core", fn: "model", args: [forged] });
+      assert.equal(model.ok, true, JSON.stringify(model));
+      const rulings = (model as { value: { rulings: { id: string }[] } }).value.rulings;
+      assert.ok(!rulings.some((r) => r.id === "forged-by-page"), "core modelled a ruling the page forged");
+      const lint = await ask({ type: "core", fn: "lint", args: [forged] });
+      assert.equal(lint.ok, true, JSON.stringify(lint));
+      assert.ok(!JSON.stringify(lint).includes("forged-by-page"), "core linted a file the page forged");
+
+      const op = amendOp("mobile-tab-bar", { ...emptyDraft(), summary: "Amend on forged files", replaces: "none", by: "panel" }, localDate(new Date()));
+      const edit = await ask({ type: "core", fn: "edit", args: [forged, [op]] });
+      assert.equal(edit.ok, true, JSON.stringify(edit));
+      const made = (edit as { value: { files: Record<string, string> } }).value.files;
+      assert.ok(!Object.hasOwn(made, forgedFile), "core edited a file the page forged");
+      assert.ok(made[RULING]?.includes("Amend on forged files"), "core's edit has no amendment");
+      for (const [path, text] of Object.entries(made)) assert.ok(!text.includes(marker), `core's edit of ${path} holds the forged text`);
+      // The page's forged text, amended, is no change core made, so it is not written.
+      const injected = { [RULING]: forged[RULING] + "\nAmend on forged files\n" };
+      const reply = await ask({ type: "write", changes: injected, base: { [RULING]: disk } });
+      assert.equal(reply.ok, false);
+      assert.match(reply.ok ? "" : reply.error, /not a change core worked out/);
+      assert.ok(!readFileSync(ruling.fsPath, "utf8").includes(marker), "the forged text reached the disk");
+      assert.ok(!existsSync(fileIn(root, forgedFile).fsPath));
+    });
+
     (process.platform === "win32" ? it.skip : it)("cannot write through a symbolic link that leads outside the project", async () => {
       const outside = mkdtempSync(join(tmpdir(), "gantry-outside-"));
       const link = fileIn(root, "docs/design/rulings/linked").fsPath;

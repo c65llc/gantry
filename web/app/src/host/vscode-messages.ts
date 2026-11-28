@@ -12,7 +12,10 @@
 // disk), one file, a blob's bytes, a stat, a directory's listing, a write
 // (through the extension's WorkspaceEdit path), or a core call answered by
 // the extension's own core for the project, so the panel and the editor
-// read one model and the webview runs no WebAssembly. The extension also
+// read one model and the webview runs no WebAssembly. A core call's files
+// are checked here for their shape alone: the extension ignores them and
+// passes core its own read of the project, so a page can never have core
+// speak of files the extension did not read. The extension also
 // tells the webview when the project changed (reload), and the webview
 // asks it to open another record in a panel of its own (open).
 
