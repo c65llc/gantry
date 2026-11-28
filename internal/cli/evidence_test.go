@@ -592,6 +592,50 @@ func pointerFS(t *testing.T) project.MemFS {
 	return fsys
 }
 
+// pullsReal is a pull that replaces every pointer blob in fsys with a file.
+func pullsReal(t *testing.T, fsys project.MemFS, got *[]string) pullFunc {
+	t.Helper()
+	return func(inc []string) error {
+		if got != nil {
+			*got = inc
+		}
+		for name, b := range fsys {
+			if strings.Contains(name, "/blobs/") && strings.HasPrefix(string(b), "version https://git-lfs") {
+				fsys[name] = tinyPNG(t)
+			}
+		}
+		return nil
+	}
+}
+
+func TestPullReportsFramesStillPointers(t *testing.T) {
+	fsys := pointerFS(t)
+	var out, errb bytes.Buffer
+	code := pullEvidence(fsys, "", func() (string, error) { return "", nil }, func([]string) error { return nil }, &out, &errb)
+	assert.Equal(t, ExitFindings, code)
+	assert.Equal(t, "pulled 0 frames\n", out.String())
+	assert.Contains(t, errb.String(), "1 frame not pulled: a")
+	assert.Contains(t, errb.String(), "lfs.fetchexclude")
+}
+
+func TestEvidenceCommandsRejectABrokenManifest(t *testing.T) {
+	fsys, _ := framesFS(t)
+	fsys[manifestPath] = []byte("frames: 3\n")
+	var out, errb bytes.Buffer
+	noPrefix := func() (string, error) { return "", nil }
+	for name, run := range map[string]func() int{
+		"ls":     func() int { return listEvidence(fsys, "", false, &out, &errb) },
+		"verify": func() int { return verifyEvidence(fsys, "", "text", &out, &errb) },
+		"pull":   func() int { return pullEvidence(fsys, "", noPrefix, nil, &out, &errb) },
+	} {
+		out.Reset()
+		errb.Reset()
+		assert.Equal(t, ExitFindings, run(), name)
+		assert.Contains(t, errb.String(), manifestPath+" does not load", name)
+		assert.NotContains(t, out.String(), "verified", name)
+	}
+}
+
 func TestPullNothingToPull(t *testing.T) {
 	fsys, _ := framesFS(t) // pulled already
 	var out, errb bytes.Buffer
@@ -609,13 +653,15 @@ func TestPullPassesIncludes(t *testing.T) {
 
 	var got []string
 	var out, errb bytes.Buffer
-	pull := func(inc []string) error { got = inc; return nil }
+	pull := pullsReal(t, fsys, &got)
 	require.Equal(t, ExitOK, pullEvidence(fsys, "001", func() (string, error) { return "", nil }, pull, &out, &errb), errb.String())
 	assert.Equal(t, []string{want}, got)
 	assert.Equal(t, "pulled 1 frame\n", out.String())
 
 	// A project in a subdirectory of its repository is named from the root.
 	got = nil
+	fsys = pointerFS(t)
+	pull = pullsReal(t, fsys, &got)
 	require.Equal(t, ExitOK, pullEvidence(fsys, "", func() (string, error) { return "sub/dir/", nil }, pull, &out, &errb))
 	assert.Equal(t, []string{"sub/dir/" + want}, got)
 }
@@ -727,7 +773,7 @@ func TestPullCountsFramesNotBlobs(t *testing.T) {
 	fsys[blob] = pointerFor(m.Frames[0].SHA256, int(m.Frames[0].Bytes))
 	var got []string
 	var out, errb bytes.Buffer
-	pull := func(inc []string) error { got = inc; return nil }
+	pull := pullsReal(t, fsys, &got)
 	require.Equal(t, ExitOK, pullEvidence(fsys, "", func() (string, error) { return "", nil }, pull, &out, &errb))
 	assert.Len(t, got, 1)
 	assert.Equal(t, "pulled 2 frames\n", out.String())

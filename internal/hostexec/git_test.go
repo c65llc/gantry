@@ -262,6 +262,9 @@ func TestLFSPullBatchesAndMapsErrors(t *testing.T) {
 	}
 	assert.Equal(t, []int{100, 100, 50}, sizes)
 	assert.Equal(t, []string{"lfs", "pull"}, calls[0][:2])
+	for _, c := range calls {
+		assert.Equal(t, "--exclude=", c[3], "an inherited lfs.fetchexclude is cleared")
+	}
 
 	// A failure in the last batch says how many paths had come down.
 	n := 0

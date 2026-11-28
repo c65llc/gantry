@@ -182,7 +182,8 @@ var ErrNoLFS = errors.New("git-lfs is not installed; install it, then run git lf
 // the host's command-line limit.
 const lfsBatch = 100
 
-// LFSPull runs `git lfs pull --include=<paths>` in dir. include holds
+// LFSPull runs `git lfs pull --include=<paths> --exclude=` in dir; the
+// empty exclude clears an inherited lfs.fetchexclude, which -I does not. include holds
 // slash paths relative to the root of dir's repository, which is how git-lfs
 // reads them. Git's stderr is wrapped in the error; a git without lfs is
 // ErrNoLFS.
@@ -192,7 +193,7 @@ func lfsPull(dir string, include []string, run gitRunner) error {
 	total := len(include)
 	for len(include) > 0 {
 		n := min(lfsBatch, len(include))
-		_, err := run(dir, "lfs", "pull", "--include="+strings.Join(include[:n], ","))
+		_, err := run(dir, "lfs", "pull", "--include="+strings.Join(include[:n], ","), "--exclude=")
 		var ge *gitError
 		switch {
 		case errors.As(err, &ge) && strings.Contains(ge.stderr, "is not a git command"):

@@ -395,7 +395,7 @@ type indexed struct {
 // loadForEvidence loads the project in fsys for a read-only evidence
 // command. A nil project has been reported, and its exit status is returned.
 func loadForEvidence(fsys fs.FS, stderr io.Writer) (*project.Project, int) {
-	p, _, err := project.Load(fsys)
+	p, ds, err := project.Load(fsys)
 	switch {
 	case err != nil:
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
@@ -403,6 +403,15 @@ func loadForEvidence(fsys fs.FS, stderr io.Writer) (*project.Project, int) {
 	case p == nil:
 		_, _ = fmt.Fprintln(stderr, "gantry: gantry.yaml does not load; run gantry lint")
 		return nil, ExitFindings
+	}
+	// A manifest that does not load leaves no frames; reading it as empty
+	// would pass for clean.
+	manifest := path.Join(path.Clean(p.Config.Content), "evidence", "manifest.yaml")
+	for _, d := range ds {
+		if d.File == manifest {
+			_, _ = fmt.Fprintf(stderr, "gantry: %s does not load (%s); fix it with gantry lint first\n", d.File, d.Message)
+			return nil, ExitFindings
+		}
 	}
 	return p, ExitOK
 }
@@ -628,7 +637,7 @@ func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull p
 		return ExitFindings
 	}
 	var blobs []string
-	frames := 0
+	var asked []indexed
 	seen := map[string]bool{}
 	for _, x := range sel {
 		blob := evidence.BlobPath(p.Config.Content, x.f)
@@ -640,7 +649,7 @@ func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull p
 		if state != evidence.NotPulled {
 			continue
 		}
-		frames++
+		asked = append(asked, x)
 		if !seen[blob] {
 			seen[blob] = true
 			blobs = append(blobs, blob)
@@ -671,6 +680,23 @@ func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull p
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	_, _ = fmt.Fprintf(stdout, "pulled %s\n", plural(frames, "frame"))
+	// Git can succeed and still leave a pointer (an exclude, a missing
+	// object), so look again before saying what came down.
+	var still []string
+	for _, x := range asked {
+		state, _, err := evidence.Inspect(p.FS, evidence.BlobPath(p.Config.Content, x.f))
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: frame %s: %v\n", x.f.ID, err)
+			return ExitUsage
+		}
+		if state == evidence.NotPulled {
+			still = append(still, x.f.ID)
+		}
+	}
+	_, _ = fmt.Fprintf(stdout, "pulled %s\n", plural(len(asked)-len(still), "frame"))
+	if len(still) > 0 {
+		_, _ = fmt.Fprintf(stderr, "gantry: git lfs pull succeeded but %s\n", strings.Replace(evidence.NotPulledMessage(still), "; run gantry evidence pull", "; check lfs.fetchexclude, the LFS remote and git lfs env", 1))
+		return ExitFindings
+	}
 	return ExitOK
 }
