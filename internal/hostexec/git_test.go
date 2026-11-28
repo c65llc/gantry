@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -255,7 +256,22 @@ func TestLFSPullBatchesAndMapsErrors(t *testing.T) {
 	}
 	require.NoError(t, lfsPull("d", inc, run))
 	require.Len(t, calls, 3)
-	assert.Equal(t, []string{"lfs", "pull", "--include=p/0,p/1"}, []string{calls[0][0], calls[0][1], calls[0][2][:17]})
+	var sizes []int
+	for _, c := range calls {
+		sizes = append(sizes, len(strings.Split(strings.TrimPrefix(c[2], "--include="), ",")))
+	}
+	assert.Equal(t, []int{100, 100, 50}, sizes)
+	assert.Equal(t, []string{"lfs", "pull"}, calls[0][:2])
+
+	// A failure in the last batch says how many paths had come down.
+	n := 0
+	failThird := func(string, ...string) ([]byte, error) {
+		if n++; n == 3 {
+			return nil, &gitError{args: "lfs", stderr: "smudge error\n"}
+		}
+		return nil, nil
+	}
+	assert.ErrorContains(t, lfsPull("d", inc, failThird), "200 of 250 paths were pulled")
 	require.NoError(t, lfsPull("d", nil, run))
 	assert.Len(t, calls, 3)
 

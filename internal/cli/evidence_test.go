@@ -482,9 +482,10 @@ func TestVerifyMissingJSONAndPass(t *testing.T) {
 
 func TestVerifyUnreadable(t *testing.T) {
 	fsys, _ := framesFS(t)
-	code, out, _ := verify(failingBlobs{fsys}, "", "text")
-	assert.Equal(t, ExitFindings, code)
-	assert.Contains(t, out, "cannot be read")
+	code, _, errs := verify(failingBlobs{fsys}, "", "text")
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, "cannot read docs/design/evidence/blobs/")
+	assert.NotContains(t, errs, "evidence-blob-missing")
 }
 
 // openOnce lets Inspect succeed and fails the second open of a blob.
@@ -501,11 +502,12 @@ func (o *openOnce) Open(name string) (fs.File, error) {
 	return o.MemFS.Open(name)
 }
 
-func TestVerifyBlobVanishesBetweenChecks(t *testing.T) {
+func TestVerifyReadErrorBetweenChecks(t *testing.T) {
 	fsys, _ := framesFS(t)
-	code, out, _ := verify(&openOnce{fsys, map[string]int{}}, "", "text")
-	assert.Equal(t, ExitFindings, code)
-	assert.Contains(t, out, "evidence-blob-missing")
+	code, out, errs := verify(&openOnce{fsys, map[string]int{}}, "", "text")
+	assert.Equal(t, ExitUsage, code)
+	assert.NotContains(t, out, "evidence-blob-missing")
+	assert.Contains(t, errs, "cannot read")
 }
 
 func pointerFS(t *testing.T) project.MemFS {
@@ -589,7 +591,7 @@ func TestEvidenceCommandsOnDisk(t *testing.T) {
 
 	code, out, _ := run("evidence", "ls")
 	assert.Equal(t, ExitOK, code)
-	assert.Contains(t, out, "home  pulled  web/light    2x3")
+	assert.Contains(t, out, "home  pulled  web/light  -  2x3")
 	code, out, _ = run("evidence", "verify")
 	assert.Equal(t, ExitOK, code)
 	assert.Contains(t, out, "verified 1 pulled, 0 not pulled")
@@ -611,4 +613,48 @@ func TestEvidenceCommandsOnDisk(t *testing.T) {
 		code := Run([]string{"--dir", empty, "evidence", sub}, strings.NewReader(""), &out, &errb)
 		assert.Equal(t, ExitUsage, code, sub)
 	}
+}
+
+func TestVerifyAllPointersIsNeverClean(t *testing.T) {
+	fsys := pointerFS(t)
+	code, out, _ := verify(fsys, "", "text")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "evidence-not-pulled")
+	assert.Contains(t, out, "1 frame not pulled: a; run gantry evidence pull")
+	assert.Contains(t, out, "0 errors, 0 warnings, 1 info")
+
+	code, out, _ = verify(fsys, "", "json")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, `"rule": "evidence-not-pulled"`)
+	assert.Contains(t, out, `"severity": "info"`)
+
+	code, out, _ = verify(fsys, "", "github")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "evidence-not-pulled")
+	assert.Contains(t, out, "verify") // the tally row
+	assert.Contains(t, out, "1 frame not pulled: a")
+}
+
+func TestVerifyGithubRendersTallyRow(t *testing.T) {
+	fsys, _ := framesFS(t)
+	code, out, _ := verify(fsys, "", "github")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "evidence")
+	assert.Contains(t, out, "verify")
+}
+
+func TestPullCountsFramesNotBlobs(t *testing.T) {
+	fsys, blob := framesFS(t)
+	m, _ := records.ParseManifest(manifestPath, fsys[manifestPath])
+	// A second frame with the same bytes shares the blob.
+	code, _, errs := add(fsys, atHead(sha1, false), []addInput{{"a.png", tinyPNG(t)}}, nil,
+		addOpts{platform: "ios", appearance: "dark", pass: "001", label: "b"})
+	require.Equal(t, ExitOK, code, errs)
+	fsys[blob] = pointerFor(m.Frames[0].SHA256, int(m.Frames[0].Bytes))
+	var got []string
+	var out, errb bytes.Buffer
+	pull := func(inc []string) error { got = inc; return nil }
+	require.Equal(t, ExitOK, pullEvidence(fsys, "", func() (string, error) { return "", nil }, pull, &out, &errb))
+	assert.Len(t, got, 1)
+	assert.Equal(t, "pulled 2 frames\n", out.String())
 }

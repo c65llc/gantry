@@ -8,7 +8,7 @@ stdout '^\[\]$'
 
 exec gantry evidence add Shot.txt --platform web --appearance light --label home
 exec gantry evidence ls
-stdout '^home  pulled  web/light    0x0$'
+stdout '^home  pulled  web/light  -  0x0$'
 exec gantry evidence ls --json
 stdout '"state": "pulled"'
 stdout '"id": "home"'

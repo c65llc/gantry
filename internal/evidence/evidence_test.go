@@ -200,3 +200,17 @@ func TestPointerMismatches(t *testing.T) {
 		t.Errorf("size differs: %v", got)
 	}
 }
+
+func TestNotPulledMessage(t *testing.T) {
+	if got, want := NotPulledMessage([]string{"a"}), "1 frame not pulled: a; run gantry evidence pull"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	var ids []string
+	for _, c := range "abcdefghijkl" {
+		ids = append(ids, string(c))
+	}
+	want := "12 frames not pulled: a, b, c, d, e, f, g, h, i, j, …and 2 more; run gantry evidence pull"
+	if got := NotPulledMessage(ids); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

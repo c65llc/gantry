@@ -39,9 +39,6 @@ var evidenceRules = []Rule{
 // gitAttributes is the project-root attributes file evidence-not-lfs reads.
 const gitAttributes = ".gitattributes"
 
-// notPulledListed is how many frames evidence-not-pulled names.
-const notPulledListed = 10
-
 // evidenceScan is every manifest frame and what is at its blob path, with
 // the line of each manifest path.
 type evidenceScan struct {
@@ -224,14 +221,6 @@ func ruleNotPulled(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	if len(ids) == 0 {
 		return nil, len(fbs)
 	}
-	noun := "frames"
-	if len(ids) == 1 {
-		noun = "frame"
-	}
-	list := strings.Join(ids[:min(len(ids), notPulledListed)], ", ")
-	if more := len(ids) - notPulledListed; more > 0 {
-		list += fmt.Sprintf(", …and %d more", more)
-	}
 	return []diag.Diagnostic{finding("evidence-not-pulled", p.Manifest.File, "frames", sc.lines["frames"],
-		fmt.Sprintf("%d %s not pulled: %s; run gantry evidence pull", len(ids), noun, list))}, len(fbs)
+		evidence.NotPulledMessage(ids))}, len(fbs)
 }

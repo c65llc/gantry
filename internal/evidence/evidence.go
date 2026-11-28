@@ -156,7 +156,7 @@ func Inspect(fsys fs.FS, name string) (State, Pointer, error) {
 	return Pulled, Pointer{}, nil
 }
 
-// Mismatches says, one phrase per difference, how pointer ptr disagrees with
+// Mismatches says, one phrase per difference, how the pointer p disagrees with
 // a manifest frame's sha256 and bytes. Empty means it agrees.
 func (p Pointer) Mismatches(sha string, bytes int64) []string {
 	var why []string
@@ -167,6 +167,24 @@ func (p Pointer) Mismatches(sha string, bytes int64) []string {
 		why = append(why, fmt.Sprintf("its LFS pointer has size %d, and the manifest bytes %d", p.Size, bytes))
 	}
 	return why
+}
+
+// notPulledListed is how many frames NotPulledMessage names.
+const notPulledListed = 10
+
+// NotPulledMessage is the text of the evidence-not-pulled finding for the
+// frames ids, which must not be empty: how many, the first ten by name, and
+// what to run.
+func NotPulledMessage(ids []string) string {
+	noun := "frames"
+	if len(ids) == 1 {
+		noun = "frame"
+	}
+	list := strings.Join(ids[:min(len(ids), notPulledListed)], ", ")
+	if more := len(ids) - notPulledListed; more > 0 {
+		list += fmt.Sprintf(", …and %d more", more)
+	}
+	return fmt.Sprintf("%d %s not pulled: %s; run gantry evidence pull", len(ids), noun, list)
 }
 
 // Hash returns the hex SHA-256 of r and the number of bytes read.

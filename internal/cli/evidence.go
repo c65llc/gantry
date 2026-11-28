@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -438,7 +439,7 @@ func listEvidence(fsys fs.FS, pass string, asJSON bool, stdout, stderr io.Writer
 		return ExitOK
 	}
 	for _, f := range frames {
-		_, _ = fmt.Fprintf(stdout, "%s  %s  %s/%s  %s  %dx%d\n", f.ID, f.State, f.Platform, f.Appearance, f.Pass, f.Width, f.Height)
+		_, _ = fmt.Fprintf(stdout, "%s  %s  %s/%s  %s  %dx%d\n", f.ID, f.State, f.Platform, f.Appearance, cmp.Or(f.Pass, "-"), f.Width, f.Height)
 	}
 	return ExitOK
 }
@@ -490,19 +491,20 @@ func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int
 			Message: fmt.Sprintf("frame %s: %s", x.f.ID, msg), Docs: diag.DocsURL(rule),
 		})
 	}
-	pulled, pointers := 0, 0
+	pulled := 0
+	var notPulled []string
 	for _, x := range sel {
 		blob := evidence.BlobPath(p.Config.Content, x.f)
 		state, ptr, err := evidence.Inspect(p.FS, blob)
 		if err != nil {
-			report(x, "evidence-blob-missing", fmt.Sprintf("its blob %s cannot be read: %v", blob, err))
-			continue
+			_, _ = fmt.Fprintf(stderr, "gantry: frame %s: cannot read %s: %v\n", x.f.ID, blob, err)
+			return ExitUsage
 		}
 		switch state {
 		case evidence.Missing:
 			report(x, "evidence-blob-missing", fmt.Sprintf("no file, real or LFS pointer, at %s", blob))
 		case evidence.NotPulled:
-			pointers++
+			notPulled = append(notPulled, x.f.ID)
 			if why := ptr.Mismatches(x.f.SHA256, x.f.Bytes); len(why) > 0 {
 				report(x, "evidence-hash-mismatch", strings.Join(why, "; "))
 			}
@@ -510,20 +512,33 @@ func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int
 			pulled++
 			sha, n, err := hashFile(p.FS, blob)
 			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				report(x, "evidence-blob-missing", fmt.Sprintf("no file, real or LFS pointer, at %s", blob))
 			case err != nil:
-				report(x, "evidence-blob-missing", fmt.Sprintf("its blob %s cannot be read: %v", blob, err))
+				_, _ = fmt.Fprintf(stderr, "gantry: frame %s: cannot read %s: %v\n", x.f.ID, blob, err)
+				return ExitUsage
 			case sha != x.f.SHA256 || n != x.f.Bytes:
 				report(x, "evidence-hash-mismatch", fmt.Sprintf("%s has sha256 %s and %d bytes, and the manifest says %s and %d", blob, sha, n, x.f.SHA256, x.f.Bytes))
 			}
 		}
 	}
-	diag.Sort(found)
-	tally := []diag.TallyRow{{Rung: diag.RungEvidence, Rule: "verify", Examined: len(sel), Findings: len(found)}}
-	writeReport(stdout, form, found, tally, len(found), 0, 0)
-	if form == "text" {
-		_, _ = fmt.Fprintf(stdout, "verified %d pulled, %d not pulled\n", pulled, pointers)
+	errs := len(found)
+	infos := 0
+	if len(notPulled) > 0 {
+		// A frame verify could not hash is never reported clean.
+		found = append(found, diag.Diagnostic{
+			Rule: "evidence-not-pulled", Severity: diag.Info, File: p.Manifest.File, Path: "frames", Line: lines["frames"],
+			Message: evidence.NotPulledMessage(notPulled), Docs: diag.DocsURL("evidence-not-pulled"),
+		})
+		infos = 1
 	}
-	if len(found) > 0 {
+	diag.Sort(found)
+	tally := []diag.TallyRow{{Rung: diag.RungEvidence, Rule: "verify", Examined: len(sel), Findings: errs}}
+	writeReport(stdout, form, found, tally, errs, 0, infos)
+	if form == "text" {
+		_, _ = fmt.Fprintf(stdout, "verified %d pulled, %d not pulled\n", pulled, len(notPulled))
+	}
+	if errs > 0 {
 		return ExitFindings
 	}
 	return ExitOK
@@ -576,6 +591,7 @@ func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull p
 		return ExitFindings
 	}
 	var blobs []string
+	frames := 0
 	seen := map[string]bool{}
 	for _, x := range sel {
 		blob := evidence.BlobPath(p.Config.Content, x.f)
@@ -584,7 +600,11 @@ func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull p
 			_, _ = fmt.Fprintf(stderr, "gantry: frame %s: %v\n", x.f.ID, err)
 			return ExitUsage
 		}
-		if state == evidence.NotPulled && !seen[blob] {
+		if state != evidence.NotPulled {
+			continue
+		}
+		frames++
+		if !seen[blob] {
 			seen[blob] = true
 			blobs = append(blobs, blob)
 		}
@@ -614,6 +634,6 @@ func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull p
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	_, _ = fmt.Fprintf(stdout, "pulled %d frames\n", len(blobs))
+	_, _ = fmt.Fprintf(stdout, "pulled %d frames\n", frames)
 	return ExitOK
 }

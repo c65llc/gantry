@@ -189,6 +189,7 @@ const lfsBatch = 100
 func LFSPull(dir string, include []string) error { return lfsPull(dir, include, runGit) }
 
 func lfsPull(dir string, include []string, run gitRunner) error {
+	total := len(include)
 	for len(include) > 0 {
 		n := min(lfsBatch, len(include))
 		_, err := run(dir, "lfs", "pull", "--include="+strings.Join(include[:n], ","))
@@ -197,7 +198,7 @@ func lfsPull(dir string, include []string, run gitRunner) error {
 		case errors.As(err, &ge) && strings.Contains(ge.stderr, "is not a git command"):
 			return ErrNoLFS
 		case err != nil:
-			return fmt.Errorf("git lfs pull: %w", err)
+			return fmt.Errorf("git lfs pull: %w (%d of %d paths were pulled before it failed)", err, total-len(include), total)
 		}
 		include = include[n:]
 	}
