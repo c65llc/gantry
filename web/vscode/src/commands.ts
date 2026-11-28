@@ -430,6 +430,27 @@ export class Commands implements vscode.Disposable {
     } finally {
       await this.previews.forget(shown);
     }
+    // The preview stayed open as long as the user liked: what the edit rests
+    // on (a test, a primer line, an amendment) may have changed meanwhile.
+    // Only a result worked out again now, that refuse still lets through and
+    // that is exactly what was shown, is written.
+    let again: EditResult;
+    try {
+      const { files } = await project.host.readAll();
+      again = await project.core.edit(files, ops);
+    } catch (err) {
+      void this.ui.error(`Gantry could not ${what.toLowerCase()}: ${message(err)}`);
+      return undefined;
+    }
+    const refusedNow = refuse?.(again);
+    if (refusedNow !== undefined) {
+      void this.ui.error(`${refusedNow} The project changed while the preview was open, so nothing was written.`);
+      return undefined;
+    }
+    if (!sameFiles(again.files, worked.result.files)) {
+      void this.ui.error(`${what}: the project changed while the preview was open, so nothing was written. Run it again to see the new preview.`);
+      return undefined;
+    }
     return (await this.write(worked)) ? worked : undefined;
   }
 
@@ -447,6 +468,12 @@ export class Commands implements vscode.Disposable {
       return false;
     }
   }
+}
+
+/** sameFiles reports whether a and b change the same paths to the same text. */
+function sameFiles(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((p) => Object.hasOwn(b, p) && a[p] === b[p]);
 }
 
 /** owesText is what closing a defect of class k owes, in words. */

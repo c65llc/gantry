@@ -134,6 +134,39 @@ describe("commands", () => {
     assert.equal(disk(defect), before);
   });
 
+  it("a close whose owed amendment is removed while the preview is open is refused, and writes nothing", async () => {
+    await fileGolden();
+    // Class contested owes an amendment, which mobile-tab-bar's 2026-09-15 one pays.
+    writeFileSync(defect.fsPath, disk(defect).replace(/^class: .*$/m, "class: contested"));
+    for (const p of gantry.projects.all()) gantry.projects.invalidate(p);
+    await gantry.diagnostics.settled();
+    const before = disk(defect);
+    const ruling = fileIn(root, RULING);
+    const script = new Script([
+      "add",
+      "amendment",
+      "mobile-tab-bar @ 2026-09-15",
+      "done",
+      (detail) => {
+        // The preview found the close paid; now the amendment it rests on goes.
+        assert.ok(!detail.includes("owes-unresolved"), detail);
+        const text = disk(ruling);
+        const cut = text.replace(/^amendments:\n(?:[ \t-].*\n)*/m, "");
+        assert.notEqual(cut, text, "the ruling has no amendments block to remove");
+        writeFileSync(ruling.fsPath, cut);
+        return true;
+      },
+    ]);
+    gantry.commands.ui = script;
+    await vscode.commands.executeCommand("gantry.closeDefect", defect.toString());
+    assert.equal(script.left, 0);
+    assert.equal(script.confirms.length, 1, "the preview was offered");
+    assert.equal(script.errors.length, 1, JSON.stringify(script.errors));
+    assert.match(script.errors[0]?.message ?? "", /^D-043 cannot close yet\. .* The project changed while the preview was open, so nothing was written\.$/);
+    assert.deepEqual(script.infos, []);
+    assert.equal(disk(defect), before);
+  });
+
   it("close on a dirty defect buffer changes the buffer; the disk changes only when it is saved", async () => {
     await fileGolden();
     const before = disk(defect);
