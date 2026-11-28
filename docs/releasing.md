@@ -10,7 +10,9 @@ builds, checksums and publishes everything; nobody uploads anything by hand.
 |-------|--------------|
 | [`release-drafter.yml`](../.github/workflows/release-drafter.yml) + [config](../.github/release-drafter.yml) | On every push to `main`, keeps one **draft** release named after the next version (`vX.Y.Z`) with notes from the merged PRs, grouped by their Conventional Commit type. On PRs it labels them from their title. |
 | [`.goreleaser.yaml`](../.goreleaser.yaml) | GoReleaser v2.20.3 (`release.extra_files` uploads the `.vsix` and its checksum): builds `cmd/gantry` for darwin, linux and windows on amd64 and arm64 (`CGO_ENABLED=0`, version injected into `internal/version.Version`), archives them as `gantry_<version>_<os>_<arch>.tar.gz` (`.zip` on windows) and writes `checksums.txt` (SHA-256). Its own changelog is off. |
-| [`release.yml`](../.github/workflows/release.yml) | On a `vX.Y.Z` tag push. Job `verify` (read-only token, no persisted credentials) checks the tag is on `main` and runs `make ci`. Job `vscode-package` (read-only token, after `verify`) builds the VS Code extension with `make vscode-package VERSION=<tag without the v>`, checks it with `scripts/check-vsix.sh`, and uploads the `.vsix` and its SHA-256 as an artifact: building it runs third-party JavaScript (pnpm's dependencies, esbuild, vsce), which therefore never runs beside the write token. Job `release` (holds `contents: write`, needs both, and runs no tests and no JavaScript) downloads that artifact into `web/vscode/`, where `release.extra_files` globs it, checks it against its SHA-256, and runs GoReleaser, which adopts the draft of the same name, keeps its notes, attaches the six archives and `checksums.txt` and the VS Code extension (`gantry-vscode-<version>.vsix` and `gantry-vscode.sha256`), and publishes it; then it moves the floating tags, handing the token to git only for that push. The `.vsix` is attached by GoReleaser in the same publish, because a published release is immutable and nothing can be attached after it.|
+| [`release.yml`](../.github/workflows/release.yml) | On a `vX.Y.Z` tag push. Job `verify` (read-only token, no persisted credentials) checks the tag is on `main` and runs `make ci`. Job `vscode-package` (read-only token, after `verify`) builds the VS Code extension with `make vscode-package VERSION=<tag without the v>`, checks it with `scripts/check-vsix.sh`, and uploads the `.vsix` and its SHA-256 as an artifact: building it runs third-party JavaScript (pnpm's dependencies, esbuild, vsce), which therefore never runs beside the write token. Job `release` (holds `contents: write`, needs both, and runs no tests and no JavaScript) downloads that artifact into `web/vscode/`, where `release.extra_files` globs it, checks it against its SHA-256, and runs GoReleaser, which adopts the draft of the same name, keeps its notes, attaches the six archives and `checksums.txt` and the VS Code extension (`gantry-vscode-<version>.vsix` and `gantry-vscode.sha256`), and publishes it; then it moves the floating tags, handing the token to git only for that push. The `.vsix` is attached by GoReleaser in the same publish, because a published release is immutable and nothing can be attached after it. Job `site` then calls `publish.yml` with `contents: write` as its ceiling; only `publish.yml`'s `publish` job uses it, to push `live`. No Cloudflare secret is passed: Cloudflare deploys `live` itself. |
+| [`publish.yml`](../.github/workflows/publish.yml) | Publishes the website, <https://gantry.c65llc.com/>: builds it with [`site.yml`](../.github/workflows/site.yml) and moves the `live` branch, which Cloudflare Workers Builds deploys to the `gantry` Worker. `release.yml`'s `site` job calls it after a stable release; see [Publishing the website](#publishing-the-website). |
+| [`website/deploy/`](../website/deploy/) | The `gantry` Worker's deploy project, copied to the root of `live`: [`wrangler.jsonc`](../website/deploy/wrangler.jsonc) (static assets only, from `./public`, on the custom domain `gantry.c65llc.com`) and wrangler, pinned with every dependency by its `pnpm-lock.yaml` (3-day `minimumReleaseAge`, no install scripts), so nothing is resolved at deploy time. |
 | [`action.yml`](../action.yml) | The GitHub Action. It downloads a release's archive and `checksums.txt`, verifies the SHA-256 and only then runs the binary. |
 | [`action-test.yml`](../.github/workflows/action-test.yml) | On pull requests, builds a snapshot release (as `v0.0.0`), runs the action against it from disk on Linux and macOS, and checks that `examples/minimal` passes and a copy with a blank ruling cell fails. |
 
@@ -64,6 +66,12 @@ push tags or publish releases.
    `args: version`. `Action test` covers the snapshot build, not the published
    assets.
 
+6. **Check the website.** `release.yml`'s `site` job (`publish.yml`) built
+   the tagged commit's site and moved `live`; Cloudflare Workers Builds then
+   deploys `live` to the `gantry` Worker. **A green `Release` run does not
+   mean the site deployed**: check the build in Cloudflare (Workers & Pages →
+   `gantry` → Deployments), then run [the checks](#after-a-release-check-the-site).
+
 If the draft's name did not match the tag, GoReleaser creates a new release
 with an empty body and the draft is left behind: paste the draft's notes
 into the published release and delete the draft.
@@ -76,6 +84,170 @@ into the published release and delete the draft.
 - **Published, but broken:** never move or reuse a published version tag —
   the action's users pin exact versions and their checksums. Release the fix
   as the next patch version.
+
+## Publishing the website
+
+<https://gantry.c65llc.com/> is the landing page, the docs (getting started,
+concepts, reference, a page per lint rule at `/rules/<id>/`, guides and the
+examples), the JSON Schemas at their `$id` (`/schema/v1/<kind>.json`) and the
+web app at `/app/`. [`website/`](../website/) builds it; `make site` builds
+it locally into `website/dist`, and `make site-test` also runs every check
+CI runs.
+
+### `live`
+
+The site is served by a Cloudflare **Worker with static assets** named
+`gantry`. It has no script: it serves the built site on the custom domain
+`gantry.c65llc.com`, with `workers.dev` off. The Worker is connected to this
+repository with **Workers Builds**, whose production branch is `live`.
+`live` holds **one orphan commit** whose tree is a complete Wrangler
+project:
+
+| Path in `live` | From |
+|----------------|------|
+| `wrangler.jsonc`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | [`website/deploy/`](../website/deploy/) at the published commit |
+| `.nvmrc` | [`website/.nvmrc`](../website/.nvmrc) at the published commit (the Node version Cloudflare installs) |
+| `public/` | the built site (`website/dist`) |
+
+On every new `live` commit, Cloudflare installs wrangler from
+`pnpm-lock.yaml` (pnpm at the version `package.json`'s `packageManager`
+names, through corepack; Cloudflare sets `CI`, so pnpm refuses to change the
+lockfile), runs no build command, and runs `npx --no wrangler deploy`, which
+uses the wrangler just installed (`--no`: never download one). **Cloudflare
+never builds the site**: it cannot (the build needs the Go binary, the web
+app's build and Playwright). GitHub Actions builds it and pushes it to
+`live`, and holds no Cloudflare token.
+
+**A green Publish site (or Release) run means `live` moved, not that the
+site deployed.** The deploy's status and logs are in Cloudflare: Workers &
+Pages → `gantry` → Deployments.
+
+### What CI does
+
+- **On pull requests**, `ci.yml`'s `changes` job decides whether the change
+  touches anything the site is built from or checks against (`website/`,
+  `docs/`, `examples/`, `web/`, `internal/`, `cmd/`, `core/`, `skills/`,
+  `LICENSE`, `Makefile`, `go.mod`/`go.sum`, `ci.yml` or `site.yml`). If so,
+  its `site` job runs [`site.yml`](../.github/workflows/site.yml): the build
+  and every check `make site-test` runs (`site-check`, `check-links`, the
+  CSP and link-checker tests, the unit tests, and Playwright with axe in
+  Chromium). `CI Gate` accepts the site job skipped only when `changes` said
+  it was not needed.
+- **On a stable release**, [`publish.yml`](../.github/workflows/publish.yml)
+  has three jobs:
+  1. `resolve` (read-only) decides whether to publish, which commit to build
+     and which version the site shows. It skips, with a notice, a
+     pre-release (`v0.9.0-rc.1`), a tag that is not the newest stable
+     release (a `v0.7.5` patch after `v0.8.0` does not take the site back),
+     a dispatch from a branch other than `main`, and anything before the
+     first stable release.
+  2. `build` is `site.yml` with a read-only token. It uploads `website/dist`
+     as an artifact only when every check passed.
+  3. `publish`, the only job with `contents: write`, runs no project code
+     and no JavaScript. It takes `website/deploy/` and `website/.nvmrc` from
+     the published commit as data (a sparse checkout that leaves no
+     credentials behind) and puts the artifact in `public/`. It refuses:
+     - a version that is not `vX.Y.Z`;
+     - a `website/deploy/` that tracks anything but `wrangler.jsonc`,
+       `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml` (each a
+       regular file, not a symlink), or lacks one of them, or a missing
+       `website/.nvmrc`;
+     - a `package.json` with a `scripts` key (Cloudflare's install would run
+       lifecycle scripts);
+     - a `wrangler.jsonc` that does not name the `gantry` Worker, serves
+       assets from anywhere but `./public`, routes anywhere but the one
+       custom domain `gantry.c65llc.com`, or turns on `workers.dev`;
+     - any `.git*` path in the tree, in any case;
+     - a site lacking a file it needs (`index.html`, `404.html`, a rendered
+       `_headers`, `app/index.html`, `app/sw.js`, `app/core/gantry.wasm`, a
+       rule page, every `schema/v1/*.json`).
+
+     It then replaces `live` with one orphan commit holding exactly that
+     tree, recording its version in a `Gantry-Version:` trailer, pushed with
+     `--force-with-lease` against the `live` head it read. It refuses to
+     publish a version that is no longer the newest stable tag, or to
+     replace a `live` that records a newer version; a `publish-live`
+     concurrency group runs one publish at a time. An unchanged tree is not
+     pushed, so Cloudflare deploys nothing.
+
+  `release.yml` calls `publish.yml` directly because GoReleaser publishes the
+  release with the `GITHUB_TOKEN`, and an event the `GITHUB_TOKEN` raises
+  starts no workflow, so `release: published` alone would never fire for a
+  normal release. [`scripts/test-publish-guards.sh`](../scripts/test-publish-guards.sh)
+  runs `resolve`'s and `publish`'s guards, cut from `publish.yml` as they
+  stand, against fixture trees: each guard must refuse its bad fixture.
+
+Nothing else moves `live` but **Publish site** run by hand (Actions →
+Publish site → Run workflow, on `main`): with `tag` empty it publishes `main`
+under the newest stable release's version; with a tag, that release's
+commit, which must be the newest stable release.
+
+### Who can deploy
+
+`live` is a **deploy trigger**: Cloudflare checks out every new `live`
+commit and runs what its root holds with the Workers Builds API token. So
+**write access to `live` is deploy access to gantry.c65llc.com.**
+`publish`'s guards cover only the path through `publish.yml`; anyone who can
+push to `live` another way bypasses them. No ruleset may block the bot's
+forced push to `live`: the `main` ruleset must target `main` only. In
+Cloudflare, **Settings → Builds → API token** can replace the default token
+with a narrower one (Account → Workers Scripts → Edit, and Zone → Workers
+Routes → Edit and Zone → Read on `c65llc.com`).
+
+### Cloudflare setup (once, by a human)
+
+Nobody can do this from the repository; until it is done, `live` moves on
+each release and nothing serves it.
+
+1. In the Cloudflare dashboard, **create a Workers project named `gantry`**
+   (Workers & Pages → Create → import a repository), connected to the
+   GitHub repository **`c65llc/gantry`** with **production branch `live`**.
+   The name must equal `name` in
+   [`website/deploy/wrangler.jsonc`](../website/deploy/wrangler.jsonc), or
+   every build fails.
+2. **Give the Workers Builds GitHub app access to `c65llc/gantry`**
+   (install or authorise the Cloudflare app when asked; it needs this
+   repository only).
+3. **Build command:** leave it **empty**. **Deploy command:**
+   `npx --no wrangler deploy`. **Root directory:** `/`. Turn
+   **non-production branch builds off**: only `live` has a `wrangler.jsonc`
+   at its root.
+4. **Build variables:** at most `WRANGLER_SEND_METRICS` = `false`. Do not
+   set `NODE_VERSION`, `PNPM_VERSION` or `SKIP_DEPENDENCY_INSTALL`: `live`'s
+   `.nvmrc` and `packageManager` decide them.
+5. **Add the custom domain `gantry.c65llc.com`** to the Worker (Settings →
+   Domains & Routes). `wrangler.jsonc` declares the same route, so the first
+   deploy claims it too.
+
+The first `live` exists after the first stable release that carries
+`publish.yml` (or a by-hand **Publish site** from `main`). Read that first
+build's log in Cloudflare: Node is the version in `website/.nvmrc`, pnpm is
+the `packageManager` version, the install reports the lockfile up to date,
+and the deploy ran the wrangler the lockfile pins.
+
+**A failed deploy** (Publish site green, the Cloudflare build red): read its
+log in Cloudflare, fix the cause, and retry that build there. Running
+Publish site again does not help: the tree is unchanged, so it pushes
+nothing. To roll back, use the Worker's **Deployments** tab, then fix
+forward with a release.
+
+### After a release: check the site
+
+```bash
+site=https://gantry.c65llc.com
+for p in / /app/ /getting-started/install/ /rules/ruling-cell-blank/ /schema/v1/ruling.json; do
+  printf '%s %s\n' "$(curl -s -o /dev/null -w '%{http_code}' "$site$p")" "$p"
+done
+curl -sI "$site/" | grep -i '^content-security-policy'
+curl -sI "$site/app/" | grep -i '^content-security-policy'
+curl -sI "$site/app/core/gantry.wasm" | grep -i '^content-type'
+```
+
+Every path answers `200`, and the landing page's quick start names the new
+release. `/` has one `Content-Security-Policy`, with hashes in `script-src`
+and no `'unsafe-inline'` there. `/app/` has one policy, the app's own
+(`img-src` with `blob:`, `worker-src 'self'`). The wasm is
+`application/wasm`.
 
 ## Local dry run
 

@@ -24,6 +24,7 @@ web/vscode/LICENSE
 # website/: its packages, the Astro build, Playwright's output, and what
 # scripts/sync-content.sh copies in at build time (never committed)
 website/node_modules/
+website/deploy/node_modules/
 website/.astro/
 website/test-results/
 website/playwright-report/

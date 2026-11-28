@@ -156,10 +156,12 @@ site: build wasm web-install ## Build gantry.c65llc.com into website/dist
 	cd website && pnpm install --frozen-lockfile
 	cd website && pnpm build
 
-# The site's checks: the CSP and link checkers' own tests, the unit tests,
+# The site's checks: publish.yml's guards against fixture trees, the CSP and
+# link checkers' own tests, the unit tests,
 # site-check (the site against bin/gantry and the repository), check-links
 # (every internal link and image) and the Playwright e2e in Chromium.
 site-test: site ## Build the site, then run its checks and its Playwright e2e (Chromium)
+	bash scripts/test-publish-guards.sh
 	bash website/scripts/test-csp-postbuild.sh
 	bash website/scripts/test-check-links.sh
 	cd website && pnpm test:unit
