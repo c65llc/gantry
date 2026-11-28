@@ -148,7 +148,14 @@ jobs:
         working-directory: web/vscode
         run: |
           set -euo pipefail
-          ls gantry-vscode-*.vsix gantry-vscode.sha256
+          # Exactly one .vsix, named for this tag: extra_files globs
+          # gantry-vscode-*.vsix, so a second file would be attached too.
+          found=$(ls gantry-vscode-*.vsix)
+          want="gantry-vscode-${GITHUB_REF_NAME#v}.vsix"
+          if [ "$found" != "$want" ]; then
+            echo "::error::expected only $want, found: $found"
+            exit 1
+          fi
           sha256sum -c gantry-vscode.sha256
 
       - name: GoReleaser
