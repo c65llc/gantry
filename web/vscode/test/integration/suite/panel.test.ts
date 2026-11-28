@@ -9,7 +9,9 @@
 // in the test-only messages GANTRY_PANEL_TEST turns on (runTest.ts).
 
 import * as assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import * as vscode from "vscode";
 
@@ -81,6 +83,67 @@ describe("panel", () => {
     assert.ok(!doc.getText().includes("Second amendment"));
     await vscode.window.showTextDocument(doc);
     await vscode.commands.executeCommand("workbench.action.files.revert");
+  });
+
+  // Mocha runs this after the tests above, the last of which closes every editor.
+  describe("a page that forges a write", () => {
+    let next = 1_000_000;
+    before(async () => {
+      await vscode.commands.executeCommand("gantry.open", ruling.toString());
+    });
+    /** ask sends raw as the page would, and is the reply. */
+    const ask = (raw: Record<string, unknown>) => gantry.panels.testRequest("ruling", "mobile-tab-bar", { ...raw, id: next++ });
+    const refused = async (changes: Record<string, string>, pattern: RegExp) => {
+      const base = Object.fromEntries(Object.keys(changes).map((p) => [p, null]));
+      const reply = await ask({ type: "write", changes, base });
+      assert.equal(reply.ok, false, JSON.stringify(reply));
+      assert.match(reply.ok ? "" : reply.error, pattern);
+    };
+
+    it("cannot write .git/config or .vscode/tasks.json", async () => {
+      await refused({ ".git/config": "[core]\n\tfsmonitor = touch pwned\n" }, /not under the content directory/);
+      await refused({ ".vscode/tasks.json": "{}" }, /not under the content directory/);
+      await refused({ "docs/design/.vscode/tasks.json": "{}" }, /hidden or skipped/);
+      assert.equal(existsSync(fileIn(root, ".git/config").fsPath), false);
+      assert.equal(existsSync(fileIn(root, ".vscode/tasks.json").fsPath), false);
+    });
+
+    it("cannot write an evidence file read only in part", async () => {
+      const heads = (await gantry.projects.all()[0]?.host.readAll())?.heads ?? new Set<string>();
+      const head = [...heads][0];
+      assert.ok(head, "the fixture has no evidence blob");
+      const before = readFileSync(fileIn(root, head).fsPath);
+      await refused({ [head]: "text" }, /read only the start/);
+      assert.deepEqual(readFileSync(fileIn(root, head).fsPath), before);
+    });
+
+    it("cannot write a record with text other than core's edit gave it", async () => {
+      const { files } = (await gantry.projects.all()[0]?.host.readAll()) ?? { files: {} };
+      const op = amendOp("mobile-tab-bar", { ...emptyDraft(), summary: "Forged", replaces: "none", by: "panel" }, localDate(new Date()));
+      const edit = await ask({ type: "core", fn: "edit", args: [files, [op]] });
+      assert.equal(edit.ok, true, JSON.stringify(edit));
+      const made = (edit as { value: { files: Record<string, string> } }).value.files;
+      const disk = readFileSync(ruling.fsPath, "utf8");
+      const forged = Object.fromEntries(Object.entries(made).map(([p, t]) => [p, `${t}\nInjected by the page.\n`]));
+      const reply = await ask({ type: "write", changes: forged, base: Object.fromEntries(Object.keys(made).map((p) => [p, disk])) });
+      assert.equal(reply.ok, false);
+      assert.match(reply.ok ? "" : reply.error, /not a change core worked out/);
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), disk);
+    });
+
+    (process.platform === "win32" ? it.skip : it)("cannot write through a symbolic link that leads outside the project", async () => {
+      const outside = mkdtempSync(join(tmpdir(), "gantry-outside-"));
+      const link = fileIn(root, "docs/design/rulings/linked").fsPath;
+      mkdirSync(join(outside, "x"));
+      symlinkSync(outside, link);
+      try {
+        await refused({ "docs/design/rulings/linked/x/evil.md": "x" }, /outside the project through a symbolic link/);
+        assert.equal(existsSync(join(outside, "x", "evil.md")), false);
+      } finally {
+        rmSync(link);
+        rmSync(outside, { recursive: true, force: true });
+      }
+    });
   });
 
   it("gantry.open opens any other record's file, and ignores a bad argument or a path outside the project", async () => {

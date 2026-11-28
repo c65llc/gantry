@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { Channel, VscodeHost, vscodeCore } from "../../src/host/vscode.ts";
 import type { ChannelEnds } from "../../src/host/vscode.ts";
-import { checkFromExtension, checkToExtension, checkValue, MAX_HEAD_BYTES, MAX_WRITE_BYTES } from "../../src/host/vscode-messages.ts";
+import { checkFromExtension, checkToExtension, checkValue, MAX_CORE_CHARS, MAX_HEAD_BYTES, MAX_WRITE_BYTES } from "../../src/host/vscode-messages.ts";
 import type { Request, ToExtension } from "../../src/host/vscode-messages.ts";
 
 const BAD_PATHS = ["", "/etc/passwd", "../outside", "a/../../b", "a//b", "./a", "a\\b", "C:\\x"];
@@ -89,6 +89,10 @@ describe("checkToExtension (webview → extension)", () => {
     expect(c("lint", [{}, { base: {} }])).toBe(false);
     expect(c("lint", [{}, { strict: "yes" }])).toBe(false);
     expect(c("model", "files")).toBe(false);
+    // The files of a call, together, are capped.
+    expect(c("model", [{ "a.md": "x".repeat(MAX_CORE_CHARS - 10) }])).toBe(true);
+    expect(c("model", [{ "a.md": "x".repeat(MAX_CORE_CHARS / 2), "b.md": "x".repeat(MAX_CORE_CHARS / 2) }])).toBe(false);
+    expect(c("edit", [{ "a.md": "x".repeat(MAX_CORE_CHARS + 1) }, []])).toBe(false);
   });
 
   it("refuses readHead past its cap, and open of anything but a ruling or a pass", () => {

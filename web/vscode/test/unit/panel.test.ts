@@ -2,11 +2,18 @@
 // Copyright 2026 C65 LLC
 
 // The record panel's page: its Content-Security-Policy, and a record ID
-// that cannot break out of the script or the title it rides in.
+// that cannot break out of the script or the title it rides in; and what
+// it lets the page write: a core.edit result, exactly, under the content
+// directory, inside the project once links are resolved.
+
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { csp, pageHtml } from "../../src/panel.ts";
+import { csp, EditLog, MAX_EDITS, outsideRecords, pageHtml, resolvesUnder } from "../../src/panel.ts";
 
 const SOURCE = "https://example.vscode-cdn.net";
 
@@ -35,5 +42,55 @@ describe("the panel's page", () => {
     const json = set.replace(/^window\.__GANTRY_EMBED__ = /, "").replace(/;$/, "");
     expect(JSON.parse(json)).toEqual({ view: "ruling", id, name: "proj" });
     expect(html.indexOf("__GANTRY_EMBED__")).toBeLessThan(html.indexOf("embed.js"));
+  });
+});
+
+describe("what the panel writes", () => {
+  it("EditLog matches only a core.edit result exactly, keeps the newest MAX_EDITS, and forgets one once taken", () => {
+    const log = new EditLog();
+    log.add({ "docs/design/rulings/a.md": "amended" });
+    expect(log.has({ "docs/design/rulings/a.md": "amended" })).toBe(true);
+    expect(log.has({ "docs/design/rulings/a.md": "amended\n" })).toBe(false);
+    expect(log.has({ "docs/design/rulings/a.md": "amended", "docs/design/rulings/b.md": "x" })).toBe(false);
+    expect(log.has({})).toBe(false);
+    log.take({ "docs/design/rulings/a.md": "amended" });
+    expect(log.has({ "docs/design/rulings/a.md": "amended" })).toBe(false);
+    for (let i = 0; i <= MAX_EDITS; i++) log.add({ "a.md": String(i) });
+    expect(log.has({ "a.md": "0" })).toBe(false);
+    expect(log.has({ "a.md": String(MAX_EDITS) })).toBe(true);
+    log.clear();
+    expect(log.has({ "a.md": String(MAX_EDITS) })).toBe(false);
+  });
+
+  it("outsideRecords keeps writes under the content directory, out of hidden and skipped folders", () => {
+    expect(outsideRecords("docs/design/rulings/a.md", "docs/design")).toBeUndefined();
+    expect(outsideRecords("gantry.yaml", "docs/design")).toBeUndefined();
+    expect(outsideRecords(".git/config", "docs/design")).toMatch(/not under the content directory/);
+    expect(outsideRecords(".vscode/tasks.json", "docs/design")).toMatch(/not under the content directory/);
+    expect(outsideRecords("docs/designs/a.md", "docs/design")).toMatch(/not under/);
+    expect(outsideRecords("docs/design/.git/config", "docs/design")).toMatch(/hidden or skipped/);
+    expect(outsideRecords(".git/config", ".")).toMatch(/hidden or skipped/);
+    expect(outsideRecords("node_modules/x/index.js", ".")).toMatch(/hidden or skipped/);
+    expect(outsideRecords("rulings/a.md", ".")).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === "win32")("resolvesUnder follows symbolic links, and a new file by its nearest folder", async () => {
+    const base = await realpath(mkdtempSync(join(tmpdir(), "gantry-panel-")));
+    try {
+      const root = join(base, "proj");
+      const outside = join(base, "outside");
+      mkdirSync(join(root, "docs"), { recursive: true });
+      mkdirSync(outside);
+      writeFileSync(join(root, "docs", "a.md"), "");
+      symlinkSync(outside, join(root, "docs", "out"));
+      symlinkSync(join(root, "docs"), join(base, "proj-link"));
+      expect(await resolvesUnder(root, join(root, "docs", "a.md"))).toBe(true);
+      expect(await resolvesUnder(root, join(root, "docs", "new", "deep.md"))).toBe(true);
+      expect(await resolvesUnder(root, join(root, "docs", "out", "x.md"))).toBe(false);
+      expect(await resolvesUnder(join(base, "pro"), join(root, "docs", "a.md"))).toBe(false);
+      expect(await resolvesUnder(root, join(base, "proj-link", "a.md"))).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });
