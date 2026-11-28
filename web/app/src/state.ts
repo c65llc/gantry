@@ -73,6 +73,16 @@ export function lintFailedNotice(err: unknown): string {
   return `Could not lint the project: ${reason(err)} Reopen it to try again.`;
 }
 
+/**
+ * The ops whose record's ID core allocates from a listing: the directory,
+ * under the content directory, and which of the paths under it (relative
+ * to it) hold a record core counts.
+ */
+const ALLOCATES: Readonly<Record<string, { dir: string; counts: (rest: string) => boolean }>> = {
+  "new-defect": { dir: "defects", counts: (rest) => !rest.includes("/") && rest.endsWith(".md") },
+  "new-pass": { dir: "passes", counts: (rest) => /^[^/]+\/pass\.md$/.test(rest) },
+};
+
 // A stamp is mtime and size, so an outside write of the same size within
 // the same mtime tick (a millisecond, or coarser on some file systems) is
 // not seen: an inherent limit of stat-based change detection.
@@ -374,15 +384,48 @@ export function createState(core: StateCore) {
   }
 
   /**
+   * listedAnew reports whether h's listing of a directory a create op among
+   * ops allocates its ID from holds a record the app has not read: one an
+   * agent or the CLI filed after the project was read. Core numbers a new
+   * defect or pass one past the largest it is given, so from files without
+   * that record it would take the record's number again (under another
+   * name, which no stamp check sees). Removals do not matter: they never
+   * make core reuse a number that is taken.
+   */
+  async function listedAnew(h: Host, ops: EditOp[]): Promise<boolean> {
+    const content = model.value?.config.content;
+    if (!h.listDir || content === undefined) return false;
+    for (const kind of new Set(ops.map((o) => o.op))) {
+      const from = ALLOCATES[kind];
+      if (!from) continue;
+      const dir = content === "." ? from.dir : `${content}/${from.dir}`;
+      for (const path of await h.listDir(dir)) {
+        if (from.counts(path.slice(dir.length + 1)) && !Object.hasOwn(files.value, path)) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * change queues a save of the changes make computes from the files as
    * they stand once everything before it has run. A null change deletes
-   * the file.
+   * the file. When ops allocate an ID (a new defect or pass) and their
+   * directory now lists a record the app has not read, the project is read
+   * afresh first ("Reloaded: changed on disk") and make computes from that.
    */
-  function change(make: (f: Files) => Promise<Record<string, string | null>>): Promise<EditOutcome> {
+  function change(make: (f: Files) => Promise<Record<string, string | null>>, ops: EditOp[] = []): Promise<EditOutcome> {
     const h = host.value;
     if (!h) return Promise.reject(new Error("No project is open; open one, then edit it."));
-    const gen = generation;
+    let gen = generation;
     return serial(async () => {
+      if (gen !== generation) return "discarded";
+      if (await listedAnew(h, ops)) {
+        if (gen !== generation) return "discarded";
+        await reloadNow();
+        // The read is this edit's own; anything newer still discards it.
+        if (host.value !== h || opening !== null) return "discarded";
+        gen = generation;
+      }
       if (gen !== generation) return "discarded";
       const changes = await make(files.value);
       if (gen !== generation) return "discarded";
@@ -398,13 +441,26 @@ export function createState(core: StateCore) {
   }
 
   /**
-   * apply runs ops through core.edit on the files as they stand once any
+   * edit runs ops through core.edit on the files as they stand once any
    * save in progress is done, checks that none of the files it changes
    * moved on disk since it was read (a file that did is reloaded, never
-   * overwritten), writes them, and lints and models the result.
+   * overwritten), writes them, and lints and models the result. It gives
+   * the outcome and the IDs of the records core created, which a re-read
+   * (see change) can make other than a preview's.
    */
-  function apply(ops: EditOp[]): Promise<EditOutcome> {
-    return change(async (f) => (await core.edit(f, ops)).files);
+  async function edit(ops: EditOp[]): Promise<{ outcome: EditOutcome; created: string[] }> {
+    let created: string[] = [];
+    const outcome = await change(async (f) => {
+      const res = await core.edit(f, ops);
+      created = res.created;
+      return res.files;
+    }, ops);
+    return { outcome, created };
+  }
+
+  /** apply is edit's outcome alone. */
+  async function apply(ops: EditOp[]): Promise<EditOutcome> {
+    return (await edit(ops)).outcome;
   }
 
   /** retrySave writes the changes a failed save kept. */
@@ -479,6 +535,7 @@ export function createState(core: StateCore) {
     reads,
     open,
     reload,
+    edit,
     apply,
     blobURL,
     retrySave,

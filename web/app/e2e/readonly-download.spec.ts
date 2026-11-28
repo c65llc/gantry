@@ -84,12 +84,12 @@ async function amendThroughForm(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Amend this ruling" }).click();
   const form = page.getByRole("form", { name: "Amend mobile-tab-bar" });
   const { op } = amend;
-  await form.getByLabel("Summary").fill(op.summary);
-  await form.getByLabel("Replaces").selectOption(op.replaces);
-  await form.getByLabel("Change").selectOption(op.change);
-  await form.getByLabel("By").fill(op.by);
+  await form.getByLabel("Summary", { exact: true }).fill(op.summary);
+  await form.getByLabel("Replaces", { exact: true }).selectOption(op.replaces);
+  await form.getByLabel("Change", { exact: true }).selectOption(op.change);
+  await form.getByLabel("By", { exact: true }).fill(op.by);
   await form.getByLabel("Pass", { exact: true }).selectOption(op.pass);
-  await form.getByLabel("Assertions").fill(op.assertions.join("\n"));
+  await form.getByLabel("Assertions", { exact: true }).fill(op.assertions.join("\n"));
   for (const id of op.evidence) await form.getByRole("checkbox", { name: new RegExp(id) }).check();
   await expect(form.getByRole("region", { name: "Preview" })).toContainText(amend.file);
   const save = form.getByRole("button", { name: "Queue amendment for download" });
@@ -108,9 +108,9 @@ async function fileDefect(page: Page): Promise<void> {
   await page.getByRole("button", { name: "New defect" }).click();
   const dialog = page.getByRole("dialog", { name: "New defect" });
   const { op } = defect;
-  await dialog.getByLabel("Title").fill(op.title);
-  await dialog.getByLabel("Class").selectOption(op.class);
-  await dialog.getByLabel("Severity").selectOption(op.severity);
+  await dialog.getByLabel("Title", { exact: true }).fill(op.title);
+  await dialog.getByLabel("Class", { exact: true }).selectOption(op.class);
+  await dialog.getByLabel("Severity", { exact: true }).selectOption(op.severity);
   for (const [group, values] of [
     ["Rulings", op.rulings],
     ["Platforms", op.platforms],

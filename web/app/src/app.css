@@ -58,6 +58,15 @@ code,
   border: 0;
 }
 
+/*
+ * A form's fields as one group, so a form holding a failed save
+ * (components/retained.ts) can disable them all at once. It adds no box of
+ * its own: the fields lay out as the form's children.
+ */
+.form-fields {
+  display: contents;
+}
+
 .skip-link {
   position: absolute;
   left: var(--space-4);

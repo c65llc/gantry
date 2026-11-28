@@ -9,7 +9,9 @@
 // lint findings in it before anything is saved. Save goes through
 // app.apply, so the write is checked against the disk like every other.
 // A view-only folder queues the change for download instead; a host that
-// can do neither keeps Save disabled.
+// can do neither keeps Save disabled. A save that fails leaves the
+// amendment in memory and its write kept: the form then holds it
+// (retained.ts) and offers Retry save, never a second amendment.
 
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Diagnostic, EditOp, Model, Ruling } from "@c65llc/gantry-core";
@@ -24,6 +26,7 @@ import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { where } from "./Frame.tsx";
+import { retainedStatus, useRetained } from "./retained.ts";
 
 const CONTEXT = 3;
 
@@ -58,7 +61,7 @@ const OUTCOME: Record<EditOutcome, string> = {
   saved: "Amendment saved.",
   pending: `Amendment queued for download: ${DOWNLOAD_HINT}`,
   reloaded: "The ruling changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then save again.",
-  failed: "Not saved: the notice says why.",
+  failed: "Not saved.",
   discarded: "Another project was opened, so the amendment was dropped.",
 };
 
@@ -74,11 +77,21 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const { retained, hold, release } = useRetained(() => setStatus(OUTCOME.reloaded));
   const toggle = useRef<HTMLButtonElement>(null);
   /** close shuts the form and gives focus back to its toggle, as the form it held is gone. */
   const close = () => {
     setOpen(false);
     toggle.current?.focus();
+  };
+  /** cancel shuts the form; one holding a change says where its write went, and forgets the change. */
+  const cancel = () => {
+    if (retained) {
+      release();
+      setDraft(emptyDraft());
+      setStatus("The amendment is not saved yet: Save again, in the notice, writes it.");
+    }
+    close();
   };
   const files = app.files.value;
   const reads = app.reads.value;
@@ -122,15 +135,24 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
 
   const set = <K extends keyof AmendDraft>(k: K, v: AmendDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const ready = preview !== null && !("error" in preview) && preview.key === key;
-  const canSave = ready && !saving && mode !== "none";
+  const canSave = retained ? !saving : ready && !saving && mode !== "none";
 
   async function save(e: Event) {
     e.preventDefault();
-    if (!canSave || !preview) return;
+    if (!canSave) return;
     setSaving(true);
     setStatus(null);
     try {
-      const outcome = await app.apply([preview.op]);
+      let outcome: EditOutcome;
+      if (retained) outcome = await app.retrySave();
+      else if (preview && !("error" in preview)) outcome = await app.apply([preview.op]);
+      else return;
+      if (outcome === "failed") {
+        hold(null);
+        setStatus(retainedStatus("Retry save writes the amendment again; it amends nothing twice."));
+        return;
+      }
+      release();
       setStatus(OUTCOME[outcome]);
       if (outcome === "saved" || outcome === "pending") {
         setDraft(emptyDraft());
@@ -156,106 +178,108 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
         class="button"
         aria-expanded={open}
         aria-controls={open ? id("form") : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={() => (open ? cancel() : setOpen(true))}
       >
         Amend this ruling
       </button>
       {open ? (
         <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} onSubmit={save}>
-          <div class="amend__field">
-            <label for={id("summary")}>Summary</label>
-            <input id={id("summary")} type="text" value={draft.summary} onInput={(e) => set("summary", e.currentTarget.value)} />
-          </div>
-          <div class="amend__row">
+          <fieldset class="form-fields" disabled={retained !== null}>
             <div class="amend__field">
-              <label for={id("replaces")}>Replaces</label>
-              <select id={id("replaces")} value={draft.replaces} onChange={(e) => set("replaces", e.currentTarget.value)}>
-                <option value="">Choose what this replaces…</option>
-                {replacesOptions(
-                  ruling,
-                  evidencePasses(model, ruling).map((p) => p.id),
-                ).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+              <label for={id("summary")}>Summary</label>
+              <input id={id("summary")} type="text" value={draft.summary} onInput={(e) => set("summary", e.currentTarget.value)} />
+            </div>
+            <div class="amend__row">
+              <div class="amend__field">
+                <label for={id("replaces")}>Replaces</label>
+                <select id={id("replaces")} value={draft.replaces} onChange={(e) => set("replaces", e.currentTarget.value)}>
+                  <option value="">Choose what this replaces…</option>
+                  {replacesOptions(
+                    ruling,
+                    evidencePasses(model, ruling).map((p) => p.id),
+                  ).map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div class="amend__field">
+                <label for={id("change")}>Change</label>
+                <select id={id("change")} value={draft.change} onChange={(e) => set("change", e.currentTarget.value)}>
+                  <option value="">Not said</option>
+                  <option value="answer">answer: the rule itself changed</option>
+                  <option value="scope">scope: where it applies changed</option>
+                  <option value="none">none: wording only</option>
+                </select>
+              </div>
+            </div>
+            <div class="amend__row">
+              <div class="amend__field">
+                <label for={id("by")}>By</label>
+                <input id={id("by")} type="text" value={draft.by} onInput={(e) => set("by", e.currentTarget.value)} />
+              </div>
+              <div class="amend__field">
+                <label for={id("pass")}>Pass</label>
+                <select id={id("pass")} value={draft.pass} onChange={(e) => set("pass", e.currentTarget.value)}>
+                  <option value="">No pass</option>
+                  {passes.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.id}
+                      {p.title ? `: ${p.title}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div class="amend__field">
-              <label for={id("change")}>Change</label>
-              <select id={id("change")} value={draft.change} onChange={(e) => set("change", e.currentTarget.value)}>
-                <option value="">Not said</option>
-                <option value="answer">answer: the rule itself changed</option>
-                <option value="scope">scope: where it applies changed</option>
-                <option value="none">none: wording only</option>
-              </select>
+              <label for={id("assertions")}>Assertions</label>
+              <textarea
+                id={id("assertions")}
+                rows={3}
+                aria-describedby={id("assertions-hint")}
+                value={draft.assertions}
+                onInput={(e) => set("assertions", e.currentTarget.value)}
+              />
+              <span id={id("assertions-hint")} class="amend__hint">
+                One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
+              </span>
             </div>
-          </div>
-          <div class="amend__row">
-            <div class="amend__field">
-              <label for={id("by")}>By</label>
-              <input id={id("by")} type="text" value={draft.by} onInput={(e) => set("by", e.currentTarget.value)} />
-            </div>
-            <div class="amend__field">
-              <label for={id("pass")}>Pass</label>
-              <select id={id("pass")} value={draft.pass} onChange={(e) => set("pass", e.currentTarget.value)}>
-                <option value="">No pass</option>
-                {passes.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.id}
-                    {p.title ? `: ${p.title}` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div class="amend__field">
-            <label for={id("assertions")}>Assertions</label>
-            <textarea
-              id={id("assertions")}
-              rows={3}
-              aria-describedby={id("assertions-hint")}
-              value={draft.assertions}
-              onInput={(e) => set("assertions", e.currentTarget.value)}
-            />
-            <span id={id("assertions-hint")} class="amend__hint">
-              One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
-            </span>
-          </div>
-          <fieldset class="amend__evidence">
-            <legend>Evidence</legend>
-            {model.frames.length === 0 ? (
-              <p class="amend__hint">This project's manifest has no frames.</p>
-            ) : (
-              model.frames.map((f) => (
-                <label key={f.id} class="amend__check">
-                  <input
-                    type="checkbox"
-                    checked={draft.evidence.includes(f.id)}
-                    onChange={(e) =>
-                      set(
-                        "evidence",
-                        e.currentTarget.checked ? [...draft.evidence, f.id] : draft.evidence.filter((x) => x !== f.id),
-                      )
-                    }
-                  />{" "}
-                  <code>{f.id}</code> {where(f)}
-                  {f.pass ? `, pass ${f.pass}` : ""}
-                </label>
-              ))
-            )}
+            <fieldset class="amend__evidence">
+              <legend>Evidence</legend>
+              {model.frames.length === 0 ? (
+                <p class="amend__hint">This project's manifest has no frames.</p>
+              ) : (
+                model.frames.map((f) => (
+                  <label key={f.id} class="amend__check">
+                    <input
+                      type="checkbox"
+                      checked={draft.evidence.includes(f.id)}
+                      onChange={(e) =>
+                        set(
+                          "evidence",
+                          e.currentTarget.checked ? [...draft.evidence, f.id] : draft.evidence.filter((x) => x !== f.id),
+                        )
+                      }
+                    />{" "}
+                    <code>{f.id}</code> {where(f)}
+                    {f.pass ? `, pass ${f.pass}` : ""}
+                  </label>
+                ))
+              )}
+            </fieldset>
           </fieldset>
 
-          <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={touched(draft) && !ready} />
+          {retained ? null : <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={touched(draft) && !ready} />}
 
           {mode === "none" ? (
             <p class="amend__hint">This folder is open view-only and cannot take changes here.</p>
           ) : null}
           <div class="amend__actions">
             <button type="submit" class="button button--primary" disabled={!canSave}>
-              {mode === "queue" ? "Queue amendment for download" : "Save amendment"}
+              {retained ? "Retry save" : mode === "queue" ? "Queue amendment for download" : "Save amendment"}
             </button>
-            <button type="button" class="button" onClick={close}>
+            <button type="button" class="button" onClick={cancel}>
               Cancel
             </button>
           </div>

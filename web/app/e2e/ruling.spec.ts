@@ -83,8 +83,8 @@ test.describe("Ruling", () => {
     await expectNoAxeViolations(page);
     // The amend form and its preview, too.
     await page.getByRole("button", { name: "Amend this ruling" }).click();
-    await page.getByLabel("Summary").fill("A word.");
-    await page.getByLabel("Replaces").selectOption("none");
+    await page.getByLabel("Summary", { exact: true }).fill("A word.");
+    await page.getByLabel("Replaces", { exact: true }).selectOption("none");
     await expect(page.getByRole("region", { name: "Preview" })).toContainText("+    summary: A word.");
     await expectNoAxeViolations(page);
   });
@@ -98,13 +98,13 @@ test.describe("Ruling", () => {
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Tab");
-    await expect(page.getByLabel("Summary")).toBeFocused();
+    await expect(page.getByLabel("Summary", { exact: true })).toBeFocused();
     await page.keyboard.type("Typed by keyboard.");
     await page.keyboard.press("Tab");
-    await expect(page.getByLabel("Replaces")).toBeFocused();
-    await page.getByLabel("Replaces").selectOption("none");
+    await expect(page.getByLabel("Replaces", { exact: true })).toBeFocused();
+    await page.getByLabel("Replaces", { exact: true }).selectOption("none");
     await expect(page.getByRole("region", { name: "Preview" })).toContainText("+    summary: Typed by keyboard.");
-    await page.getByLabel("Summary").focus();
+    await page.getByLabel("Summary", { exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("status").filter({ hasText: "Amendment saved." })).toBeVisible();
     await expect(toggle).toBeFocused();

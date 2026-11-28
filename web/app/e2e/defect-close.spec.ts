@@ -26,14 +26,14 @@ test.describe("Close defect", () => {
     const dialog = await openDialog(page);
     const before = (await hostFiles(page))[FILE];
     const owed = dialog.getByRole("list", { name: "Still owed" });
-    const save = dialog.getByRole("button", { name: "Save" });
+    const save = dialog.getByRole("button", { name: "Save", exact: true });
     await expect(dialog).toContainText("Class unruled owes one owe of kind amendment.");
     await expect(owed).toContainText("one owe of kind amendment");
     await expect(save).toBeDisabled();
 
     // A primer line is not what an unruled defect owes.
     await dialog.getByLabel("Kind", { exact: true }).selectOption("primer");
-    await dialog.getByLabel("Primer line").selectOption("primer:ios:tab-bar-safe-area");
+    await dialog.getByLabel("Primer line", { exact: true }).selectOption("primer:ios:tab-bar-safe-area");
     await dialog.getByRole("button", { name: "Add owe" }).click();
     await expect(dialog.getByRole("list", { name: "Owes to close with" })).toContainText("primer:ios:tab-bar-safe-area");
     const preview = dialog.getByRole("region", { name: "Preview" });
@@ -45,7 +45,7 @@ test.describe("Close defect", () => {
 
     // The owed amendment.
     await dialog.getByLabel("Kind", { exact: true }).selectOption("amendment");
-    await dialog.getByLabel("Amendment").selectOption("amendment:mobile-tab-bar@2026-09-15");
+    await dialog.getByLabel("Amendment", { exact: true }).selectOption("amendment:mobile-tab-bar@2026-09-15");
     await dialog.getByRole("button", { name: "Add owe" }).click();
     await expect(dialog).toContainText("Nothing more is owed.");
     await expect(preview).not.toContainText("defect-closed-owing");
@@ -73,12 +73,12 @@ test.describe("Close defect", () => {
     await expect(dialog).toBeVisible();
 
     await dialog.getByLabel("Kind", { exact: true }).selectOption("assertion");
-    await dialog.getByLabel("Symbol").fill("TabBarIOSTests.testOrder");
-    await dialog.getByLabel("Symbol").press("Enter");
+    await dialog.getByLabel("Symbol", { exact: true }).fill("TabBarIOSTests.testOrder");
+    await dialog.getByLabel("Symbol", { exact: true }).press("Enter");
     await expect(owes).toContainText("TabBarIOSTests.testOrder");
 
     // An Enter with nothing to add adds nothing, and still does not submit.
-    await dialog.getByLabel("Symbol").press("Enter");
+    await dialog.getByLabel("Symbol", { exact: true }).press("Enter");
     await expect(dialog).toBeVisible();
     await expect(owes.getByRole("listitem")).toHaveCount(2);
     expect((await hostFiles(page))[FILE]).toBe(before);
@@ -88,9 +88,9 @@ test.describe("Close defect", () => {
   test("removing the owed amendment disables Save again", async ({ page }) => {
     const dialog = await openDialog(page);
     await dialog.getByLabel("Kind", { exact: true }).selectOption("amendment");
-    await dialog.getByLabel("Amendment").selectOption("amendment:mobile-tab-bar@2026-09-15");
+    await dialog.getByLabel("Amendment", { exact: true }).selectOption("amendment:mobile-tab-bar@2026-09-15");
     await dialog.getByRole("button", { name: "Add owe" }).click();
-    const save = dialog.getByRole("button", { name: "Save" });
+    const save = dialog.getByRole("button", { name: "Save", exact: true });
     await expect(save).toBeEnabled();
     await dialog.getByRole("button", { name: "Remove amendment:mobile-tab-bar@2026-09-15" }).click();
     await expect(save).toBeDisabled();

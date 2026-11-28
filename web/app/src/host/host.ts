@@ -42,6 +42,15 @@ export interface Host {
   /** The file's stamp now, or null when it does not exist. */
   stat(path: string): Promise<Stamp | null>;
   /**
+   * Every file under the directory dir now, at any depth, as project-relative
+   * slash paths ([] when there is no such directory); SKIPPED_DIRS are
+   * skipped. The app lists the directory a new record's ID is allocated
+   * from before it files one, so a record written meanwhile is counted.
+   * Absent when the folder cannot change underneath the app (a view-only
+   * folder is a snapshot).
+   */
+  listDir?(dir: string): Promise<string[]>;
+  /**
    * Writes each file; a null value deletes it. Deleting anything outside
    * <content>/generated/ is refused with DeletionRefusedError, and nothing
    * of that call is written.

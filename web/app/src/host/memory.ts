@@ -6,9 +6,10 @@
 // as bytes, so an evidence image is a blob like any other file. Each write
 // advances a counter that stands in for the modified time, so the app's
 // changed-on-disk check works here as on a real folder; put and remove are
-// how a test plays an editor changing a file underneath the app.
+// how a test plays an editor changing a file underneath the app, and
+// failWrites how it plays a folder refusing a write.
 
-import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, selectFiles } from "./host.ts";
+import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, selectFiles, skipped } from "./host.ts";
 import type { Files, Host, ScopeFn, Stamp } from "./host.ts";
 
 export interface MemoryOptions {
@@ -43,6 +44,7 @@ export class MemoryHost implements Host {
   private readonly scope: ScopeFn | undefined;
   private readonly files = new Map<string, Entry>();
   private clock = 0;
+  private refusals: string[] = [];
 
   constructor(files: Files, opts: MemoryOptions) {
     this.name = opts.name;
@@ -110,7 +112,14 @@ export class MemoryHost implements Host {
     return this.heads;
   }
 
+  async listDir(dir: string): Promise<string[]> {
+    checkPath(dir);
+    return Promise.resolve([...this.files.keys()].filter((p) => p.startsWith(`${dir}/`) && !skipped(p)));
+  }
+
   async write(changes: Record<string, string | null>): Promise<void> {
+    const refusal = this.refusals.shift();
+    if (refusal !== undefined) throw new Error(refusal);
     checkChanges(changes, this.content, this.heads);
     if (!this.canWrite) return;
     for (const [path, text] of Object.entries(changes)) {
@@ -125,6 +134,11 @@ export class MemoryHost implements Host {
     const binary = typeof data !== "string";
     const bytes = binary ? new Uint8Array(data) : new TextEncoder().encode(data);
     this.files.set(path, { bytes, mtime: ++this.clock, binary });
+  }
+
+  /** failWrites makes each of the next writes throw, with each of reasons in turn, writing nothing. */
+  failWrites(...reasons: string[]): void {
+    this.refusals.push(...reasons);
   }
 
   /** remove deletes a file, as an outside editor would. */

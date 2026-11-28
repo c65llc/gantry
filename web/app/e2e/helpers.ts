@@ -25,6 +25,7 @@ interface Hook {
   open(files: Files, name: string, blobs?: Record<string, number[]>): Promise<void>;
   files(): Promise<Files | null>;
   put(path: string, text: string): Promise<void>;
+  failWrites(reasons: string[]): Promise<void>;
   model(): Model | null;
   apply(ops: EditOp[]): Promise<string>;
 }
@@ -85,6 +86,12 @@ export async function hostFiles(page: Page): Promise<Files> {
 export async function putFile(page: Page, path: string, text: string): Promise<void> {
   await waitForHook(page);
   await page.evaluate(([p, t]) => (globalThis as unknown as HookWindow).__gantryE2E.put(p, t), [path, text] as const);
+}
+
+/** failWrites makes the open memory host's next writes throw, one per reason, as a folder refusing them would. */
+export async function failWrites(page: Page, ...reasons: string[]): Promise<void> {
+  await waitForHook(page);
+  await page.evaluate((r) => (globalThis as unknown as HookWindow).__gantryE2E.failWrites(r), reasons);
 }
 
 /** appModel is the model the app holds now. */

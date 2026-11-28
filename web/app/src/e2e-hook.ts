@@ -6,8 +6,9 @@
 // It opens files (and blobs, as arrays of bytes) in a memory host, reads
 // the open memory host's files (and no other host's), changes one of them
 // underneath the app as an outside editor would (put, again only on a
-// memory host), reads the model the app holds, and applies edit ops as a
-// view would. It reaches no file a page script could not already have
+// memory host), makes its next writes fail as a folder refusing them
+// would, reads the model the app holds, and applies edit ops as a view
+// would. It reaches no file a page script could not already have
 // handed the app.
 
 import type { EditOp, Files, Model } from "@c65llc/gantry-core";
@@ -20,6 +21,7 @@ export interface E2EHook {
   open(files: Files, name: string, blobs?: Record<string, number[]>): Promise<void>;
   files(): Promise<Files | null>;
   put(path: string, text: string): Promise<void>;
+  failWrites(reasons: string[]): Promise<void>;
   model(): Model | null;
   apply(ops: EditOp[]): Promise<EditOutcome>;
 }
@@ -36,6 +38,12 @@ export function install(): void {
       const host = app.host.value;
       if (!(host instanceof MemoryHost)) return Promise.reject(new Error("put changes only a memory host's files"));
       host.put(path, text);
+      return Promise.resolve();
+    },
+    failWrites: (reasons) => {
+      const host = app.host.value;
+      if (!(host instanceof MemoryHost)) return Promise.reject(new Error("failWrites fails only a memory host's writes"));
+      host.failWrites(...reasons);
       return Promise.resolve();
     },
     model: () => app.model.value,

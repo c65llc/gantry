@@ -56,19 +56,19 @@ test.describe("Ledger", () => {
     await expect(page.getByRole("link", { name: "naming-labels" })).toHaveCount(0);
 
     // Asking for superseded by status shows them, without the toggle.
-    await page.getByLabel("Status").selectOption("superseded");
+    await page.getByLabel("Status", { exact: true }).selectOption("superseded");
     await expect(page.locator(".ledger__count")).toHaveText("1 of 3 rulings");
-    await expect(page.getByLabel("Show superseded")).toBeChecked();
-    await page.getByLabel("Status").selectOption("");
+    await expect(page.getByLabel("Show superseded", { exact: true })).toBeChecked();
+    await page.getByLabel("Status", { exact: true }).selectOption("");
     await expect(page.locator(".ledger__count")).toHaveText("2 of 3 rulings");
-    await page.getByLabel("Show superseded").check();
+    await page.getByLabel("Show superseded", { exact: true }).check();
     await expect(page.locator(".ledger__count")).toHaveText("3 of 3 rulings");
-    await page.getByLabel("Status").selectOption("superseded");
+    await page.getByLabel("Status", { exact: true }).selectOption("superseded");
     await expect(page.locator(".ledger__count")).toHaveText("1 of 3 rulings");
     await expect(page.getByRole("link", { name: "naming-labels", exact: true })).toBeVisible();
 
-    await page.getByLabel("Status").selectOption("");
-    await page.getByLabel("App").selectOption("tasks");
+    await page.getByLabel("Status", { exact: true }).selectOption("");
+    await page.getByLabel("App", { exact: true }).selectOption("tasks");
     // Every ruling is for all apps, so each matches.
     await expect(page.locator(".ledger__count")).toHaveText("3 of 3 rulings");
   });

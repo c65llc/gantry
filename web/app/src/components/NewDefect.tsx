@@ -8,7 +8,10 @@
 // anything is saved. Save goes through app.apply, so the write is checked
 // against the disk like every other; a view-only folder queues the file
 // for download instead, and a host that can do neither keeps Save
-// disabled. Escape or Cancel shuts the dialog, writing nothing.
+// disabled. Escape or Cancel shuts the dialog, writing nothing. A save
+// that fails leaves the defect filed in memory and its write kept: the
+// dialog then holds it (retained.ts) and offers Retry save, never a
+// second filing.
 
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
@@ -22,6 +25,7 @@ import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
 import { where } from "./Frame.tsx";
+import { retainedStatus, useRetained } from "./retained.ts";
 
 interface Props {
   model: Model;
@@ -46,7 +50,6 @@ function message(err: unknown): string {
 /** What a save that keeps the dialog open says. */
 const STAYS: Partial<Record<EditOutcome, string>> = {
   reloaded: "The project changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then file again.",
-  failed: "Not saved: the notice says why.",
 };
 
 /**
@@ -100,11 +103,12 @@ export function NewDefect({ model, initial, onDone }: Props) {
   const [draft, setDraft] = useState<NewDefectDraft>(() => ({ ...emptyNewDefect(), ...initial }));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
   const mode = saveMode(app.host.value);
   const op = touched(draft) ? newDefectOp(draft) : null;
   const preview = usePreview(op, app.files.value, app.reads.value);
   const ready = preview !== null && !("error" in preview);
-  const canSave = ready && !saving && mode !== "none";
+  const canSave = retained ? !saving : ready && !saving && mode !== "none";
 
   useEffect(() => {
     const d = dialog.current;
@@ -116,19 +120,35 @@ export function NewDefect({ model, initial, onDone }: Props) {
     result.current = { said, filed };
     dialog.current?.close();
   };
+  // Shut while it holds a change (Cancel, Escape), the dialog says where its write went.
+  const held = () => (retained ? `${retained.id ?? "The defect"} is not saved yet: Save again, in the notice, writes it.` : null);
+
+  /** settle acts on a save's outcome, for the defect id it filed. */
+  function settle(outcome: EditOutcome, id: string | null) {
+    const filed = id ?? "the defect";
+    if (outcome === "saved") shut(`Filed ${filed}.`, id);
+    else if (outcome === "pending") shut(`Queued ${filed} for download: ${DOWNLOAD_HINT}`);
+    else if (outcome === "discarded") shut("Another project was opened, so the defect was dropped.");
+    else if (outcome === "failed") {
+      hold(id);
+      setStatus(retainedStatus(`Retry save writes ${filed} again; it files nothing new.`));
+    } else {
+      release();
+      setStatus(STAYS[outcome] ?? null);
+    }
+  }
 
   async function save(e: Event) {
     e.preventDefault();
-    if (!canSave || !preview || "error" in preview) return;
-    const filed = preview.created[0] ?? "the defect";
+    if (!canSave) return;
     setSaving(true);
     setStatus(null);
     try {
-      const outcome = await app.apply([preview.op]);
-      if (outcome === "saved") shut(`Filed ${filed}.`, preview.created[0] ?? null);
-      else if (outcome === "pending") shut(`Queued ${filed} for download: ${DOWNLOAD_HINT}`);
-      else if (outcome === "discarded") shut("Another project was opened, so the defect was dropped.");
-      else setStatus(STAYS[outcome] ?? null);
+      if (retained) settle(await app.retrySave(), retained.id);
+      else if (preview && !("error" in preview)) {
+        const { outcome, created } = await app.edit([preview.op]);
+        settle(outcome, created[0] ?? null);
+      }
     } catch (err) {
       setStatus(`Not saved: ${message(err)}`);
     } finally {
@@ -138,7 +158,15 @@ export function NewDefect({ model, initial, onDone }: Props) {
 
   const { config } = model;
   return (
-    <dialog ref={dialog} class="defect-dialog" aria-labelledby={id("h")} onClose={() => onDone(result.current.said, result.current.filed)}>
+    <dialog
+      ref={dialog}
+      class="defect-dialog"
+      aria-labelledby={id("h")}
+      onCancel={() => {
+        result.current = { said: held(), filed: null };
+      }}
+      onClose={() => onDone(result.current.said, result.current.filed)}
+    >
       <form class="defect-form" onSubmit={save}>
         <div class="defect-dialog__head">
           <h2 id={id("h")}>New defect</h2>
@@ -146,88 +174,90 @@ export function NewDefect({ model, initial, onDone }: Props) {
         <p class="defect-form__status" role="status">
           {status}
         </p>
-        <div class="defect-form__field">
-          <label for={id("title")}>Title</label>
-          <input id={id("title")} type="text" autofocus value={draft.title} onInput={(e) => set("title", e.currentTarget.value)} />
-        </div>
-        <div class="defect-form__row">
+        <fieldset class="form-fields" disabled={retained !== null}>
           <div class="defect-form__field">
-            <label for={id("class")}>Class</label>
-            <select id={id("class")} value={draft.class} onChange={(e) => set("class", e.currentTarget.value)}>
-              <option value="">No class</option>
-              {config.classes.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <label for={id("title")}>Title</label>
+            <input id={id("title")} type="text" autofocus value={draft.title} onInput={(e) => set("title", e.currentTarget.value)} />
           </div>
-          <div class="defect-form__field">
-            <label for={id("severity")}>Severity</label>
-            <select id={id("severity")} value={draft.severity} onChange={(e) => set("severity", e.currentTarget.value)}>
-              <option value="">No severity</option>
-              {config.severities.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+          <div class="defect-form__row">
+            <div class="defect-form__field">
+              <label for={id("class")}>Class</label>
+              <select id={id("class")} value={draft.class} onChange={(e) => set("class", e.currentTarget.value)}>
+                <option value="">No class</option>
+                {config.classes.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="defect-form__field">
+              <label for={id("severity")}>Severity</label>
+              <select id={id("severity")} value={draft.severity} onChange={(e) => set("severity", e.currentTarget.value)}>
+                <option value="">No severity</option>
+                {config.severities.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
-        <Checks
-          legend="Rulings"
-          empty="This project has no rulings."
-          picked={draft.rulings}
-          onChange={(v) => set("rulings", v)}
-          options={model.rulings.map((r) => ({
-            value: r.id,
-            label: (
-              <>
-                <code>{r.id}</code> {r.noun}
-              </>
-            ),
-          }))}
-        />
-        <div class="defect-form__row">
           <Checks
-            legend="Platforms"
-            empty="gantry.yaml names no platforms."
-            picked={draft.platforms}
-            onChange={(v) => set("platforms", v)}
-            options={config.platforms.map((p) => ({ value: p, label: p }))}
+            legend="Rulings"
+            empty="This project has no rulings."
+            picked={draft.rulings}
+            onChange={(v) => set("rulings", v)}
+            options={model.rulings.map((r) => ({
+              value: r.id,
+              label: (
+                <>
+                  <code>{r.id}</code> {r.noun}
+                </>
+              ),
+            }))}
           />
+          <div class="defect-form__row">
+            <Checks
+              legend="Platforms"
+              empty="gantry.yaml names no platforms."
+              picked={draft.platforms}
+              onChange={(v) => set("platforms", v)}
+              options={config.platforms.map((p) => ({ value: p, label: p }))}
+            />
+            <Checks
+              legend="Apps"
+              empty="gantry.yaml names no apps."
+              picked={draft.apps}
+              onChange={(v) => set("apps", v)}
+              options={config.apps.map((a) => ({ value: a, label: a }))}
+            />
+          </div>
           <Checks
-            legend="Apps"
-            empty="gantry.yaml names no apps."
-            picked={draft.apps}
-            onChange={(v) => set("apps", v)}
-            options={config.apps.map((a) => ({ value: a, label: a }))}
+            legend="Frames"
+            empty="This project's manifest has no frames."
+            picked={draft.frames}
+            onChange={(v) => set("frames", v)}
+            options={model.frames.map((f) => ({
+              value: f.id,
+              label: (
+                <>
+                  <code>{f.id}</code> {where(f)}
+                  {f.pass ? `, pass ${f.pass}` : ""}
+                </>
+              ),
+            }))}
           />
-        </div>
-        <Checks
-          legend="Frames"
-          empty="This project's manifest has no frames."
-          picked={draft.frames}
-          onChange={(v) => set("frames", v)}
-          options={model.frames.map((f) => ({
-            value: f.id,
-            label: (
-              <>
-                <code>{f.id}</code> {where(f)}
-                {f.pass ? `, pass ${f.pass}` : ""}
-              </>
-            ),
-          }))}
-        />
+        </fieldset>
 
-        <EditPreview preview={preview} asked={op !== null} what="defect" />
+        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="defect" />}
 
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         <div class="defect-form__actions">
           <button type="submit" class="button button--primary" disabled={!canSave}>
-            {mode === "queue" ? "Queue defect for download" : "File defect"}
+            {retained ? "Retry save" : mode === "queue" ? "Queue defect for download" : "File defect"}
           </button>
-          <button type="button" class="button" onClick={() => shut(null)}>
+          <button type="button" class="button" onClick={() => shut(held())}>
             Cancel
           </button>
         </div>

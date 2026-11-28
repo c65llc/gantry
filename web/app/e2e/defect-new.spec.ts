@@ -35,10 +35,10 @@ test.describe("New defect", () => {
   test("writes what gantry new defect writes", async ({ page }) => {
     const dialog = await openForm(page);
     const { op } = golden;
-    await expect(dialog.getByLabel("Title")).toBeFocused();
-    await dialog.getByLabel("Title").fill(op.title);
-    await dialog.getByLabel("Class").selectOption(op.class);
-    await dialog.getByLabel("Severity").selectOption(op.severity);
+    await expect(dialog.getByLabel("Title", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Title", { exact: true }).fill(op.title);
+    await dialog.getByLabel("Class", { exact: true }).selectOption(op.class);
+    await dialog.getByLabel("Severity", { exact: true }).selectOption(op.severity);
     for (const [group, values] of [
       ["Rulings", op.rulings],
       ["Platforms", op.platforms],
@@ -68,7 +68,7 @@ test.describe("New defect", () => {
   test("a defect with no title is refused, and nothing is written", async ({ page }) => {
     const dialog = await openForm(page);
     const before = await hostFiles(page);
-    await dialog.getByLabel("Severity").selectOption("polish");
+    await dialog.getByLabel("Severity", { exact: true }).selectOption("polish");
     await expect(dialog.getByRole("alert")).toContainText("a defect needs a title");
     await expect(dialog.getByRole("button", { name: "File defect" })).toBeDisabled();
     await page.keyboard.press("Escape");

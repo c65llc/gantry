@@ -49,21 +49,21 @@ test.describe("Defects board", () => {
   test("filters by platform, class and severity, and keeps them in the URL", async ({ page }) => {
     await openBoard(page);
     const filters = page.getByRole("group", { name: "Filter defects" });
-    await filters.getByLabel("Platform").selectOption("ios");
+    await filters.getByLabel("Platform", { exact: true }).selectOption("ios");
     await expect(page).toHaveURL(/#\/defects\?platform=ios$/);
     expect(await cards(page, "Open")).toEqual(["D-043"]);
     expect(await cards(page, "Closed")).toEqual(["D-042"]);
     expect(await cards(page, "Fixed")).toEqual([]);
     await expect(page.locator(".defects__count")).toHaveText("2 of 4 defects");
 
-    await filters.getByLabel("Class").selectOption("unseen");
+    await filters.getByLabel("Class", { exact: true }).selectOption("unseen");
     await expect(page).toHaveURL(/#\/defects\?platform=ios&class=unseen$/);
     expect(await cards(page, "Open")).toEqual([]);
     expect(await cards(page, "Closed")).toEqual(["D-042"]);
 
-    await filters.getByLabel("Platform").selectOption("");
-    await filters.getByLabel("Class").selectOption("");
-    await filters.getByLabel("Severity").selectOption("blocking");
+    await filters.getByLabel("Platform", { exact: true }).selectOption("");
+    await filters.getByLabel("Class", { exact: true }).selectOption("");
+    await filters.getByLabel("Severity", { exact: true }).selectOption("blocking");
     await expect(page).toHaveURL(/#\/defects\?severity=blocking$/);
     expect(await cards(page, "Fixed")).toEqual(["D-044"]);
     expect(await cards(page, "Closed")).toEqual(["D-042"]);
@@ -77,9 +77,9 @@ test.describe("Defects board", () => {
       location.hash = "#/defects?platform=android&class=unread&severity=future";
     });
     const filters = page.getByRole("group", { name: "Filter defects" });
-    await expect(filters.getByLabel("Platform")).toHaveValue("android");
-    await expect(filters.getByLabel("Class")).toHaveValue("unread");
-    await expect(filters.getByLabel("Severity")).toHaveValue("future");
+    await expect(filters.getByLabel("Platform", { exact: true })).toHaveValue("android");
+    await expect(filters.getByLabel("Class", { exact: true })).toHaveValue("unread");
+    await expect(filters.getByLabel("Severity", { exact: true })).toHaveValue("future");
     expect(await cards(page, "Wontfix")).toEqual(["D-045"]);
     await expect(page.locator(".defects__count")).toHaveText("1 of 4 defects");
     // Back to the unfiltered board, as history has it.

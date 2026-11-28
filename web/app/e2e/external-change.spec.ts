@@ -46,7 +46,7 @@ test("a ruling changed on disk is reloaded, never overwritten, and the next edit
   expect((await hostFiles(page))[RULING]).toBe(outside);
 
   // The next edit starts from the file as it now is: both survive.
-  await page.getByRole("button", { name: "Dismiss" }).click();
+  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   expect(await applyOps(page, [amend("Fresh amendment")])).toBe("saved");
   const saved = (await hostFiles(page))[RULING] ?? "";
   expect(saved).toContain(OUTSIDE);
@@ -69,7 +69,7 @@ test("on focus, a change on disk reloads the project, says so, and relints", asy
   await expect(lintPill(page, /1 error, 0 warnings/)).toBeVisible({ timeout: 30_000 });
 
   // And a focus with nothing changed says nothing.
-  await page.getByRole("button", { name: "Dismiss" }).click();
+  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(lintPill(page, /1 error/)).toBeVisible();
   await expect(reloaded(page)).toHaveCount(0);

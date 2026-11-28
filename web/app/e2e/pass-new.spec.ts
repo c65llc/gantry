@@ -37,9 +37,9 @@ async function openForm(page: Page) {
 test.describe("New pass", () => {
   test("writes what gantry new pass writes, then opens the pass", async ({ page }) => {
     const dialog = await openForm(page);
-    await expect(dialog.getByLabel("Slug")).toBeFocused();
-    await dialog.getByLabel("Slug").fill(golden.op.slug);
-    await dialog.getByLabel("Title").fill(golden.op.title);
+    await expect(dialog.getByLabel("Slug", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Slug", { exact: true }).fill(golden.op.slug);
+    await dialog.getByLabel("Title", { exact: true }).fill(golden.op.title);
     const preview = dialog.getByRole("region", { name: "Preview" });
     await expect(preview).toContainText(golden.file);
     await expectNoAxeViolations(page);
@@ -53,8 +53,8 @@ test.describe("New pass", () => {
   test("a bad slug is refused by core, and nothing is written", async ({ page }) => {
     const dialog = await openForm(page);
     const before = await hostFiles(page);
-    await dialog.getByLabel("Slug").fill("Not Kebab");
-    await dialog.getByLabel("Title").fill("Whatever");
+    await dialog.getByLabel("Slug", { exact: true }).fill("Not Kebab");
+    await dialog.getByLabel("Title", { exact: true }).fill("Whatever");
     await expect(dialog.getByRole("alert")).toContainText("kebab-case");
     await expect(dialog.getByRole("button", { name: "Start pass" })).toBeDisabled();
     await page.keyboard.press("Escape");

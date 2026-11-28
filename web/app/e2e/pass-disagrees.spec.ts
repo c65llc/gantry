@@ -40,7 +40,7 @@ test.describe("Disagrees with…", () => {
 
     // NewDefect, pre-filled.
     const form = page.getByRole("dialog", { name: "New defect" });
-    await expect(form.getByLabel("Title")).toHaveValue("Mobile tab bar on ios (dark)");
+    await expect(form.getByLabel("Title", { exact: true })).toHaveValue("Mobile tab bar on ios (dark)");
     await expect(form.getByRole("group", { name: "Rulings" }).getByRole("checkbox", { name: /^mobile-tab-bar\b/ })).toBeChecked();
     await expect(form.getByRole("group", { name: "Platforms" }).getByRole("checkbox", { name: "ios" })).toBeChecked();
     await expect(form.getByRole("group", { name: "Apps" }).getByRole("checkbox", { name: "edit" })).toBeChecked();
@@ -73,7 +73,7 @@ test.describe("Disagrees with…", () => {
     await page.getByRole("button", { name: /Disagrees with/ }).click();
     await page.getByRole("dialog", { name: /disagrees with/ }).getByRole("button", { name: /mobile-tab-bar/ }).click();
     const form = page.getByRole("dialog", { name: "New defect" });
-    await expect(form.getByLabel("Title")).toHaveValue("Mobile tab bar on macos (light)");
+    await expect(form.getByLabel("Title", { exact: true })).toHaveValue("Mobile tab bar on macos (light)");
     await expect(form.getByRole("group", { name: "Apps" }).getByRole("checkbox", { checked: true })).toHaveCount(0);
   });
 
