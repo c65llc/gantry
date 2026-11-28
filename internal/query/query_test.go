@@ -184,6 +184,13 @@ func TestQueryRulingProfileFieldsAreFields(t *testing.T) {
 	_, err = Run(p, "rulings box=1")
 	assert.ErrorContains(t, err, "unknown field box for rulings")
 	assert.ErrorContains(t, err, "touch")
+	var fe *FieldError
+	require.ErrorAs(t, err, &fe)
+	assert.Equal(t, "box", fe.Field)
+	assert.Equal(t, "rulings", fe.Kind)
+	assert.Contains(t, fe.Valid, "touch")
+	assert.NotContains(t, fe.Schema, "touch", "the schema's fields leave the profile's out")
+	assert.Contains(t, fe.Schema, "noun")
 }
 
 func TestQuerySingularListAliases(t *testing.T) {

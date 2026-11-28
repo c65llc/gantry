@@ -293,17 +293,44 @@ func queryTool(s *server, raw json.RawMessage) (toolResult, error) {
 	if err != nil {
 		return toolResult{}, err
 	}
-	got, err := query.Run(p, a.Expr)
+	got, err := query.Run(p, a.Expr) // never nil without an error
 	if err != nil {
-		// query's errors quote the expression and the schema's field names.
-		return toolResult{}, toolError(err.Error())
-	}
-	if got == nil {
-		got = []any{}
+		return toolResult{}, queryError(a.Expr, err)
 	}
 	return fencedJSON(encodeJSON(struct {
 		Records []any `json:"records"`
 	}{got})), nil
+}
+
+// queryKinds are the kinds a query names.
+var queryKinds = []string{"rulings", "defects", "passes", "frames"}
+
+// queryError is the text for an expression query.Run refused, rebuilt
+// from the caller's expression and the record schemas' field names only:
+// query's own message for an unknown ruling field lists the profile fields
+// of gantry.yaml's rulings.required, which are free text.
+func queryError(expr string, err error) error {
+	var fe *query.FieldError
+	if errors.As(err, &fe) {
+		msg := fmt.Sprintf("unknown field %q for %s; its fields are %s", fe.Field, fe.Kind, strings.Join(fe.Schema, ", "))
+		if fe.Kind == "rulings" {
+			msg += ", and the profile fields gantry.yaml's rulings.required adds (gantry_show on a ruling shows them)"
+		}
+		return toolError(msg)
+	}
+	words := strings.Fields(expr)
+	switch {
+	case len(words) == 0:
+		return failf("expr is empty: write a kind and field=value terms, such as \"defects status=open\"")
+	case !slices.Contains(queryKinds, words[0]):
+		return failf("unknown kind %q; query rulings, defects, passes or frames", words[0])
+	}
+	for _, w := range words[1:] {
+		if field, _, ok := strings.Cut(w, "="); !ok || field == "" {
+			return failf("term %q is not field=value", w)
+		}
+	}
+	return failf("invalid query; write a kind and field=value terms, such as \"defects status=open\"")
 }
 
 // primerResult is a platform's primer as gantry_ruling_for_platform
@@ -349,19 +376,30 @@ func rulingForPlatformTool(s *server, raw json.RawMessage) (toolResult, error) {
 	}
 	i := slices.IndexFunc(m.Rulings, func(r core.Ruling) bool { return r.ID == a.Ruling })
 	if i < 0 {
-		// Ruling IDs and platforms are kebab-case names the schema checks,
-		// so they can be listed unfenced.
-		ids := make([]string, len(m.Rulings))
-		for j, r := range m.Rulings {
-			ids[j] = r.ID
+		// A ruling's ID must match ^[a-z0-9]+(-[a-z0-9]+)*$
+		// (internal/schema/ruling.schema.json, properties.id.pattern), and
+		// a ruling that fails its schema is not in the model; the filter
+		// here keeps the list safe to show unfenced all the same.
+		ids := []string{}
+		for _, r := range m.Rulings {
+			if kebab.MatchString(r.ID) {
+				ids = append(ids, r.ID)
+			}
 		}
 		slices.Sort(ids)
 		return toolResult{}, failf("unknown ruling %q; the rulings are %s", a.Ruling, strings.Join(ids, ", "))
 	}
 	if !slices.Contains(m.Config.Platforms, a.Platform) {
-		return toolResult{}, failf("unknown platform %q; the platforms are %s", a.Platform, strings.Join(m.Config.Platforms, ", "))
+		// Platform names are keys of gantry.yaml's platforms, which must
+		// match ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ (internal/schema/config.schema.json,
+		// platforms.patternProperties, with additionalProperties false); a
+		// gantry.yaml that breaks it does not load. Filtered all the same.
+		known := slices.DeleteFunc(slices.Clone(m.Config.Platforms), func(pl string) bool { return !kebab.MatchString(pl) })
+		return toolResult{}, failf("unknown platform %q; the platforms are %s", a.Platform, strings.Join(known, ", "))
 	}
 	if a.App != "" && !slices.Contains(m.Config.Apps, a.App) {
+		// Apps are free text (config.schema.json: a stringList), so they
+		// are not listed.
 		return toolResult{}, failf("unknown app %q; gantry.yaml lists the apps", a.App)
 	}
 	r := m.Rulings[i]
@@ -479,7 +517,13 @@ func evidenceList(s *server, raw json.RawMessage) (toolResult, error) {
 // maxImageBytes is the largest blob gantry_evidence_get returns.
 const maxImageBytes = 5 << 20
 
-// plainID is a pass ID that is safe to quote in an unfenced error.
+// kebab is a ruling ID or platform name that is safe to quote in an
+// unfenced error: lowercase letters and digits in hyphenated words.
+var kebab = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// plainID is a pass ID that is safe to quote in an unfenced error. Pass IDs
+// are free text in the schema (pass.schema.json: id is any non-empty
+// string), so one that is not plain is left out of the pull command.
 var plainID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // imageType is a MIME type MCP image content can carry.
@@ -508,16 +552,23 @@ func evidenceGet(s *server, raw json.RawMessage) (toolResult, error) {
 	}
 	meta := m.Frames[i]
 	j := slices.IndexFunc(p.Manifest.Frames, func(f records.Frame) bool { return f.ID == a.Frame })
+	if j < 0 { // the model is the manifest's frames, so this is belt and braces
+		return toolResult{}, failf("unknown frame %q; gantry_evidence_list lists the frames", a.Frame)
+	}
 	blob := evidence.BlobPath(path.Clean(p.Config.Content), p.Manifest.Frames[j])
-	switch evidence.State(meta.State) {
-	case evidence.NotPulled:
-		pull := "gantry evidence pull"
-		if plainID.MatchString(meta.Pass) {
-			pull += " --pass " + meta.Pass
+	// Only a pulled frame is served; every other state is refused.
+	if state := evidence.State(meta.State); state != evidence.Pulled {
+		switch state {
+		case evidence.NotPulled:
+			pull := "gantry evidence pull"
+			if plainID.MatchString(meta.Pass) {
+				pull += " --pass " + meta.Pass
+			}
+			return toolResult{}, failf("frame %q is a Git LFS pointer (state %s), not the image: run `%s`, then retry", a.Frame, state, pull)
+		case evidence.Missing:
+			return toolResult{}, failf("frame %q has no blob on disk (state %s); gantry_lint reports it", a.Frame, state)
 		}
-		return toolResult{}, failf("frame %q is a Git LFS pointer (state %s), not the image: run `%s`, then retry", a.Frame, meta.State, pull)
-	case evidence.Missing:
-		return toolResult{}, failf("frame %q has no blob on disk (state %s); gantry_lint reports it", a.Frame, meta.State)
+		return toolResult{}, failf("frame %q is not pulled, so it cannot be returned; gantry_evidence_list gives its state", a.Frame)
 	}
 	out := fencedJSON(encodeJSON(meta))
 	if !imageMIME(meta.MIME) {
