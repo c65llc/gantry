@@ -65,7 +65,7 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
-          if printf '%s\n' "$changed" | grep -Eq '^(web/desktop/|web/app/|\.github/workflows/(release|ci)\.yml$|Makefile$)'; then
+          if grep -Eq '^(web/desktop/|web/app/|web/patches/|web/pnpm-lock\.yaml$|web/package\.json$|web/pnpm-workspace\.yaml$|scripts/check-desktop-bundles\.sh$|\.github/workflows/(release|ci)\.yml$|Makefile$)' <<<"$changed"; then
             echo "desktop=true" >> "$GITHUB_OUTPUT"
           else
             echo "desktop=false" >> "$GITHUB_OUTPUT"

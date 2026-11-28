@@ -392,6 +392,41 @@ mod tests {
         }
     }
 
+    // std can create a symbolic link but not a junction (that takes
+    // DeviceIoControl, so a crate or unsafe FFI, and neither is allowed here).
+    // `mklink /J` makes one with no privilege, and runs through std's own
+    // process API. A junction is a name-surrogate reparse point, so std's
+    // is_symlink() names it, and the read refuses it as it does a symlink.
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_in_the_watch_folder_is_refused_on_windows() {
+        let d = TestDir::new();
+        d.write("outside/secret.png", "SECRET");
+        d.write("captures/real.png", "PNG");
+        let junction = d.path().join("captures/jct");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(d.path().join("outside"))
+            .output()
+            .expect("running cmd.exe");
+        assert!(
+            made.status.success(),
+            "mklink /J failed: {}",
+            String::from_utf8_lossy(&made.stdout)
+        );
+        assert!(fs::symlink_metadata(&junction)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            read_capture_nofollow(&d.path().join("captures/real.png")).unwrap(),
+            b"PNG"
+        );
+        let err = read_capture_nofollow(&junction).unwrap_err();
+        assert!(err.starts_with("is a link"), "{err}");
+    }
+
     #[test]
     fn a_file_over_the_cap_is_refused_and_one_at_it_is_read() {
         let d = TestDir::new();

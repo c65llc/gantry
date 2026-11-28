@@ -418,21 +418,35 @@ const DEFAULT_CONTENT: &str = "docs/design";
 /// one, or with an empty, `~` or `null` value, it is DEFAULT_CONTENT, as
 /// the CLI's config defaults it. Anything it cannot read for certain the
 /// way the CLI's YAML parser would is an error saying why: a quoted or
-/// escaped value, a tag, an anchor or alias, a flow or block scalar or a
-/// value on the next line, a second top-level `content`, a key spelled
+/// escaped value, a tag, an anchor or alias, a flow or block scalar, an
+/// indented line after the content line, a line break other than \n or
+/// \r\n, a document indented as a whole, a `---` or `...` marker with
+/// more than a comment after it, a second top-level `content`, a key spelled
 /// another way (`"content":`, `content :`, `? content`), a merge key, a
 /// flow-style document, or more than one document. The caller then keeps
 /// content unset, so every write is refused. The result is checked by the
 /// caller (fsops::bounds) as a folder inside the root.
 fn scan_content(yaml: &str) -> Result<String, String> {
     let yaml = yaml.strip_prefix('\u{feff}').unwrap_or(yaml);
+    // YAML breaks a line at \r, U+0085, U+2028 and U+2029 as well as at
+    // \n; `lines()` splits on \n and \r\n only, so a line this scan sees
+    // whole may be several to the CLI's parser. Refuse them, anywhere.
+    let mut chars = yaml.chars().peekable();
+    while let Some(c) = chars.next() {
+        let lone_cr = c == '\r' && chars.peek() != Some(&'\n');
+        if lone_cr || matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}') {
+            return Err("it has a line break other than \\n or \\r\\n".into());
+        }
+    }
     let lines: Vec<&str> = yaml.lines().collect();
     let meaningful = |l: &str| {
         let t = l.trim();
         !t.is_empty() && !t.starts_with('#')
     };
+    let indented = |l: &str| l.starts_with([' ', '\t']);
     let mut found: Option<(usize, &str)> = None;
     let mut seen_body = false;
+    let mut seen_first = false;
     for (i, line) in lines.iter().enumerate() {
         if !meaningful(line) {
             continue;
@@ -441,6 +455,15 @@ fn scan_content(yaml: &str) -> Result<String, String> {
             line.strip_prefix(m)
                 .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\t']))
         };
+        for m in ["---", "..."] {
+            // A marker carries nothing after it but a comment.
+            if is_marker(m) {
+                let after = line[3..].trim();
+                if !after.is_empty() && !after.starts_with('#') {
+                    return Err(format!("its {m} line has content after the marker"));
+                }
+            }
+        }
         if is_marker("---") {
             if seen_body {
                 return Err("it holds more than one YAML document".into());
@@ -453,6 +476,12 @@ fn scan_content(yaml: &str) -> Result<String, String> {
         }
         if line.starts_with('%') && !seen_body {
             continue; // a directive, before the document
+        }
+        if !seen_first {
+            seen_first = true;
+            if indented(line) {
+                return Err("the whole document is indented".into());
+            }
         }
         seen_body = true;
         if line.starts_with(['{', '[']) {
@@ -493,15 +522,22 @@ fn scan_content(yaml: &str) -> Result<String, String> {
     } else if let Some(c) = value.find(" #").or_else(|| value.find("\t#")) {
         value = value[..c].trim_end();
     }
+    // An indented line next belongs to the value, empty or not: a plain
+    // scalar continues onto it (`content: .` then `  x` reads `. x`).
+    let continues = lines[at + 1..]
+        .iter()
+        .find(|l| meaningful(l))
+        .is_some_and(|l| indented(l));
     if value.is_empty() {
-        // An empty value is null, unless the next line carries it on.
-        let next = lines[at + 1..].iter().find(|l| meaningful(l));
-        if next.is_some_and(|l| l.starts_with([' ', '\t'])) {
+        if continues {
             return Err("its content value goes on to the next line".into());
         }
         return Ok(DEFAULT_CONTENT.to_string());
     }
     if matches!(value, "~" | "null" | "Null" | "NULL") {
+        if continues {
+            return Err("its content value goes on to the next line".into());
+        }
         return Ok(DEFAULT_CONTENT.to_string());
     }
     let first = value.chars().next().unwrap_or(' ');
@@ -525,6 +561,9 @@ fn scan_content(yaml: &str) -> Result<String, String> {
     }
     if value.contains(": ") || value.ends_with(':') {
         return Err("its content value holds a colon and a space".into());
+    }
+    if continues {
+        return Err("its content value goes on to the next line".into());
     }
     Ok(value.to_string())
 }
@@ -1183,6 +1222,96 @@ mod tests {
         ] {
             let err = scan_content(yaml).expect_err(yaml);
             assert!(err.contains(why), "{yaml:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn scan_content_refuses_a_value_that_continues_onto_an_indented_line() {
+        // core reads `content: .` then `  x` as ". x".
+        for yaml in [
+            "content: .\n  x\n",
+            "content: docs\n  more\n",
+            "content: docs\n# c\n\tmore\n",
+            "content: docs\n\n  more\n",
+            "content: ~\n  x\n",
+            "content: null\n  x\n",
+        ] {
+            let err = scan_content(yaml).expect_err(yaml);
+            assert!(err.contains("next line"), "{yaml:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn scan_content_refuses_line_breaks_yaml_knows_and_lines_does_not() {
+        for yaml in [
+            "content: docs\rmore\n",
+            "version: 1\rcontent: docs\n",
+            "content: docs\r",
+            "content: docs\u{85}more\n",
+            "content: docs\u{2028}more\n",
+            "content: docs\u{2029}more\n",
+        ] {
+            let err = scan_content(yaml).expect_err(yaml);
+            assert!(err.contains("line break"), "{yaml:?}: {err}");
+        }
+        // \r\n is the one ordinary pair.
+        assert_eq!(
+            scan_content("content: docs\r\nversion: 1\r\n").unwrap(),
+            "docs"
+        );
+    }
+
+    #[test]
+    fn scan_content_refuses_a_document_indented_as_a_whole() {
+        for yaml in [
+            "  content: docs\n",
+            "---\n  content: docs\n",
+            "# c\n\n\tcontent: docs\n",
+        ] {
+            let err = scan_content(yaml).expect_err(yaml);
+            assert!(err.contains("indented"), "{yaml:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn scan_content_refuses_a_marker_with_more_than_a_comment_after_it() {
+        for yaml in [
+            "--- !!map\ncontent: docs\n",
+            "--- {content: docs}\n",
+            "--- |\n  content: docs\n",
+            "content: docs\n... x\n",
+        ] {
+            let err = scan_content(yaml).expect_err(yaml);
+            assert!(err.contains("after the marker"), "{yaml:?}: {err}");
+        }
+        assert_eq!(scan_content("--- # top\ncontent: docs\n").unwrap(), "docs");
+        assert_eq!(scan_content("---  \ncontent: docs\n").unwrap(), "docs");
+    }
+
+    /// The golden the Go test (internal/config) writes: every file there
+    /// is one core's config.Load either reads as the value given or Rust
+    /// refuses. Rust must accept exactly the cases marked accepted, with
+    /// exactly that value.
+    #[test]
+    fn scan_content_agrees_with_the_golden_core_is_tested_against() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            name: String,
+            yaml: String,
+            accept: bool,
+            #[serde(default)]
+            value: String,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../testdata/scan-content.json")).unwrap();
+        assert!(cases.len() > 40, "the golden is empty or missing");
+        for c in cases {
+            match (c.accept, scan_content(&c.yaml)) {
+                (true, Ok(v)) => assert_eq!(v, c.value, "{}", c.name),
+                (false, Err(_)) => {}
+                (true, Err(e)) => panic!("{}: refused an accepted form: {e}", c.name),
+                (false, Ok(v)) => panic!("{}: accepted a refused form as {v:?}", c.name),
+            }
         }
     }
 
