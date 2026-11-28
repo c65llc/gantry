@@ -6,11 +6,14 @@ web/core/dist/
 web/**/node_modules/
 # web/app: the Vite build's dev output and Playwright's
 web/app/dev-dist/
+web/app/dist-embed/
 web/app/test-results/
 web/app/playwright-report/
-# web/vscode: the bundle, the bundled integration tests, VS Code downloaded
+# web/vscode: the bundle, the record panel's page (copied from web/app),
+# the bundled integration tests, VS Code downloaded
 # to run them, their VS Code profiles and logs, and packaged extensions
 web/vscode/dist/
+web/vscode/dist-embed/
 web/vscode/dist-test/
 web/vscode/.vscode-test/
 web/vscode/test-results/

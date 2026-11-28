@@ -35,6 +35,7 @@ async function main(): Promise<void> {
       ["lens", fixtures.single],
       ["commands", fixtures.edits],
       ["evidence", fixtures.evidence],
+      ["panel", fixtures.panel],
     ] as const) {
       // GANTRY_SUITES=a,b runs only those suites, for a quick loop on one.
       const only = process.env["GANTRY_SUITES"]?.split(",");
@@ -44,7 +45,9 @@ async function main(): Promise<void> {
         version: VERSION,
         extensionDevelopmentPath: extension,
         extensionTestsPath: join(extension, "dist-test", "suite", "index.js"),
-        extensionTestsEnv: { GANTRY_SUITE: suite, GANTRY_WORKSPACE: workspace },
+        // GANTRY_PANEL_TEST turns on the record panel's test-only messages
+        // (panel.ts); it is set here and nowhere else.
+        extensionTestsEnv: { GANTRY_SUITE: suite, GANTRY_WORKSPACE: workspace, GANTRY_PANEL_TEST: "1" },
         launchArgs: [
           workspace,
           "--disable-extensions",

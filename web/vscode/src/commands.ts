@@ -27,6 +27,7 @@ import { Previews } from "./preview.ts";
 import type { Project, Projects } from "./projects.ts";
 import { toUri } from "./ui.ts";
 import type { Choice, Ui } from "./ui.ts";
+import { currentText, writeFiles } from "./write.ts";
 
 export const NEW_DEFECT_COMMAND = "gantry.newDefect";
 export const AMEND_COMMAND = "gantry.amendRuling";
@@ -50,17 +51,6 @@ export function describe(findings: readonly Finding[]): string {
 
 function message(err: unknown): string {
   return err instanceof Error && err.message ? err.message : String(err);
-}
-
-/** The text of the document or file at uri now, or undefined when there is neither. */
-async function currentText(uri: vscode.Uri): Promise<string | undefined> {
-  const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
-  if (doc) return doc.getText();
-  try {
-    return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
-  } catch {
-    return undefined;
-  }
 }
 
 function fileUri(project: Project, path: string): vscode.Uri {
@@ -444,46 +434,18 @@ export class Commands implements vscode.Disposable {
   }
 
   /**
-   * write applies the edit as one WorkspaceEdit, the full text of each
-   * changed file replaced and each new file created then filled (with LF
-   * line ends, as the CLI writes it), and saves
-   * exactly those documents. A file that changed since the edit read it
-   * stops the write, so a change made while the preview was open is never
-   * overwritten.
+   * write applies the edit through writeFiles (write.ts), which stops
+   * when a file changed since the edit read it, so a change made while
+   * the preview was open is never overwritten.
    */
   private async write(w: Worked): Promise<boolean> {
-    const edit = new vscode.WorkspaceEdit();
-    const uris: vscode.Uri[] = [];
-    for (const [path, text] of Object.entries(w.result.files)) {
-      const uri = fileUri(w.project, path);
-      const now = await currentText(uri);
-      const was = w.before.get(path);
-      if (now !== was) {
-        void this.ui.error(`${path} changed while the preview was open, so nothing was written. Run the command again.`);
-        return false;
-      }
-      if (was === undefined) {
-        // A new file is LF whatever files.eol says, as the CLI writes it.
-        edit.createFile(uri, { ignoreIfExists: false });
-        edit.set(uri, [vscode.TextEdit.setEndOfLine(vscode.EndOfLine.LF), vscode.TextEdit.insert(new vscode.Position(0, 0), text)]);
-      } else {
-        const doc = await vscode.workspace.openTextDocument(uri);
-        edit.replace(uri, new vscode.Range(new vscode.Position(0, 0), doc.lineAt(doc.lineCount - 1).range.end), text);
-      }
-      uris.push(uri);
-    }
-    if (!(await vscode.workspace.applyEdit(edit))) {
-      void this.ui.error("The editor refused the change, so nothing was written.");
+    try {
+      await writeFiles(w.project.root, w.result.files, w.before);
+      return true;
+    } catch (err) {
+      void this.ui.error(message(err));
       return false;
     }
-    for (const uri of uris) {
-      const doc = await vscode.workspace.openTextDocument(uri);
-      if (!(await doc.save())) {
-        void this.ui.error(`${vscode.workspace.asRelativePath(uri)} was changed but not saved.`);
-        return false;
-      }
-    }
-    return true;
   }
 }
 

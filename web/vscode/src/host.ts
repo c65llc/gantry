@@ -74,7 +74,7 @@ export class WorkspaceHost {
  * does not descend into SKIPPED_DIRS or follow a symbolic link to a
  * folder, which could loop.
  */
-async function walk(dir: vscode.Uri, prefix: string, out: Set<string>): Promise<void> {
+export async function walk(dir: vscode.Uri, prefix: string, out: Set<string>): Promise<void> {
   const entries = await vscode.workspace.fs.readDirectory(dir);
   await Promise.all(
     entries.map(async ([name, type]) => {

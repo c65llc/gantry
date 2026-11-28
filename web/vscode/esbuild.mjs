@@ -3,12 +3,15 @@
 
 // Bundles the extension into dist/: extension.js (the entry point VS Code
 // loads), worker.js (the core's worker thread), and gantry.wasm with Go's
-// wasm_exec.js, copied from web/core/dist where `make wasm` puts them.
+// wasm_exec.js, copied from web/core/dist where `make wasm` puts them;
+// and dist-embed/, the record panel's page, which is web/app's embed build
+// (vite.config.embed.ts), run here with web/app's own Vite and copied in.
 // With --tests it also bundles the integration tests into dist-test/.
 
-import { copyFileSync, existsSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import process from "node:process";
-import { fileURLToPath, URL } from "node:url";
+import { fileURLToPath, pathToFileURL, URL } from "node:url";
 
 import { build } from "esbuild";
 
@@ -42,6 +45,13 @@ for (const name of ["gantry.wasm", "wasm_exec.js"]) {
   if (!existsSync(coreDist + name)) throw new Error(`web/core/dist/${name} is missing: run make wasm first`);
   copyFileSync(coreDist + name, here(`dist/${name}`));
 }
+
+// web/app's Vite, resolved from web/app, so the extension takes no
+// dependency of its own on it.
+const vite = await import(pathToFileURL(createRequire(here("../app/package.json")).resolve("vite")).href);
+await vite.build({ configFile: here("../app/vite.config.embed.ts"), root: here("../app"), logLevel: "warn" });
+rmSync(here("dist-embed"), { recursive: true, force: true });
+cpSync(here("../app/dist-embed"), here("dist-embed"), { recursive: true });
 
 if (process.argv.includes("--tests")) {
   rmSync(here("dist-test"), { recursive: true, force: true });

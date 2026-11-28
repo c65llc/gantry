@@ -58,6 +58,25 @@ A message that quotes a record, the CLI or an error shows that text as
 text: a Markdown link in it is not made live. Each message is also written
 whole to the Gantry output channel, and an error offers **Show output**.
 
+## Opening a record
+
+**Open in Gantry**, in a reference's hover card and on a test's lens, shows
+a ruling or a pass in a panel of its own, titled with its ID: the web app's
+own Ruling and Pass views, with the lint summary in the header. The panel
+reads the project as the editor holds it, unsaved buffers included, and
+asks the same core the rest of the extension uses, so it never disagrees
+with the Problems panel. An amendment, a defect or a pass filed in it is
+written as the commands write: a WorkspaceEdit, then a save. A buffer you
+have typed in since the panel read it is never written over: the panel
+reads the project again instead (it says "Reloaded: changed on disk"), and
+it checks again whenever the project changes. A link to another ruling or
+pass opens that record in a panel of its own; any other record opens its
+file.
+
+The panel runs nothing but its own bundle: no network, no inline script
+but the line that names the record, no WebAssembly (core runs in the
+extension), and evidence images come to it as bytes, not as file URLs.
+
 ## Adding evidence
 
 **Add Evidence**, on an image's context menu in the explorer or from the
@@ -85,10 +104,14 @@ The extension lives in the `web/` pnpm workspace and needs Node 24.
 
 ```bash
 make wasm web-install            # gantry.wasm, and the workspace's packages
-cd web/vscode && pnpm build      # bundle into dist/
+cd web/vscode && pnpm build      # bundle into dist/, and the panel's page into dist-embed/
 pnpm test                        # the unit tests (Vitest)
 make vscode-test                 # the integration tests, in VS Code 1.105.0
 ```
+
+`pnpm build` also builds the record panel's page: web/app's embed build
+(`web/app/vite.config.embed.ts`, run with web/app's own Vite), copied from
+`web/app/dist-embed/` into `dist-embed/`, which the `.vsix` carries.
 
 `GANTRY_SUITES=commands,evidence pnpm run test:integration` runs only the
 suites named.

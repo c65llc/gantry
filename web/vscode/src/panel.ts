@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Gantry: Open Record (gantry.open) shows a ruling or a pass in a webview
+// panel: web/app's own Ruling and Pass views, built for the webview as
+// dist-embed/ (web/app/src/embed.tsx). The page runs no core: every read,
+// write and core call is a message (web/app/src/host/vscode-messages.ts),
+// checked here before anything acts on it, and answered from the
+// project's WorkspaceHost (unsaved buffers laid over the disk), its core,
+// and writeFiles, the same WorkspaceEdit path the commands write through.
+// When the project changes the page is told to check it again, as the
+// PWA does on focus. Any other record (a defect, a frame) opens its file.
+
+import { randomBytes } from "node:crypto";
+
+import * as vscode from "vscode";
+
+import { checkToExtension } from "../../app/src/host/vscode-messages.ts";
+import type { EmbedConfig, EmbedView, FromExtension, ReadAllResult, Request, ToExtension } from "../../app/src/host/vscode-messages.ts";
+
+import { walk } from "./host.ts";
+import type { Project, Projects } from "./projects.ts";
+import { OPEN_COMMAND } from "./refs.ts";
+import { currentText, writeFiles } from "./write.ts";
+
+export const PANEL_VIEW_TYPE = "gantry.record";
+/** Set by the integration tests' runner only: turns on the panel's test-only messages. */
+export const PANEL_TEST_ENV = "GANTRY_PANEL_TEST";
+/** How long after the last change to a project its panels are told to check it again. */
+const RELOAD_DELAY_MS = 300;
+/** The largest evidence blob a panel is sent. */
+export const MAX_BLOB_BYTES = 64 * 1024 * 1024;
+
+const decoder = new TextDecoder();
+
+/** The page's parts, as webview URIs, and what it shows. */
+export interface PageParts {
+  cspSource: string;
+  nonce: string;
+  script: string;
+  style: string;
+  config: EmbedConfig;
+}
+
+/** csp is the panel page's Content-Security-Policy: nothing but the bundle, its styles and fonts, and blob: images. */
+export function csp(cspSource: string, nonce: string): string {
+  return [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}' ${cspSource}`,
+    `style-src ${cspSource}`,
+    `img-src ${cspSource} blob:`,
+    `font-src ${cspSource}`,
+  ].join("; ");
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/**
+ * pageHtml is the panel's page. The record it shows rides in a nonce'd
+ * script as JSON with every "<" escaped, so no ID can close the script.
+ */
+export function pageHtml(p: PageParts): string {
+  const config = JSON.stringify(p.config).replace(/</g, "\\u003c");
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8" />',
+    `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(csp(p.cspSource, p.nonce))}" />`,
+    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+    `<link rel="stylesheet" href="${escapeHtml(p.style)}" />`,
+    `<title>${escapeHtml(p.config.id)}</title>`,
+    "</head>",
+    "<body>",
+    '<div id="app"></div>',
+    `<script nonce="${p.nonce}">window.__GANTRY_EMBED__ = ${config};</script>`,
+    `<script type="module" nonce="${p.nonce}" src="${escapeHtml(p.script)}"></script>`,
+    "</body>",
+    "</html>",
+  ].join("\n");
+}
+
+/** What a panel reports under the integration tests. */
+export interface PanelReport {
+  view: EmbedView;
+  id: string;
+  heading: string;
+  images: number;
+  styled: boolean;
+}
+
+/** stampOf is the stamp of the file at uri: an unsaved buffer's version and size, else the file's mtime and size, or null. */
+async function stampOf(uri: vscode.Uri): Promise<{ mtime: number; size: number } | null> {
+  const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+  if (doc?.isDirty) {
+    // A buffer has no mtime; its version, negated so it is never a time, moves with every keystroke.
+    return { mtime: -doc.version, size: new TextEncoder().encode(doc.getText()).length };
+  }
+  try {
+    const s = await vscode.workspace.fs.stat(uri);
+    return { mtime: s.mtime, size: s.size };
+  } catch (err) {
+    if (err instanceof vscode.FileSystemError && err.code === "FileNotFound") return null;
+    throw err;
+  }
+}
+
+async function bytesOf(uri: vscode.Uri): Promise<Uint8Array | null> {
+  try {
+    return await vscode.workspace.fs.readFile(uri);
+  } catch (err) {
+    if (err instanceof vscode.FileSystemError && err.code === "FileNotFound") return null;
+    throw err;
+  }
+}
+
+/** One panel: a record of one project, and the page's messages. */
+class Panel {
+  readonly panel: vscode.WebviewPanel;
+  private readonly owner: Panels;
+  readonly project: Project;
+  readonly view: EmbedView;
+  readonly id: string;
+  private reloadTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly subscriptions: vscode.Disposable[] = [];
+  private applied: ((outcome: string) => void)[] = [];
+
+  constructor(owner: Panels, project: Project, view: EmbedView, id: string, panel: vscode.WebviewPanel) {
+    this.owner = owner;
+    this.project = project;
+    this.view = view;
+    this.id = id;
+    this.panel = panel;
+    this.subscriptions.push(
+      panel.webview.onDidReceiveMessage((msg: unknown) => void this.receive(msg)),
+      owner.projects.onDidInvalidate((p) => {
+        if (p === project) this.reloadSoon();
+      }),
+    );
+  }
+
+  private post(msg: FromExtension): void {
+    void this.panel.webview.postMessage(msg);
+  }
+
+  private reloadSoon(): void {
+    clearTimeout(this.reloadTimer);
+    this.reloadTimer = setTimeout(() => this.post({ type: "reload" }), RELOAD_DELAY_MS);
+  }
+
+  /** testApply has the page apply ops through the app's state, and resolves with the outcome. */
+  testApply(ops: Record<string, unknown>[]): Promise<string> {
+    return new Promise((resolve) => {
+      this.applied.push(resolve);
+      this.post({ type: "test-apply", ops });
+    });
+  }
+
+  private async receive(raw: unknown): Promise<void> {
+    const checked = checkToExtension(raw);
+    if (!checked.ok) {
+      this.owner.log(`Gantry's panel for ${this.id} refused a message: ${checked.error}`);
+      // A request that carried an id is answered, so the page does not wait on it.
+      const id = (raw as { id?: unknown } | null)?.id;
+      if (typeof id === "number" && Number.isSafeInteger(id)) {
+        this.post({ type: "reply", id, ok: false, error: `Refused: ${checked.error}.`, name: "PanelError" });
+      }
+      return;
+    }
+    const msg: ToExtension = checked.value;
+    switch (msg.type) {
+      case "open":
+        await this.owner.show(this.project, msg.ref.kind, msg.ref.id);
+        return;
+      case "rendered":
+        if (this.owner.testing) this.owner.report({ view: this.view, id: this.id, heading: msg.heading, images: msg.images, styled: msg.styled });
+        return;
+      case "applied":
+        if (this.owner.testing) this.applied.shift()?.(msg.outcome);
+        return;
+      default:
+        await this.answer(msg);
+    }
+  }
+
+  private async answer(req: Request): Promise<void> {
+    try {
+      this.post({ type: "reply", id: req.id, ok: true, value: await this.run(req) });
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error(String(err));
+      this.post({ type: "reply", id: req.id, ok: false, error: e.message || String(err), name: e.name });
+    }
+  }
+
+  private uri(path: string): vscode.Uri {
+    return vscode.Uri.joinPath(this.project.root, ...path.split("/"));
+  }
+
+  private async run(req: Request): Promise<unknown> {
+    switch (req.type) {
+      case "readAll": {
+        const sel = await this.project.host.readAll();
+        const out: ReadAllResult = { files: sel.files, content: sel.content, heads: [...sel.heads] };
+        return out;
+      }
+      case "read":
+        return (await currentText(this.uri(req.path))) ?? null;
+      case "readHead": {
+        const bytes = await bytesOf(this.uri(req.path));
+        return bytes === null ? null : decoder.decode(bytes.subarray(0, req.n));
+      }
+      case "readBlob": {
+        const stamp = await stampOf(this.uri(req.path));
+        if (stamp === null) return null;
+        if (stamp.size > MAX_BLOB_BYTES) throw new Error(`${req.path} is over ${MAX_BLOB_BYTES} bytes, more than the panel shows.`);
+        const bytes = await bytesOf(this.uri(req.path));
+        // A copy of its own, so only these bytes cross to the page.
+        return bytes === null ? null : new Uint8Array(bytes);
+      }
+      case "stat":
+        return stampOf(this.uri(req.path));
+      case "listDir": {
+        const out = new Set<string>();
+        try {
+          await walk(this.uri(req.dir), `${req.dir}/`, out);
+        } catch (err) {
+          if (err instanceof vscode.FileSystemError && err.code === "FileNotFound") return [];
+          throw err;
+        }
+        return [...out].sort();
+      }
+      case "write": {
+        const before = new Map(Object.entries(req.base).map(([p, t]) => [p, t ?? undefined]));
+        await writeFiles(this.project.root, req.changes, before, (path) => `${path} changed in the editor since the panel read it, so nothing was written.`);
+        const now: Record<string, string> = {};
+        for (const path of Object.keys(req.changes)) now[path] = (await currentText(this.uri(path))) ?? "";
+        return now;
+      }
+      case "core": {
+        const fn = this.project.core[req.fn] as (...args: unknown[]) => Promise<unknown>;
+        return fn.apply(this.project.core, req.args);
+      }
+    }
+  }
+
+  dispose(): void {
+    clearTimeout(this.reloadTimer);
+    for (const d of this.subscriptions) d.dispose();
+    for (const resolve of this.applied) resolve("disposed");
+    this.applied = [];
+  }
+}
+
+/** The record panels, and the command that opens them. */
+export class Panels implements vscode.Disposable {
+  readonly projects: Projects;
+  private readonly embed: vscode.Uri;
+  readonly log: (message: string) => void;
+  /** Whether the page's test-only messages are on: under the integration tests alone. */
+  readonly testing: boolean;
+  private readonly open = new Map<string, Panel>();
+  private readonly reported = new vscode.EventEmitter<PanelReport>();
+  /** Fires, under the integration tests, each time a panel's view reports what it rendered. */
+  readonly onDidReport = this.reported.event;
+  private readonly registration: vscode.Disposable;
+
+  constructor(projects: Projects, extensionUri: vscode.Uri, log: (message: string) => void, testing = process.env[PANEL_TEST_ENV] === "1") {
+    this.projects = projects;
+    this.embed = vscode.Uri.joinPath(extensionUri, "dist-embed");
+    this.log = log;
+    this.testing = testing;
+    this.registration = vscode.Disposable.from(
+      this.reported,
+      vscode.commands.registerCommand(OPEN_COMMAND, (arg: unknown) => this.openRecord(arg)),
+      projects.onDidChange(() => {
+        // A project that is gone takes its panels with it.
+        const live = new Set(projects.all());
+        for (const p of [...this.open.values()]) if (!live.has(p.project)) p.panel.dispose();
+      }),
+    );
+  }
+
+  report(r: PanelReport): void {
+    this.reported.fire(r);
+  }
+
+  /**
+   * openRecord opens the record whose file a command link names: a ruling
+   * or a pass in a panel, any other record's file in an editor. The
+   * argument is checked: a string that is a file in a project, or nothing
+   * happens.
+   */
+  async openRecord(arg: unknown): Promise<void> {
+    if (typeof arg !== "string") return;
+    const uri = vscode.Uri.parse(arg);
+    const project = this.projects.projectFor(uri);
+    if (!project) return;
+    const rel = this.projects.relativePath(project, uri);
+    const model = await this.projects.model(project).catch(() => undefined);
+    const ruling = model?.rulings.find((r) => r.file === rel);
+    if (ruling) return void (await this.show(project, "ruling", ruling.id));
+    const pass = model?.passes.find((p) => p.file === rel);
+    if (pass) return void (await this.show(project, "pass", pass.id));
+    await vscode.window.showTextDocument(uri);
+  }
+
+  /** find is the open panel of a record, if any. */
+  find(view: EmbedView, id: string, project?: Project): vscode.WebviewPanel | undefined {
+    for (const p of this.open.values()) {
+      if (p.view === view && p.id === id && (!project || p.project === project)) return p.panel;
+    }
+    return undefined;
+  }
+
+  /** testApply has the open panel of a record apply ops, under the integration tests alone. */
+  testApply(view: EmbedView, id: string, ops: Record<string, unknown>[]): Promise<string> {
+    const p = [...this.open.values()].find((x) => x.view === view && x.id === id);
+    if (!this.testing || !p) return Promise.reject(new Error(`no panel of ${view} ${id} to apply to`));
+    return p.testApply(ops);
+  }
+
+  /** show reveals the panel of view id in project, opening one if there is none; an ID the model lacks is refused. */
+  async show(project: Project, view: EmbedView, id: string): Promise<void> {
+    const key = `${project.root.toString()}|${view}|${id}`;
+    const have = this.open.get(key);
+    if (have) {
+      have.panel.reveal();
+      return;
+    }
+    const model = await this.projects.model(project).catch(() => undefined);
+    const known = view === "ruling" ? model?.rulings.some((r) => r.id === id) : model?.passes.some((p) => p.id === id);
+    if (!known) {
+      this.log(`Gantry's panel asked to open ${view} ${id}, which the project does not have.`);
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(PANEL_VIEW_TYPE, id, vscode.ViewColumn.Active, {
+      enableScripts: true,
+      // The page reads no file by URI: blobs come as messages.
+      localResourceRoots: [this.embed],
+    });
+    const entry = new Panel(this, project, view, id, panel);
+    this.open.set(key, entry);
+    panel.onDidDispose(() => {
+      entry.dispose();
+      if (this.open.get(key) === entry) this.open.delete(key);
+    });
+    const name = project.root.path.split("/").filter((s) => s !== "").pop() ?? "";
+    panel.webview.html = pageHtml({
+      cspSource: panel.webview.cspSource,
+      nonce: randomBytes(16).toString("base64"),
+      script: panel.webview.asWebviewUri(vscode.Uri.joinPath(this.embed, "embed.js")).toString(),
+      style: panel.webview.asWebviewUri(vscode.Uri.joinPath(this.embed, "embed.css")).toString(),
+      config: { view, id, name, ...(this.testing ? { test: true } : {}) },
+    });
+  }
+
+  dispose(): void {
+    for (const p of [...this.open.values()]) p.panel.dispose();
+    this.open.clear();
+    this.registration.dispose();
+  }
+}

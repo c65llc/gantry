@@ -25,7 +25,7 @@ import type { Project, Projects } from "./projects.ts";
 /** The kinds of record a reference can open here. */
 type Kind = "ruling" | "defect" | "pass" | "evidence";
 
-/** Opens a record in Gantry's webview. A stub until the webview exists: it opens the record's file. */
+/** Opens a record in Gantry's webview (panel.ts registers it): a ruling or a pass in a panel, any other record's file. */
 export const OPEN_COMMAND = "gantry.open";
 /** Opens a record's file. */
 export const OPEN_FILE_COMMAND = "gantry.openFile";
@@ -433,7 +433,8 @@ function triggers(projects: Projects, models: Map<Project, Model>): string[] {
 /**
  * registerRefs registers the three providers, and registers completion
  * again whenever a project's defect prefix gives it a new trigger
- * character. It also registers the two commands the hover card links.
+ * character. It also registers gantry.openFile, one of the two commands
+ * the hover card links; panel.ts registers the other, gantry.open.
  */
 export function registerRefs(projects: Projects): vscode.Disposable {
   const providers = new RefProviders(projects);
@@ -441,7 +442,6 @@ export function registerRefs(projects: Projects): vscode.Disposable {
     vscode.languages.registerHoverProvider(SELECTOR, providers),
     vscode.languages.registerDefinitionProvider(SELECTOR, providers),
     vscode.workspace.onDidCloseTextDocument((doc) => providers.drop(doc)),
-    vscode.commands.registerCommand(OPEN_COMMAND, (arg: unknown) => openRecord(projects, arg)),
     vscode.commands.registerCommand(OPEN_FILE_COMMAND, (arg: unknown) => openRecord(projects, arg)),
   ];
 

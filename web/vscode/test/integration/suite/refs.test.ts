@@ -189,12 +189,13 @@ describe("refs in a buffer that changes, an untitled buffer, and the open comman
     assert.match(plain(card.value), /Mobile tab bar/);
   });
 
-  it("gantry.open opens a record's file, and ignores a bad argument or a path outside the project", async () => {
+  // gantry.open shows a ruling in a panel: the panel suite tests it.
+  it("gantry.openFile opens a record's file, and ignores a bad argument or a path outside the project", async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-    await vscode.commands.executeCommand("gantry.open", 42);
-    await vscode.commands.executeCommand("gantry.open", vscode.Uri.file("/etc/hosts").toString());
+    await vscode.commands.executeCommand("gantry.openFile", 42);
+    await vscode.commands.executeCommand("gantry.openFile", vscode.Uri.file("/etc/hosts").toString());
     assert.equal(vscode.window.activeTextEditor === undefined, true);
-    await vscode.commands.executeCommand("gantry.open", ruling.toString());
+    await vscode.commands.executeCommand("gantry.openFile", ruling.toString());
     const active = (): string | undefined => vscode.window.activeTextEditor?.document.uri.toString();
     assert.equal(active(), ruling.toString());
   });

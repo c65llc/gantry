@@ -28,7 +28,8 @@ The app chooses by feature detection, never by user agent.
 ## Layout
 
 - `src/host/`: `Host`, the only way to files. `fsaccess.ts`, `readonly.ts`
-  and `memory.ts` are the hosts. `host.ts` has the interface and the shared
+  and `memory.ts` are the hosts; `vscode.ts` is VS Code's, over the
+  messages in `vscode-messages.ts`. `host.ts` has the interface and the shared
   read: list, `core.scope`, read the evidence manifest, scope again, then
   read `read` in full and `heads` to 1024 bytes
   ([`docs/reference/core.md`](../../docs/reference/core.md)). `.git` and
@@ -41,6 +42,11 @@ The app chooses by feature detection, never by user agent.
   each to a view in `src/views/`.
 - `src/model/`: what the views compute from the core's model, kept out of
   the components so it is unit-tested.
+- `src/embed.tsx`: the Ruling or Pass view of one record for VS Code's
+  webview, built on its own by `pnpm build:embed` (`vite.config.embed.ts`)
+  into `dist-embed/`, which web/vscode's build runs and copies. Core is the
+  extension's, over postMessage (`src/embed/core.ts` stands in for
+  `src/core.ts`), so no wasm ships in it; the PWA's bundle is untouched.
 - `src/tokens.css`: the design tokens (light and dark). `src/app.css` and
   the views' CSS use only them.
 

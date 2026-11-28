@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "icons": "node scripts/generate-icons.ts"
+    "icons": "node scripts/generate-icons.ts",
+    "build:embed": "vite build -c vite.config.embed.ts"
   },
   "dependencies": {
     "@c65llc/gantry-core": "workspace:*",

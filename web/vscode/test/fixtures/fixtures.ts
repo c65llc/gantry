@@ -8,6 +8,8 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { blobPath, png, sha256 } from "../../../app/e2e/fixtures/png.ts";
+
 /** The ruling the tests edit, and the line (0-based) of the cell they blank. */
 export const RULING = "docs/design/rulings/mobile-tab-bar.md";
 export const IOS_CELL_LINE = 9;
@@ -71,10 +73,18 @@ export interface Fixtures {
   edits: string;
   /** A copy of examples/reference-slice, plus an image to add as evidence, SHOT. */
   evidence: string;
+  /**
+   * A copy of examples/reference-slice whose ruling the panel suite
+   * amends, with one frame of it in pass 037: PANEL_FRAME, a real PNG.
+   */
+  panel: string;
 }
 
 /** The image the evidence workspace holds, project-relative. */
 export const SHOT = "shots/tab-bar.png";
+
+/** The frame the panel workspace adds to pass 037, of mobile-tab-bar on ios. */
+export const PANEL_FRAME = "f-bar";
 
 /** The Go-generated golden of a new defect, which the app's form and the extension's command must both write. */
 export interface NewDefectGolden {
@@ -130,5 +140,17 @@ export function buildFixtures(examples: string, out: string): Fixtures {
   // A PNG's signature is enough: the tests stand in for the CLI that would read it.
   writeFileSync(join(evidence, SHOT), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
-  return { single, multiroot, refs, edits, evidence };
+  const panel = join(out, "panel");
+  cpSync(join(examples, "reference-slice"), panel, { recursive: true });
+  const image = png(4, 3);
+  const oid = sha256(image);
+  writeFileSync(
+    join(panel, "docs/design/evidence/manifest.yaml"),
+    `frames:\n  - id: ${PANEL_FRAME}\n    sha256: "${oid}"\n    bytes: ${image.length}\n    mime: image/png\n` +
+      `    platform: ios\n    device: iPhone SE\n    appearance: light\n    pass: "037"\n    width: 4\n    height: 3\n`,
+  );
+  mkdirSync(join(panel, blobPath(oid), ".."), { recursive: true });
+  writeFileSync(join(panel, blobPath(oid)), image);
+
+  return { single, multiroot, refs, edits, evidence, panel };
 }
