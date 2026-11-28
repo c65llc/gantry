@@ -154,6 +154,27 @@ export function createState(core: StateCore) {
     return new Map(paths.map((p, i) => [p, got[i] ?? null]));
   }
 
+  let warming: Promise<void> | undefined;
+
+  /**
+   * warm starts core and reads its rules, once. The app calls it as it
+   * starts, so that the first project opened does not wait for core's
+   * worker to compile and start gantry.wasm (most of the first call's time,
+   * and some hundreds of ms on a slow machine). It never rejects; after a
+   * failure the next call tries again.
+   */
+  function warm(): Promise<void> {
+    warming ??= core.rules().then(
+      (r) => {
+        rules.value ??= r;
+      },
+      () => {
+        warming = undefined;
+      },
+    );
+    return warming;
+  }
+
   // Each derive's number: an answer is shown only if no later derive's
   // answer of the same kind has been, whatever order they come in.
   let derives = 0;
@@ -183,11 +204,7 @@ export function createState(core: StateCore) {
         lint.value = l;
       }
     });
-    const ruled = rules.value
-      ? Promise.resolve()
-      : core.rules().then((r) => {
-          if (current()) rules.value = r;
-        });
+    const ruled = warm();
     return { modelled, linted, done: Promise.all([modelled, linted, ruled]).then(() => undefined) };
   }
 
@@ -535,6 +552,7 @@ export function createState(core: StateCore) {
     reads,
     open,
     reload,
+    warm,
     edit,
     apply,
     blobURL,

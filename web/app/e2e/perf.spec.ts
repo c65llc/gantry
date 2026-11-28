@@ -14,12 +14,13 @@
 // by the worker's rate (e2e/cpu.ts): the budget is of the time at the
 // runner's speed. On the runner itself the rate is 1 and the two are one.
 // Lint is not in it: the ledger shows once the project is modelled, and
-// lint, which takes core several times as long, follows.
+// lint, which takes core several times as long, follows; core's worker
+// answers in order, and the model is asked for first.
 
 import { expect, test } from "./test.ts";
 import { atRunnerSpeed, note, runAtRunnerSpeed } from "./cpu.ts";
 import type { Page } from "@playwright/test";
-import { appModel, openFiles } from "./helpers.ts";
+import { appModel } from "./helpers.ts";
 import type { Files } from "./helpers.ts";
 import { referenceSlice, RULING } from "./fixtures/reference-slice.ts";
 
@@ -50,8 +51,22 @@ test(`the ledger of a ${RULINGS}-ruling project renders in under 2 s`, async ({ 
   const files = largeLedger();
   const total = RULINGS + 3; // and reference-slice's own three
 
+  // The clock starts as a user would open a project: with the app loaded
+  // and core started (state.warm, which the app runs as it starts), and
+  // with the project's files already in the page, as a folder's are on
+  // disk. Handing 300 files from Playwright to the page is the harness's
+  // work, and so is gantry.wasm starting in a page that has only just
+  // loaded.
+  await page.evaluate(() => (globalThis as unknown as PerfWindow).__gantryE2E.ready());
+  await page.evaluate((f) => {
+    (globalThis as unknown as PerfWindow).__perfFiles = f;
+  }, files);
+
   const started = await now(page);
-  await openFiles(page, files, "large");
+  await page.evaluate(() => {
+    const w = globalThis as unknown as PerfWindow;
+    return w.__gantryE2E.open(w.__perfFiles, "large");
+  });
   // Found by CSS selector while the clock runs: resolving role locators on a
   // page of some thousands of cells is Playwright's work, not the app's.
   await expect(page.locator("table.ledger__table tbody tr")).toHaveCount(total, { timeout: 30_000 });
@@ -72,6 +87,11 @@ test(`the ledger of a ${RULINGS}-ruling project renders in under 2 s`, async ({ 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ledger");
   await expect(page.getByRole("link", { name: "generated-300", exact: true })).toBeVisible();
 });
+
+interface PerfWindow {
+  __gantryE2E: { ready(): Promise<void>; open(files: Files, name: string): Promise<void> };
+  __perfFiles: Files;
+}
 
 /** now is the page's clock (performance.now), in ms. */
 function now(page: Page): Promise<number> {

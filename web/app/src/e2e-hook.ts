@@ -23,6 +23,8 @@ export interface E2EHook {
   put(path: string, text: string): Promise<void>;
   failWrites(reasons: string[]): Promise<void>;
   model(): Model | null;
+  /** Resolves once core has started (state.warm), as it does soon after the app loads. */
+  ready(): Promise<void>;
   apply(ops: EditOp[]): Promise<EditOutcome>;
 }
 
@@ -47,6 +49,7 @@ export function install(): void {
       return Promise.resolve();
     },
     model: () => app.model.value,
+    ready: () => app.warm(),
     apply: (ops) => app.apply(ops),
   };
   (globalThis as unknown as { __gantryE2E: E2EHook }).__gantryE2E = hook;
