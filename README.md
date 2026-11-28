@@ -28,9 +28,8 @@ Everything is files in git. There is no server.
 
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
-> Evidence (screenshots, the content-addressed store) and the editing surfaces
-> arrive in later releases: their rules are listed by `gantry rules` and
-> reported as skipped until then.
+> Evidence (screenshots in Git LFS) is built; the editing surfaces arrive in
+> later releases.
 
 ## Install
 
@@ -79,6 +78,33 @@ a clean result that read nothing is a failure, so it is never silent. The
 
 Two projects to start from are in [`examples/`](examples/): `minimal` and
 `reference-slice`.
+
+## Evidence
+
+Screenshots live in the repository, in Git LFS, and every surface reads them
+from the local checkout: no server, no bucket, no credentials. A frame is a
+manifest entry (`docs/design/evidence/manifest.yaml`) plus a blob at
+`docs/design/evidence/blobs/<sha256[0:2]>/<sha256>.<ext>`.
+
+```bash
+gantry doctor                                   # git-lfs installed, and its filter (git lfs install)
+gantry evidence add shot.png --platform ios --device "iPhone 17 Pro" \
+    --appearance dark --pass 037 --label 037-ios-01-places
+git add docs/design                             # Git LFS stores the blobs
+gantry lint                                     # reads at most 1024 bytes per blob
+gantry evidence ls                              # each frame: pulled, pointer or missing
+gantry evidence pull --pass 037                 # git lfs pull for the pointer frames
+gantry evidence verify                          # re-hash every pulled file
+```
+
+A frame is in exactly one state. `pulled` is the real file. `pointer` is an
+LFS pointer that has not been pulled: lint compares its oid and size with the
+manifest and reports the frame by name as `evidence-not-pulled`, so a CI job
+needs no LFS checkout and never reads a pointer as clean. `missing` is
+`evidence-blob-missing`. Lint never hashes a whole file; `gantry evidence
+verify` does, and `gantry evidence pull` prints `nothing to pull` when every
+blob is already there. `evidence add` refuses a symlink that points outside
+the directory it sits in.
 
 ## In CI
 

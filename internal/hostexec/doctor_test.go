@@ -36,9 +36,9 @@ func TestDoctorAllOK(t *testing.T) {
 	write(t, dir, "gantry.yaml", "version: 1\n")
 	write(t, dir, ".gitattributes", "* text=auto eol=lf\n")
 	cs := doctor(dir, fakeGit(map[string]string{
-		"--version": "git version 2.50.0\n", "rev-parse": dir + "\n", "lfs": "git-lfs/3.6.0\n",
+		"--version": "git version 2.50.0\n", "rev-parse": dir + "\n", "lfs": "git-lfs/3.6.0\n", "config": "git-lfs filter-process\n",
 	}))
-	assert.Equal(t, []string{"git", "work tree", "gantry.yaml", ".gitattributes", "git-lfs"}, names(cs))
+	assert.Equal(t, []string{"git", "work tree", "gantry.yaml", ".gitattributes", "git-lfs", "lfs filter"}, names(cs))
 	for _, c := range cs {
 		assert.True(t, c.OK, "%s: %s", c.Name, c.Detail)
 	}
@@ -47,9 +47,9 @@ func TestDoctorAllOK(t *testing.T) {
 
 func TestDoctorNotAWorkTree(t *testing.T) {
 	cs := doctor(t.TempDir(), fakeGit(map[string]string{"--version": "git version 2\n"}))
-	require.Len(t, cs, 5)
+	require.Len(t, cs, 6)
 	assert.True(t, cs[0].OK)
-	for _, c := range cs[1:4] {
+	for _, c := range append(cs[1:4:4], cs[5]) {
 		assert.False(t, c.OK, c.Name)
 		assert.Equal(t, "not a git work tree", c.Detail, c.Name)
 	}
@@ -90,7 +90,7 @@ func TestDoctorFilesAbsentOrWrong(t *testing.T) {
 func TestDoctorReal(t *testing.T) {
 	dir := repo(t)
 	cs := Doctor(dir)
-	require.Len(t, cs, 5)
+	require.Len(t, cs, 6)
 	assert.True(t, cs[0].OK)
 	assert.True(t, cs[1].OK)
 	assert.False(t, cs[2].OK)
@@ -174,4 +174,34 @@ func TestDoctorNoProjectUnderRoot(t *testing.T) {
 	assert.False(t, cs[2].OK)
 	assert.Equal(t, "gantry.yaml not found", cs[2].Detail)
 	assert.False(t, cs[3].OK)
+}
+
+func TestDoctorLFSFilter(t *testing.T) {
+	dir := resolved(t)
+	base := map[string]string{"--version": "v", "rev-parse": dir, "lfs": "x"}
+	filter := func(answers map[string]string) DoctorCheck {
+		cs := doctor(dir, fakeGit(answers))
+		require.Len(t, cs, 6)
+		return cs[5]
+	}
+
+	set := map[string]string{"config": "git-lfs filter-process\n"}
+	for k, v := range base {
+		set[k] = v
+	}
+	c := filter(set)
+	assert.Equal(t, "lfs filter", c.Name)
+	assert.True(t, c.OK, c.Detail)
+	assert.Equal(t, "git-lfs filter-process", c.Detail)
+
+	// git config --get exits 1 with no output when the key is unset; an empty
+	// value is unset too.
+	assert.False(t, filter(base).OK)
+	empty := map[string]string{"config": "\n"}
+	for k, v := range base {
+		empty[k] = v
+	}
+	c = filter(empty)
+	assert.False(t, c.OK)
+	assert.Equal(t, "run git lfs install", c.Detail)
 }

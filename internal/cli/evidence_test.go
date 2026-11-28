@@ -29,7 +29,7 @@ import (
 	"github.com/c65llc/gantry/internal/records"
 )
 
-const evidenceConfig = "version: 1\nplatforms:\n  ios: {}\n  web: {}\nappearances: [light, dark]\napps: [dopo]\nevidence:\n  store: { backend: lfs }\n"
+const evidenceConfig = "version: 1\nplatforms:\n  ios: {}\n  web: {}\nappearances: [light, dark]\napps: [tasks]\nevidence:\n  store: { backend: lfs }\n"
 
 const manifestPath = "docs/design/evidence/manifest.yaml"
 
@@ -65,7 +65,7 @@ func TestAddRecordsAFrame(t *testing.T) {
 	fsys := evidenceFS(t)
 	data := tinyPNG(t)
 	code, out, errs := add(fsys, atHead(sha1, true), []addInput{{"shots/Home Screen.png", data}}, nil,
-		addOpts{platform: "ios", appearance: "dark", pass: "001", device: "iPhone 17", app: "dopo", note: "a note"})
+		addOpts{platform: "ios", appearance: "dark", pass: "001", device: "iPhone 17", app: "tasks", note: "a note"})
 	require.Equal(t, ExitOK, code, errs)
 
 	sha, n, err := evidence.Hash(bytes.NewReader(data))
@@ -83,7 +83,7 @@ func TestAddRecordsAFrame(t *testing.T) {
 	f := m.Frames[0]
 	assert.Equal(t, records.Frame{
 		ID: id, SHA256: sha, Bytes: int64(len(data)), MIME: "image/png", Width: 2, Height: 3,
-		Platform: "ios", Device: "iPhone 17", Appearance: "dark", App: "dopo", Pass: "001",
+		Platform: "ios", Device: "iPhone 17", Appearance: "dark", App: "tasks", Pass: "001",
 		Commit: sha1, Dirty: true, Note: "a note",
 	}, f)
 	assert.Equal(t, data, fsys[evidence.BlobPath("docs/design", f)])
