@@ -14,7 +14,9 @@ import { Marked } from "marked";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Model } from "@c65llc/gantry-core";
 
+import { inTauri } from "../host/tauri-messages.ts";
 import { refHref, splitRefs } from "../refs.ts";
+import { textLinks } from "./ExternalLink.tsx";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
@@ -95,6 +97,8 @@ export function renderMarkdown(text: string, model: Model | null): DocumentFragm
     RETURN_DOM_FRAGMENT: true,
   });
   linkRefs(fragment, model);
+  // The desktop window may not leave the app: outside links are text there.
+  if (inTauri()) textLinks(fragment);
   return fragment;
 }
 

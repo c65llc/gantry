@@ -15,6 +15,7 @@
 import { useState } from "preact/hooks";
 import type { Diagnostic, LintResult, Model, RuleInfo, Severity } from "@c65llc/gantry-core";
 
+import { ExternalLink } from "../components/ExternalLink.tsx";
 import { hrefFor } from "../router.ts";
 import { app } from "../store.ts";
 import "./lint-panel.css";
@@ -42,9 +43,9 @@ function targetOf(d: Diagnostic, model: Model | null): string | null {
 
 function Docs({ href, rule }: { href: string; rule: string }) {
   return href.startsWith("https://") ? (
-    <a class="finding__docs" href={href} target="_blank" rel="noopener noreferrer">
+    <ExternalLink class="finding__docs" href={href}>
       Docs<span class="visually-hidden"> for {rule}</span>
-    </a>
+    </ExternalLink>
   ) : null;
 }
 

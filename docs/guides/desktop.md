@@ -161,6 +161,9 @@ At zero the badge clears.
   the project, by `..`, an absolute path or a symbolic link, is refused.
 - It deletes only generated pages, under `<content>/generated/`.
 - It **makes no network request.** Its page security policy allows none.
+- Its **window never leaves the app.** It may show only the app's own pages,
+  so a link out (the docs, the source, a rule's page, a link in a record) is
+  shown as text naming its URL, for you to open in your browser.
 
 ## Build it yourself
 
