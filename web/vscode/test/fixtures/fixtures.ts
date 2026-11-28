@@ -21,6 +21,37 @@ export function blankCell(text: string): string {
   return lines.join("\n");
 }
 
+/** The noun of the ruling the refs workspace plants: a Markdown link to a command, and a tag. */
+export const HOSTILE_NOUN = "[x](command:workbench.action.closeWindow) <b>bold</b>";
+
+/** A source file, in a language the extension does not know, citing records in comments. */
+export const TS_FILE = "src/tab-bar.test.ts";
+export const TS_TEXT = [
+  "// Holds @ruling:mobile-tab-bar, fixing D-042 in pass @pass:037.",
+  "// Fragment: @ruling:hostile#details. Hostile: @ruling:hostile.",
+  "// Dangling: @ruling:no-such-ruling and D-999.",
+  "// Completes after @ruling:",
+  "// and @defect:",
+  "// and D-",
+  "// and plain words, no refs.",
+  "",
+].join("\n");
+
+/** A Swift file under tests/ios, so its platform is ios; no Swift extension is installed. */
+export const SWIFT_FILE = "tests/ios/CardTests.swift";
+export const SWIFT_TEXT = [
+  "import XCTest",
+  "",
+  "final class CardTests: XCTestCase {",
+  "    // Holds @ruling:mobile-tab-bar on this platform.",
+  "    func testCard() throws {}",
+  "}",
+  "",
+].join("\n");
+
+/** The ruling the refs workspace adds: a hostile noun, and a heading to go to. */
+export const HOSTILE_RULING = "docs/design/rulings/hostile.md";
+
 export interface Fixtures {
   /** One folder: a clean copy of examples/reference-slice. */
   single: string;
@@ -31,6 +62,8 @@ export interface Fixtures {
    * copy of that broken ruling.
    */
   multiroot: string;
+  /** A copy of examples/reference-slice, plus TS_FILE, SWIFT_FILE and a ruling with a hostile noun, HOSTILE_RULING. */
+  refs: string;
 }
 
 /** buildFixtures copies the examples under out and returns the paths to open. */
@@ -48,5 +81,20 @@ export function buildFixtures(examples: string, out: string): Fixtures {
   writeFileSync(join(multi, "two", "loose", "mobile-tab-bar.md"), broken);
   const multiroot = join(multi, "multi.code-workspace");
   writeFileSync(multiroot, JSON.stringify({ folders: [{ path: "one" }, { path: "two" }] }, null, 2));
-  return { single, multiroot };
+
+  const refs = join(out, "refs");
+  cpSync(join(examples, "reference-slice"), refs, { recursive: true });
+  const ruling = readFileSync(join(refs, RULING), "utf8")
+    .replace("id: mobile-tab-bar", "id: hostile")
+    .replace("noun: Mobile tab bar", `noun: ${JSON.stringify(HOSTILE_NOUN)}`)
+    .trimEnd();
+  writeFileSync(join(refs, HOSTILE_RULING), `${ruling}\n\n## Details\n\nThe heading a fragment goes to.\n`);
+  for (const [file, text] of [
+    [TS_FILE, TS_TEXT],
+    [SWIFT_FILE, SWIFT_TEXT],
+  ] as const) {
+    mkdirSync(join(refs, file, ".."), { recursive: true });
+    writeFileSync(join(refs, file), text);
+  }
+  return { single, multiroot, refs };
 }

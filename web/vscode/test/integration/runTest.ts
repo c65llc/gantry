@@ -30,6 +30,8 @@ async function main(): Promise<void> {
     for (const [suite, workspace] of [
       ["diagnostics", fixtures.single],
       ["multiroot", fixtures.multiroot],
+      ["refs", fixtures.refs],
+      ["refs-anylang", fixtures.refs],
     ] as const) {
       console.log(`suite ${suite}: ${workspace}`);
       await runTests({

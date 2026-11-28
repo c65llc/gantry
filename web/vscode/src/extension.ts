@@ -2,13 +2,15 @@
 // Copyright 2026 C65 LLC
 
 // The extension's entry point. It activates in a workspace holding a
-// gantry.yaml, finds every project, and lints each as you type.
+// gantry.yaml, finds every project, and lints each as you type,
+// and answers its references in any file.
 
 import * as vscode from "vscode";
 
 import { createCore } from "./core.ts";
 import { Diagnostics } from "./diagnostics.ts";
 import { CONFIG_GLOB, Projects } from "./projects.ts";
+import { registerRefs } from "./refs.ts";
 
 /** What activate returns, so the integration tests can see inside. */
 export interface GantryApi {
@@ -33,6 +35,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Gantry
     output,
     diagnostics,
     projects,
+    registerRefs(projects),
     configs,
     configs.onDidCreate(refresh),
     configs.onDidDelete(refresh),

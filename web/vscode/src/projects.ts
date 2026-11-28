@@ -7,7 +7,7 @@
 
 import * as vscode from "vscode";
 
-import type { GantryCore } from "@c65llc/gantry-core";
+import type { GantryCore, Model } from "@c65llc/gantry-core";
 
 import { WorkspaceHost } from "./host.ts";
 
@@ -20,6 +20,8 @@ export interface Project {
   root: vscode.Uri;
   core: GantryCore;
   host: WorkspaceHost;
+  /** The project's model as of its files now, while no change has come since it was read; see Projects.model. */
+  modelCache?: Promise<Model> | undefined;
 }
 
 export class Projects implements vscode.Disposable {
@@ -91,6 +93,33 @@ export class Projects implements vscode.Disposable {
     return [...this.byRoot.values()]
       .filter((p) => inside(uri, p.root))
       .sort((a, b) => b.root.path.length - a.root.path.length);
+  }
+
+  /**
+   * model is p's model, read from its files with the open buffers laid over
+   * them. It is kept until the project changes (invalidate), and lint
+   * hands it over ready (setModel), so hover and completion cost no core
+   * call while the editor is quiet.
+   */
+  model(p: Project): Promise<Model> {
+    if (p.modelCache) return p.modelCache;
+    const read = p.host.readAll().then(({ files }) => p.core.model(files));
+    p.modelCache = read;
+    // A failed read is not kept, so the next ask tries again.
+    read.catch(() => {
+      if (p.modelCache === read) p.modelCache = undefined;
+    });
+    return read;
+  }
+
+  /** invalidate drops p's model: a file or buffer of it changed. */
+  invalidate(p: Project): void {
+    p.modelCache = undefined;
+  }
+
+  /** setModel keeps model as p's, read from the files lint just read. */
+  setModel(p: Project, model: Model): void {
+    p.modelCache = Promise.resolve(model);
   }
 
   /** relativePath is uri's slash path inside project's root. */

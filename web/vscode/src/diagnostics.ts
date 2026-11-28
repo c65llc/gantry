@@ -17,7 +17,7 @@
 
 import * as vscode from "vscode";
 
-import type { Diagnostic as Finding, LintResult } from "@c65llc/gantry-core";
+import type { Diagnostic as Finding, Files, LintResult } from "@c65llc/gantry-core";
 
 import type { Project, Projects } from "./projects.ts";
 
@@ -171,6 +171,7 @@ export class Diagnostics implements vscode.Disposable {
     const s = this.state.get(p);
     if (!s) return;
     s.generation++;
+    this.projects.invalidate(p);
     clearTimeout(s.timer);
     s.timer = setTimeout(() => {
       s.timer = undefined;
@@ -201,8 +202,9 @@ export class Diagnostics implements vscode.Disposable {
   private async lint(p: Project, s: State): Promise<void> {
     const generation = s.generation;
     let result: LintResult;
+    let files: Files;
     try {
-      const { files } = await p.host.readAll();
+      ({ files } = await p.host.readAll());
       result = await p.core.lint(files);
     } catch (err) {
       // A project removed mid-run had its session closed under it: no news.
@@ -223,6 +225,21 @@ export class Diagnostics implements vscode.Disposable {
             "with an earlier version of it; run `gantry lint --base <ref>` in a terminal to run them.",
         );
       }
+    }
+    await this.refreshModel(p, s, generation, files);
+  }
+
+  /**
+   * refreshModel reads the model of the files lint just read, for hover
+   * and completion, and keeps it unless a change came meanwhile. A model
+   * that fails to read is not an error here: whoever needs it asks again.
+   */
+  private async refreshModel(p: Project, s: State, generation: number, files: Files): Promise<void> {
+    try {
+      const model = await p.core.model(files);
+      if (this.live(p, s) && s.generation === generation) this.projects.setModel(p, model);
+    } catch {
+      // See above.
     }
   }
 

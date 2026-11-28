@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The parts of refs.ts that need no editor: what completion offers where,
+// which platform a file belongs to, the heading a fragment names, and the
+// hover card's Markdown, in which a hostile model string stays text.
+
+import { describe, expect, it } from "vitest";
+
+import type { Model } from "@c65llc/gantry-core";
+
+import { candidates, completionContext, headingLine, platformFor, resolve } from "../../src/refs.ts";
+import { MarkdownString, Uri } from "vscode";
+
+describe("completionContext", () => {
+  it("offers a kind's IDs after its @tag", () => {
+    expect(completionContext("// see @ruling:", "D-")).toEqual({ kind: "ruling", from: 15 });
+    expect(completionContext("see @pass:03", "D-")).toEqual({ kind: "pass", from: 10 });
+    expect(completionContext("@defect:D-0", "D-")).toEqual({ kind: "defect", from: 8 });
+    expect(completionContext("x @evidence:", "D-")).toEqual({ kind: "evidence", from: 12 });
+  });
+
+  it("offers defect IDs after the defect prefix, as a word of its own", () => {
+    expect(completionContext("// fixes D-", "D-")).toEqual({ kind: "defect", from: 9 });
+    expect(completionContext("D-04", "D-")).toEqual({ kind: "defect", from: 0 });
+    expect(completionContext("fixes DD-", "D-")).toBeUndefined();
+    expect(completionContext("fixes BUG-1", "BUG-")).toEqual({ kind: "defect", from: 6 });
+  });
+
+  it("escapes a prefix's regular-expression characters", () => {
+    expect(completionContext("see D.1-", "D.1-")).toEqual({ kind: "defect", from: 4 });
+    expect(completionContext("see DX1-", "D.1-")).toBeUndefined();
+  });
+
+  it("offers nothing anywhere else", () => {
+    expect(completionContext("plain text", "D-")).toBeUndefined();
+    expect(completionContext("@ruling: done ", "D-")).toBeUndefined();
+    expect(completionContext("@ruling:tabs#head", "D-")).toBeUndefined();
+    expect(completionContext("@unknown:", "D-")).toBeUndefined();
+    expect(completionContext("D-", "")).toBeUndefined();
+  });
+});
+
+describe("platformFor", () => {
+  const platforms = ["web", "macos", "ios", "android"];
+  it("is the first platform a folder of the path names", () => {
+    expect(platformFor(platforms, "tests/ios/TabBarIOSTests.swift")).toBe("ios");
+    expect(platformFor(platforms, "shells/MacOS/web/x.ts")).toBe("web");
+  });
+  it("is undefined when none is named, and a file's own name does not count", () => {
+    expect(platformFor(platforms, "src/index.ts")).toBeUndefined();
+    expect(platformFor(platforms, "ios")).toBeUndefined();
+  });
+});
+
+describe("headingLine", () => {
+  const text = "---\nid: x\n---\n# Intro\n\n```\n# not a heading\n```\n\n## The Tab Bar!\n";
+  it("finds the heading whose anchor is the fragment", () => {
+    expect(headingLine(text, "the-tab-bar")).toBe(9);
+    expect(headingLine(text, "INTRO")).toBe(3);
+  });
+  it("skips code fences and missing headings", () => {
+    expect(headingLine(text, "not-a-heading")).toBe(-1);
+    expect(headingLine(text, "nope")).toBe(-1);
+  });
+});
+
+const HOSTILE = "[x](command:gantry.open?%5B%22file%3A%2F%2F%2Fetc%2Fpasswd%22%5D) <img src=x onerror=alert(1)>";
+
+function model(): Model {
+  const cell = (d: string) => ({ default: d, apps: {} });
+  return {
+    config: { content: "docs/design", platforms: ["web", "ios"], defectPrefix: "D-" },
+    rulings: [
+      {
+        id: "bar",
+        noun: HOSTILE,
+        status: "ruled",
+        owner: "split",
+        cells: { web: cell("web rule"), ios: { default: "ios rule", apps: { edit: `[y](command:evil)` } } },
+        file: "docs/design/rulings/bar.md",
+      },
+    ],
+    defects: [
+      { id: "D-1", title: HOSTILE, status: "seen", rulings: ["bar"], severity: "blocking", class: "unseen", file: "docs/design/defects/D-1.md" },
+      { id: "D-2", title: "done", status: "closed", rulings: ["bar"], severity: "polish", class: "unread", file: "docs/design/defects/D-2.md" },
+    ],
+    passes: [{ id: "037", title: "Editor", date: "2026-09-15", file: "docs/design/passes/037/pass.md" }],
+    primers: [],
+    frames: [{ id: "f1", platform: "ios", appearance: "dark", state: "pointer" }],
+  } as unknown as Model;
+}
+
+const root = Uri.file("/w/app");
+
+/** plain is a card as its reader sees the words: escapes and non-breaking spaces undone. */
+const plain = (md: string) => md.replaceAll("&nbsp;", " ").replace(/\\(.)/g, "$1");
+
+describe("hover cards", () => {
+  it("a ruling's card has its cell for the file's platform, only, and its open defects", () => {
+    const md = resolve(model(), "ruling", "bar")?.card("ios", root);
+    const text = plain(md?.value ?? "");
+    expect(text).toContain("ios rule");
+    expect(text).not.toContain("web rule");
+    expect(text).toContain("D-1:");
+    expect(text).not.toContain("D-2");
+  });
+
+  it("with no platform it has every cell", () => {
+    const md = resolve(model(), "ruling", "bar")?.card(undefined, root);
+    expect(plain(md?.value ?? "")).toContain("web rule");
+    expect(plain(md?.value ?? "")).toContain("ios rule");
+  });
+
+  it("is untrusted but for its two commands, and never HTML", () => {
+    const md = resolve(model(), "ruling", "bar")?.card("ios", root) as unknown as MarkdownString;
+    expect(md.isTrusted).toEqual({ enabledCommands: ["gantry.open", "gantry.openFile"] });
+    expect(md.supportHtml).toBe(false);
+  });
+
+  it("keeps a hostile noun, title and cell inert: no link, no tag, only the card's own two", () => {
+    const md = resolve(model(), "ruling", "bar")?.card("ios", root)?.value ?? "";
+    // The specials are escaped, so the Markdown parser sees no link.
+    expect(md).toContain("\\[x\\]\\(command:");
+    expect(md).toContain("\\[y\\]\\(command:evil\\)");
+    expect(md).not.toMatch(/(^|[^\\])\[x\]\(/);
+    expect(md).not.toMatch(/(^|[^\\])\[y\]\(/);
+    // The only live links are the two the extension builds.
+    const links = [...md.matchAll(/(?<!\\)\]\(command:([a-zA-Z.]+)/g)].map((m) => m[1]);
+    expect(links).toEqual(["gantry.open", "gantry.openFile"]);
+  });
+
+  it("a defect's card has title, status, severity, class and rulings; a pass's, title and date; a frame's, platform/appearance and state", () => {
+    const defect = plain(resolve(model(), "defect", "D-1")?.card(undefined, root).value ?? "");
+    expect(defect).toContain("seen");
+    expect(defect).toContain("severity blocking");
+    expect(defect).toContain("class unseen");
+    expect(defect).toContain("rulings: bar");
+    const pass = plain(resolve(model(), "pass", "037")?.card(undefined, root).value ?? "");
+    expect(pass).toContain("Editor");
+    expect(pass).toContain("2026-09-15");
+    const frame = plain(resolve(model(), "evidence", "f1")?.card(undefined, root).value ?? "");
+    expect(frame).toContain("ios/dark");
+    expect(frame).toContain("pointer");
+  });
+
+  it("resolves to nothing for a record the model lacks, and to the file that holds it otherwise", () => {
+    expect(resolve(model(), "ruling", "nope")).toBeUndefined();
+    expect(resolve(model(), "screen", "x")).toBeUndefined();
+    expect(resolve(model(), "defect", "D-1")?.file).toBe("docs/design/defects/D-1.md");
+    expect(resolve(model(), "evidence", "f1")?.file).toBe("docs/design/evidence/manifest.yaml");
+  });
+});
+
+describe("candidates", () => {
+  it("are the IDs of one kind, with the noun or title as detail", () => {
+    expect(candidates(model(), "ruling")).toEqual([{ id: "bar", detail: HOSTILE }]);
+    expect(candidates(model(), "defect").map((c) => c.id)).toEqual(["D-1", "D-2"]);
+    expect(candidates(model(), "pass")).toEqual([{ id: "037", detail: "Editor" }]);
+    expect(candidates(model(), "evidence")).toEqual([{ id: "f1", detail: "ios/dark" }]);
+  });
+});

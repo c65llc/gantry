@@ -177,3 +177,25 @@ Object.assign(workspace, {
     dispose: () => undefined,
   }),
 });
+
+/**
+ * MarkdownString as VS Code's: appendText escapes Markdown's specials the
+ * way vscode's own appendText does, and the flags default to untrusted.
+ */
+export class MarkdownString {
+  value = "";
+  isTrusted?: boolean | { enabledCommands: string[] } | undefined;
+  supportHtml?: boolean | undefined;
+  appendText(text: string): this {
+    this.value += text
+      .replace(/[\\`*_{}[\]()#+\-!~]/g, "\\$&")
+      .replace(/([ \t]+)/g, (_m, spaces: string) => "&nbsp;".repeat(spaces.length))
+      .replace(/>/g, "\\>")
+      .replace(/\n/g, "\n\n");
+    return this;
+  }
+  appendMarkdown(text: string): this {
+    this.value += text;
+    return this;
+  }
+}

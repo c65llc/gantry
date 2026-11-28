@@ -1,7 +1,7 @@
 {
   "name": "gantry-vscode",
   "displayName": "Gantry",
-  "description": "Gantry's design ledger in the editor: lint diagnostics as you type",
+  "description": "Gantry's design ledger in the editor: lint as you type, and hover, go-to-definition and completion for refs",
   "version": "0.0.0-dev",
   "publisher": "c65llc",
   "private": true,
@@ -31,6 +31,28 @@
           "description": "How long, in milliseconds, Gantry waits after the last keystroke before it lints the project again."
         }
       }
+    },
+    "commands": [
+      {
+        "command": "gantry.open",
+        "title": "Gantry: Open Record"
+      },
+      {
+        "command": "gantry.openFile",
+        "title": "Gantry: Open Record File"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "gantry.open",
+          "when": "false"
+        },
+        {
+          "command": "gantry.openFile",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {
