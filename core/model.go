@@ -238,9 +238,21 @@ func Model(f Files) (ModelResult, error) {
 			m.Frames = append(m.Frames, Frame(fr))
 		}
 	}
+	exists := func(ref string) bool {
+		kind, id, _ := strings.Cut(ref, ":")
+		switch kind {
+		case query.Ruling:
+			return p.Rulings[id] != nil
+		case query.Defect:
+			return p.Defects[id] != nil
+		case query.Pass:
+			return p.Passes[id] != nil
+		}
+		return false
+	}
 	for ref, citers := range query.CitedByIndex(p) {
-		if !strings.HasPrefix(ref, query.Ruling+":") && !strings.HasPrefix(ref, query.Defect+":") && !strings.HasPrefix(ref, query.Pass+":") {
-			continue
+		if !exists(ref) {
+			continue // a dangling ref is ref-unresolved's finding, not the model's
 		}
 		for _, c := range citers {
 			m.CitedBy[ref] = append(m.CitedBy[ref], c.Kind+":"+c.ID)

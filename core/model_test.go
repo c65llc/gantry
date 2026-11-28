@@ -234,3 +234,14 @@ func TestModelIsFastAtSize(t *testing.T) {
 	assert.Less(t, elapsed, 500*time.Millisecond, "Model took %s; it was 5.8s with a per-record citation scan", elapsed)
 	t.Logf("Model on %d rulings, %d defects: %s", len(m.Rulings), len(m.Defects), elapsed)
 }
+
+func TestModelCitedByOmitsDanglingRefs(t *testing.T) {
+	f := referenceSlice(t)
+	file := "docs/design/rulings/editability.md"
+	f[file] += "\nSee @defect:D-999, @ruling:nope and @defect:D-042.\n"
+	m, err := Model(f)
+	require.NoError(t, err)
+	assert.NotContains(t, m.CitedBy, "defect:D-999")
+	assert.NotContains(t, m.CitedBy, "ruling:nope")
+	assert.Contains(t, m.CitedBy["defect:D-042"], "ruling:editability")
+}
