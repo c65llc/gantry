@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c65llc/gantry/internal/hostexec"
+	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/scaffold"
@@ -165,8 +165,8 @@ func TestCaptureAdd(t *testing.T) {
 
 	t.Run("without a commit", func(t *testing.T) {
 		for err, want := range map[error]string{
-			hostexec.ErrNotWorkTree: "not a git work tree; frames carry no commit",
-			hostexec.ErrNoCommits:   "no commits yet; frames carry no commit",
+			evidence.ErrNotWorkTree: "not a git work tree; frames carry no commit",
+			evidence.ErrNoCommits:   "no commits yet; frames carry no commit",
 		} {
 			fsys := projectFS(t)
 			res, aerr := Add(fsys, func() (string, bool, error) { return "abc", true, err }, []Input{{"a.png", tinyPNG(t, 2, 3)}}, Options{Platform: "web", Appearance: "light"})

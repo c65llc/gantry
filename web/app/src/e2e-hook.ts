@@ -8,14 +8,18 @@
 // underneath the app as an outside editor would (put, again only on a
 // memory host), makes its next writes fail as a folder refusing them
 // would, reads the model the app holds, and applies edit ops as a view
-// would. It reaches no file a page script could not already have
-// handed the app.
+// would. It also opens files on the desktop app's path, over a stand-in
+// for its Rust side (e2e-tauri.ts), sends that side's events, and reads
+// what the app wrote there. It reaches no file a page script could not
+// already have handed the app.
 
 import type { EditOp, Files, Model } from "@c65llc/gantry-core";
 
+import { StubDesktop } from "./e2e-tauri.ts";
+import type { Written } from "./e2e-tauri.ts";
 import { MemoryHost } from "./host/memory.ts";
 import type { EditOutcome } from "./state.ts";
-import { app, openMemory } from "./store.ts";
+import { app, followDropsOn, openDesktopOn, openMemory } from "./store.ts";
 
 export interface E2EHook {
   open(files: Files, name: string, blobs?: Record<string, number[]>): Promise<void>;
@@ -26,7 +30,17 @@ export interface E2EHook {
   /** Resolves once core has started (state.warm), as it does soon after the app loads. */
   ready(): Promise<void>;
   apply(ops: EditOp[]): Promise<EditOutcome>;
+  /** Opens files in the desktop app's host, over a stand-in for Rust whose HEAD is commit. */
+  openDesktop(files: Files, name: string, commit: string): Promise<void>;
+  /** Listens, as the desktop app's Open screen does, for drops made before a project is open, over a fresh stand-in for Rust. */
+  desktopOpenScreen(): Promise<void>;
+  /** Sends an event as the desktop app's Rust side would. */
+  desktopEmit(event: string, payload: unknown): void;
+  /** What the app has written through the desktop stand-in. */
+  desktopWrites(): Written | null;
 }
+
+let desktop: StubDesktop | null = null;
 
 export function install(): void {
   const hook: E2EHook = {
@@ -51,6 +65,16 @@ export function install(): void {
     model: () => app.model.value,
     ready: () => app.warm(),
     apply: (ops) => app.apply(ops),
+    openDesktop: (files, name, commit) => {
+      desktop = new StubDesktop(files, name, commit);
+      return openDesktopOn(desktop.bridge());
+    },
+    desktopOpenScreen: async () => {
+      desktop = new StubDesktop({}, "none", "");
+      await followDropsOn(desktop.bridge());
+    },
+    desktopEmit: (event, payload) => desktop?.emit(event, payload),
+    desktopWrites: () => desktop?.writes() ?? null,
   };
   (globalThis as unknown as { __gantryE2E: E2EHook }).__gantryE2E = hook;
 }

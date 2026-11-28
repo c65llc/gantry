@@ -1,0 +1,14 @@
+{
+  "name": "@c65llc/gantry-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gantry's desktop app: a Tauri v2 shell around the PWA, with native file access confined to the opened project",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6"
+  }
+}

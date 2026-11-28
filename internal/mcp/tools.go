@@ -985,7 +985,7 @@ func (e headError) Error() string { return e.err.Error() }
 func (e headError) Unwrap() error { return e.err }
 
 // maxEvidenceBytes is the largest file gantry_evidence_add reads.
-const maxEvidenceBytes = 64 << 20
+const maxEvidenceBytes = capture.MaxBytes
 
 // inGitDir reports whether any element of the slash path name is .git.
 func inGitDir(name string) bool {
@@ -1059,7 +1059,7 @@ func readEvidenceFile(fsys fs.FS, name string) ([]byte, error) {
 	return data, nil
 }
 
-const errTooBig = "the file is larger than 64 MiB, the most gantry_evidence_add records"
+const errTooBig = capture.ErrTooBig
 
 func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
 	var a struct {

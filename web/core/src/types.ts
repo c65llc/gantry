@@ -358,6 +358,53 @@ export interface EditResult {
   diagnostics: Diagnostic[];
 }
 
+/** core.CaptureInput: one file to record as evidence; data is its bytes, base64 (standard alphabet). */
+export interface CaptureInput {
+  /** The file's name as the caller has it; only its base name and extension are used. */
+  name: string;
+  data: string;
+}
+
+/**
+ * core.CaptureOptions: `gantry evidence add`'s flags. platform and
+ * appearance are required; "" leaves the rest out. A label names one frame,
+ * so it takes one input; "" labels each frame
+ * <pass>-<platform>-<appearance>-<file stem>.
+ */
+export interface CaptureOptions {
+  platform: string;
+  appearance: string;
+  pass: string;
+  device: string;
+  app: string;
+  label: string;
+  note: string;
+}
+
+/**
+ * core.Head: the commit the frames are captured at and whether tracked
+ * files differ from it, as the host read them from git. An empty commit
+ * says the host has none: the frames carry no commit and the result warns.
+ */
+export interface Head {
+  commit: string;
+  dirty: boolean;
+}
+
+/**
+ * core.CaptureResult: what a capture wrote, for the host to write. files
+ * holds the text files (the evidence manifest, in full); blobs the new
+ * binary blobs by project-relative path, base64 (a blob the project
+ * already stores is not sent again). frames are the new frames in input
+ * order, and warnings what the CLI would warn of.
+ */
+export interface CaptureResult {
+  files: Record<string, string>;
+  blobs: Record<string, string>;
+  frames: Frame[];
+  warnings: string[];
+}
+
 /** core.RuleInfo: one lint rule, as `gantry rules --json` describes it. */
 export interface RuleInfo {
   id: string;

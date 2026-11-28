@@ -25,6 +25,7 @@ import {
   CLASS_OWES,
   DEFECT,
   DIAGNOSTIC,
+  CAPTURE,
   EDIT,
   FIX,
   FRAME,
@@ -429,6 +430,49 @@ describe("gantry.wasm", () => {
     expect(lint.diagnostics.filter((d) => d.file in edit.files)).toEqual(edit.diagnostics);
     const model = await core.model(next);
     expect(model.defects.find((d) => d.id === "D-0001")?.status).toBe("closed");
+  });
+
+  it("capture records a PNG and a PDF as the CLI does, and what it returns lints clean", async () => {
+    const files = readAll(join(examples, "minimal"));
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+    const options = { platform: "web", appearance: "dark", pass: "", device: "", app: "", label: "", note: "n" };
+    const res = await core.capture(
+      files,
+      [
+        { name: "shots/Home.png", data: png.toString("base64") },
+        { name: "spec.pdf", data: pdf.toString("base64") },
+      ],
+      options,
+      { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false },
+    );
+    expect(keysMatch(res, CAPTURE)).toEqual({ unknown: [], missing: [] });
+    expect(res.frames.map((f) => [f.id, f.mime, f.state])).toEqual([
+      ["web-dark-home", "image/png", "pulled"],
+      ["web-dark-spec", "application/pdf", "pulled"],
+    ]);
+    for (const f of res.frames) expect(keysMatch(f, FRAME)).toEqual({ unknown: [], missing: [] });
+    expect(Object.keys(res.files)).toEqual(["docs/design/evidence/manifest.yaml"]);
+    const blobs = Object.values(res.blobs).map((b) => Buffer.from(b, "base64"));
+    expect(blobs.map((b) => b.length).sort()).toEqual([png.length, pdf.length].sort());
+    expect(blobs.some((b) => b.equals(png))).toBe(true);
+
+    // The host writes what came back; the model sees the frames, pulled.
+    const blobsAsFiles = Object.fromEntries(Object.entries(res.blobs).map(([k, v]) => [k, Buffer.from(v, "base64").toString("latin1")]));
+    const next = { ...files, ...res.files, ...blobsAsFiles };
+    const model = await core.model(next);
+    expect(model.frames.map((f) => [f.id, f.state])).toEqual([
+      ["web-dark-home", "pulled"],
+      ["web-dark-spec", "pulled"],
+    ]);
+
+    // A refusal is a GantryError with the CLI's finding text.
+    await expect(core.capture(files, [{ name: "a.png", data: png.toString("base64") }], { ...options, platform: "beos" }, { commit: "", dirty: false })).rejects.toThrow(
+      "capture: no platform beos in gantry.yaml",
+    );
   });
 
   it("errors are GantryError, and the worker carries on", async () => {

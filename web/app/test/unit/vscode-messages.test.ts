@@ -32,6 +32,8 @@ describe("checkToExtension (webview → extension)", () => {
       { type: "open", ref: { kind: "pass", id: "037" } },
       { type: "rendered", heading: "Mobile tab bar", images: 2, styled: true },
       { type: "applied", outcome: "saved" },
+      { type: "edit", id: 12, ops: [{ op: "amend", ruling: "a" }] },
+      { type: "confirm" },
     ];
     for (const msg of good) expect(checkToExtension(msg), JSON.stringify(msg)).toEqual({ ok: true, value: msg });
   });
@@ -80,7 +82,7 @@ describe("checkToExtension (webview → extension)", () => {
 
   it("refuses a core call it does not forward, or the wrong arguments", () => {
     const c = (fn: unknown, args: unknown) => checkToExtension({ type: "core", id: 1, fn, args }).ok;
-    for (const fn of ["scope", "format", "generate", "query", "refs", "symbols", "close", "constructor", "__proto__"]) expect(c(fn, [{}])).toBe(false);
+    for (const fn of ["scope", "format", "generate", "query", "refs", "symbols", "capture", "close", "constructor", "__proto__"]) expect(c(fn, [{}])).toBe(false);
     expect(c("model", [])).toBe(false);
     expect(c("model", [{ "a.md": 1 }])).toBe(false);
     expect(c("edit", [{}, "ops"])).toBe(false);
@@ -135,6 +137,9 @@ describe("checkFromExtension and checkValue (extension → webview)", () => {
     expect(checkValue("readBlob", new Uint8Array([1, 2])).ok).toBe(true);
     expect(checkValue("readBlob", null).ok).toBe(true);
     expect(checkValue("readBlob", "bytes").ok).toBe(false);
+    expect(checkValue("edit", { files: { "a.md": "x" }, created: [], diagnostics: [] }).ok).toBe(true);
+    expect(checkValue("edit", { files: { "../a.md": "x" } }).ok).toBe(false);
+    expect(checkValue("edit", null).ok).toBe(false);
     expect(checkValue("readBlob", [1, 2]).ok).toBe(false);
     expect(checkValue("stat", { mtime: 1, size: 2 }).ok).toBe(true);
     expect(checkValue("stat", { mtime: "1", size: 2 }).ok).toBe(false);
@@ -238,6 +243,22 @@ describe("VscodeHost and vscodeCore over a channel", () => {
     await expect(core.scope({})).rejects.toThrow(/not available/);
     await expect(core.query({}, "x")).rejects.toThrow(/not available/);
     expect(sent.length).toBe(n);
+  });
+
+  it("sends an edit to save as an edit of its ops alone, and confirm as a notice", async () => {
+    const result = { files: { "docs/design/rulings/a.md": "two" }, created: [], diagnostics: [] };
+    const { channel, sent } = fake((req) => (req.type === "edit" ? result : null));
+    const host = new VscodeHost(channel, "proj");
+    // The page's files are not sent: the extension edits its own read.
+    expect(await host.edit({ "docs/design/rulings/a.md": "forged" }, [{ op: "close", id: "D-1" }])).toEqual(result);
+    expect(sent.at(-1)).toEqual({ type: "edit", id: 1, ops: [{ op: "close", id: "D-1" }] });
+    host.confirm();
+    expect(sent.at(-1)).toEqual({ type: "confirm" });
+  });
+
+  it("refuses an edit whose ops are not a list of objects", () => {
+    for (const ops of [undefined, "x", [1], [null], {}]) expect(checkToExtension({ type: "edit", id: 1, ops }).ok, JSON.stringify(ops)).toBe(false);
+    expect(checkToExtension({ type: "edit", ops: [] }).ok).toBe(false);
   });
 
   it("drops an unknown message from the extension, and hands on reload", () => {

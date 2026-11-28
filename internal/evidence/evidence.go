@@ -22,6 +22,17 @@ import (
 	"github.com/c65llc/gantry/internal/records"
 )
 
+// The ways a work tree has no HEAD commit to record a frame at. A host's
+// head function returns them (internal/hostexec's Head does), and capture
+// leaves the frames without a commit, with a warning. They live here, not in
+// hostexec, so the pure capture package can match them without the OS.
+var (
+	// ErrNotWorkTree: the project is not inside a git work tree.
+	ErrNotWorkTree = errors.New("not a git work tree")
+	// ErrNoCommits: the work tree's HEAD names no commit yet.
+	ErrNoCommits = errors.New("no commits yet")
+)
+
 // HeadSize is the most bytes lint reads from a blob. A Git LFS pointer is
 // pointer-shaped only if it is smaller than this.
 const HeadSize = 1024

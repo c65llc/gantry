@@ -1,0 +1,90 @@
+# @c65llc/gantry-desktop
+
+Gantry's desktop app: a [Tauri v2](https://v2.tauri.app) window around the
+PWA (`web/app`), for macOS, Windows and Linux. It gives every platform,
+Safari's and Firefox's users included, in-place editing through native file
+access confined to the project folder the user opened.
+
+## How it fits together
+
+- **The page is the PWA's own build.** Tauri serves `web/app/dist` (no
+  copy) under the `/app/` base the build expects (`PwaAssets` in
+  `src-tauri/src/main.rs`), without the web deployment's CSP meta tag: the
+  policy is `tauri.conf.json`'s. The service worker is not registered in
+  the app (`web/app/src/pwa.ts`).
+- **The `tauri` host** (`web/app/src/host/tauri.ts`) reads and writes
+  through the Rust commands; `tauri-messages.ts` guards every argument and
+  answer. Core runs in the page's worker, as in the PWA. The host writes
+  only a change equal to a `core.edit` or `core.capture` result it computed
+  from its own read, as the VS Code panel does.
+- **Rust** (`src-tauri/src/`) does file I/O and nothing else. It runs no
+  process at all, git included: a checkout's own git config can make git
+  run programs of its choosing.
+  - `confine.rs`: the one guard every path goes through. A path is
+    project-relative, written with `/`; `..`, absolute paths, backslashes,
+    drive and verbatim prefixes, symbolic links that lead out of the root,
+    and anything in a `.git` folder (in any case) are refused.
+  - `fsops.rs`: list, read, stat and atomic writes (a temporary file
+    beside the target, synced, then renamed). A write lands only under the
+    content directory, which Rust reads from `gantry.yaml` itself when the
+    folder is opened; the page never names it. Deletions are only of names
+    in `<content>/generated/` (a link there is removed, never followed),
+    and a file read only in part is never written under any name: each
+    rule is checked on the resolved path.
+  - `git.rs`: the HEAD commit, read from the repository's files (`HEAD`,
+    loose refs, `packed-refs`, a worktree's `gitdir:` file). Uncommitted
+    changes are not checked, and a capture says so.
+  - `recents.rs`: the ten most recent checkouts, in
+    `<config dir>/gantry/recents.json`.
+  - `intake.rs`: the files a capture brings in from outside the project.
+    A drop onto the window is the user's say-so for Rust to read what was
+    dropped: regular files only (a folder, or a link to one, is refused),
+    each at most 64 MiB, core.capture's cap, and one drop at most 50
+    files and 256 MiB in all (the rest are refused, with why). Drops are
+    read in turn by one worker. The window is sent
+    `capture-dropped {files: [{name, base64}], refused: [{name, reason}]}`,
+    by base name: no path on the machine reaches the page. With no
+    project open, the Open screen says to open one first, or that a
+    dropped folder may be the project to open.
+  - `watch.rs`: the two watchers, on `notify`, for the root the window has
+    open. The project watcher (`.git` and `node_modules` aside) emits
+    `files-changed` after 300 ms of quiet, passing over the paths the
+    app's own write just wrote. The watch folder, chosen per project with
+    **Watch folder…** (`set_watch_folder`, the native dialog: the page
+    names no path) and kept by the project's path in
+    `<config dir>/gantry/watch.json`, emits `capture-ready {rootId, files,
+    refused}` for a file once its size and modified time are unchanged at
+    two polls 500 ms apart, once per path and modification; a file it
+    cannot take (over 64 MiB, unreadable) comes as a refusal, which the
+    prompt lists. It may be any folder but the project's own, one inside
+    `.git`, or one in `<content>/evidence`; dotfiles, `*.tmp`, `*.part`,
+    `*.crdownload` and `~$*` are skipped, a link there is never followed
+    nor read, and files there when watching starts are not captures. The
+    project watcher also emits at least every 2 s while changes keep
+    coming, and on Linux registers folder by folder so `.git` and
+    `node_modules` are never watched at all.
+  - `main.rs`: the commands. A page names a root only by the id
+    `open_dialog` (the native folder dialog) or `open_recent` (a path
+    already in the recents) gave it.
+- After every write, on `refresh` (the window regaining focus), and when
+  the project watcher sees a change, Rust emits `files-changed`, which runs
+  the app's check of the files on disk.
+- A capture brought in opens the **Record captures** prompt
+  (`web/app/src/components/Ingest.tsx`): the files and their sizes, what
+  was refused, and platform, appearance and pass selects with device, app
+  and note. Save runs `core.capture` stamped with `git_head`, then the
+  host's write; the new frame IDs and the warnings are shown. Cancel drops
+  the files.
+
+## Commands
+
+From the repository root:
+
+- `make desktop-test`: builds the PWA, then runs `cargo test` here and the
+  tauri host's Vitest in `web/app`.
+- `make desktop-build`: the bundles for this OS (`pnpm tauri build`),
+  unsigned.
+
+Every crate is pinned exactly (`=x.y.z`) and locked in the committed
+`Cargo.lock`, each version published at least three days before it was
+added; the only Tauri plugin is `tauri-plugin-dialog`.

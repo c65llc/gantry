@@ -6,9 +6,10 @@
 // Code) can supply their own. Three ship here: fsaccess (a folder opened
 // with the File System Access API, read and write), readonly (a folder
 // picked or dropped where that API is missing; edits collect as downloads)
-// and memory (tests and the bundled example).
+// and memory (tests and the bundled example); vscode (VS Code's panel) and
+// tauri (the desktop app) are the shells' own.
 
-import type { Files } from "@c65llc/gantry-core";
+import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files } from "@c65llc/gantry-core";
 
 // selectFiles, the two-step read every host shares, lives in core so the
 // VS Code extension reads a project exactly as the app does.
@@ -30,7 +31,7 @@ export interface Stamp {
 }
 
 export interface Host {
-  kind: "fsaccess" | "readonly" | "memory" | "vscode";
+  kind: "fsaccess" | "readonly" | "memory" | "vscode" | "tauri";
   /** The project folder's name, shown in the header. */
   name: string;
   /** Whether write changes the files themselves; false collects them for download. */
@@ -64,9 +65,10 @@ export interface Host {
   /**
    * Writes each file; a null value deletes it. Deleting anything outside
    * <content>/generated/ is refused with DeletionRefusedError, and nothing
-   * of that call is written.
+   * of that call is written. blobs (base64, by path) are binary files to
+   * write as well, which only a host with capture takes: a capture's result.
    */
-  write(changes: Record<string, string | null>): Promise<void>;
+  write(changes: Record<string, string | null>, blobs?: Record<string, string>): Promise<void>;
   /**
    * The paths the last readAll gave only in part (the evidence heads),
    * which the app never writes and so need no stamp; absent when every
@@ -78,6 +80,161 @@ export interface Host {
    * false): text to write, or null to delete. Absent on a host that writes.
    */
   pending?(): Readonly<Record<string, string | null>>;
+  /**
+   * core.edit of ops as this host will write its result: on its own read
+   * of the project, whatever files are passed, so that write takes only a
+   * change core made. Absent on a host that writes whatever it is given.
+   */
+  edit?(files: Files, ops: EditOp[]): Promise<EditResult>;
+  /**
+   * core.capture of inputs as this host will write its result (on its own
+   * read, stamped with the commit it reads), so that write takes its files
+   * and blobs. Absent on a host that records no captures: only the desktop
+   * app's does.
+   */
+  capture?(inputs: CaptureInput[], options: CaptureOptions): Promise<CaptureResult>;
+  /**
+   * Asks the host to have the app check the files on disk (the desktop
+   * app emits files-changed); absent where the app checks them itself.
+   */
+  refresh?(): Promise<void>;
+  /**
+   * Tells a host that writes only core's results (edit) that the app took
+   * the stamps of everything its last write wrote: that write is final.
+   * Until then the host keeps it, so Save again after a write whose stat
+   * failed may write it again. Absent on a host that writes whatever it
+   * is given.
+   */
+  confirm?(): void;
+}
+
+/** An edit computed while another was added, or across a fresh read: its result is dropped, never written. */
+export class EditRaceError extends Error {
+  override name = "EditRaceError";
+  constructor() {
+    super("Another edit or a fresh read came while this edit was worked out, so it was dropped. Try again.");
+  }
+}
+
+/** Where an edit's computation started: PendingEdits.mark. */
+export interface EditMark {
+  readonly epoch: number;
+  readonly seq: number;
+}
+
+/**
+ * PendingEdits is what a host that writes only core's results (Host.edit)
+ * has computed for the app and not yet seen confirmed: every edit result
+ * since the last confirmed write or fresh read, laid one over the next in
+ * the order core made them. That is exactly what the app's state holds
+ * unsaved plus its newest change, so:
+ *
+ * - each edit is computed from the host's read with these laid over (over),
+ *   as the app's files hold them, and a later edit never drops an earlier
+ *   one whose write failed;
+ * - edits are added one at a time: an edit is taken (add) only if nothing
+ *   was added, and no fresh read or confirm came, since its mark, so no
+ *   result computed without an earlier one is ever laid over it (a host
+ *   runs its edits one at a time, so an honest page never meets this);
+ * - a write is taken only when it equals all of them together (matches):
+ *   never one of them alone once a later edit is made, so no result is
+ *   replayed over a later one;
+ * - a write that lands keeps them until confirm, so a Save again after a
+ *   failed stat writes the same text again; but only while every file it
+ *   wrote, or may have written, holds a text it allows (begin, landed):
+ *   once anything else has written one, nothing is taken until a fresh read.
+ *   A write is taken as possibly landed before it starts (begin records,
+ *   for each file, its text then and the text the write gives it), since a
+ *   host writes file by file and one that fails part way leaves some
+ *   written; once it lands, only the text it gave is allowed (landed).
+ *
+ * clear (a fresh read) and confirm forget them.
+ */
+export class PendingEdits {
+  private merged: Record<string, string | null> = {};
+  private epoch = 0;
+  private seq = 0;
+  // For each file a write of the pending edits touched, the texts it may
+  // hold now: before that write and after it, or after it alone once it
+  // landed (null: no file).
+  private allowed: Record<string, (string | null)[]> = {};
+
+  /** over is files with every pending change laid over (null deletes). */
+  over(files: Readonly<Record<string, string>>): Files {
+    const out: Record<string, string | null> = { ...files, ...this.merged };
+    return Object.fromEntries(Object.entries(out).filter((e): e is [string, string] => e[1] !== null));
+  }
+
+  /** mark is where an edit's computation starts, to hand add. */
+  mark(): EditMark {
+    return { epoch: this.epoch, seq: this.seq };
+  }
+
+  /**
+   * add lays an edit result over the pending ones. It throws EditRaceError,
+   * dropping the result, when another edit was added, or a clear came,
+   * since mark: the result was computed without what is pending now.
+   */
+  add(changes: Readonly<Record<string, string | null>>, mark: EditMark): void {
+    if (mark.epoch !== this.epoch || mark.seq !== this.seq) throw new EditRaceError();
+    this.seq++;
+    this.merged = { ...this.merged, ...changes };
+  }
+
+  /** matches reports whether changes is every pending change, exactly: the same paths, the same text. */
+  matches(changes: Readonly<Record<string, string | null>>): boolean {
+    const paths = Object.keys(changes);
+    return (
+      paths.length > 0 &&
+      paths.length === Object.keys(this.merged).length &&
+      paths.every((p) => Object.hasOwn(this.merged, p) && this.merged[p] === changes[p])
+    );
+  }
+
+  /**
+   * begin is called before a write of changes (the pending edits, which
+   * matches has taken), with read giving each file's text now (null: no
+   * file). It reports false, and the write must not happen, when a file an
+   * earlier write of them touched holds a text that write does not allow:
+   * someone else wrote it since. Otherwise it records, for each file, its
+   * text now and the text changes gives it, so a write that fails part
+   * way is held to either.
+   */
+  async begin(changes: Readonly<Record<string, string | null>>, read: (path: string) => Promise<string | null>): Promise<boolean> {
+    const now: Record<string, string | null> = {};
+    for (const path of new Set([...Object.keys(this.allowed), ...Object.keys(changes)])) {
+      const text = await read(path);
+      const may = this.allowed[path];
+      if (may && !may.includes(text)) return false;
+      now[path] = text;
+    }
+    for (const [path, text] of Object.entries(changes)) this.allowed[path] = [now[path] ?? null, text];
+    return true;
+  }
+
+  /**
+   * landed narrows each file of a write that landed to the text it gave
+   * it (null: deleted), or, for a file in saved, the text read straight
+   * after the save: a host whose save may change the text (format on
+   * save, a final newline) holds a file to either.
+   */
+  landed(texts: Readonly<Record<string, string | null>>, saved: Readonly<Record<string, string | null>> = {}): void {
+    for (const [path, text] of Object.entries(texts)) {
+      this.allowed[path] = Object.hasOwn(saved, path) && saved[path] !== text ? [text, saved[path] ?? null] : [text];
+    }
+  }
+
+  /** empty reports whether nothing is pending. */
+  get empty(): boolean {
+    return Object.keys(this.merged).length === 0;
+  }
+
+  /** clear forgets every pending change and landed write (a fresh read, or a confirmed write). */
+  clear(): void {
+    this.merged = {};
+    this.allowed = {};
+    this.epoch++;
+  }
 }
 
 /** The content directory when the folder has not been scoped yet. */

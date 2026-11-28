@@ -10,7 +10,7 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package fmt-check tidy-check spdx build examples-check site site-test
+.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check site site-test
 
 help: ## Show this help message
 	@echo "Available targets:"
@@ -145,6 +145,29 @@ vscode-package: build wasm web-install ## Package web/vscode as gantry-vscode-$(
 	cp LICENSE web/vscode/LICENSE
 	cd web/vscode && pnpm exec vsce package $(VERSION) --no-dependencies --no-update-package-json --no-git-tag-version --out gantry-vscode-$(VERSION).vsix
 	cd web/vscode && (sha256sum gantry-vscode-$(VERSION).vsix 2>/dev/null || shasum -a 256 gantry-vscode-$(VERSION).vsix) > gantry-vscode.sha256
+
+# The desktop app (web/desktop): Tauri serves web/app's PWA build from
+# web/app/dist, and tauri::generate_context! embeds it when the Rust
+# compiles, so the PWA is built (with web/core, through pnpm's `...`)
+# before any cargo command. The Rust is pinned in Cargo.lock: --locked.
+DESKTOP_CRATE := web/desktop/src-tauri/Cargo.toml
+
+desktop-app: wasm web-install
+	cd web && pnpm --filter "@c65llc/gantry-app..." build
+
+desktop-test: desktop-app ## Test the desktop app: cargo test in web/desktop/src-tauri, then the tauri host's and the Ingest prompt's Vitest in web/app
+	cargo test --locked --manifest-path $(DESKTOP_CRATE)
+	cd web/app && pnpm exec vitest run test/unit/host-tauri.test.ts test/unit/tauri-messages.test.ts test/unit/ingest.test.ts test/unit/badge.test.ts
+
+desktop-build: desktop-app ## Build the desktop app's bundles for this OS (pnpm tauri build), unsigned
+	cd web/desktop && pnpm tauri build
+
+# One bundle kind (BUNDLES: dmg, nsis or appimage) at VERSION, which overrides
+# tauri.conf.json's version for this build only, so a release commits no
+# version bump. The bundle lands in web/desktop/src-tauri/target/release/bundle/.
+# release.yml and CI's desktop-bundle job run this; unsigned.
+desktop-bundle: desktop-app ## Build one desktop bundle: make desktop-bundle BUNDLES=dmg|nsis|appimage VERSION=x.y.z
+	cd web/desktop && pnpm tauri build --bundles $(BUNDLES) --config '{"version":"$(VERSION)"}'
 
 # The website (gantry.c65llc.com): Astro and Starlight in website/, its own
 # pnpm project (pnpm runs inside website/). The web app is built first

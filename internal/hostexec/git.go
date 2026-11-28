@@ -17,6 +17,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/project"
 )
 
@@ -89,11 +90,13 @@ func MergeBase(dir, a, b string) (string, error) {
 }
 
 // ErrNotWorkTree is returned by Head when dir is not inside a git work tree.
-var ErrNotWorkTree = errors.New("not a git work tree")
+// It is evidence.ErrNotWorkTree, which the pure capture package matches
+// without importing this OS-facing one.
+var ErrNotWorkTree = evidence.ErrNotWorkTree
 
 // ErrNoCommits is returned by Head in a work tree whose HEAD names no commit
-// yet.
-var ErrNoCommits = errors.New("no commits yet")
+// yet. It is evidence.ErrNoCommits.
+var ErrNoCommits = evidence.ErrNoCommits
 
 // Head returns the commit SHA HEAD names in the git work tree containing
 // dir, and whether tracked files differ from it (untracked files do not

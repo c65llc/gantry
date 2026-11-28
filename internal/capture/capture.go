@@ -19,7 +19,6 @@ import (
 	"io/fs"
 	"maps"
 	"mime"
-	"net/http"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -31,7 +30,6 @@ import (
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/format"
-	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -40,6 +38,13 @@ var (
 	kebabLabel = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	nonLabel   = regexp.MustCompile(`[^a-z0-9]+`)
 )
+
+// MaxBytes is the largest file a capture records, whoever asks: the MCP
+// tool and core's Capture both refuse a larger one with ErrTooBig.
+const MaxBytes = 64 << 20
+
+// ErrTooBig is the sentence for a file over MaxBytes.
+const ErrTooBig = "the file is larger than 64 MiB, the most gantry_evidence_add records"
 
 // Input is one file to record: its name as the caller gave it (only its
 // base name and extension are used), and its bytes.
@@ -53,8 +58,8 @@ type Input struct {
 // input may be given.
 type Options struct{ Platform, Appearance, Pass, Device, App, Label, Note string }
 
-// HeadFunc reports the commit the frames are captured at, as hostexec.Head:
-// hostexec.ErrNotWorkTree and hostexec.ErrNoCommits leave the frames
+// HeadFunc reports the commit the frames are captured at, as hostexec.Head does:
+// evidence.ErrNotWorkTree and evidence.ErrNoCommits leave the frames
 // without a commit, with a warning.
 type HeadFunc func() (sha string, dirty bool, err error)
 
@@ -195,10 +200,10 @@ func Add(w project.WriteFS, head HeadFunc, inputs []Input, o Options) (Result, e
 	res := Result{Manifest: st.manifest, Frames: []records.Frame{}, Warnings: []string{}, Written: []string{}}
 	sha, dirty, err := head()
 	switch {
-	case errors.Is(err, hostexec.ErrNotWorkTree):
+	case errors.Is(err, evidence.ErrNotWorkTree):
 		res.Warnings = append(res.Warnings, "not a git work tree; frames carry no commit")
 		sha, dirty = "", false
-	case errors.Is(err, hostexec.ErrNoCommits):
+	case errors.Is(err, evidence.ErrNoCommits):
 		res.Warnings = append(res.Warnings, "no commits yet; frames carry no commit")
 		sha, dirty = "", false
 	case err != nil:
@@ -285,7 +290,7 @@ func describe(in Input, o Options) records.Frame {
 // mimeOf is the media type of data, sniffed from its first 512 bytes, else
 // guessed from name's extension, without parameters.
 func mimeOf(name string, data []byte) string {
-	t := http.DetectContentType(data[:min(len(data), 512)])
+	t := sniff(data[:min(len(data), 512)])
 	if t == "application/octet-stream" {
 		if byExt := mime.TypeByExtension(filepath.Ext(name)); byExt != "" {
 			t = byExt

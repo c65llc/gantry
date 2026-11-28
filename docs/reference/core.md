@@ -327,11 +327,52 @@ what a ruling's assertion or a defect's owe names.
   that platform. An unknown extension, a text over 2 MiB, or one that is not
   valid UTF-8 gives `[]`, as lint skips such a file.
 
+### `capture(files, inputs, options, head) → CaptureResult`
+
+`gantry evidence add` as a pure call: each input is recorded as a frame. Its
+blob is stored once per hash under the content directory, and the evidence
+manifest is rewritten in its canonical form with the new frames added, its
+comments kept. For the same inputs and head the manifest text and the blob
+bytes are the CLI's, and a Go test runs both and compares them. Everything is
+checked before anything is returned.
+
+- Arguments: `{"files": Files, "inputs": [CaptureInput], "options": CaptureOptions, "head": Head}`.
+  A `CaptureInput` is `{"name", "data"}`: `name` is the file's name (only its base
+  name and extension are used, to label the frame and to guess a type its bytes
+  do not give away) and `data` its bytes, base64 (standard alphabet).
+  `CaptureOptions` are the CLI's flags, all strings: `platform` and
+  `appearance` (required), and `pass`, `device`, `app`, `label` and `note`
+  (`""` leaves each out). A `label` names one frame, so it takes one input;
+  without it each frame is labelled `<pass>-<platform>-<appearance>-<file stem>`.
+  `head` is `{"commit", "dirty"}`, what the host read from git; an empty `commit`
+  says it has none, so the frames carry none and the result warns
+  `not a git work tree; frames carry no commit`, as the CLI does outside a work tree.
+- Result: `{"files", "blobs", "frames", "warnings"}` (`CaptureResult` in
+  `types.ts`). `files` maps the evidence manifest's path to its full new text;
+  `blobs` maps each new blob's path to its bytes, base64 (a blob the project
+  already stores is not sent again, so the same screenshot twice is one blob).
+  `frames` are the new frames in input order, shaped as the model's, each with
+  `state` `pulled`. `warnings` are the CLI's (a project whose `.gitattributes`
+  does not store the blobs through Git LFS). The host writes `files` and `blobs`;
+  blobs first, so a manifest never names a blob that was not written.
+- Errors: a refusal is the CLI's finding text, every problem found joined with
+  `; ` (`*CaptureError` in Go, whose `Problems` lists them): no inputs, a missing
+  platform or appearance, a label given with several files, data that is not
+  base64, an unknown platform, appearance, pass or app, a label that is not
+  kebab-case, repeated or already a frame, or an evidence manifest that does not
+  load. A `gantry.yaml` that does not load is `gantry.yaml does not load; run
+  gantry lint` (`ErrCaptureNotLoaded`); a project without one is `ErrNoProject`.
+- The media type is sniffed from the first 512 bytes, as the CLI does, from a
+  table of the types a capture is (images, PDF, video, archives, fonts) rather than
+  by `net/http`, which would add about 2 MB to `gantry.wasm`; an HTML or XML
+  document is therefore `text/plain` and audio `application/octet-stream`
+  (its extension then decides). A file over 64 MiB, or an empty one, is refused.
+
 ## The bridge
 
 `gantry.wasm` (`cmd/gantry-wasm`) sets `globalThis.__gantry` to an object
 holding one function per name: `scope`, `lint`, `format`, `generate`, `model`,
-`query`, `edit`, `rules`, `refs` and `symbols`. Each takes one JSON string, the arguments
+`query`, `edit`, `rules`, `refs`, `symbols` and `capture`. Each takes one JSON string, the arguments
 object, and returns one JSON string, the envelope:
 
 ```json

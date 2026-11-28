@@ -14,6 +14,13 @@ import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Host, ScopeFn } from "./host/host.ts";
 import { createMemoryHost } from "./host/memory.ts";
 import { DELETED_LIST, fromDirectoryInput, fromDrop, ReadonlyHost } from "./host/readonly.ts";
+import type { Bridge, TauriHost } from "./host/tauri.ts";
+import { inTauri } from "./host/tauri-messages.ts";
+import type { RecentCheckout } from "./host/tauri-messages.ts";
+import { badgeFor, noBadge } from "./model/badge.ts";
+import type { Badge } from "./model/badge.ts";
+import { addIntake, dropWithoutProject } from "./model/ingest.ts";
+import type { Intake } from "./model/ingest.ts";
 import { navigate } from "./router.ts";
 import { createState } from "./state.ts";
 
@@ -64,6 +71,129 @@ export const openRecent = (entry: RecentEntry) => openWith(() => reconnect(entry
 export const openViewOnly = (files: FileList) => openWith(() => fromDirectoryInput(files, { scope }));
 
 export const openDropped = (items: DataTransferItemList) => openWith(() => fromDrop(items, { scope }));
+
+// --- the desktop app (web/desktop) ---------------------------------------------
+
+/** Whether the app runs in the desktop app's window, which opens folders through Rust. */
+export const desktop = inTauri();
+
+const tauriHost = () => import("./host/tauri.ts");
+
+/**
+ * The files the desktop app brought in for a capture (dropped onto the
+ * window, or settled in the project's watch folder) that the Ingest prompt
+ * holds until they are recorded or cancelled; null when it holds none.
+ */
+export const intake = signal<Intake | null>(null);
+
+/** What the Open screen says of a drop made with no project open; null when there was none. */
+export const dropNotice = signal<string | null>(null);
+
+/**
+ * followDropsOn has the Open screen answer a drop onto the window made
+ * with no project open: it says to open one first (or that a dropped
+ * folder may be the project), and keeps nothing. Once a project is open,
+ * its own subscription (openDesktop) takes the drops. The e2e hook calls
+ * it over its stand-in for Rust; the desktop app, over Tauri's.
+ */
+export async function followDropsOn(bridge: Bridge): Promise<() => void> {
+  const m = await tauriHost();
+  return m.onDropped(bridge, (dropped) => {
+    if (app.host.value === null) dropNotice.value = dropWithoutProject(dropped);
+  });
+}
+
+// The open desktop project's files-changed and capture subscriptions,
+// stopped when another project is opened.
+let unfollow: (() => void) | undefined;
+
+/**
+ * openDesktop opens the folder make gives (null: the dialog was
+ * cancelled), on Tauri's own bridge or the one given (the e2e hook's), and
+ * follows its files-changed events and the captures brought in for it.
+ */
+function openDesktop(make: (m: Awaited<ReturnType<typeof tauriHost>>, bridge: Bridge) => Promise<TauriHost | null>, given?: Bridge): Promise<void> {
+  return openWith(async () => {
+    const m = await tauriHost();
+    const bridge = given ?? m.tauriBridge();
+    const host = await make(m, bridge);
+    if (host === null) throw new DOMException("The folder dialog was cancelled.", "AbortError");
+    unfollow?.();
+    unfollow = undefined;
+    intake.value = null;
+    dropNotice.value = null;
+    const stopChanges = await m.followChanges(host, app);
+    const stopCaptures = await host.onCaptures((more) => {
+      if (app.host.value === host) intake.value = addIntake(intake.value, more);
+    });
+    unfollow = () => {
+      stopChanges();
+      stopCaptures();
+    };
+    return host;
+  });
+}
+
+/** openDesktopFolder asks for a folder through the native dialog. */
+export const openDesktopFolder = () => openDesktop((m, bridge) => m.openDialog(bridge, { core: getCore() }));
+
+/** openDesktopRecent reopens a recent checkout by the path desktopRecents gave. */
+export const openDesktopRecent = (path: string) => openDesktop((m, bridge) => m.openRecentCheckout(bridge, path, { core: getCore() }));
+
+/** openDesktopOn opens the folder bridge's dialog gives: the e2e hook's way into the desktop path, over a stand-in for Rust. */
+export const openDesktopOn = (bridge: Bridge) => openDesktop((m) => m.openDialog(bridge, { core: getCore() }), bridge);
+
+/** chooseWatchFolder asks, through the native dialog, for the folder the open desktop project's captures arrive in. */
+export async function chooseWatchFolder(): Promise<void> {
+  const host = app.host.value;
+  if (host?.kind !== "tauri") return;
+  try {
+    const set = await (host as TauriHost).setWatchFolder();
+    if (set) app.notices.value = `Watching ${set.name} for captures: each file saved there from now on is offered for recording.`;
+  } catch (err) {
+    app.notices.value = describe(err);
+  }
+}
+
+/** desktopRecents is the desktop app's recent checkouts, newest first. */
+export const desktopRecents = async (): Promise<RecentCheckout[]> => {
+  const m = await tauriHost();
+  return m.recentCheckouts(m.tauriBridge());
+};
+
+// Drops onto the window before a project is open.
+if (desktop) {
+  void tauriHost()
+    .then((m) => followDropsOn(m.tauriBridge()))
+    .catch((err: unknown) => console.warn("Gantry could not listen for drops onto the window:", err));
+}
+
+// The tray: the badge follows the model (or says why there is none), and a
+// recent checkout chosen in the tray's menu opens like one chosen in the app.
+if (desktop) {
+  let sent: Promise<unknown> = Promise.resolve();
+  let last = "";
+  const push = (b: Badge) => {
+    const key = JSON.stringify(b);
+    if (key === last) return;
+    last = key;
+    // In order, one after another; a badge that cannot be set is not worth a notice.
+    sent = sent
+      .then(async () => {
+        const m = await tauriHost();
+        await m.setBadge(m.tauriBridge(), b.count, b.tooltip);
+      })
+      .catch((err: unknown) => console.warn("Gantry could not set its badge:", err));
+  };
+  effect(() => {
+    const model = app.model.value;
+    const failed = openError.value;
+    push(failed !== null ? noBadge(failed) : model ? badgeFor(model) : noBadge("no project is open"));
+  });
+  void tauriHost()
+    .then((m) => m.onOpenRecent(m.tauriBridge(), (path) => void openDesktopRecent(path)))
+    .catch((err: unknown) => console.warn("Gantry could not listen for the tray's recent checkouts:", err));
+}
 
 /**
  * downloadChanges saves a view-only host's pending changes as a download

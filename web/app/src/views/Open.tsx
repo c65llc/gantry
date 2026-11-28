@@ -4,13 +4,29 @@
 // "Open a project": the mockup's first screen. Where the File System Access
 // API exists (feature detection, never the user agent) the folder opens
 // read-write and is remembered in Recent; elsewhere it opens view-only from
-// a directory picker or a drop, and edits download as files.
+// a directory picker or a drop, and edits download as files. In the desktop
+// app (web/desktop) the folder opens read-write through the native dialog,
+// and Recent lists the checkouts the app remembers.
 
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { canOpenInPlace, restoreRecent } from "../host/fsaccess.ts";
 import type { RecentEntry } from "../host/fsaccess.ts";
-import { openDropped, openError, openExample, opening, openInPlace, openRecent, openViewOnly } from "../store.ts";
+import type { RecentCheckout } from "../host/tauri-messages.ts";
+import {
+  desktop,
+  desktopRecents,
+  dropNotice,
+  openDesktopFolder,
+  openDesktopRecent,
+  openDropped,
+  openError,
+  openExample,
+  opening,
+  openInPlace,
+  openRecent,
+  openViewOnly,
+} from "../store.ts";
 
 function FolderIcon() {
   return (
@@ -86,9 +102,34 @@ function RecentRow({ entry, onOpen }: { entry: RecentEntry; onOpen: (entry: Rece
   );
 }
 
+/** A recent checkout in the desktop app: reopened by the path the app itself remembers. */
+function DesktopRecentRow({ entry, onOpen }: { entry: RecentCheckout; onOpen: (path: string) => void }) {
+  return (
+    <li class="recent__item">
+      <div class="recent__info">
+        <span class="recent__name">{entry.name}</span>
+        <span class="recent__meta">
+          <span class="recent__path">{entry.path}</span>
+          <span>{when(entry.openedAt)}</span>
+        </span>
+      </div>
+      <button
+        type="button"
+        class="button button--small"
+        aria-label={`Open ${entry.name}`}
+        onClick={() => onOpen(entry.path)}
+        disabled={opening.value}
+      >
+        Open
+      </button>
+    </li>
+  );
+}
+
 export function Open() {
-  const inPlace = canOpenInPlace();
+  const inPlace = desktop || canOpenInPlace();
   const [recent, setRecent] = useState<RecentEntry[]>([]);
+  const [checkouts, setCheckouts] = useState<RecentCheckout[]>([]);
   const [dragging, setDragging] = useState(false);
   // dragenter and dragleave fire on every child the pointer crosses, a
   // child's enter before its parent's leave, so the page counts them and is
@@ -106,6 +147,14 @@ export function Open() {
   }, []);
 
   const refreshRecent = () => {
+    if (desktop) {
+      desktopRecents()
+        .then((entries) => {
+          if (mounted.current) setCheckouts(entries);
+        })
+        .catch(() => undefined); // no recents file yet, or none readable: Recent stays empty
+      return;
+    }
     if (!inPlace) return;
     restoreRecent()
       .then((entries) => {
@@ -120,6 +169,9 @@ export function Open() {
   // afterwards Recent is read again, as a refusal may have changed it.
   const reopen = (entry: RecentEntry) => {
     void openRecent(entry).finally(refreshRecent);
+  };
+  const reopenCheckout = (path: string) => {
+    void openDesktopRecent(path).finally(refreshRecent);
   };
 
   useEffect(() => {
@@ -150,7 +202,8 @@ export function Open() {
         e.preventDefault();
         drags.current = 0;
         setDragging(false);
-        if (e.dataTransfer) void openDropped(e.dataTransfer.items);
+        // The desktop app opens folders through its dialog alone.
+        if (e.dataTransfer && !desktop) void openDropped(e.dataTransfer.items);
       }}
     >
       <div class="open__inner">
@@ -164,7 +217,12 @@ export function Open() {
             Nothing leaves this device.
           </p>
           <div class="open__actions">
-            {inPlace ? (
+            {desktop ? (
+              <button type="button" class="button button--primary" onClick={() => void openDesktopFolder().finally(refreshRecent)} disabled={busy}>
+                <FolderIcon />
+                Open folder…
+              </button>
+            ) : inPlace ? (
               <button type="button" class="button button--primary" onClick={() => void openInPlace()} disabled={busy}>
                 <FolderIcon />
                 Open folder…
@@ -189,10 +247,15 @@ export function Open() {
               e.currentTarget.value = "";
             }}
           />
-          <p class="open__hint">You can also drop the project folder on this page.</p>
+          {desktop ? null : <p class="open__hint">You can also drop the project folder on this page.</p>}
           {busy ? (
             <p class="open__hint" role="status">
               Opening…
+            </p>
+          ) : null}
+          {dropNotice.value ? (
+            <p class="open__hint" role="status">
+              {dropNotice.value}
             </p>
           ) : null}
           {error ? (
@@ -201,6 +264,19 @@ export function Open() {
             </p>
           ) : null}
         </section>
+
+        {checkouts.length > 0 ? (
+          <section class="recent" aria-labelledby="recent-title">
+            <h2 id="recent-title" class="section-title">
+              Recent
+            </h2>
+            <ul class="recent__list">
+              {checkouts.map((entry) => (
+                <DesktopRecentRow key={entry.path} entry={entry} onOpen={reopenCheckout} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {recent.length > 0 ? (
           <section class="recent" aria-labelledby="recent-title">
@@ -216,7 +292,12 @@ export function Open() {
         ) : null}
 
         <section class="cards" aria-label="What this browser can do">
-          {inPlace ? (
+          {desktop ? (
+            <div class="card">
+              <h2>Edits in place</h2>
+              <p>Gantry saves straight to the folder. Every edit goes through the same core as the CLI, and is linted, just like CI.</p>
+            </div>
+          ) : inPlace ? (
             <>
               <div class="card">
                 <h2>Edits in place</h2>

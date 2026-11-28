@@ -17,8 +17,9 @@
 // state once it has moved on.
 
 import { batch, signal } from "@preact/signals";
-import type { EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
+import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
+import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath } from "./host/host.ts";
 import type { Host, Stamp } from "./host/host.ts";
 
 /** The part of core the state calls. */
@@ -90,6 +91,14 @@ const ALLOCATES: Readonly<Record<string, { dir: string; counts: (rest: string) =
 // not seen: an inherent limit of stat-based change detection.
 function same(a: Stamp | null, b: Stamp | null): boolean {
   return a === b || (a !== null && b !== null && a.mtime === b.mtime && a.size === b.size);
+}
+
+const headDecoder = new TextDecoder();
+
+/** headText is the first HEAD_BYTES of base64 data as text, as a read gives an evidence blob's head. */
+function headText(data: string): string {
+  const bin = atob(data.slice(0, Math.ceil(HEAD_BYTES / 3) * 4));
+  return headDecoder.decode(Uint8Array.from(bin.slice(0, HEAD_BYTES), (c) => c.charCodeAt(0)));
 }
 
 export function createState(core: StateCore) {
@@ -390,6 +399,9 @@ export function createState(core: StateCore) {
       unverified.delete(p);
     });
     unsaved = {};
+    // Only now is the write final: a host that keeps core's results for
+    // Save again (Host.confirm) may forget them.
+    h.confirm?.();
     if (needsRetry(notices.value)) notices.value = null;
     if (h.canWrite) {
       const left = new Set(dirty.value);
@@ -478,8 +490,11 @@ export function createState(core: StateCore) {
    */
   async function edit(ops: EditOp[]): Promise<{ outcome: EditOutcome; created: string[] }> {
     let created: string[] = [];
+    // A host that writes only what core made for it (Host.edit) runs the edit itself.
+    const h = host.value;
+    const run = (f: Files) => (h?.edit ? h.edit(f, ops) : core.edit(f, ops));
     const outcome = await change(async (f) => {
-      const res = await core.edit(f, ops);
+      const res = await run(f);
       created = res.created;
       return res.files;
     }, ops);
@@ -489,6 +504,68 @@ export function createState(core: StateCore) {
   /** apply is edit's outcome alone. */
   async function apply(ops: EditOp[]): Promise<EditOutcome> {
     return (await edit(ops)).outcome;
+  }
+
+  /**
+   * capture records inputs as evidence frames, with options, through the
+   * host's own core.capture, once any save in progress is done. Like an
+   * edit it never writes over a newer file: if the evidence manifest moved
+   * on disk since it was read, the project is reloaded and nothing is
+   * written (reloaded). Otherwise the manifest and the new blobs are
+   * written and taken into the files in place, as a save's are (the
+   * manifest stamped, each blob as its head), with no fresh read, so open
+   * drafts stay; the model and lint follow. It gives the outcome, and core's result
+   * (the frames and warnings to show) when it wrote. A write that fails
+   * rejects, and the next capture computes afresh; so does core refusing
+   * the inputs or options. Only a host with capture takes one.
+   */
+  function capture(inputs: CaptureInput[], options: CaptureOptions): Promise<{ outcome: EditOutcome; result: CaptureResult | null }> {
+    const h = host.value;
+    if (!h?.capture) return Promise.reject(new Error("Captures are recorded in the desktop app; this folder is open in the browser."));
+    const record = h.capture.bind(h);
+    const gen = generation;
+    return serial(async () => {
+      if (gen !== generation) return { outcome: movedOn(h), result: null };
+      if (Object.keys(unsaved).length > 0) {
+        throw new Error("A change waits to be saved: Save again, in the notice, first, then record the capture.");
+      }
+      const manifest = manifestPath(model.value?.config.content ?? DEFAULT_CONTENT);
+      const changed = await changedOnDisk(h, [manifest], gen);
+      if (gen !== generation) return { outcome: movedOn(h), result: null };
+      if (changed) {
+        await reloadNow();
+        return { outcome: "reloaded", result: null };
+      }
+      const result = await record(inputs, options);
+      if (gen !== generation) return { outcome: movedOn(h), result: null };
+      try {
+        await h.write(result.files, result.blobs);
+      } catch (err) {
+        // Part of it may be on disk: the manifest is checked by its text next time.
+        if (gen === generation && Object.hasOwn(result.files, manifest)) unverified.set(manifest, result.files[manifest] ?? null);
+        throw err;
+      }
+      // As a save does: the manifest takes its new stamp, the blobs come in
+      // as their heads (as a read gives them), and the model and lint follow.
+      const written = Object.keys(result.files);
+      let now: (Stamp | null)[];
+      try {
+        now = await Promise.all(written.map((p) => h.stat(p)));
+      } catch (err) {
+        if (gen === generation) for (const p of written) unverified.set(p, result.files[p] ?? null);
+        throw err;
+      }
+      if (gen !== generation) return { outcome: "discarded", result };
+      written.forEach((p, i) => {
+        stamps.set(p, now[i] ?? null);
+        unverified.delete(p);
+      });
+      const heads = Object.fromEntries(Object.entries(result.blobs).map(([p, data]) => [p, headText(data)]));
+      for (const p of [...written, ...Object.keys(heads)]) loaded.add(p);
+      files.value = { ...files.value, ...result.files, ...heads };
+      await derive(files.value, gen).done;
+      return { outcome: "saved", result };
+    });
   }
 
   /** retrySave writes the changes a failed save kept. */
@@ -566,6 +643,7 @@ export function createState(core: StateCore) {
     warm,
     edit,
     apply,
+    capture,
     blobURL,
     retrySave,
     checkDisk,

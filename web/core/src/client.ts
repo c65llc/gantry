@@ -7,10 +7,14 @@
 
 import type { FnName, FromWorker, ToWorker } from "./protocol.ts";
 import type {
+  CaptureInput,
+  CaptureOptions,
+  CaptureResult,
   EditOp,
   EditResult,
   Files,
   GenerateResult,
+  Head,
   LintOptions,
   LintResult,
   Model,
@@ -63,6 +67,14 @@ export interface GantryCore {
    * platform whose test globs matched path; "" (no platform's) gives [].
    */
   symbols(path: string, text: string, platform: string): Promise<TestSymbol[]>;
+  /**
+   * `gantry evidence add` as a pure call: records each input as a frame in
+   * files, as the CLI does, with the same bytes. Returns the manifest's new
+   * text (files) and the new blobs (blobs, base64) for the host to write.
+   * A refusal (an unknown platform, a label taken, ...) rejects with
+   * GantryError, whose message is the CLI's finding text.
+   */
+  capture(files: Files, inputs: CaptureInput[], options: CaptureOptions, head: Head): Promise<CaptureResult>;
   /** Stops the worker and rejects what is in flight; a later call starts a new one. */
   close(): void;
 }
@@ -231,6 +243,7 @@ export function createClient(spawn: TransportFactory, opts: ClientOptions = {}):
     rules: () => call("rules", {}),
     refs: (text, defectPrefix, markdown) => call("refs", { text, defectPrefix, markdown }),
     symbols: (path, text, platform) => call("symbols", { path, text, platform }),
+    capture: (files, inputs, options, head) => call("capture", { files, inputs, options, head }),
     close: () => stop(new Error("gantry core closed")),
   };
 }
