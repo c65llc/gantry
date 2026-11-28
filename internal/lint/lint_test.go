@@ -4,6 +4,7 @@
 package lint
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
@@ -269,6 +270,17 @@ func TestUnknownRuleInConfig(t *testing.T) {
 	assert.Contains(t, ci[0].Message, "unknown rule no-such-rule")
 }
 
+func TestCLIFindingInConfig(t *testing.T) {
+	m := clean()
+	m["gantry.yaml"] = []byte(cleanConfig + "lint:\n  rules:\n    base-empty: off\n")
+	res := lintFS(t, m)
+	ci := only(res, "config-invalid")
+	require.Len(t, ci, 1)
+	assert.Equal(t, "lint.rules.base-empty", ci[0].Path)
+	assert.Contains(t, ci[0].Message, "base-empty is reported by the CLI while reading --base")
+	assert.NotContains(t, ci[0].Message, "unknown rule", "gantry rules lists it")
+}
+
 func TestNeedsBase(t *testing.T) {
 	var got *project.Project
 	hist := Rule{
@@ -308,5 +320,23 @@ func TestGateRulesReportedSkipped(t *testing.T) {
 		r := row(t, res, id)
 		assert.Equal(t, diag.RungGates, r.Rung, id)
 		assert.Equal(t, "run by gantry sweep", r.Skipped, id)
+	}
+}
+
+func TestListedAddsTheCLIFindingsInOrder(t *testing.T) {
+	listed := Listed()
+	ids := make([]string, len(listed))
+	for i, r := range listed {
+		ids[i] = r.ID
+	}
+	assert.Contains(t, ids, BaseEmpty)
+	assert.Contains(t, ids, BaseUnavailable)
+	assert.Len(t, listed, len(Rules())+len(CLIFindings))
+	assert.True(t, slices.IsSortedFunc(listed, func(a, b Rule) int {
+		return cmp.Or(cmp.Compare(rungIndex(a.Rung), rungIndex(b.Rung)), strings.Compare(a.ID, b.ID))
+	}), "by rung, then ID")
+	for _, r := range Rules() {
+		assert.NotEqual(t, BaseEmpty, r.ID, "lint runs no rule for a CLI finding")
+		assert.NotEqual(t, BaseUnavailable, r.ID)
 	}
 }

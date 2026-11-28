@@ -60,7 +60,7 @@ if node "$CHECK" --dist "$COPY" > "$TMP/out" 2>&1; then fail "exit 0 on a broken
 # shellcheck disable=SC2016 # the backticks are site-check's own text
 for want in \
 	'rule gate-failed has no page at /rules/gate-failed/' \
-	'/rules/no-such-rule/ is not a rule `gantry rules` lists, nor a finding the CLI reports itself' \
+	'/rules/no-such-rule/ is not a rule `gantry rules` lists' \
 	'/schema/v1/ruling.json differs from internal/schema/ruling.schema.json' \
 	'/schema/v1/ruling.json differs from `gantry schema ruling`' \
 	'/schema/v1/ruling.json is not JSON' \

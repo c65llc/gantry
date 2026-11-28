@@ -193,7 +193,10 @@ func TestQueryErrors(t *testing.T) {
 func TestRulesMatchesCLI(t *testing.T) {
 	_, out := gantry(t, "rules", "--json")
 	var report struct {
-		Rules []struct{ ID, Rung, Kind, Default, Summary, Docs string }
+		Rules []struct {
+			ID, Rung, Kind, Default, Summary, Docs string
+			CLI                                    bool
+		}
 	}
 	require.NoError(t, json.Unmarshal([]byte(out), &report))
 	got := Rules()
@@ -205,6 +208,8 @@ func TestRulesMatchesCLI(t *testing.T) {
 		assert.Equal(t, r.Default, got[i].Default)
 		assert.Equal(t, r.Summary, got[i].Summary)
 		assert.Equal(t, r.Docs, got[i].Docs)
+		assert.Equal(t, r.CLI, got[i].CLI)
+		assert.Equal(t, r.ID == "base-empty" || r.ID == "base-unavailable", r.CLI, "only the CLI's own findings are marked cli")
 	}
 	data, err := json.Marshal(got[0])
 	require.NoError(t, err)

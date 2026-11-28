@@ -281,10 +281,13 @@ comes back.
 
 ### `rules() → RuleInfo[]`
 
-Every lint rule, by rung then ID, as `gantry rules --json` lists them.
+Every lint rule, by rung then ID, as `gantry rules --json` lists them. The
+listing includes the two findings the CLI reports while reading `--base`,
+`base-empty` and `base-unavailable`, so every finding a run can print is listed.
 
 - Arguments: `{}`.
-- Result: `[{"id", "rung", "kind", "default", "summary", "docs"}]`.
+- Result: `[{"id", "rung", "kind", "default", "summary", "docs", "cli"?}]`. `cli` is
+  `true` on `base-empty` and `base-unavailable`, which no lint rule runs, and absent otherwise.
 
 ### `refs(text, defectPrefix, markdown) → Ref[]`
 

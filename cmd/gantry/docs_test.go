@@ -21,7 +21,7 @@ import (
 // documented is every finding ID that needs a page: the registered rules and
 // the findings the CLI reports itself.
 func documented() []lint.Rule {
-	return append(lint.Rules(), lint.CLIFindings...)
+	return lint.Listed()
 }
 
 func rulesDir() string { return filepath.Join("..", "..", "docs", "rules") }

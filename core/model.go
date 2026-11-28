@@ -458,17 +458,21 @@ type RuleInfo struct {
 	Default string `json:"default"`
 	Summary string `json:"summary"`
 	Docs    string `json:"docs"`
+	// CLI is true for a finding the CLI reports itself while reading --base
+	// (base-empty, base-unavailable): no lint rule runs for it.
+	CLI bool `json:"cli,omitempty"`
 }
 
-// Rules lists every lint rule by rung, then ID, as `gantry rules` does. The
-// findings only the CLI reports are not rules and are left out.
+// Rules lists every lint rule by rung, then ID, as `gantry rules` does,
+// with the findings the CLI reports while reading --base (base-empty,
+// base-unavailable) among them, so every finding a user can meet is listed.
 func Rules() []RuleInfo {
-	rules := lint.Rules()
+	rules := lint.Listed()
 	out := make([]RuleInfo, len(rules))
 	for i, r := range rules {
 		out[i] = RuleInfo{
 			ID: r.ID, Rung: string(r.Rung), Kind: r.Kind(), Default: string(r.Default),
-			Summary: r.Summary, Docs: diag.DocsURL(r.ID),
+			Summary: r.Summary, Docs: diag.DocsURL(r.ID), CLI: r.CLI,
 		}
 	}
 	return out

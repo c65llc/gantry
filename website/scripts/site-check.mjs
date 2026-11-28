@@ -27,8 +27,7 @@
 //      web app needs ('wasm-unsafe-eval', worker-src 'self'), and *.wasm is
 //      served as application/wasm;
 //   6. the set of /rules/<id>/ pages is exactly the rules `gantry rules
-//      --json` lists plus the findings the CLI reports itself (CLI_FINDINGS,
-//      from rule-pages.mjs),
+//      --json` lists (the CLI's base-empty and base-unavailable among them),
 //      no more and no fewer; each page is titled by its ID and described by
 //      the rule's summary; every rule's docs URL is its page; and the base
 //      URL the binary links (internal/diag's docsBase, and the one
@@ -53,7 +52,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CLI_FINDINGS } from './rule-pages.mjs';
 import { siteVersion } from './version.mjs';
 
 const SITE = 'https://gantry.c65llc.com';
@@ -274,11 +272,11 @@ function checkRules(dist, bin) {
   for (const r of out.rules) {
     if (r.docs !== `${SITE}/rules/${r.id}/`) fail(`rule ${r.id}: docs URL ${r.docs} is not ${SITE}/rules/${r.id}/`);
   }
-  const want = new Set([...ids, ...CLI_FINDINGS]);
+  const want = ids;
   const rulesDir = join(dist, 'rules');
   const pages = new Set(isDir(rulesDir) ? readdirSync(rulesDir).filter((d) => isFile(join(rulesDir, d, 'index.html'))) : []);
   for (const id of want) if (!pages.has(id)) fail(`rule ${id} has no page at /rules/${id}/`);
-  for (const page of pages) if (!want.has(page)) fail(`/rules/${page}/ is not a rule \`gantry rules\` lists, nor a finding the CLI reports itself`);
+  for (const page of pages) if (!want.has(page)) fail(`/rules/${page}/ is not a rule \`gantry rules\` lists`);
   for (const r of out.rules) {
     const file = join(rulesDir, r.id, 'index.html');
     if (!isFile(file)) continue;

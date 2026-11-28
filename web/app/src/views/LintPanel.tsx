@@ -94,9 +94,12 @@ function Section({ title, label, findings, model }: { title: string; label: stri
   );
 }
 
-/** historyRules is the rules on the history rung, which need git: the CLI runs them only with --base. */
+/**
+ * historyRules is the rules on the history rung, which need git: the CLI runs them only with --base.
+ * The CLI's own --base findings (cli) are not rules that run, so they are never named as skipped.
+ */
 export function historyRules(rules: readonly RuleInfo[]): RuleInfo[] {
-  return rules.filter((r) => r.rung === "history");
+  return rules.filter((r) => r.rung === "history" && !r.cli);
 }
 
 interface Props {

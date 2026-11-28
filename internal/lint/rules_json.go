@@ -19,13 +19,15 @@ type ruleEntry struct {
 	Summary string        `json:"summary"`
 	Docs    string        `json:"docs"`
 	Skip    string        `json:"skip,omitempty"`
+	CLI     bool          `json:"cli,omitempty"`
 }
 
-// WriteRulesJSON writes every rule, in Rules order, as
-// {"version":1,"rules":[…]} with a two-space indent: what
+// WriteRulesJSON writes every listed finding ID (Listed), in Rules order, as
+// {"version":1,"rules":[…]} with a two-space indent, "cli": true marking a
+// finding the CLI reports itself while reading --base (no rule runs for it): what
 // `gantry rules --json` prints and the MCP server's gantry_rules returns.
 func WriteRulesJSON(w io.Writer) error {
-	rules := Rules()
+	rules := Listed()
 	report := struct {
 		Version int         `json:"version"`
 		Rules   []ruleEntry `json:"rules"`
@@ -33,7 +35,7 @@ func WriteRulesJSON(w io.Writer) error {
 	for i, r := range rules {
 		report.Rules[i] = ruleEntry{
 			ID: r.ID, Rung: r.Rung, Kind: r.Kind(), Default: r.Default,
-			Summary: r.Summary, Docs: diag.DocsURL(r.ID), Skip: r.Skip,
+			Summary: r.Summary, Docs: diag.DocsURL(r.ID), Skip: r.Skip, CLI: r.CLI,
 		}
 	}
 	enc := json.NewEncoder(w)
