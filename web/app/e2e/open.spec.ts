@@ -65,7 +65,7 @@ test.describe("Open a project", () => {
     await expect(page.getByRole("banner")).toContainText("reference-slice");
     await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ledger");
-    await expect(page.getByRole("main")).toContainText("coming in this release");
+    await expect(page.getByRole("main").getByRole("table", { name: "Rulings" })).toBeVisible();
     await expectNoAxeViolations(page);
     expect(csp).toEqual([]);
   });
