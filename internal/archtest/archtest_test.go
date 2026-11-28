@@ -2,7 +2,8 @@
 // Copyright 2026 C65 LLC
 
 // Package archtest holds architecture tests: rules about how the module's
-// packages may depend on each other, checked by parsing the source.
+// packages may depend on each other, checked by parsing the source and by
+// go list -deps.
 package archtest
 
 import (
