@@ -4,12 +4,11 @@
 package hostexec
 
 import (
-	"archive/tar"
-	"bytes"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,30 +115,122 @@ func TestSnapshotNoGit(t *testing.T) {
 	assert.Contains(t, err.Error(), "git")
 }
 
-func TestSnapshotArchiveFailure(t *testing.T) {
+func TestSnapshotListFailure(t *testing.T) {
 	dir := repo(t)
 	_, err := Snapshot(dir, "HEAD", []string{":(bogus)a.txt"})
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrRefUnavailable)
 }
 
-func TestUntarRejectsBadArchives(t *testing.T) {
-	require.Error(t, untar([]byte("this is not a tar archive, not even close to one!"), project.MemFS{}))
-
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	require.NoError(t, tw.WriteHeader(&tar.Header{Name: `a\b`, Typeflag: tar.TypeReg, Mode: 0o600}))
-	require.NoError(t, tw.Close())
-	require.Error(t, untar(buf.Bytes(), project.MemFS{}), "a name WriteFile refuses")
-
-	buf.Reset()
-	tw = tar.NewWriter(&buf)
-	require.NoError(t, tw.WriteHeader(&tar.Header{Name: "x", Typeflag: tar.TypeReg, Mode: 0o600, Size: 5}))
-	_, err := tw.Write([]byte("hello"))
+func TestSnapshotReadsCommittedBytesNotSymlinks(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "d/x.bin", "line\r\nraw\x00")
+	require.NoError(t, os.Symlink("../a.txt", filepath.Join(dir, "d", "link")))
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "three")
+	snap, err := Snapshot(dir, "HEAD", []string{"d"})
 	require.NoError(t, err)
-	require.NoError(t, tw.Close())
-	truncated := buf.Bytes()[:514]
-	require.Error(t, untar(truncated, project.MemFS{}), "a body cut short")
+	assert.Equal(t, "line\r\nraw\x00", string(snap["d/x.bin"]), "byte for byte")
+	assert.NotContains(t, snap, "d/link", "a symlink contributes nothing")
+	assert.Equal(t, "b", string(snap["d/b.txt"]))
+}
+
+// hostile gives dir's .git/config cmd under key, and returns the file the
+// command would create if git ran it.
+func hostile(t *testing.T, dir, key string) string {
+	t.Helper()
+	pwned := filepath.Join(t.TempDir(), "PWNED")
+	git(t, dir, "config", key, "touch "+pwned+"; cat")
+	return pwned
+}
+
+func TestSnapshotRunsNoSmudgeFilter(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, ".gitattributes", "*.txt filter=evil\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "attrs")
+	pwned := hostile(t, dir, "filter.evil.smudge")
+	snap, err := Snapshot(dir, "HEAD", []string{"a.txt", "d"})
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(snap["a.txt"]))
+	assert.NoFileExists(t, pwned, "git archive would have run the repository's smudge command")
+}
+
+func TestHeadRunsNoFSMonitor(t *testing.T) {
+	dir := repo(t)
+	pwned := hostile(t, dir, "core.fsmonitor")
+	_, _, err := Head(dir)
+	require.NoError(t, err)
+	assert.NoFileExists(t, pwned, "git status would have run the repository's fsmonitor")
+}
+
+// promisor makes dir a partial clone of an ssh remote whose core.sshCommand
+// is hostile, and deletes d/b.txt's blob from HEAD~1 so reading it would
+// make git fetch it lazily.
+func promisor(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD~1:d/b.txt").Output() //nolint:gosec // G204: a test's own repository
+	require.NoError(t, err)
+	oid := strings.TrimSpace(string(out))
+	git(t, dir, "config", "core.repositoryformatversion", "1")
+	git(t, dir, "config", "extensions.partialClone", "origin")
+	git(t, dir, "config", "remote.origin.url", "ssh://example.invalid/r.git")
+	git(t, dir, "config", "remote.origin.promisor", "true")
+	git(t, dir, "config", "protocol.ssh.allow", "always")
+	pwned := hostile(t, dir, "core.sshCommand")
+	require.NoError(t, os.Remove(filepath.Join(dir, ".git", "objects", oid[:2], oid[2:])))
+	return pwned
+}
+
+func TestSnapshotNeverFetchesLazily(t *testing.T) {
+	dir := repo(t)
+	pwned := promisor(t, dir)
+	_, err := Snapshot(dir, "HEAD~1", []string{"d"})
+	require.Error(t, err, "the blob is missing, and git may not fetch it")
+	assert.NoFileExists(t, pwned)
+}
+
+func TestNoTransportWithoutLazyFetchGuard(t *testing.T) {
+	// Older git (before 2.44) ignores GIT_NO_LAZY_FETCH; GIT_ALLOW_PROTOCOL
+	// alone must still stop the fetch.
+	dir := repo(t)
+	pwned := promisor(t, dir)
+	env := slices.DeleteFunc(gitEnv(os.Environ(), true), func(kv string) bool { return strings.HasPrefix(kv, "GIT_NO_LAZY_FETCH=") })
+	cmd := exec.Command("git", append(append([]string{"-C", dir}, safeArgs...), "cat-file", "-p", "HEAD~1:d/b.txt")...) //nolint:gosec // G204: a test's own repository
+	cmd.Env = env
+	_ = cmd.Run()
+	assert.NoFileExists(t, pwned)
+}
+
+func TestGitEnv(t *testing.T) {
+	in := []string{
+		"PATH=/bin", "HOME=/h", "GIT_DIR=/elsewhere", "GIT_WORK_TREE=/w", "GIT_CONFIG_PARAMETERS='core.x=y'",
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.fsmonitor", "GIT_CONFIG_VALUE_0=evil", "GIT_SSH_COMMAND=evil",
+		"GIT_AUTHOR_NAME=kept",
+	}
+	got := gitEnv(in, true)
+	assert.Equal(t, []string{
+		"PATH=/bin", "HOME=/h", "GIT_AUTHOR_NAME=kept",
+		"LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1",
+	}, got)
+	assert.NotContains(t, gitEnv(in, false), "GIT_ALLOW_PROTOCOL=none", "git lfs pull keeps the network")
+}
+
+func TestTreeBlobsAndReadBatchRefuseOddOutput(t *testing.T) {
+	_, _, err := treeBlobs([]byte("garbage\x00"))
+	require.Error(t, err)
+	names, oids, err := treeBlobs([]byte("100644 blob aaa\ta\x00120000 blob bbb\tl\x00160000 commit ccc\ts\x00"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a"}, names)
+	assert.Equal(t, []string{"aaa"}, oids)
+
+	snap := project.MemFS{}
+	require.Error(t, readBatch([]byte("bbb blob 1\nx\n"), []string{"a"}, []string{"aaa"}, snap), "the wrong object")
+	require.Error(t, readBatch([]byte("aaa blob 9\nx\n"), []string{"a"}, []string{"aaa"}, snap), "a body cut short")
+	require.Error(t, readBatch([]byte("aaa blob 1\nx\nextra"), []string{"a"}, []string{"aaa"}, snap), "trailing output")
+	require.Error(t, readBatch([]byte("aaa blob 1\nx\n"), []string{`a\b`}, []string{"aaa"}, snap), "a name WriteFile refuses")
+	require.NoError(t, readBatch([]byte("aaa blob 1\nx\n"), []string{"a"}, []string{"aaa"}, snap))
+	assert.Equal(t, "x", string(snap["a"]))
 }
 
 func TestMergeBase(t *testing.T) {
