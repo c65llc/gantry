@@ -6,6 +6,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,7 +99,22 @@ func TestGenerateFailures(t *testing.T) {
 	bad["gantry.yaml"] = []byte(lintConfig + "content: ../out\n")
 	code, _, errs = genRun(bad, false)
 	assert.Equal(t, ExitFindings, code)
-	assert.Contains(t, errs, "path-invalid")
+	assert.Equal(t, "gantry: "+errLoadErrors+"\n", errs)
+}
+
+func TestGenerateRefusesLoadErrors(t *testing.T) {
+	fsys := lintFS()
+	genRun(fsys, false)
+	fsys["docs/design/generated/old.md"] = []byte("x\n")
+	fsys["docs/design/rulings/broken.md"] = []byte("---\nid: [\n---\n")
+	before := maps.Clone(fsys)
+	for _, check := range []bool{false, true} {
+		code, out, errs := genRun(fsys, check)
+		assert.Equal(t, ExitFindings, code)
+		assert.Empty(t, out)
+		assert.Equal(t, "gantry: "+errLoadErrors+"\n", errs)
+		assert.Equal(t, before, fsys, "nothing is written or removed")
+	}
 }
 
 // failingFS fails every write and remove.

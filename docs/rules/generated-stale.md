@@ -19,6 +19,8 @@ The ledger, the defect list and the platform pages are read far more often than 
 
 Run `gantry generate` and commit the result. Do not edit the files by hand: the next run overwrites them.
 
+On a project with load errors the rule is skipped ("the project has load errors; fix them first"), as `gantry generate` refuses such a project: pages generated from a partly read project would drop whatever did not load.
+
 ## Example
 
 ```console

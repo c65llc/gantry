@@ -84,11 +84,12 @@ func TestScopeContentRoots(t *testing.T) {
 	assert.Equal(t, ".", res.Content)
 	assert.Equal(t, []string{"a.md", "evidence/y", "gantry.yaml"}, res.Read)
 
-	// An invalid one reads no content, and Content is the default.
-	res, err = Scope(Files{"gantry.yaml": scopeConfig + "content: ../x\n", "docs/design/a.md": ""})
+	// An invalid one reads no content, and Content is the default, but the
+	// test files are still read.
+	res, err = Scope(Files{"gantry.yaml": scopeConfig + "content: ../x\n", "docs/design/a.md": "", "tests/ios/A.swift": ""})
 	require.NoError(t, err)
 	assert.Equal(t, "docs/design", res.Content)
-	assert.Equal(t, []string{"gantry.yaml"}, res.Read)
+	assert.Equal(t, []string{"gantry.yaml", "tests/ios/A.swift"}, res.Read)
 }
 
 func TestScopeErrors(t *testing.T) {
@@ -102,4 +103,14 @@ func TestScopeBadGlobMatchesNothing(t *testing.T) {
 	res, err := Scope(Files{"gantry.yaml": "version: 1\nplatforms:\n  ios:\n    label: iOS\n    tests: [\"[bad\"]\n", "[bad": ""})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gantry.yaml"}, res.Read)
+}
+
+func TestScopeNeverReadsABlob(t *testing.T) {
+	res, err := Scope(Files{
+		"gantry.yaml":                        "version: 1\nplatforms:\n  ios:\n    label: iOS\n    tests: [\"**/*.swift\"]\n",
+		"docs/design/evidence/blobs/a.swift": "",
+		"tests/A.swift":                      "",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gantry.yaml", "tests/A.swift"}, res.Read)
 }

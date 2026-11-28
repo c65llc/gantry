@@ -95,6 +95,13 @@ func TestGeneratedStale(t *testing.T) {
 	assert.Equal(t, diag.TallyRow{Rung: diag.RungSchema, Rule: "generated-stale", Examined: 3, Findings: 2}, row(t, res, "generated-stale"))
 }
 
+func TestGeneratedStaleSkipsALoadError(t *testing.T) {
+	p, ds := load(t, clean())
+	res := Run(p, ds, Options{LoadErrors: true, Generated: map[string][]byte{"x.md": []byte("x\n")}})
+	assert.Equal(t, diag.TallyRow{Rung: diag.RungSchema, Rule: "generated-stale", Skipped: SkipLoadErrors},
+		row(t, res, "generated-stale"))
+}
+
 func TestGeneratedStaleOrphans(t *testing.T) {
 	m := clean()
 	m["docs/design/generated/ledger.md"] = []byte("x\n")

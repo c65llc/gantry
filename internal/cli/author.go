@@ -224,7 +224,7 @@ func writeAndReport(fsys project.WriteFS, file string, data []byte, stdout, stde
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return nil, ExitUsage
 	}
-	opts, err := lintrun.Options(p, fsys, false)
+	opts, err := lintrun.Options(p, ds, fsys, false)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return nil, ExitUsage

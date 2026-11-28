@@ -7,9 +7,11 @@ package lintrun
 
 import (
 	"io/fs"
+	"slices"
 
 	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/project"
@@ -17,14 +19,20 @@ import (
 	"github.com/c65llc/gantry/internal/symbols"
 )
 
-// Options is the lint options for the project p in fsys, but for the history
-// fields (Base, Ancestor, BaseRequested, BaseEmpty), which are the caller's.
-// p is nil when gantry.yaml did not load: then there is nothing to generate or
-// index, and only the baseline is read. It returns the first error from the
-// baseline or the symbol index, unwrapped.
-func Options(p *project.Project, fsys fs.FS, strict bool) (lint.Options, error) {
+// Options is the lint options for the project p in fsys, loaded with the
+// diagnostics ds, but for the history fields (Base, Ancestor, BaseRequested,
+// BaseEmpty), which are the caller's. p is nil when gantry.yaml did not load:
+// then there is nothing to generate or index, and only the baseline is read.
+// A project with an error in ds is not generated from (LoadErrors), as
+// gantry generate refuses one. It returns the first error from the baseline
+// or the symbol index, unwrapped.
+func Options(p *project.Project, ds []diag.Diagnostic, fsys fs.FS, strict bool) (lint.Options, error) {
 	opts := lint.Options{Strict: strict}
-	if p != nil {
+	switch {
+	case p == nil:
+	case HasErrors(ds):
+		opts.LoadErrors = true
+	default:
 		opts.Generated = generate.All(p)
 	}
 	var err error
@@ -37,6 +45,11 @@ func Options(p *project.Project, fsys fs.FS, strict bool) (lint.Options, error) 
 		}
 	}
 	return opts, nil
+}
+
+// HasErrors reports whether ds holds an error.
+func HasErrors(ds []diag.Diagnostic) bool {
+	return slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error })
 }
 
 // TestGlobs is each platform's test globs, with core's under "core".

@@ -64,7 +64,7 @@ func TestLoadMinimal(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, p)
 	assert.NotEmpty(t, fsys)
-	assert.False(t, hasErrors(ds), "%v", ds)
+	assert.Empty(t, ds)
 
 	_, p, err = loadClean(f)
 	require.NoError(t, err)
@@ -76,11 +76,6 @@ func TestLoadCleanRefusesLoadErrors(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotLoaded)
 	_, _, err = loadClean(Files{"bad\\name": "x"})
 	require.ErrorIs(t, err, ErrInvalidPath)
-}
-
-func TestHasErrors(t *testing.T) {
-	assert.False(t, hasErrors([]diag.Diagnostic{{Severity: diag.Warn}}))
-	assert.True(t, hasErrors([]diag.Diagnostic{{Severity: diag.Error}}))
 }
 
 // minimal is examples/minimal as Files.

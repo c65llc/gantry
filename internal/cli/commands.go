@@ -251,12 +251,16 @@ func runGenerate(inv *invocation) int {
 	return generateProject(dir, *inv.bools["check"], inv.stdout, inv.stderr)
 }
 
+// errLoadErrors is why generate refuses a project with load errors.
+const errLoadErrors = "the project has load errors; run gantry lint, fix them, then generate"
+
 // generateProject writes the generated pages of the project in fsys, and
 // removes the files under generated/ that generate would not write. Each
 // file written (or, with check, found stale: missing, different or orphaned)
-// is listed on stdout, and a removed file as "removed <path>". It returns 0
-// when nothing is stale or everything has been written, 1 when check finds a
-// stale file or gantry.yaml does not load, and 2 when the project cannot be
+// is listed on stdout, and a removed file as "removed <path>". A project with
+// a load error is refused, writing and removing nothing. It returns 0 when
+// nothing is stale or everything has been written, 1 when check finds a
+// stale file or the project does not load cleanly, and 2 when the project cannot be
 // read or written. A CRLF-only difference is current.
 func generateProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) int {
 	p, ds, err := project.Load(fsys)
@@ -267,12 +271,11 @@ func generateProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer)
 	case p == nil: // gantry.yaml does not parse
 		diag.WriteText(stderr, ds, nil)
 		return ExitFindings
-	}
-	files := generate.All(p)
-	if files == nil { // the content root is not a valid path
-		diag.WriteText(stderr, ds, nil)
+	case lintrun.HasErrors(ds): // generating from a partly read project would drop its pages
+		_, _ = fmt.Fprintln(stderr, "gantry: "+errLoadErrors)
 		return ExitFindings
 	}
+	files := generate.All(p) // never nil: an invalid content root is a load error
 	status := ExitOK
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if have, err := fs.ReadFile(fsys, name); err == nil && format.Equal(have, files[name]) {
@@ -374,7 +377,7 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	opts, err := lintrun.Options(p, fsys, strict)
+	opts, err := lintrun.Options(p, ds, fsys, strict)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage

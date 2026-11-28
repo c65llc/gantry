@@ -33,7 +33,7 @@ const (
 // only those. Content is the content directory. Read is every file the
 // host must read in full, sorted: gantry.yaml, the lint baseline and
 // .gitattributes, every file under the content directory but its evidence
-// blobs, every file a test glob matches, starboard.yaml and its screens
+// blobs, every file a test glob matches but a blob, starboard.yaml and its screens
 // registry, and airframe.yaml, each when present.
 type ScopeResult struct {
 	Content string   `json:"content"`
@@ -42,10 +42,13 @@ type ScopeResult struct {
 
 // Scope says which of f's files the project uses. f is a folder as a host
 // lists it: gantry.yaml and starboard.yaml with their contents, every
-// other file present with or without its contents. When gantry.yaml does
-// not parse, or names an invalid content directory, Content is the
-// default, docs/design, and no content file or test file is read, as the
-// CLI then reads none.
+// other file present with or without its contents. An evidence blob is
+// never read, even when a test glob matches it. When gantry.yaml does not
+// parse, Content is the default, docs/design, and neither content nor test
+// files are read, as the CLI then reads none. When it names an invalid
+// content directory, Content is the default too and no content file is
+// read, as lint reads none, but the test-glob files still are: lint still
+// builds the symbol index.
 func Scope(f Files) (ScopeResult, error) {
 	if err := checkNames(f); err != nil {
 		return ScopeResult{}, err
@@ -80,7 +83,8 @@ func Scope(f Files) (ScopeResult, error) {
 			globs = append(globs, gs...)
 		}
 		for name := range f {
-			if valid && under(name, content) && !under(name, blobs) || matchesAny(globs, name) {
+			blob := valid && under(name, blobs)
+			if !blob && (valid && under(name, content) || matchesAny(globs, name)) {
 				read[name] = true
 			}
 		}

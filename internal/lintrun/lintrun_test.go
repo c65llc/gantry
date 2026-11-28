@@ -11,16 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/project"
 )
 
 func TestOptionsMatchesTheCLIsAssembly(t *testing.T) {
 	fsys := os.DirFS("../../examples/reference-slice")
-	p, _, err := project.Load(fsys)
+	p, ds, err := project.Load(fsys)
 	require.NoError(t, err)
 	require.NotNil(t, p)
 
-	opts, err := Options(p, fsys, true)
+	opts, err := Options(p, ds, fsys, true)
 	require.NoError(t, err)
 	assert.True(t, opts.Strict)
 	assert.Len(t, opts.Generated, 7)
@@ -28,13 +29,13 @@ func TestOptionsMatchesTheCLIsAssembly(t *testing.T) {
 	assert.False(t, opts.BaseRequested)
 	assert.Nil(t, opts.Base)
 
-	opts, err = Options(p, fsys, false)
+	opts, err = Options(p, ds, fsys, false)
 	require.NoError(t, err)
 	assert.False(t, opts.Strict)
 }
 
 func TestOptionsWithoutAProject(t *testing.T) {
-	opts, err := Options(nil, project.MemFS{}, false)
+	opts, err := Options(nil, nil, project.MemFS{}, false)
 	require.NoError(t, err)
 	assert.Nil(t, opts.Generated)
 	assert.Nil(t, opts.Symbols)
@@ -42,7 +43,7 @@ func TestOptionsWithoutAProject(t *testing.T) {
 
 func TestOptionsBadBaseline(t *testing.T) {
 	fsys := project.MemFS{".gantry/lint.baseline.json": []byte("{")}
-	_, err := Options(nil, fsys, false)
+	_, err := Options(nil, nil, fsys, false)
 	assert.Error(t, err)
 }
 
@@ -50,7 +51,7 @@ func TestOptionsBadSymbols(t *testing.T) {
 	p := &project.Project{Config: &config.Config{Platforms: map[string]config.Platform{
 		"ios": {Tests: []string{"[bad"}},
 	}}}
-	_, err := Options(p, project.MemFS{}, false)
+	_, err := Options(p, nil, project.MemFS{}, false)
 	assert.Error(t, err)
 }
 
@@ -69,4 +70,25 @@ func TestEmptyProject(t *testing.T) {
 	assert.NotNil(t, p.Defects)
 	assert.NotNil(t, p.Manifest)
 	assert.Nil(t, p.FS, "an empty base has no files, so no baseline")
+}
+
+func TestOptionsWithLoadErrors(t *testing.T) {
+	fsys := os.DirFS("../../examples/minimal")
+	p, _, err := project.Load(fsys)
+	require.NoError(t, err)
+	opts, err := Options(p, []diag.Diagnostic{{Severity: diag.Warn}}, fsys, false)
+	require.NoError(t, err)
+	assert.NotNil(t, opts.Generated, "a warning is no load error")
+	assert.False(t, opts.LoadErrors)
+	opts, err = Options(p, []diag.Diagnostic{{Severity: diag.Error}}, fsys, false)
+	require.NoError(t, err)
+	assert.Nil(t, opts.Generated)
+	assert.True(t, opts.LoadErrors)
+	assert.NotNil(t, opts.Symbols, "the index is still built")
+}
+
+func TestHasErrors(t *testing.T) {
+	assert.False(t, HasErrors(nil))
+	assert.False(t, HasErrors([]diag.Diagnostic{{Severity: diag.Warn}}))
+	assert.True(t, HasErrors([]diag.Diagnostic{{Severity: diag.Info}, {Severity: diag.Error}}))
 }

@@ -86,22 +86,18 @@ func checkNames(f Files) error {
 	return nil
 }
 
-// loadClean is load, refusing a project with any load error, as the CLI's
-// generate does: generating from a partly read project would drop the
-// outputs of whatever was not read.
+// loadClean is load, refusing a project with any load error, as
+// `gantry generate` does: generating from a partly read project would drop
+// the pages of whatever was not read.
 func loadClean(f Files) (project.MemFS, *project.Project, error) {
 	fsys, p, ds, err := load(f)
 	if err != nil {
 		return nil, nil, err
 	}
-	if p == nil || hasErrors(ds) {
+	if p == nil || lintrun.HasErrors(ds) {
 		return nil, nil, ErrNotLoaded
 	}
 	return fsys, p, nil
-}
-
-func hasErrors(ds []diag.Diagnostic) bool {
-	return slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error })
 }
 
 // LintOptions are lint's options. Strict fails on warnings as well as
@@ -140,7 +136,7 @@ func Lint(f Files, opts LintOptions) (LintResult, error) {
 	if err != nil {
 		return LintResult{}, err
 	}
-	lo, err := lintrun.Options(p, fsys, opts.Strict)
+	lo, err := lintrun.Options(p, ds, fsys, opts.Strict)
 	if err != nil {
 		return LintResult{}, err
 	}
