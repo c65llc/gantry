@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -240,6 +241,9 @@ func TestHeadIgnoresSubmodules(t *testing.T) {
 }
 
 func TestNoLFSRunsNoAliasOfTheCheckout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a PATH holding only a link to git.exe is not a working Git for Windows")
+	}
 	dir := repo(t)
 	pwned := filepath.Join(t.TempDir(), "PWNED")
 	git(t, dir, "config", "alias.lfs", "!touch "+pwned)
