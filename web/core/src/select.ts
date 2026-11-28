@@ -16,6 +16,9 @@ export const CONFIG_FILE = "gantry.yaml";
 /** Read in full in the first listing, beside CONFIG_FILE, when present: core.scope reads its screens registry from it. */
 export const STARBOARD_FILE = "starboard.yaml";
 
+/** Read in full in the first listing, beside CONFIG_FILE, when present: core.scope reads its content directory from it. */
+export const AIRFRAME_FILE = "airframe.yaml";
+
 /** How much of each evidence blob is read: enough to tell a Git LFS pointer from the image. */
 export const HEAD_BYTES = 1024;
 
@@ -58,7 +61,7 @@ export interface Selection {
 /**
  * selectFiles reads the project out of a folder in the steps
  * docs/reference/core.md gives. It lists the folder, every file as "" but
- * gantry.yaml and starboard.yaml, which it reads, and asks core.scope. When
+ * gantry.yaml, starboard.yaml and airframe.yaml, which it reads, and asks core.scope. When
  * the listing holds <content>/evidence/manifest.yaml it reads that in and
  * asks again, so heads names the evidence blobs. Then it reads each of
  * read in full and the first HEAD_BYTES of each of heads, and only those.
@@ -74,7 +77,7 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
     listing[path] = text;
   };
   await readIn(CONFIG_FILE);
-  if (Object.hasOwn(listing, STARBOARD_FILE)) await readIn(STARBOARD_FILE);
+  for (const name of [STARBOARD_FILE, AIRFRAME_FILE]) if (Object.hasOwn(listing, name)) await readIn(name);
 
   let scoped = await scope(listing);
   const manifest = manifestPath(scoped.content);

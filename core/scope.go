@@ -38,7 +38,8 @@ const (
 // host must read in full, sorted: gantry.yaml, the lint baseline and
 // .gitattributes, every file under the content directory but its evidence
 // blobs, every file a test glob matches but a blob, starboard.yaml and its screens
-// registry, and airframe.yaml, each when present. Heads is the blob path of
+// registry, and airframe.yaml with the token and component files under its
+// content directory, each when present. Heads is the blob path of
 // every evidence manifest frame whose blob is in the listing, sorted: a
 // host reads only the first evidence.HeadSize bytes of each, which is all
 // core reads, to tell a Git LFS pointer from the real file.
@@ -49,8 +50,8 @@ type ScopeResult struct {
 }
 
 // Scope says which of f's files the project uses. f is a folder as a host
-// lists it: gantry.yaml, starboard.yaml and the evidence manifest
-// (<content>/evidence/manifest.yaml) with their contents, every other file
+// lists it: gantry.yaml, starboard.yaml, airframe.yaml and the evidence
+// manifest (<content>/evidence/manifest.yaml) with their contents, every other file
 // present with or without its contents. An evidence blob is never read,
 // even when a test glob matches it; the manifest's are in Heads, and with
 // no manifest contents (or one that does not parse) Heads is empty. When
@@ -80,6 +81,16 @@ func Scope(f Files) (ScopeResult, error) {
 		if name, why := project.StarboardRegistry([]byte(data)); why == "" {
 			if _, ok := f[name]; ok {
 				read[name] = true
+			}
+		}
+	}
+
+	if data, ok := f[airframeFile]; ok {
+		if content, why := project.AirframeContent([]byte(data)); why == "" {
+			for name := range f {
+				if project.IsAirframeSource(content, name) {
+					read[name] = true
+				}
 			}
 		}
 	}

@@ -84,8 +84,8 @@ function readAll(dir: string): Files {
 
 /**
  * scoped reads dir as a host does, in the two steps docs/reference/core.md
- * gives: it lists every file with only gantry.yaml and starboard.yaml read
- * and asks scope; when <content>/evidence/manifest.yaml is listed it reads
+ * gives: it lists every file with only gantry.yaml, starboard.yaml and airframe.yaml
+ * read and asks scope; when <content>/evidence/manifest.yaml is listed it reads
  * that into the listing and asks again. It reads read in full and only the
  * first 1024 bytes of each of heads.
  */
@@ -93,7 +93,7 @@ async function scoped(core: GantryCore, dir: string): Promise<Files> {
   const all = readAll(dir);
   const listing: Files = {};
   for (const name of Object.keys(all)) listing[name] = "";
-  for (const name of ["gantry.yaml", "starboard.yaml"]) {
+  for (const name of ["gantry.yaml", "starboard.yaml", "airframe.yaml"]) {
     const data = all[name];
     if (data !== undefined) listing[name] = data;
   }

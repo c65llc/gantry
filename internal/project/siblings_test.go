@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package project
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/internal/diag"
+)
+
+// airframeProject is base() with an airframe.yaml and the given extra files.
+func airframeProject(cfg string, files MemFS) MemFS {
+	m := base()
+	m["airframe.yaml"] = []byte(cfg)
+	for k, v := range files {
+		m[k] = v
+	}
+	return m
+}
+
+// nested is a JSON object that opens n objects, each inside the last, with
+// a token at the bottom.
+func nested(n int) string {
+	return strings.Repeat(`{"g":`, n-1) + `{"$value":"x"}` + strings.Repeat("}", n-1)
+}
+
+func TestAirframeReader(t *testing.T) {
+	m := airframeProject("version: 1\n", MemFS{
+		"design-system/base.tokens.json": []byte(`{
+  "$description": "base",
+  "$type": "color",
+  "gray": {"$type": "color", "50": {"$value": "#fafafa", "$description": "x"}, "100": {"$value": "#eee"}},
+  "space": {"sm": {"$value": "4px", "$extensions": {"a": {"$value": "ignored"}}}},
+  "$extensions": {"x": {"$value": "ignored"}}
+}`),
+		"design-system/color/brand.tokens.json":  []byte(`{"brand": {"primary": {"$value": "#00f"}}}`),
+		"design-system/themes/dark.tokens.json":  []byte(`{"gray": {"50": {"$value": "#111"}}, "brand": {"primary": {"$value": "#88f"}}}`),
+		"design-system/components/tab-bar.yaml":  []byte("id: tab-bar\nname: Tab bar\n"),
+		"design-system/components/button.yaml":   []byte("id: other-id\n"),
+		"design-system/components/notes.txt":     []byte("not a component"),
+		"design-system/components/sub/deep.yaml": []byte("id: deep\n"),
+		"design-system/tokens.json":              []byte("{not read"),
+	})
+	p, ds, err := Load(m)
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.True(t, p.Siblings.Airframe)
+	assert.Equal(t, map[string]bool{
+		"gray.50": true, "gray.100": true, "space.sm": true, "brand.primary": true,
+	}, p.Siblings.Tokens, "nested groups join with a dot; $-keys and themes add nothing")
+	assert.Equal(t, map[string]bool{"tab-bar": true, "button": true}, p.Siblings.Components,
+		"the file stem is the ID, even when id: differs; only components/*.yaml counts")
+}
+
+func TestAirframeReaderContentOverride(t *testing.T) {
+	m := airframeProject("version: 1\ncontent: ui/ds/\n", MemFS{
+		"ui/ds/a.tokens.json":         []byte(`{"a": {"$value": 1}}`),
+		"ui/ds/components/card.yaml":  []byte("id: card\n"),
+		"design-system/b.tokens.json": []byte(`{"b": {"$value": 1}}`),
+	})
+	p, ds, err := Load(m)
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.Equal(t, map[string]bool{"a": true}, p.Siblings.Tokens)
+	assert.Equal(t, map[string]bool{"card": true}, p.Siblings.Components)
+}
+
+func TestAirframeReaderContentIsTheRoot(t *testing.T) {
+	m := airframeProject("content: .\n", MemFS{
+		"a.tokens.json":        []byte(`{"a": {"$value": 1}}`),
+		"components/card.yaml": []byte("id: card\n"),
+	})
+	p, _, err := Load(m)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"a": true}, p.Siblings.Tokens)
+	assert.Equal(t, map[string]bool{"card": true}, p.Siblings.Components)
+}
+
+func TestAirframeReaderMissingContent(t *testing.T) {
+	p, ds, err := Load(airframeProject("version: 1\n", nil))
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.NotNil(t, p.Siblings.Tokens)
+	assert.Empty(t, p.Siblings.Tokens)
+	assert.NotNil(t, p.Siblings.Components)
+	assert.Empty(t, p.Siblings.Components)
+}
+
+func TestAirframeReaderMalformedFileIsOneInfo(t *testing.T) {
+	m := airframeProject("version: 1\n", MemFS{
+		"design-system/good.tokens.json":     []byte(`{"ok": {"$value": 1}}`),
+		"design-system/bad.tokens.json":      []byte(`{"half": {"$value": `),
+		"design-system/array.tokens.json":    []byte(`[1, 2]`),
+		"design-system/components/good.yaml": []byte("id: good\n"),
+		"design-system/components/bad.yaml":  []byte("id: [\n"),
+	})
+	p, ds, err := Load(m)
+	require.NoError(t, err)
+	require.Len(t, ds, 3)
+	got := map[string]string{}
+	for _, d := range ds {
+		assert.Equal(t, "sibling-unreadable", d.Rule)
+		assert.Equal(t, diag.Info, d.Severity)
+		assert.Contains(t, d.Message, "ignoring the Airframe file")
+		assert.NotContains(t, d.Message, "Starboard")
+		got[d.File] = d.Message
+	}
+	assert.Contains(t, got, "design-system/bad.tokens.json")
+	assert.Contains(t, got, "design-system/array.tokens.json")
+	assert.Contains(t, got, "design-system/components/bad.yaml")
+	assert.Equal(t, map[string]bool{"ok": true}, p.Siblings.Tokens)
+	assert.Equal(t, map[string]bool{"good": true}, p.Siblings.Components)
+}
+
+func TestAirframeReaderBOM(t *testing.T) {
+	p, ds, err := Load(airframeProject("", MemFS{
+		"design-system/a.tokens.json": []byte("\xEF\xBB\xBF" + `{"a": {"$value": 1}}`),
+	}))
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.Equal(t, map[string]bool{"a": true}, p.Siblings.Tokens)
+}
+
+func TestAirframeReaderUnreadableConfig(t *testing.T) {
+	for name, cfg := range map[string]string{
+		"bad yaml":         "content: [\n",
+		"escaping content": "content: ../x\n",
+		"backslash":        "content: 'a\\b'\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, ds, err := Load(airframeProject(cfg, MemFS{
+				"design-system/a.tokens.json": []byte(`{"a": {"$value": 1}}`),
+			}))
+			require.NoError(t, err)
+			require.Len(t, ds, 1)
+			assert.Equal(t, "sibling-unreadable", ds[0].Rule)
+			assert.Equal(t, "airframe.yaml", ds[0].File)
+			assert.Contains(t, ds[0].Message, "ignoring airframe.yaml")
+			assert.True(t, p.Siblings.Airframe)
+			assert.Nil(t, p.Siblings.Tokens)
+			assert.Nil(t, p.Siblings.Components)
+		})
+	}
+}
+
+func TestAirframeReaderAbsent(t *testing.T) {
+	p, _, err := Load(base())
+	require.NoError(t, err)
+	assert.Nil(t, p.Siblings.Tokens)
+	assert.Nil(t, p.Siblings.Components)
+}
+
+func TestAirframeAndStarboardTogether(t *testing.T) {
+	m := airframeProject("content: [\n", MemFS{
+		"starboard.yaml":          []byte("version: 1\n"),
+		"docs/flows/screens.yaml": []byte("screens:\n  a.b:\n    layout: [{name: x}]\n"),
+	})
+	p, ds, err := Load(m)
+	require.NoError(t, err)
+	require.Len(t, ds, 1, "Airframe's trouble does not hide Starboard's registry")
+	assert.True(t, p.Siblings.Screens["a.b"]["x"])
+	assert.Nil(t, p.Siblings.Tokens)
+}
+
+func TestAirframeReaderLimits(t *testing.T) {
+	t.Run("depth", func(t *testing.T) {
+		p, ds, err := Load(airframeProject("", MemFS{
+			"design-system/ok.tokens.json":   []byte(nested(maxTokenDepth)),
+			"design-system/deep.tokens.json": []byte(nested(maxTokenDepth + 1)),
+			"design-system/huge.tokens.json": []byte(`{"a": ` + strings.Repeat("[", 200000)),
+		}))
+		require.NoError(t, err)
+		assert.Len(t, p.Siblings.Tokens, 1, "the file at the limit is read")
+		assert.True(t, p.Siblings.Tokens[strings.Repeat("g.", maxTokenDepth-2)+"g"])
+		files := map[string]string{}
+		for _, d := range ds {
+			assert.Equal(t, "sibling-unreadable", d.Rule)
+			files[d.File] = d.Message
+		}
+		require.Len(t, files, 2)
+		assert.Contains(t, files["design-system/deep.tokens.json"], "nested deeper than")
+		assert.Contains(t, files["design-system/huge.tokens.json"], "deeper than")
+	})
+	t.Run("size", func(t *testing.T) {
+		big := `{"a": {"$value": "` + strings.Repeat("x", maxAirframeFile) + `"}}`
+		p, ds, err := Load(airframeProject("", MemFS{
+			"design-system/big.tokens.json":     []byte(big),
+			"design-system/small.tokens.json":   []byte(`{"s": {"$value": 1}}`),
+			"design-system/components/big.yaml": []byte("id: x\nnote: " + strings.Repeat("y", maxAirframeFile) + "\n"),
+		}))
+		require.NoError(t, err)
+		require.Len(t, ds, 2)
+		for _, d := range ds {
+			assert.Equal(t, "sibling-unreadable", d.Rule)
+			assert.Contains(t, d.Message, "larger than 8 MiB")
+		}
+		assert.Equal(t, map[string]bool{"s": true}, p.Siblings.Tokens)
+		assert.Empty(t, p.Siblings.Components)
+	})
+}
+
+func TestAirframeReaderReadErrors(t *testing.T) {
+	m := airframeProject("", MemFS{"design-system/a.tokens.json": []byte(`{}`)})
+	for _, name := range []string{"airframe.yaml", "design-system", "design-system/a.tokens.json"} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := Load(failFS{FS: m, name: name})
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestAirframeContent(t *testing.T) {
+	for cfg, want := range map[string]string{
+		"":                 "design-system",
+		"version: 1\n":     "design-system",
+		"content: ui/x/\n": "ui/x",
+		"content: .\n":     ".",
+	} {
+		dir, why := AirframeContent([]byte(cfg))
+		assert.Empty(t, why)
+		assert.Equal(t, want, dir)
+	}
+	for _, cfg := range []string{"content: [\n", "content: ../x\n", "content: /abs\n", "content: 'a\\b'\n"} {
+		dir, why := AirframeContent([]byte(cfg))
+		assert.NotEmpty(t, why, cfg)
+		assert.Empty(t, dir)
+	}
+}
+
+func TestTokenNames(t *testing.T) {
+	names, why := tokenNames([]byte(`{
+  "a": {"$value": 1, "inner": {"$value": 2}},
+  "list": [1, {"x": {"$value": 3}}, [[]]],
+  "scalar": 4,
+  "late": {"inner": {"$value": 5}, "$value": 6},
+  "$value": 7
+}`))
+	assert.Empty(t, why)
+	assert.ElementsMatch(t, []string{"a", "late"}, names,
+		"a token's contents are not names, wherever its $value sits; arrays and scalars add none")
+
+	for name, in := range map[string]string{
+		"empty":           ``,
+		"scalar root":     `3`,
+		"array root":      `[]`,
+		"trailing":        `{} {}`,
+		"cut at a key":    `{"a"`,
+		"cut at a group":  `{"a": {"b": `,
+		"cut in $value":   `{"a": {"$value": [1, `,
+		"cut in an array": `{"a": [1, `,
+		"bad syntax":      `{"a" 1}`,
+		"cut at the end":  `{"a": 1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			names, why := tokenNames([]byte(in))
+			assert.NotEmpty(t, why)
+			assert.Nil(t, names)
+		})
+	}
+}

@@ -62,8 +62,8 @@ func writeTree(t *testing.T, f Files) string {
 }
 
 // scoped reads dir as a host would, in the two steps docs/reference/core.md
-// gives: it lists every file with only gantry.yaml and starboard.yaml read
-// and asks Scope; when <content>/evidence/manifest.yaml is listed it reads
+// gives: it lists every file with only gantry.yaml, starboard.yaml and
+// airframe.yaml read and asks Scope; when <content>/evidence/manifest.yaml is listed it reads
 // that into the listing and asks again. It reads Read in full and each of
 // Heads only as far as evidence.HeadSize bytes.
 func scoped(t *testing.T, dir string) Files {
@@ -73,7 +73,7 @@ func scoped(t *testing.T, dir string) Files {
 	for name := range all {
 		listing[name] = ""
 	}
-	for _, name := range []string{"gantry.yaml", "starboard.yaml"} {
+	for _, name := range []string{"gantry.yaml", "starboard.yaml", "airframe.yaml"} {
 		if data, ok := all[name]; ok {
 			listing[name] = data
 		}
@@ -296,6 +296,46 @@ func siblings(t *testing.T) Files {
 	gantry(t, "--dir", dir, "generate")
 	gantry(t, "--dir", dir, "lint", "--update-baseline")
 	return readTree(t, dir)
+}
+
+// TestAirframeMatchesCLI: with Airframe's files in the tree, core.Lint on
+// the scoped files gives what `gantry lint --json` gives on the tree. The
+// unreadable token file is an info only if scope listed it, so a host that
+// read less than the CLI would differ.
+func TestAirframeMatchesCLI(t *testing.T) {
+	f := siblings(t)
+	f["airframe.yaml"] = "version: 1\ncontent: ui/ds\n"
+	f["ui/ds/base.tokens.json"] = `{"gray": {"$type": "color", "50": {"$value": "#fafafa"}}}`
+	f["ui/ds/themes/dark.tokens.json"] = `{"gray": {"50": {"$value": "#111"}}}`
+	f["ui/ds/broken.tokens.json"] = `{"half": {"$value": `
+	f["ui/ds/components/tab-bar.yaml"] = "id: tab-bar\n"
+	f["ui/ds/components/broken.yaml"] = "id: [\n"
+	f["ui/ds/notes/nested.tokens.json"] = `{"x": {"$value": 1}`
+	f["elsewhere/other.tokens.json"] = `not read`
+	dir := writeTree(t, f)
+	in := scoped(t, dir)
+	for _, name := range []string{"airframe.yaml", "ui/ds/base.tokens.json", "ui/ds/themes/dark.tokens.json", "ui/ds/components/tab-bar.yaml"} {
+		assert.Contains(t, in, name)
+	}
+	assert.NotContains(t, in, "elsewhere/other.tokens.json")
+
+	_, out := gantry(t, "--dir", dir, "lint", "--json")
+	var want cliReport
+	require.NoError(t, json.Unmarshal([]byte(out), &want), out)
+	got, err := Lint(in, LintOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, want.Tally, got.Tally)
+	assert.Equal(t, want.Errors, bySeverity(got.Diagnostics, diag.Error))
+	assert.Equal(t, want.Warnings, bySeverity(got.Diagnostics, diag.Warn))
+	assert.Equal(t, want.Infos, bySeverity(got.Diagnostics, diag.Info))
+
+	var unreadable []string
+	for _, d := range got.Diagnostics {
+		if d.Rule == "sibling-unreadable" {
+			unreadable = append(unreadable, d.File)
+		}
+	}
+	assert.ElementsMatch(t, []string{"ui/ds/broken.tokens.json", "ui/ds/components/broken.yaml", "ui/ds/notes/nested.tokens.json"}, unreadable)
 }
 
 func TestSiblingsMatchCLI(t *testing.T) {

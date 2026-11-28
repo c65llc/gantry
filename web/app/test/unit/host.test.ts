@@ -106,6 +106,12 @@ describe("selectFiles", () => {
     expect(calls[0]?.["starboard.yaml"]).toBe("version: 1\n");
   });
 
+  it("reads airframe.yaml in the first listing, when the folder holds one", async () => {
+    const calls: Record<string, string>[] = [];
+    await selectFiles(tree({ ...kb, "airframe.yaml": "content: ds\n" }), kbScope(calls));
+    expect(calls[0]?.["airframe.yaml"]).toBe("content: ds\n");
+  });
+
   it("never lists anything under .git or node_modules, at any depth", async () => {
     const calls: Record<string, string>[] = [];
     await selectFiles(
