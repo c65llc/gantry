@@ -155,7 +155,7 @@ export function PassView({ route: r }: { route: Route }) {
   const id = r.name === "pass" ? r.id : "";
   const pass = model?.passes.find((p) => p.id === id);
   return (
-    <main id="main" class="view pass">
+    <main id="main" tabIndex={-1} class="view pass">
       <h1>
         {pass ? (
           <>

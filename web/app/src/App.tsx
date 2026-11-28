@@ -6,6 +6,7 @@
 // its view in views.
 
 import type { ComponentType } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import { OpenHeader, ProjectHeader } from "./components/AppHeader.tsx";
 import { Toasts } from "./components/Toasts.tsx";
@@ -44,13 +45,54 @@ function Footer() {
   );
 }
 
+/** focusMain focuses the view's main landmark; the skip link and a route change use it. */
+function focusMain(): void {
+  document.getElementById("main")?.focus();
+}
+
+/** viewKey names the view a route shows: a change of query alone keeps it. */
+function viewKey(r: Route): string {
+  return "id" in r ? `${r.name}/${r.id}` : r.name;
+}
+
+/**
+ * useFocusOnNavigate moves focus to the new view's h1 (or main without one)
+ * when the route changes to another view. Not on the first render, and not
+ * when only the query changes (filters and compare pickers keep their own
+ * focus), nor when the query asks for a focus of its own (?focus=).
+ */
+function useFocusOnNavigate(r: Route): void {
+  const seen = useRef<string | null>(null);
+  const key = viewKey(r);
+  const own = "query" in r && r.query?.["focus"] !== undefined;
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = key;
+    if (before === null || before === key || own) return;
+    const h1 = document.querySelector<HTMLElement>("#main h1");
+    if (h1) {
+      h1.tabIndex = -1;
+      h1.focus();
+    } else focusMain();
+  }, [key, own]);
+}
+
 export function App() {
   const r = route.value;
   const inProject = app.host.value !== null && r.name !== "open";
   const View = inProject ? views[r.name as ProjectRoute] : undefined;
+  useFocusOnNavigate(r);
   return (
     <>
-      <a class="skip-link" href="#main">
+      <a
+        class="skip-link"
+        href="#main"
+        onClick={(e) => {
+          // #main is not a route: stay on the view and move focus into it.
+          e.preventDefault();
+          focusMain();
+        }}
+      >
         Skip to content
       </a>
       {View ? <ProjectHeader /> : <OpenHeader />}

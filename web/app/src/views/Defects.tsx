@@ -146,7 +146,7 @@ export function DefectsView({ route }: { route: Route }) {
   const model = app.model.value;
   const filter = filterOfQuery(route.name === "defects" ? route.query : undefined);
   return (
-    <main id="main" class="view">
+    <main id="main" tabIndex={-1} class="view">
       <h1>Defects</h1>
       {model === null ? <p class="view__note">Reading the project…</p> : <DefectsBoard model={model} filter={filter} focus={route.name === "defects" ? route.query?.["focus"] : undefined} />}
     </main>

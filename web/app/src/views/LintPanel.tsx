@@ -150,7 +150,7 @@ export function LintPanel({ lint, model, rules }: Props) {
 /** LintView is the #/lint page: the open project's lint panel. */
 export function LintView() {
   return (
-    <main id="main" class="view">
+    <main id="main" tabIndex={-1} class="view">
       <h1>Lint</h1>
       <LintPanel lint={app.lint.value} model={app.model.value} rules={app.rules.value} />
     </main>

@@ -81,7 +81,7 @@ export function CompareView({ route }: { route: Route }) {
   const resolved = resolveCompare(model, route.name === "compare" ? route.query : undefined);
   const { a, b } = resolved;
   return (
-    <main id="main" class="view compare">
+    <main id="main" tabIndex={-1} class="view compare">
       <h1>Compare</h1>
       <p class="view__note">Two frames side by side, or one over the other. Choose them here, or open Compare from a frame.</p>
       <Picker model={model} pair={{ a, b }} />

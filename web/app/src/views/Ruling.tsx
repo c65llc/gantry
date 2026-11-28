@@ -247,7 +247,7 @@ export function RulingView({ route: r }: { route: Route }) {
   const id = r.name === "ruling" ? r.id : "";
   const ruling = model?.rulings.find((x) => x.id === id);
   return (
-    <main id="main" class="view ruling">
+    <main id="main" tabIndex={-1} class="view ruling">
       <h1>
         {ruling ? (
           <>

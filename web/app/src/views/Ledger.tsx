@@ -227,7 +227,7 @@ function Passes({ model }: { model: Model }) {
 export function LedgerView() {
   const model = app.model.value;
   return (
-    <main id="main" class="view">
+    <main id="main" tabIndex={-1} class="view">
       <h1>Ledger</h1>
       {model === null ? <p class="view__note">Reading the project…</p> : (
         <>

@@ -132,6 +132,7 @@ export function Open() {
   return (
     <main
       id="main"
+      tabIndex={-1}
       class={`open${dragging ? " open--dragging" : ""}`}
       onDragEnter={() => {
         drags.current++;
