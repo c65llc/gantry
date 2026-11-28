@@ -257,7 +257,10 @@ func missing(p *project.Project, c cite) string {
 // airframeUnreadable is the note that some of Airframe's files were left
 // out, which could be why a name is missing; "" when none were.
 func airframeUnreadable(p *project.Project) string {
-	if n := p.Siblings.AirframeUnreadable; n > 0 {
+	switch n := p.Siblings.AirframeUnreadable; {
+	case n == 1:
+		return " (1 Airframe file unreadable)"
+	case n > 1:
 		return fmt.Sprintf(" (%d Airframe files unreadable)", n)
 	}
 	return ""

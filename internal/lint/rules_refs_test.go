@@ -405,8 +405,8 @@ func TestUnreadableAirframeFilesAreNamedInTheFinding(t *testing.T) {
 		msgs = append(msgs, d.Message)
 	}
 	assert.ElementsMatch(t, []string{
-		"@token:a does not resolve: there is no token a in Airframe's design-system (1 Airframe files unreadable)",
-		"@component:b does not resolve: there is no component b in Airframe's design-system (1 Airframe files unreadable)",
+		"@token:a does not resolve: there is no token a in Airframe's design-system (1 Airframe file unreadable)",
+		"@component:b does not resolve: there is no component b in Airframe's design-system (1 Airframe file unreadable)",
 	}, msgs)
 }
 
@@ -462,4 +462,13 @@ func TestMalformedAirframeFileLeavesItsNamesOut(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0].Message, "@token:b")
 	assert.Len(t, only(res, "sibling-unreadable"), 1)
+}
+
+func TestAirframeUnreadableCountsInWords(t *testing.T) {
+	p := &project.Project{}
+	assert.Empty(t, airframeUnreadable(p))
+	p.Siblings.AirframeUnreadable = 1
+	assert.Equal(t, " (1 Airframe file unreadable)", airframeUnreadable(p))
+	p.Siblings.AirframeUnreadable = 3
+	assert.Equal(t, " (3 Airframe files unreadable)", airframeUnreadable(p))
 }
