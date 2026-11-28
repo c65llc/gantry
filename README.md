@@ -28,8 +28,9 @@ Everything is files in git. There is no server.
 
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
-> Evidence (screenshots in Git LFS), agent skills and the MCP server are
-> built; the other editing surfaces arrive in later releases.
+> Evidence (screenshots in Git LFS), agent skills, the MCP server and the web
+> app are built; the VS Code extension and the desktop app arrive in later
+> releases.
 
 ## Install
 
@@ -128,6 +129,24 @@ the record changed since it was read). Everything an agent reads from the record
 untrusted data. See [Working with coding agents](docs/guides/agents.md) and
 the [MCP reference](docs/reference/mcp.md).
 
+## App
+
+The Gantry app is a local-first web app (a PWA) in [`web/app/`](web/app/). It
+opens a project folder and shows its ledger, rulings with their evidence,
+the defects board, design passes and a frame compare. Its edits (amend, file
+and close a defect, a new pass) write what the CLI writes. It runs the same
+core as WebAssembly, needs no server, and works offline after the first
+visit.
+
+- **Chromium** opens the folder to edit in place.
+- **Safari and Firefox** open it view only and queue changes as a download:
+  one file, or a zip of project paths.
+- The app cannot add evidence (it shows the `gantry evidence add` command to
+  run), and the history rules, which need git, show as skipped.
+
+`web/app/dist/` is built with the base `/app/`: serve it from any static host
+at `/app/`. See [the app guide](docs/guides/app.md).
+
 ## In CI
 
 The recommended pull-request job:
@@ -194,6 +213,8 @@ arguments and result, and the bridge underneath.
   JavaScript, `@c65llc/gantry-core` and `gantry.wasm`.
 - [`docs/guides/agents.md`](docs/guides/agents.md): skills, hooks and the MCP
   server for coding agents.
+- [`docs/guides/app.md`](docs/guides/app.md): the web app, its views,
+  view-only browsers, offline use and deploying it.
 - [`docs/reference/mcp.md`](docs/reference/mcp.md): every MCP tool, its
   arguments and its result.
 - [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md):

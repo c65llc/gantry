@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Which two frames the Compare view shows, from its query:
+//   a=<frame>&b=<frame>             two frames by ID
+//   label=<stem>&passes=<p1>,<p2>   one label across two passes
+// A frame's label stem is its ID with its pass prefix removed (the default
+// ID is <pass>-<platform>-<appearance>-<name>). Across passes a frame is
+// matched on platform, appearance, app and stem. Two frames matching in
+// one pass is ruled: the one with the lexically smallest ID is shown, and
+// a note says there were more. Nothing here throws: a query that names
+// nothing real resolves to an error naming the parameter, as plain text.
+
+import type { Frame, Model } from "@c65llc/gantry-core";
+
+import type { Query } from "../router.ts";
+
+/** stemOf is a frame's ID without its pass prefix ("037-ios-light-home" in pass 037 is "ios-light-home"). */
+export function stemOf(f: Pick<Frame, "id" | "pass">): string {
+  // Go's defaultLabel lower-cases the label and makes each run of anything
+  // but a-z and 0-9 one dash, so the pass is cut the same way to be found.
+  const prefix = `${f.pass.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}-`;
+  return prefix !== "-" && f.id.startsWith(prefix) && f.id.length > prefix.length ? f.id.slice(prefix.length) : f.id;
+}
+
+/** sameSlot is true when a and b are the same capture in different passes: platform, appearance, app and stem agree. */
+function sameSlot(a: Frame, b: Frame): boolean {
+  return a.platform === b.platform && a.appearance === b.appearance && a.app === b.app && stemOf(a) === stemOf(b);
+}
+
+const byId = (a: Frame, b: Frame) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A match among frames: the one shown, and how many others matched (shown with a note). */
+export interface Match {
+  frame: Frame;
+  others: number;
+}
+
+function pickOf(matches: Frame[]): Match | null {
+  const sorted = [...matches].sort(byId);
+  const [frame] = sorted;
+  return frame ? { frame, others: sorted.length - 1 } : null;
+}
+
+/** counterpart is the frame of pass matching f, or null when that pass has none. */
+export function counterpart(model: Model, f: Frame, pass: string): Match | null {
+  return pickOf(model.frames.filter((g) => g.pass === pass && g.id !== f.id && sameSlot(f, g)));
+}
+
+/** How a Compare view is set: two frames to show (either may be missing), notes, or an error. */
+export interface Resolved {
+  a: Frame | null;
+  b: Frame | null;
+  /** Said under the heading: what was matched and any ruling made. */
+  notes: string[];
+  /** Why nothing can be shown, naming the parameter at fault. */
+  error: string | null;
+}
+
+/** shown is a query value cut to a length fit for a message; it stays text. */
+function shown(v: string): string {
+  return JSON.stringify(v.length > 80 ? `${v.slice(0, 80)}…` : v);
+}
+
+const fail = (error: string): Resolved => ({ a: null, b: null, notes: [], error });
+
+function frameParam(model: Model, name: string, id: string): Frame | string {
+  return model.frames.find((f) => f.id === id) ?? `The ${name} parameter names the frame ${shown(id)}, which this project does not have.`;
+}
+
+/** resolveCompare reads a Compare query against model. */
+export function resolveCompare(model: Model, query: Query | undefined): Resolved {
+  const q = query ?? {};
+  if (q["label"] !== undefined || q["passes"] !== undefined) return resolveLabel(model, q["label"], q["passes"]);
+  const out: Resolved = { a: null, b: null, notes: [], error: null };
+  for (const name of ["a", "b"] as const) {
+    const id = q[name];
+    if (id === undefined) continue;
+    const f = frameParam(model, name, id);
+    if (typeof f === "string") return fail(f);
+    out[name] = f;
+  }
+  return out;
+}
+
+function resolveLabel(model: Model, label: string | undefined, passes: string | undefined): Resolved {
+  if (label === undefined) return fail("The label parameter is missing: passes needs a frame label to compare.");
+  if (passes === undefined) return fail("The passes parameter is missing: label needs two pass IDs, as passes=first,second.");
+  const ids = passes.split(",");
+  const [p1, p2] = ids;
+  if (ids.length !== 2 || p1 === undefined || p2 === undefined || p1 === "" || p2 === "") {
+    return fail(`The passes parameter ${shown(passes)} is not two pass IDs separated by a comma.`);
+  }
+  for (const id of [p1, p2]) {
+    if (!model.passes.some((p) => p.id === id)) return fail(`The passes parameter names the pass ${shown(id)}, which this project does not have.`);
+  }
+  const first = pickOf(model.frames.filter((f) => f.pass === p1 && stemOf(f) === label));
+  if (!first) return fail(`No frame in pass ${shown(p1)} has the label ${shown(label)}.`);
+  const second = counterpart(model, first.frame, p2);
+  if (!second) {
+    return {
+      a: first.frame,
+      b: null,
+      notes: [],
+      error: `Pass ${shown(p2)} has no frame matching ${shown(first.frame.id)} (${first.frame.platform}, ${first.frame.appearance || "no appearance"}, label ${shown(label)}).`,
+    };
+  }
+  const notes: string[] = [];
+  if (first.others > 0) notes.push(`${first.others + 1} frames in pass ${p1} have the label ${label}; showing ${first.frame.id}, the smallest ID.`);
+  if (second.others > 0) notes.push(`${second.others + 1} frames in pass ${p2} match; showing ${second.frame.id}, the smallest ID.`);
+  return { a: first.frame, b: second.frame, notes, error: null };
+}
+
+/** compareQuery is the query that compares a with the same capture in pass, or null when pass has none. */
+export function compareWith(model: Model, f: Frame, pass: string): Query | null {
+  const match = counterpart(model, f, pass);
+  return match ? { a: match.frame.id, b: f.id } : null;
+}

@@ -1,0 +1,566 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The app's state, as signals: the open host, its files, the model and
+// lint core derives from them, and what is not yet saved or downloaded.
+// Every change goes edit (in core) → files → host.write, and each write is
+// preceded by a stat of the files it touches: if one changed on disk since
+// it was read (an agent or an editor wrote it), the app reloads instead of
+// overwriting it and says "Reloaded: changed on disk".
+//
+// Saves, reloads and the focus check run one at a time, in order, through
+// one queue: otherwise a focus check could stat a file between a save's
+// write and its re-stamp and mistake the app's own write for an outside
+// one, or two edits could start from the same files and the later one
+// drop the earlier. Opening a project is not queued; it bumps generation,
+// and queued work checks generation after every await and stops touching
+// state once it has moved on.
+
+import { batch, signal } from "@preact/signals";
+import type { EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
+
+import type { Host, Stamp } from "./host/host.ts";
+
+/** The part of core the state calls. */
+export type StateCore = Pick<GantryCore, "edit" | "lint" | "model" | "rules">;
+
+export const RELOADED_NOTICE = "Reloaded: changed on disk";
+
+/**
+ * saved: written. pending: kept for download (view-only host). reloaded: a
+ * file had changed on disk, nothing written. failed: the host refused the
+ * write, or a stat before or after it threw (the notice says whether the
+ * write landed); the change stays in files, dirty and unsaved for retrySave.
+ * discarded: another project was opened before the edit finished.
+ */
+export type EditOutcome = "saved" | "pending" | "reloaded" | "failed" | "discarded";
+
+function reason(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : String(err);
+}
+
+/** The notice when a write fails, with the host's reason. */
+export function notSavedNotice(err: unknown): string {
+  return `Not saved: ${reason(err)} Your change is kept; fix the cause, then save again.`;
+}
+
+/**
+ * The notice when a write landed but the stat after it failed, so the app
+ * could not take the files' new stamps. Save again reads them back.
+ */
+export function notConfirmedNotice(err: unknown): string {
+  return (
+    `Saved, not confirmed: ${reason(err)} The change reached the folder, but Gantry could not check it; ` +
+    `save again to confirm.`
+  );
+}
+
+/** needsRetry reports whether notice is one Save again (retrySave) answers. */
+export function needsRetry(notice: string | null): boolean {
+  return notice !== null && (notice.startsWith("Not saved:") || notice.startsWith("Saved, not confirmed:"));
+}
+
+/** The notice when checking the files on disk (on focus) fails, with the host's reason. */
+export function checkFailedNotice(err: unknown): string {
+  return (
+    `Could not check the files on disk: ${reason(err)} Gantry checks again before each save; ` +
+    `if this goes on, reconnect the folder.`
+  );
+}
+
+/** The notice when core could not lint a project it has just read, with its reason. */
+export function lintFailedNotice(err: unknown): string {
+  return `Could not lint the project: ${reason(err)} Reopen it to try again.`;
+}
+
+/**
+ * The ops whose record's ID core allocates from a listing: the directory,
+ * under the content directory, and which of the paths under it (relative
+ * to it) hold a record core counts.
+ */
+const ALLOCATES: Readonly<Record<string, { dir: string; counts: (rest: string) => boolean }>> = {
+  "new-defect": { dir: "defects", counts: (rest) => !rest.includes("/") && rest.endsWith(".md") },
+  "new-pass": { dir: "passes", counts: (rest) => /^[^/]+\/pass\.md$/.test(rest) },
+};
+
+// A stamp is mtime and size, so an outside write of the same size within
+// the same mtime tick (a millisecond, or coarser on some file systems) is
+// not seen: an inherent limit of stat-based change detection.
+function same(a: Stamp | null, b: Stamp | null): boolean {
+  return a === b || (a !== null && b !== null && a.mtime === b.mtime && a.size === b.size);
+}
+
+export function createState(core: StateCore) {
+  const host = signal<Host | null>(null);
+  const files = signal<Files>({});
+  const model = signal<Model | null>(null);
+  const lint = signal<LintResult | null>(null);
+  /** Every lint rule (core.rules), read once; the lint panel names the history rules from it. */
+  const rules = signal<RuleInfo[] | null>(null);
+  /** Paths changed but not yet on disk: being written, or pending download. */
+  const dirty = signal<ReadonlySet<string>>(new Set());
+  /** The notice the toasts show now ("Reloaded: changed on disk", a failed save), or null. */
+  const notices = signal<string | null>(null);
+  /**
+   * A view-only host's changes not yet downloaded (Host.pending): text to
+   * write, or null to delete; empty on a host that writes.
+   */
+  const pending = signal<Readonly<Record<string, string | null>>>({});
+  /**
+   * Counts each fresh read of the host (open, reload), not saves: a view
+   * holding its own draft drops it when this moves, since the draft is of
+   * files that are gone.
+   */
+  const reads = signal(0);
+  // Object URLs of evidence blobs (blobURL), by path, for the project as
+  // last read; revoked when the host is read afresh or closed.
+  let blobs = new Map<string, Promise<string | null>>();
+
+  // The stamp of each file as last read or written. Files the host lists by
+  // name only (Host.listedOnly) are not stamped: they are never written,
+  // and stating every file under a root would be slow. An empty file read
+  // in full is stamped like any other. loaded is every path read, so an
+  // unstamped one is not mistaken for a new file.
+  let stamps = new Map<string, Stamp | null>();
+  let loaded = new Set<string>();
+  // What the app wrote, or tried to, whose stamp it could not take: a write
+  // that failed part way, or a stat after a write that threw. Their stamps
+  // stay as before the write; when a stat then differs, the file is read
+  // back, and only text other than the app's own counts as changed on disk.
+  let unverified = new Map<string, string | null>();
+  // Bumped by every open, reload and close, so a late answer for an older
+  // project or an older read never overwrites a newer one.
+  let generation = 0;
+  // The generation of an open still reading its host, if any: a queued
+  // focus check or reload then has nothing to do (the open reads afresh),
+  // and must not compare the old host's files or reload it over the open.
+  let opening: number | null = null;
+  // Changes whose write failed, kept until a later write lands.
+  let unsaved: Record<string, string | null> = {};
+  // The tail of the queue saves, reloads and focus checks run on.
+  let tail: Promise<unknown> = Promise.resolve();
+
+  /** serial runs task after everything queued before it, whatever they did. */
+  function serial<T>(task: () => Promise<T>): Promise<T> {
+    const run = tail.then(task, task);
+    tail = run.catch(() => undefined);
+    return run;
+  }
+
+  async function stampAll(h: Host, f: Files): Promise<Map<string, Stamp | null>> {
+    const listed = h.partial?.() ?? new Set<string>();
+    const paths = Object.keys(f).filter((p) => !listed.has(p));
+    const got = await Promise.all(paths.map((p) => h.stat(p)));
+    return new Map(paths.map((p, i) => [p, got[i] ?? null]));
+  }
+
+  let warming: Promise<void> | undefined;
+
+  /**
+   * warm starts core and reads its rules, once. The app calls it as it
+   * starts, so that the first project opened does not wait for core's
+   * worker to compile and start gantry.wasm (most of the first call's time,
+   * and some hundreds of ms on a slow machine). It never rejects; after a
+   * failure the next call tries again.
+   */
+  function warm(): Promise<void> {
+    warming ??= core.rules().then(
+      (r) => {
+        rules.value ??= r;
+      },
+      () => {
+        warming = undefined;
+      },
+    );
+    return warming;
+  }
+
+  // Each derive's number: an answer is shown only if no later derive's
+  // answer of the same kind has been, whatever order they come in.
+  let derives = 0;
+  let shownModel = 0;
+  let shownLint = 0;
+
+  /**
+   * derive models and lints f, unless something newer has started
+   * meanwhile. Each answer is shown as it comes: the model first, as the
+   * views need only it (modelled), then lint, which takes core several
+   * times as long, as it formats every file to see that it is canonical
+   * (done, once both are in). The header says "Linting…" meanwhile after a
+   * fresh read; after a save it shows the last lint until the new one.
+   */
+  function derive(f: Files, gen: number): { modelled: Promise<void>; linted: Promise<void>; done: Promise<void> } {
+    const n = ++derives;
+    const current = () => gen === generation;
+    const modelled = core.model(f).then((m) => {
+      if (current() && n > shownModel) {
+        shownModel = n;
+        model.value = m;
+      }
+    });
+    const linted = core.lint(f).then((l) => {
+      if (current() && n > shownLint) {
+        shownLint = n;
+        lint.value = l;
+      }
+    });
+    const ruled = warm();
+    return { modelled, linted, done: Promise.all([modelled, linted, ruled]).then(() => undefined) };
+  }
+
+  /** revokeBlobs forgets every blob URL handed out, once their project is gone or read afresh. */
+  function revokeBlobs(): void {
+    const old = blobs;
+    blobs = new Map();
+    for (const url of old.values()) void url.then((u) => u && URL.revokeObjectURL(u));
+  }
+
+  /**
+   * blobURL is an object URL for the file at path in the open project (an
+   * evidence image), or null when there is none. Each path is read once;
+   * the URL stays valid until the project is read afresh or closed.
+   */
+  function blobURL(path: string): Promise<string | null> {
+    const h = host.value;
+    if (!h) return Promise.resolve(null);
+    let url = blobs.get(path);
+    if (!url) {
+      const mine = blobs;
+      url = h.readBlob(path).then(
+        (blob) => {
+          if (!blob) return null;
+          const made = URL.createObjectURL(blob);
+          // Read afresh or closed meanwhile: no one will revoke it but us.
+          if (mine !== blobs) {
+            URL.revokeObjectURL(made);
+            return null;
+          }
+          return made;
+        },
+        () => null,
+      );
+      blobs.set(path, url);
+    }
+    return url;
+  }
+
+  /** load reads h afresh, as generation gen. */
+  async function load(h: Host, gen: number): Promise<boolean> {
+    const f = await h.readAll();
+    const s = await stampAll(h, f);
+    if (gen !== generation) return false;
+    stamps = s;
+    loaded = new Set(Object.keys(f));
+    unverified = new Map();
+    unsaved = {};
+    revokeBlobs();
+    batch(() => {
+      host.value = h;
+      files.value = f;
+      // A fresh read is linted afresh; the old lint was of other files.
+      lint.value = null;
+      dirty.value = new Set();
+      pending.value = { ...(h.pending?.() ?? {}) };
+      reads.value++;
+    });
+    // The project is open once it is modelled; lint follows. A lint that
+    // fails then says so, as the open it no longer holds up cannot.
+    const { modelled, linted, done } = derive(f, gen);
+    done.catch(() => undefined);
+    linted.catch((err: unknown) => {
+      if (gen === generation) notices.value = lintFailedNotice(err);
+    });
+    await modelled;
+    return true;
+  }
+
+  /** open makes h the project, replacing any open one. */
+  async function open(h: Host): Promise<void> {
+    const gen = ++generation;
+    opening = gen;
+    notices.value = null;
+    try {
+      await load(h, gen);
+    } finally {
+      if (opening === gen) opening = null;
+    }
+  }
+
+  /** reloadNow reads the open host again and shows the changed-on-disk notice; callers hold the queue. */
+  async function reloadNow(): Promise<void> {
+    const h = host.value;
+    if (!h || opening !== null) return;
+    const gen = ++generation;
+    if (await load(h, gen)) notices.value = RELOADED_NOTICE;
+  }
+
+  /**
+   * reload reads the open host again, after any save in progress, unless
+   * another project was opened (or the host read afresh) meanwhile.
+   */
+  function reload(): Promise<void> {
+    const gen = generation;
+    return serial(() => (gen === generation ? reloadNow() : Promise.resolve()));
+  }
+
+  /**
+   * changedOnDisk reports whether any of paths differs from its stamp.
+   * Unstamped files have no stamp to differ from. A differing file the app
+   * itself wrote unverified is read back (alone, when the host can read one
+   * file): holding the app's text, it takes the new stamp; holding anything
+   * else, it has changed. Once generation moves past gen it stops, touching
+   * nothing, and reports false; its callers check generation themselves.
+   */
+  async function changedOnDisk(h: Host, paths: string[], gen: number): Promise<boolean> {
+    let disk: Files | undefined;
+    for (const path of paths) {
+      if (!stamps.has(path) && loaded.has(path) && !unverified.has(path)) continue;
+      const now = await h.stat(path);
+      if (gen !== generation) return false;
+      if (same(now, stamps.get(path) ?? null)) continue;
+      if (!unverified.has(path)) return true;
+      let text: string | null;
+      if (h.read) {
+        text = await h.read(path);
+      } else {
+        disk ??= await h.readAll();
+        text = Object.hasOwn(disk, path) ? (disk[path] as string) : null;
+      }
+      if (gen !== generation) return false;
+      if (text !== unverified.get(path)) return true;
+      stamps.set(path, now);
+      unverified.delete(path);
+    }
+    return false;
+  }
+
+  /**
+   * save writes changes plus any earlier unsaved ones, as generation gen
+   * on host h, after checking none changed on disk. Callers hold the queue.
+   */
+  async function save(h: Host, gen: number, changes: Record<string, string | null>): Promise<EditOutcome> {
+    const all = { ...unsaved, ...changes };
+    const paths = Object.keys(all);
+    // Anything that goes wrong keeps the change for retrySave and says so,
+    // whether the write itself failed or a stat around it threw (access
+    // revoked mid-session, say).
+    const fail = (err: unknown, say = notSavedNotice): EditOutcome => {
+      if (gen !== generation) return "discarded";
+      unsaved = all;
+      notices.value = say(err);
+      return "failed";
+    };
+    let changed: boolean;
+    try {
+      changed = await changedOnDisk(h, paths, gen);
+    } catch (err) {
+      return fail(err);
+    }
+    if (gen !== generation) return "discarded";
+    if (changed) {
+      await reloadNow();
+      return "reloaded";
+    }
+    // If the write fails part way (a host writes file by file) or the stat
+    // after it throws, every path keeps its stamp from before the write and
+    // is marked unverified: the next check reads back any whose stat moved,
+    // so the app's own write is not taken for an outside one, and an
+    // outside edit made meanwhile still reloads instead of being overwritten.
+    const markUnverified = () => {
+      if (gen === generation) for (const p of paths) unverified.set(p, all[p] ?? null);
+    };
+    try {
+      await h.write(all);
+    } catch (err) {
+      markUnverified();
+      return fail(err);
+    }
+    let now: (Stamp | null)[];
+    try {
+      now = await Promise.all(paths.map((p) => h.stat(p)));
+    } catch (err) {
+      markUnverified();
+      return fail(err, notConfirmedNotice);
+    }
+    if (gen !== generation) return "discarded";
+    paths.forEach((p, i) => {
+      stamps.set(p, now[i] ?? null);
+      unverified.delete(p);
+    });
+    unsaved = {};
+    if (needsRetry(notices.value)) notices.value = null;
+    if (h.canWrite) {
+      const left = new Set(dirty.value);
+      for (const p of paths) left.delete(p);
+      dirty.value = left;
+    } else {
+      pending.value = { ...(h.pending?.() ?? {}) };
+    }
+    await derive(files.value, gen).done;
+    return h.canWrite ? "saved" : "pending";
+  }
+
+  /**
+   * listedAnew reports whether h's listing of a directory a create op among
+   * ops allocates its ID from holds a record the app has not read: one an
+   * agent or the CLI filed after the project was read. Core numbers a new
+   * defect or pass one past the largest it is given, so from files without
+   * that record it would take the record's number again (under another
+   * name, which no stamp check sees). Removals do not matter: they never
+   * make core reuse a number that is taken.
+   */
+  async function listedAnew(h: Host, ops: EditOp[]): Promise<boolean> {
+    const content = model.value?.config.content;
+    if (!h.listDir || content === undefined) return false;
+    for (const kind of new Set(ops.map((o) => o.op))) {
+      const from = ALLOCATES[kind];
+      if (!from) continue;
+      const dir = content === "." ? from.dir : `${content}/${from.dir}`;
+      for (const path of await h.listDir(dir)) {
+        if (from.counts(path.slice(dir.length + 1)) && !Object.hasOwn(files.value, path)) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * change queues a save of the changes make computes from the files as
+   * they stand once everything before it has run. A null change deletes
+   * the file. When ops allocate an ID (a new defect or pass) and their
+   * directory now lists a record the app has not read, the project is read
+   * afresh first ("Reloaded: changed on disk") and make computes from that.
+   */
+  function change(make: (f: Files) => Promise<Record<string, string | null>>, ops: EditOp[] = []): Promise<EditOutcome> {
+    const h = host.value;
+    if (!h) return Promise.reject(new Error("No project is open; open one, then edit it."));
+    let gen = generation;
+    return serial(async () => {
+      if (gen !== generation) return "discarded";
+      if (await listedAnew(h, ops)) {
+        if (gen !== generation) return "discarded";
+        await reloadNow();
+        // The read is this edit's own; anything newer still discards it.
+        if (host.value !== h || opening !== null) return "discarded";
+        gen = generation;
+      }
+      if (gen !== generation) return "discarded";
+      const changes = await make(files.value);
+      if (gen !== generation) return "discarded";
+      batch(() => {
+        const merged = { ...files.value, ...changes };
+        files.value = Object.fromEntries(
+          Object.entries(merged).filter((e): e is [string, string] => e[1] !== null),
+        );
+        dirty.value = new Set([...dirty.value, ...Object.keys(changes)]);
+      });
+      return save(h, gen, changes);
+    });
+  }
+
+  /**
+   * edit runs ops through core.edit on the files as they stand once any
+   * save in progress is done, checks that none of the files it changes
+   * moved on disk since it was read (a file that did is reloaded, never
+   * overwritten), writes them, and lints and models the result. It gives
+   * the outcome and the IDs of the records core created, which a re-read
+   * (see change) can make other than a preview's.
+   */
+  async function edit(ops: EditOp[]): Promise<{ outcome: EditOutcome; created: string[] }> {
+    let created: string[] = [];
+    const outcome = await change(async (f) => {
+      const res = await core.edit(f, ops);
+      created = res.created;
+      return res.files;
+    }, ops);
+    return { outcome, created };
+  }
+
+  /** apply is edit's outcome alone. */
+  async function apply(ops: EditOp[]): Promise<EditOutcome> {
+    return (await edit(ops)).outcome;
+  }
+
+  /** retrySave writes the changes a failed save kept. */
+  function retrySave(): Promise<EditOutcome> {
+    const h = host.value;
+    if (!h) return Promise.reject(new Error("No project is open; open one, then edit it."));
+    const gen = generation;
+    return serial(() => (gen !== generation ? Promise.resolve<EditOutcome>("discarded") : save(h, gen, {})));
+  }
+
+  /**
+   * checkDisk stats every file read (on window focus, say) and reloads if
+   * any changed, after any save in progress. It reports whether it
+   * reloaded, and never rejects: a failure becomes the notice.
+   */
+  function checkDisk(): Promise<boolean> {
+    const queued = generation;
+    return serial(async () => {
+      const h = host.value;
+      const gen = generation;
+      // Nothing to check when the host was read afresh since this was asked
+      // for, or an open is reading one now.
+      if (!h || gen !== queued || opening !== null) return false;
+      try {
+        const changed = await changedOnDisk(h, [...new Set([...stamps.keys(), ...unverified.keys()])], gen);
+        if (!changed || gen !== generation) return false;
+        await reloadNow();
+        return true;
+      } catch (err) {
+        if (gen === generation) notices.value = checkFailedNotice(err);
+        return false;
+      }
+    });
+  }
+
+  /** markDownloaded clears dirty and pending once a view-only host's changes are downloaded. */
+  function markDownloaded(): void {
+    batch(() => {
+      dirty.value = new Set();
+      pending.value = { ...(host.value?.pending?.() ?? {}) };
+    });
+  }
+
+  function close(): void {
+    generation++;
+    opening = null;
+    stamps = new Map();
+    loaded = new Set();
+    unverified = new Map();
+    unsaved = {};
+    revokeBlobs();
+    batch(() => {
+      host.value = null;
+      files.value = {};
+      model.value = null;
+      lint.value = null;
+      dirty.value = new Set();
+      pending.value = {};
+      notices.value = null;
+    });
+  }
+
+  return {
+    host,
+    files,
+    model,
+    lint,
+    rules,
+    dirty,
+    notices,
+    pending,
+    reads,
+    open,
+    reload,
+    warm,
+    edit,
+    apply,
+    blobURL,
+    retrySave,
+    checkDisk,
+    markDownloaded,
+    close,
+  };
+}
+
+export type AppState = ReturnType<typeof createState>;

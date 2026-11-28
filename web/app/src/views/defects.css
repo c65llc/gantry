@@ -1,0 +1,360 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright 2026 C65 LLC */
+
+/* The defects board: filters, its columns and cards, the filing and close
+   dialogs, and the edit preview they share. */
+
+.defects__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.defects__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-4);
+}
+
+.defects__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.defects__field select {
+  min-height: var(--target-min);
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.defects__status:empty {
+  display: none;
+}
+
+.defects__status,
+.defects__count {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.defects__count {
+  color: var(--color-secondary);
+}
+
+.defects__board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.defects__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-lg);
+}
+
+.defects__column h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.defects__n {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-secondary);
+}
+
+.defects__empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.defects__cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- card ---------------------------------------------------------------- */
+
+.defect-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.defect-card[data-severity="blocking"] {
+  border-left: 3px solid var(--color-error);
+}
+
+.defect-card__head {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.defect-card__id {
+  font-family: var(--font-mono);
+}
+
+.defect-card__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.defect-card__facts dt {
+  color: var(--color-secondary);
+}
+
+.defect-card__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.defect-card__owes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.defect-card .button {
+  align-self: flex-start;
+}
+
+/* --- dialogs ------------------------------------------------------------- */
+
+.defect-dialog {
+  width: min(96vw, 48rem);
+  max-height: 92vh;
+  padding: var(--space-4);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.defect-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.defect-dialog__head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.defect-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.defect-form h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.defect-form__lead {
+  margin: 0;
+}
+
+.defect-form__status:empty {
+  display: none;
+}
+
+.defect-form__status {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.defect-form__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-4);
+}
+
+.defect-form__row > * {
+  flex: 1 1 12rem;
+}
+
+.defect-form__row > .button {
+  flex: 0 0 auto;
+}
+
+.defect-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.defect-form__field input,
+.defect-form__field select {
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.defect-form__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.defect-form__checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.defect-form__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+}
+
+.defect-form__check input {
+  width: 18px;
+  height: 18px;
+}
+
+.defect-form__owes,
+.defect-form__owed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.defect-form__owe-list,
+.defect-form__owed ul {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.defect-form__owe-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.defect-form__actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+/* --- edit preview -------------------------------------------------------- */
+
+.edit-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.edit-preview h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.edit-preview__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.edit-preview__error {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border-radius: var(--radius-md);
+}
+
+.edit-preview__file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.edit-preview__diff {
+  overflow-x: auto;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+.edit-preview__diff pre {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+.edit-preview__line--add {
+  color: var(--color-ok);
+  background: var(--color-ok-bg);
+}
+
+.edit-preview__line--del {
+  color: var(--color-error);
+  background: var(--color-error-bg);
+}
+
+.edit-preview__fold {
+  color: var(--color-secondary);
+}
+
+.edit-preview__findings {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+/* A card focused by #/defects?focus=<id>: the ring shows however focus got there. */
+.defect-card:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

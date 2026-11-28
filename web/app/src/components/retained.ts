@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// What a form that creates or amends a record holds once its save failed.
+// By then the op is applied: the change is in app.files, and the state
+// keeps the write for retrySave. Saving the form again would run the op a
+// second time on files that already hold it: a second defect under the
+// next ID, a second pass, a second amendment. So the form holds the change
+// instead: its fields are disabled, its preview (which would now preview
+// the op on top of itself) is hidden, and its one action is Retry save,
+// which retries the kept write and applies nothing. The toast's Save again
+// does the same, but a modal dialog makes it unreachable, so the form
+// carries its own. A fresh read of the project (a reload) drops the kept
+// write, and with it what the form holds.
+
+import { useEffect, useState } from "preact/hooks";
+
+import { app } from "../store.ts";
+
+/** A change applied whose write failed: the record it made (its ID, if it made one), as of one read. */
+export interface Retained {
+  id: string | null;
+  reads: number;
+}
+
+/**
+ * useRetained is what the form holds, and hold and release to change it.
+ * dropped is called when a fresh read drops what it held.
+ */
+export function useRetained(dropped: () => void): {
+  retained: Retained | null;
+  hold: (id: string | null) => void;
+  release: () => void;
+} {
+  const [retained, setRetained] = useState<Retained | null>(null);
+  const reads = app.reads.value;
+  useEffect(() => {
+    if (retained !== null && retained.reads !== reads) {
+      setRetained(null);
+      dropped();
+    }
+  }, [reads]);
+  return {
+    retained: retained !== null && retained.reads === reads ? retained : null,
+    hold: (id) => setRetained({ id, reads: app.reads.value }),
+    release: () => setRetained(null),
+  };
+}
+
+/** retainedStatus is what the form says while it holds a change: the notice's reason, then again, what Retry save does. */
+export function retainedStatus(again: string): string {
+  const notice = app.notices.value;
+  const why = notice?.startsWith("Not saved:") || notice?.startsWith("Saved, not confirmed:") ? `${notice} ` : "Not saved. ";
+  return why + again;
+}

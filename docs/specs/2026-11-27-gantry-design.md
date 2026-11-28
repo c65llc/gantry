@@ -1,9 +1,9 @@
 # Gantry — design
 
-- **Status:** v1 design; steps 1 to 4 (core, CLI, lint, Action; the public core; evidence; skills, hooks and MCP) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
+- **Status:** v1 design; steps 1 to 5 (core, CLI, lint, Action; the public core; evidence; skills, hooks and MCP; the PWA) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
 - **Family:** [Starboard](https://github.com/c65llc/starboard) (screens and flows) · [Airframe](https://github.com/c65llc/airframe) (design systems) · **Gantry** (decisions, defects, evidence)
 
-Where this document describes something not yet built, it says so: the editing surfaces of §6.8 (the PWA, the VS Code extension and the desktop app) are design for later plans, and §7 orders them.
+Where this document describes something not yet built, it says so: of the editing surfaces of §6.8, the PWA is built, and the VS Code extension and the desktop app are design for later plans, which §7 orders.
 
 ---
 
@@ -17,7 +17,7 @@ Teams that ship one product on several platforms tend to run a design-decision l
 - Screenshots that justify decisions pile up as untracked binaries in git history, with no record of which device, appearance or commit they came from.
 - Project checks that pass on an empty scan look exactly like checks that passed.
 
-**Gantry formalizes the loop as a tool.** Records are plain text in the adopting repo, with a schema. A linter with stable rule IDs enforces the loop's integrity rules in CI. A gate protocol runs the project's own checks and refuses a clean result that read nothing. Later plans add a content-addressed evidence store for the screenshots that justify each decision, and editing surfaces for people (PWA, desktop app, VS Code) and for agents (skills, MCP).
+**Gantry formalizes the loop as a tool.** Records are plain text in the adopting repo, with a schema. A linter with stable rule IDs enforces the loop's integrity rules in CI. A gate protocol runs the project's own checks and refuses a clean result that read nothing. It adds a content-addressed evidence store for the screenshots that justify each decision, and editing surfaces for people (the PWA, built; a desktop app and VS Code, later) and for agents (skills, MCP).
 
 The aim is a *simple* tool that supports cross-platform app development and design.
 
@@ -418,7 +418,7 @@ Built in step 4 (§6.9): `gantry skills install|list|hooks|mcp`, `gantry hook cl
 
 The VS Code extension and the Tauri desktop app join the `web/` pnpm workspace and reuse `web/core` and `web/app`. Starboard has neither, so they set the pattern for the family. History rules need git, so a surface without it (the PWA) reports them as skipped by name, as the CLI does without `--base`.
 
-*PWA* (static Preact/Vite; File System Access on Chromium for in-place edits; read-only on Safari and Firefox through the folder picker):
+*PWA* (built) — static Preact/Vite; File System Access on Chromium for in-place edits; read-only on Safari and Firefox through the folder picker, with changes downloaded; the guide is `docs/guides/app.md`:
 - **Ledger:** the rulings list and a ruling × platform matrix. Each cell shows its state: ruled, n/a, missing assertion, or open defect.
 - **Ruling:** the current answer, per-platform cells, the amendment timeline, and an evidence strip (an appearance × platform grid for the latest pass, with a slider back through earlier passes).
 - **Defects:** a board grouped by status, filtered by platform, class and severity. Closing a defect prompts for its owed items and will not save until they resolve.
@@ -482,7 +482,7 @@ Writes go through `edit` → `fmt` and return the lint result for the touched re
 2. **The public core:** `core/` and the wasm build (`cmd/gantry-wasm`, `web/core`), with CLI parity tests showing `core.Lint` and `gantry lint` agree. Every later surface sits on it.
 3. **Evidence, built:** the manifest, LFS-tracked blobs, pointer-aware lint, `evidence add|pull|verify|ls`, and evidence in `core.Model`.
 4. **Skills, hooks and MCP, built:** the six skills, `gantry skills install|list|hooks|mcp`, `gantry hook claude-code` and `gantry mcp`, over `core`.
-5. **The PWA** (`web/app`), with the evidence views from the start.
+5. **The PWA, built** (`web/app`), with the evidence views from the start: Ledger, Ruling, Defects, Pass and Compare, editing in place on Chromium and view only with downloads on Safari and Firefox, offline, and the app guide `docs/guides/app.md`.
 6. **The VS Code extension.**
 7. **The Tauri desktop app.**
 8. **An Airframe reader,** so `@component` and `@token` refs resolve.

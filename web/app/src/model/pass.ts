@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The pass view's model: a pass's frames grouped by platform, then
+// appearance, then app; the rulings a frame can disagree with, the pass's
+// own first; the defect a frame's disagreement pre-fills; the new-pass op
+// the form builds (in `gantry new pass`'s grammar, dated from the
+// browser's clock); and the command that adds evidence, which the app
+// leaves to the CLI (it needs hashing, LFS and a commit stamp).
+
+import type { Frame, EditOp, Model, Pass, Ruling } from "@c65llc/gantry-core";
+
+import type { NewDefectDraft } from "./defects.ts";
+import { emptyNewDefect } from "./defects.ts";
+
+/** One app's frames within an appearance; app is "" for frames of no app. */
+export interface AppGroup {
+  app: string;
+  frames: Frame[];
+}
+
+export interface AppearanceGroup {
+  appearance: string;
+  apps: AppGroup[];
+}
+
+export interface PlatformGroup {
+  platform: string;
+  appearances: AppearanceGroup[];
+}
+
+/** inOrder is the values of keys: those in known, in its order, then the rest by name; "" always last. */
+function inOrder(keys: readonly string[], known: readonly string[]): string[] {
+  const uniq = [...new Set(keys)];
+  const first = known.filter((k) => uniq.includes(k) && k !== "");
+  const rest = uniq.filter((k) => !first.includes(k) && k !== "").sort();
+  return [...first, ...rest, ...(uniq.includes("") ? [""] : [])];
+}
+
+/**
+ * groupFrames groups frames by platform (the project's order, then any
+ * other by name), then appearance (the project's, then the rest), then
+ * app (by name, frames of no app last). Frames keep manifest order within
+ * a group. Only groups that hold a frame are returned.
+ */
+export function groupFrames(
+  frames: readonly Frame[],
+  config: { platforms: readonly string[]; appearances: readonly string[] },
+): PlatformGroup[] {
+  return inOrder(
+    frames.map((f) => f.platform),
+    config.platforms,
+  ).map((platform) => {
+    const here = frames.filter((f) => f.platform === platform);
+    return {
+      platform,
+      appearances: inOrder(
+        here.map((f) => f.appearance),
+        config.appearances,
+      ).map((appearance) => {
+        const same = here.filter((f) => f.appearance === appearance);
+        return {
+          appearance,
+          apps: inOrder(
+            same.map((f) => f.app),
+            [],
+          ).map((app) => ({ app, frames: same.filter((f) => f.app === app) })),
+        };
+      }),
+    };
+  });
+}
+
+/** One entry of the ruling picker. */
+export interface RulingPick {
+  ruling: Ruling;
+  /** Whether the pass itself lists the ruling. */
+  ofPass: boolean;
+}
+
+const byId = (a: Ruling, b: Ruling) => a.id.localeCompare(b.id);
+
+/**
+ * rulingPicks is the rulings a frame may disagree with: the pass's own
+ * first (any status), then the other active rulings (not superseded or
+ * retired), each group alphabetical by ID.
+ */
+export function rulingPicks(model: Model, pass: Pass): RulingPick[] {
+  const own = model.rulings.filter((r) => pass.rulings.includes(r.id)).sort(byId);
+  const rest = model.rulings
+    .filter((r) => !pass.rulings.includes(r.id) && r.status !== "superseded" && r.status !== "retired")
+    .sort(byId);
+  return [...own.map((ruling) => ({ ruling, ofPass: true })), ...rest.map((ruling) => ({ ruling, ofPass: false }))];
+}
+
+/** defectTitle is the title stub "<ruling noun> on <platform> (<appearance>)". */
+export function defectTitle(ruling: Pick<Ruling, "noun" | "id">, frame: Pick<Frame, "platform" | "appearance">): string {
+  const noun = ruling.noun || ruling.id;
+  return frame.appearance ? `${noun} on ${frame.platform} (${frame.appearance})` : `${noun} on ${frame.platform}`;
+}
+
+/** disagreement is the new-defect draft for a frame that disagrees with ruling. */
+export function disagreement(frame: Frame, ruling: Ruling): NewDefectDraft {
+  return {
+    ...emptyNewDefect(),
+    title: defectTitle(ruling, frame),
+    rulings: [ruling.id],
+    platforms: [frame.platform],
+    apps: frame.app ? [frame.app] : [],
+    frames: [frame.id],
+  };
+}
+
+/** newPassOp is the new-pass op for a slug and title, dated date (YYYY-MM-DD). */
+export function newPassOp(slug: string, title: string, date: string): EditOp {
+  return { op: "new-pass", slug: slug.trim(), title: title.trim(), date };
+}
+
+/** evidenceAddCommand is the command that adds frames to a pass. */
+export function evidenceAddCommand(pass: Pick<Pass, "id">): string {
+  return `gantry evidence add --pass ${pass.id}`;
+}

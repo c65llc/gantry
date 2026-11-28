@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The two-step scope (docs/reference/core.md), through the real
+// gantry.wasm, on a project whose content directory is kb: a host learns
+// kb from the first core.scope, only then finds the evidence manifest, and
+// only a second scope names the blobs to read the heads of. Each host's
+// readAll must hold the manifest and the heads, and equal the steps done
+// by hand; the model it gives must see every frame in its state.
+
+import { rmSync } from "node:fs";
+
+import type { Files, GantryCore } from "@c65llc/gantry-core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { blobPath, kbProject, MISSING_SHA, POINTER_SHA, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
+import { memoryRecentStore, openFolder } from "../../src/host/fsaccess.ts";
+import type { Host, ScopeFn } from "../../src/host/host.ts";
+import { HEAD_BYTES } from "../../src/host/host.ts";
+import { createMemoryHost } from "../../src/host/memory.ts";
+import { fromDrop } from "../../src/host/readonly.ts";
+import { NodeDir, nodeDropEntry } from "./node-dir.ts";
+import { readTree, realCore, scopedByHand, writeTree } from "./real-core.ts";
+
+let core: GantryCore;
+let dir: string;
+let scope: ScopeFn;
+
+beforeAll(() => {
+  core = realCore();
+  scope = (files) => core.scope(files);
+  const { files, blobs } = kbProject();
+  dir = writeTree({ ...files, ...blobs });
+});
+
+afterAll(() => {
+  core.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function drop(): DataTransferItemList {
+  const entry = nodeDropEntry(dir, "kb-project");
+  return Object.assign([{ kind: "file", webkitGetAsEntry: () => entry }], { length: 1 }) as unknown as DataTransferItemList;
+}
+
+const hosts: [string, () => Promise<Host>][] = [
+  ["fsaccess", () => openFolder({ scope, store: memoryRecentStore(), picker: () => Promise.resolve(new NodeDir(dir, "kb-project")) })],
+  ["readonly (dropped)", () => fromDrop(drop(), { scope })],
+  [
+    "memory",
+    () => {
+      const tree = readTree(dir);
+      const text = new Map([...tree].filter(([p]) => !p.endsWith(".png")));
+      const files: Files = Object.fromEntries([...text].map(([p, b]) => [p, new TextDecoder().decode(b)]));
+      const blobs = new Map([...tree].filter(([p]) => p.endsWith(".png")));
+      return Promise.resolve(createMemoryHost(files, { name: "kb-project", scope, blobs }));
+    },
+  ],
+];
+
+describe.each(hosts)("the %s host on a content: kb project", (_, make) => {
+  it("readAll holds the manifest and the heads, and equals core.scope done by hand", async () => {
+    const host = await make();
+    const files = await host.readAll();
+    expect(files).toEqual(await scopedByHand(core, readTree(dir)));
+    expect(Object.keys(files)).toContain("kb/evidence/manifest.yaml");
+    expect(Object.keys(files)).toContain("kb/rulings/tabs.md");
+    // The heads: the pulled image cut to HEAD_BYTES, the pointer whole.
+    const pulled = blobPath(PULLED_SHA);
+    expect(files[blobPath(POINTER_SHA)]).toMatch(/^version https:\/\/git-lfs/);
+    expect(files[pulled]).toHaveLength(HEAD_BYTES);
+    expect([...(host.partial?.() ?? [])].sort()).toEqual([pulled, blobPath(POINTER_SHA)].sort());
+    expect(Object.keys(files)).not.toContain(blobPath(MISSING_SHA));
+    // Nothing outside the project's scope: the empty blobs folder's .gitkeep is not a frame.
+    expect(Object.keys(files)).not.toContain("kb/evidence/blobs/.gitkeep");
+  });
+
+  it("the model sees every frame in its state, and lint names the one not pulled", async () => {
+    const files = await (await make()).readAll();
+    const model = await core.model(files);
+    expect(model.config.content).toBe("kb");
+    expect(model.frames.map((f) => [f.id, f.state])).toEqual([
+      ["f-missing", "missing"],
+      ["f-pointer", "pointer"],
+      ["f-pulled", "pulled"],
+    ]);
+    const lint = await core.lint(files);
+    expect(lint.diagnostics.filter((d) => d.rule.startsWith("evidence-")).map((d) => d.rule).sort()).toEqual([
+      "evidence-blob-missing",
+      "evidence-not-pulled",
+      "evidence-unreferenced",
+      "evidence-unreferenced",
+      "evidence-unreferenced",
+    ]);
+  });
+});

@@ -1,0 +1,157 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright 2026 C65 LLC */
+
+/* The Compare view: the frame pickers, the mode switch, two frames side by
+   side, and the onion skin. Every image is fitted into the same box with
+   object-fit: contain, centred, so frames of different sizes line up. */
+
+.compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.compare__picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+}
+
+.compare__pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.compare__pick select {
+  min-width: 16rem;
+  max-width: 100%;
+}
+
+.compare__error {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.compare__ruled {
+  margin: 0;
+}
+
+.compare__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.compare__modes legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.compare__sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 40rem) {
+  .compare__sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.compare__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.compare__label {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+  overflow-wrap: anywhere;
+}
+
+.compare__box {
+  display: grid;
+  place-items: center;
+  height: min(70vh, 40rem);
+  overflow: hidden;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.compare__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.compare__dims {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.onion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.onion__control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.onion__slider {
+  flex: 1 1 12rem;
+  max-width: 24rem;
+}
+
+.onion__value {
+  min-width: 3.5ch;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Both layers sit in one grid cell, B above A. */
+.onion__box > .onion__layer {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.onion__sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 40rem) {
+  .onion__sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.onion__side {
+  min-width: 0;
+}

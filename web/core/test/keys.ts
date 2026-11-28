@@ -10,6 +10,7 @@ import type {
   Amendment,
   Assertion,
   Cell,
+  ClassOwes,
   Defect,
   Diagnostic,
   EditResult,
@@ -54,10 +55,13 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   appearances: true,
   severities: true,
   classes: true,
+  classOwes: true,
   owners: true,
   requiredRulingFields: true,
   defectPrefix: true,
 };
+
+export const CLASS_OWES: Fields<ClassOwes> = { anyOf: true, allOf: true, assertionKinds: true };
 
 export const RULING: Fields<Ruling> = {
   id: true,

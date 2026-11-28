@@ -751,12 +751,13 @@ func docSection(t *testing.T, doc, heading string) string {
 	return section
 }
 
-// TestDocsReferenceRealCommandsAndRules: the guide, the MCP reference and
-// the README's Agents section name commands, tools and rules the way the
-// skills do, so they are held to the same checks.
+// TestDocsReferenceRealCommandsAndRules: the agents and app guides, the MCP
+// reference and the README's Agents and App sections name commands, tools
+// and rules the way the skills do, so they are held to the same checks.
 func TestDocsReferenceRealCommandsAndRules(t *testing.T) {
 	for _, d := range []struct{ file, heading string }{
 		{"docs/guides/agents.md", ""}, {"docs/reference/mcp.md", ""}, {"README.md", "Agents"},
+		{"docs/guides/app.md", ""}, {"README.md", "App"},
 	} {
 		t.Run(d.file, func(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join("..", filepath.FromSlash(d.file)))

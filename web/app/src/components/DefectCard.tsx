@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// One defect on the board: its ID and title, severity and class, where it
+// was seen (platforms, apps), the rulings it breaks (each a link when the
+// project holds it), why it is wontfix or what it was closed with, and,
+// while it is not done, the button that opens its close dialog.
+
+import type { ComponentChildren } from "preact";
+import { useId } from "preact/hooks";
+import type { Defect, Model } from "@c65llc/gantry-core";
+
+import { DONE, oweOf } from "../model/defects.ts";
+import { refHref } from "../refs.ts";
+import { RefText } from "./RefText.tsx";
+
+interface Props {
+  defect: Defect;
+  model: Model;
+  /** Opens the close dialog for this defect; from is the button, for focus to go back to. */
+  onClose: (id: string, from: HTMLElement) => void;
+}
+
+function Fact({ term, children }: { term: string; children: ComponentChildren }) {
+  return (
+    <>
+      <dt>{term}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+export function DefectCard({ defect: d, model, onClose }: Props) {
+  const heading = useId();
+  const owes = d.owes.map((o) => oweOf(o) ?? o.kind);
+  return (
+    <article class="defect-card" aria-labelledby={heading} data-severity={d.severity} data-defect={d.id} tabIndex={-1}>
+      <h3 id={heading} class="defect-card__head">
+        <span class="defect-card__id">{d.id}</span> <span class="defect-card__title">{d.title}</span>
+      </h3>
+      <dl class="defect-card__facts">
+        {d.severity ? <Fact term="Severity">{d.severity}</Fact> : null}
+        {d.class ? <Fact term="Class">{d.class}</Fact> : null}
+        {d.platforms.length > 0 ? <Fact term="Platforms">{d.platforms.join(", ")}</Fact> : null}
+        {d.apps.length > 0 ? <Fact term="Apps">{d.apps.join(", ")}</Fact> : null}
+        {d.rulings.length > 0 ? (
+          <Fact term="Rulings">
+            {d.rulings.map((r, i) => {
+              const href = refHref("ruling", r, model);
+              return (
+                <span key={r}>
+                  {i > 0 ? ", " : null}
+                  {href === null ? <code class="ref-unknown">{r}</code> : <a href={href}>{r}</a>}
+                </span>
+              );
+            })}
+          </Fact>
+        ) : null}
+        {d.frames.length > 0 ? <Fact term="Frames">{d.frames.join(", ")}</Fact> : null}
+        {d.status === "wontfix" && d.wontfixReason ? (
+          <Fact term="Why not">
+            <RefText text={d.wontfixReason} model={model} />
+          </Fact>
+        ) : null}
+        {owes.length > 0 ? (
+          <Fact term="Owes">
+            <ul class="defect-card__owes">
+              {owes.map((o, i) => (
+                <li key={i}>
+                  <code>{o}</code>
+                </li>
+              ))}
+            </ul>
+          </Fact>
+        ) : null}
+      </dl>
+      {DONE.has(d.status) ? null : (
+        <button type="button" class="button button--small" onClick={(e) => onClose(d.id, e.currentTarget)}>
+          Close<span class="visually-hidden"> {d.id}</span>
+        </button>
+      )}
+    </article>
+  );
+}

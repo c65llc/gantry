@@ -127,7 +127,11 @@ export interface Model {
   loadErrors: number;
 }
 
-/** core.ModelConfig: the part of gantry.yaml a UI needs, platforms in gantry.yaml's order. */
+/**
+ * core.ModelConfig: the part of gantry.yaml a UI needs, platforms and
+ * classes in gantry.yaml's order; classOwes is what closing a defect of
+ * each class must carry.
+ */
 export interface ModelConfig {
   content: string;
   platforms: string[];
@@ -137,9 +141,22 @@ export interface ModelConfig {
   appearances: string[];
   severities: string[];
   classes: string[];
+  classOwes: Record<string, ClassOwes>;
   owners: string[];
   requiredRulingFields: string[];
   defectPrefix: string;
+}
+
+/**
+ * core.ClassOwes: what closing a defect of one class must carry, as
+ * defect-closed-owing checks it: an owe of one of the kinds in anyOf, or one
+ * of every kind in allOf, and, when assertionKinds is set, an assertion of
+ * one of those kinds (a gate check counts as a ui-test).
+ */
+export interface ClassOwes {
+  anyOf: string[];
+  allOf: string[];
+  assertionKinds: string[];
 }
 
 /** core.Assertion: a test that holds a ruling. */

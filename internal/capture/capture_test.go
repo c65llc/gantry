@@ -265,5 +265,8 @@ func TestDescribe(t *testing.T) {
 
 func TestDefaultLabel(t *testing.T) {
 	assert.Equal(t, "001-ios-dark-home-screen-2", defaultLabel(Options{Pass: "001", Platform: "ios", Appearance: "dark"}, "/x/Home  Screen_2.PNG"))
+	// A pass with capitals and punctuation is cut into the label the same way;
+	// web/app's stemOf strips that prefix (test/unit/compare.test.ts).
+	assert.Equal(t, "q4-beta-ios-light-home", defaultLabel(Options{Pass: "Q4_beta", Platform: "ios", Appearance: "light"}, "home.png"))
 	assert.Equal(t, "web-light-s", defaultLabel(Options{Platform: "web", Appearance: "light"}, "s.png"))
 }

@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// One evidence frame. A pulled image is shown from the folder through an
+// object URL (app.blobURL); a frame not pulled (an LFS pointer) or with no
+// file is a labelled placeholder, with its state, its size and the command
+// that pulls it, never a broken image. The caption is its ID,
+// platform / appearance, device and note. Activating it opens the frame
+// full size in a modal dialog, which Escape or Close shuts, giving focus
+// back.
+
+import { useEffect, useId, useRef, useState } from "preact/hooks";
+import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
+
+import { blobPath, formatBytes, pullHint } from "../model/evidence.ts";
+import { hrefFor } from "../router.ts";
+import { app } from "../store.ts";
+import { RefText } from "./RefText.tsx";
+
+interface Props {
+  frame: FrameRecord;
+  model: Model;
+}
+
+/** where is a frame's platform and appearance, as "ios / light". */
+export function where(f: FrameRecord): string {
+  return f.appearance ? `${f.platform} / ${f.appearance}` : f.platform;
+}
+
+/** size is a frame's size in words: bytes, and pixels when known. */
+export function size(f: FrameRecord): string {
+  const px = f.width > 0 && f.height > 0 ? `, ${f.width} × ${f.height}` : "";
+  return `${formatBytes(f.bytes)}${px}`;
+}
+
+/** What a frame's blob is, for the view: an image URL, or why there is none. */
+export type Shown =
+  | { url: string }
+  | { reason: "loading" | "pointer" | "missing" | "unreadable" | "not-image" | "bad-sha" };
+
+/** The image types a browser shows here: those extForMIME names, video aside. */
+const SHOWN_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+/** pathOf is the frame's blob path, or null when its sha256 is not a hash (blobPath refuses it). */
+function pathOf(content: string, f: FrameRecord): string | null {
+  try {
+    return blobPath(content, f);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * useShown reads a pulled image's object URL; the other states need no
+ * read. The URL is keyed by the project's read generation (app.reads) as
+ * well as the path: every fresh read revokes the URLs handed out before
+ * it, so a frame still on screen asks again rather than keep a dead one.
+ */
+export function useShown(f: FrameRecord, model: Model): Shown {
+  const isImage = SHOWN_TYPES.has(f.mime);
+  const path = pathOf(model.config.content, f);
+  const reads = app.reads.value;
+  const [url, setUrl] = useState<{ path: string; reads: number; url: string | null } | null>(null);
+  useEffect(() => {
+    if (f.state !== "pulled" || !isImage || path === null) return;
+    let live = true;
+    void app.blobURL(path).then((u) => {
+      if (live) setUrl({ path, reads, url: u });
+    });
+    return () => {
+      live = false;
+    };
+  }, [f.state, isImage, path, reads]);
+  if (path === null) return { reason: "bad-sha" };
+  if (f.state === "pointer") return { reason: "pointer" };
+  if (f.state === "missing") return { reason: "missing" };
+  if (!isImage) return { reason: "not-image" };
+  if (url === null || url.path !== path || url.reads !== reads) return { reason: "loading" };
+  return url.url === null ? { reason: "unreadable" } : { url: url.url };
+}
+
+const STATE: Record<Exclude<Shown, { url: string }>["reason"], string> = {
+  loading: "Reading the image…",
+  pointer: "Not pulled: a Git LFS pointer",
+  missing: "Missing: no file in the folder",
+  unreadable: "Could not read the file from the folder",
+  "not-image": "Pulled, but not an image type the browser shows here",
+  "bad-sha": "The manifest's sha256 is not a SHA-256 hash, so Gantry does not look for the file",
+};
+
+export function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown, { url: string }> }) {
+  const needsPull = shown.reason === "pointer" || shown.reason === "missing";
+  return (
+    <div class={`frame__placeholder frame__placeholder--${shown.reason}`}>
+      <span class="frame__state">{STATE[shown.reason]}</span>
+      <span class="frame__size">
+        {size(f)}
+        {shown.reason === "not-image" ? ` (${f.mime || "no type"})` : null}
+      </span>
+      {needsPull ? (
+        <span class="frame__hint">
+          Run <code>{pullHint(f)}</code>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function Media({ f, shown, full }: { f: FrameRecord; shown: Shown; full?: boolean }) {
+  if ("url" in shown) {
+    return (
+      <img
+        class={full ? "frame__image frame__image--full" : "frame__image"}
+        src={shown.url}
+        alt={`Frame ${f.id}, ${where(f)}`}
+        {...(f.width > 0 && f.height > 0 ? { width: f.width, height: f.height } : {})}
+      />
+    );
+  }
+  return <Placeholder f={f} shown={shown} />;
+}
+
+function Caption({ f, model }: { f: FrameRecord; model: Model }) {
+  return (
+    <>
+      <code class="frame__id">{f.id}</code>
+      <span class="frame__where">{where(f)}</span>
+      {f.device ? <span class="frame__device">{f.device}</span> : null}
+      {f.note ? (
+        <span class="frame__note">
+          <RefText text={f.note} model={model} />
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function FullSize({ f, model, shown, onClose }: { f: FrameRecord; model: Model; shown: Shown; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useId();
+  useEffect(() => {
+    const d = dialog.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog ref={dialog} class="frame-dialog" aria-labelledby={title} onClose={onClose}>
+      <div class="frame-dialog__head">
+        <h2 id={title} class="frame-dialog__title">
+          Frame <code>{f.id}</code>
+        </h2>
+        <button type="button" class="button button--small" onClick={() => dialog.current?.close()}>
+          Close
+        </button>
+      </div>
+      <div class="frame-dialog__media">
+        <Media f={f} shown={shown} full />
+      </div>
+      <dl class="frame-dialog__facts">
+        <dt>Platform / appearance</dt>
+        <dd>{where(f)}</dd>
+        {f.device ? (
+          <>
+            <dt>Device</dt>
+            <dd>{f.device}</dd>
+          </>
+        ) : null}
+        {f.app ? (
+          <>
+            <dt>App</dt>
+            <dd>{f.app}</dd>
+          </>
+        ) : null}
+        {f.pass ? (
+          <>
+            <dt>Pass</dt>
+            <dd>
+              <RefText text={`@pass:${f.pass}`} model={model} />
+            </dd>
+          </>
+        ) : null}
+        <dt>Size</dt>
+        <dd>{size(f)}</dd>
+        {f.note ? (
+          <>
+            <dt>Note</dt>
+            <dd>
+              <RefText text={f.note} model={model} />
+            </dd>
+          </>
+        ) : null}
+        <dt>SHA-256</dt>
+        <dd>
+          <code class="frame-dialog__sha">{f.sha256}</code>
+        </dd>
+      </dl>
+      <p class="frame-dialog__actions">
+        <a class="button button--small" href={hrefFor({ name: "compare", query: { a: f.id } })}>
+          Compare
+        </a>
+      </p>
+    </dialog>
+  );
+}
+
+export function Frame({ frame: f, model }: Props) {
+  const shown = useShown(f, model);
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  return (
+    <figure class="frame">
+      <button ref={button} type="button" class="frame__open" onClick={() => setOpen(true)}>
+        <span class="visually-hidden">Open {f.id} full size: </span>
+        <Media f={f} shown={shown} />
+      </button>
+      <figcaption class="frame__caption">
+        <Caption f={f} model={model} />
+      </figcaption>
+      {open ? <FullSize f={f} model={model} shown={shown} onClose={close} /> : null}
+    </figure>
+  );
+}

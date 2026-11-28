@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Compare: both URL forms, side by side and the onion skin, the slider by
+// keyboard, a pair of different sizes, a frame not pulled, and a query that
+// names nothing real. The PNGs are built here, of two sizes.
+
+import type { Page } from "@playwright/test";
+
+import { cspViolations, expectNoAxeViolations, openFiles } from "./helpers.ts";
+import { blobPath, lfsPointer, png, sha256 } from "./fixtures/png.ts";
+import { referenceSlice } from "./fixtures/reference-slice.ts";
+import { expect, test } from "./test.ts";
+
+const SMALL = png(4, 3);
+const LARGE = png(8, 6);
+const POINTER = "c".repeat(64);
+
+function project() {
+  const files = referenceSlice();
+  const frame = (id: string, pass: string, oid: string, bytes: number, appearance: string, size: string) =>
+    `  - id: ${id}\n    sha256: "${oid}"\n    bytes: ${bytes}\n    mime: image/png\n    platform: ios\n    device: iPhone SE\n` +
+    `    app: edit\n    appearance: ${appearance}\n    pass: "${pass}"\n${size}`;
+  files["docs/design/evidence/manifest.yaml"] =
+    "frames:\n" +
+    frame("037-ios-light-home", "037", sha256(SMALL), SMALL.length, "light", "    width: 4\n    height: 3\n") +
+    frame("038-ios-light-home", "038", sha256(LARGE), LARGE.length, "light", "    width: 8\n    height: 6\n") +
+    frame("038-ios-dark-home", "038", POINTER, 99, "dark", "");
+  files[blobPath(POINTER)] = lfsPointer(POINTER, 99);
+  files["docs/design/passes/038-later/pass.md"] =
+    '---\nid: "038"\ntitle: Later\ndate: 2026-10-01\nstatus: landed\napps: [edit]\nplatforms: [ios]\n' +
+    "appearances: [light, dark]\nrulings: [mobile-tab-bar]\ndefects: []\n---\nA later look.\n";
+  return { files, blobs: { [blobPath(sha256(SMALL))]: SMALL, [blobPath(sha256(LARGE))]: LARGE } };
+}
+
+async function open(page: Page, hash: string) {
+  const { files, blobs } = project();
+  await page.goto("./");
+  await openFiles(page, files, "frames", blobs);
+  await page.evaluate((h) => (location.hash = h), hash);
+  return page.getByRole("main");
+}
+
+const decoded = (img: ReturnType<Page["locator"]>) => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth);
+
+test.describe("Compare", () => {
+  test("a= and b= show two frames side by side, each with its size, fitted to one box", async ({ page }) => {
+    const csp = cspViolations(page);
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-light-home");
+    const a = main.getByRole("img", { name: "Frame 037-ios-light-home" });
+    const b = main.getByRole("img", { name: "Frame 038-ios-light-home" });
+    await expect.poll(() => decoded(a)).toBe(4);
+    await expect.poll(() => decoded(b)).toBe(8);
+    // Different sizes, said beneath each; both fitted, not stretched.
+    await expect(main).toContainText("4 × 3 px");
+    await expect(main).toContainText("8 × 6 px");
+    await expect(a).toHaveCSS("object-fit", "contain");
+    await expect(b).toHaveCSS("object-fit", "contain");
+    const [boxA, boxB] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+    expect(boxA?.width).toBeCloseTo(boxB?.width ?? -1, 0);
+    expect(boxA?.height).toBeCloseTo(boxB?.height ?? -1, 0);
+    await expectNoAxeViolations(page);
+    expect(csp).toEqual([]);
+  });
+
+  test("label= and passes= match a label across two passes", async ({ page }) => {
+    const main = await open(page, "#/compare?label=ios-light-home&passes=037,038");
+    await expect(main.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
+    await expect(main.getByRole("img", { name: "Frame 038-ios-light-home" })).toBeVisible();
+    await expect(main.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("the onion skin puts B over A, and its slider moves by keyboard", async ({ page }) => {
+    const csp = cspViolations(page);
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-light-home");
+    await main.getByRole("radio", { name: "Onion skin" }).check();
+    const slider = main.getByRole("slider", { name: "Opacity of B over A" });
+    await expect(slider).toHaveAttribute("min", "0");
+    await expect(slider).toHaveAttribute("max", "100");
+    await expect(slider).toHaveValue("50");
+    const top = main.getByRole("img", { name: "Frame 038-ios-light-home" });
+    await expect.poll(() => decoded(top)).toBe(8);
+    await expect(top).toHaveCSS("opacity", "0.5");
+
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveValue("51");
+    await expect(top).toHaveCSS("opacity", "0.51");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(slider).toHaveValue("49");
+    await page.keyboard.press("PageUp");
+    await expect(slider).toHaveValue("59");
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await expect(slider).toHaveValue("39");
+    await page.keyboard.press("Home");
+    await expect(slider).toHaveValue("0");
+    await expect(top).toHaveCSS("opacity", "0");
+    await page.keyboard.press("End");
+    await expect(main.locator(".onion__value")).toHaveText("100%");
+
+    // Different sizes: both layers fill the same box, and each size is said.
+    await expect(main).toContainText("4 × 3 px");
+    await expect(main).toContainText("8 × 6 px");
+    await expectNoAxeViolations(page);
+    // Back to side by side.
+    await main.getByRole("radio", { name: "Side by side" }).check();
+    await expect(main.getByRole("slider")).toHaveCount(0);
+    expect(csp).toEqual([]);
+  });
+
+  test("a frame not pulled is its placeholder, in both modes", async ({ page }) => {
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-dark-home");
+    await expect(main.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
+    await expect(main).toContainText("Not pulled: a Git LFS pointer");
+    await expect(main).toContainText("Run gantry evidence pull --pass 038");
+    await main.getByRole("radio", { name: "Onion skin" }).check();
+    await expect(main).toContainText("Not pulled: a Git LFS pointer");
+    await expect(main.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+
+  test("a query naming nothing real is a message naming the parameter, as text", async ({ page }) => {
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E");
+    await expect(main.getByRole("alert")).toContainText("The b parameter names the frame");
+    await expect(main.getByRole("alert")).toContainText("<img src=x onerror=alert(1)>");
+    await expect(main.locator("img[src='x']")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Compare", level: 1 })).toBeVisible();
+
+    await page.evaluate(() => (location.hash = "#/compare?label=ios-light-home"));
+    await expect(main.getByRole("alert")).toContainText("The passes parameter is missing");
+    await page.evaluate(() => (location.hash = "#/compare?label=ios-light-home&passes=037,999"));
+    await expect(main.getByRole("alert")).toContainText("The passes parameter names the pass");
+    await page.evaluate(() => (location.hash = "#/compare"));
+    await expect(main).toContainText("Choose two frames to compare.");
+    await expectNoAxeViolations(page);
+  });
+
+  test("the pickers choose frames, and the address follows", async ({ page }) => {
+    const main = await open(page, "#/compare");
+    await main.getByLabel("Frame A").selectOption("037-ios-light-home");
+    await main.getByLabel("Frame B").selectOption("038-ios-light-home");
+    await expect(main.getByRole("img", { name: "Frame 038-ios-light-home" })).toBeVisible();
+    expect(page.url()).toContain("a=037-ios-light-home");
+    expect(page.url()).toContain("b=038-ios-light-home");
+  });
+
+  test("a ruling's evidence strip compares a frame with the previous pass", async ({ page }) => {
+    await open(page, "#/ruling/mobile-tab-bar");
+    const strip = page.getByRole("region", { name: "Evidence" });
+    await strip.getByRole("link", { name: /Compare 038-ios-light-home with the previous pass/ }).click();
+    await expect(page).toHaveURL(/#\/compare\?a=037-ios-light-home&b=038-ios-light-home/);
+    await expect(page.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
+    // The frame with no match in the previous pass offers nothing to compare with.
+    await page.goBack();
+    await expect(strip.getByRole("link", { name: /Compare 038-ios-dark-home/ })).toHaveCount(0);
+  });
+
+  test("a frame's dialog has a Compare action", async ({ page }) => {
+    await open(page, "#/ruling/mobile-tab-bar");
+    await page.getByRole("button", { name: /Open 038-ios-light-home full size/ }).click();
+    await page.getByRole("dialog").getByRole("link", { name: "Compare" }).click();
+    await expect(page).toHaveURL(/#\/compare\?a=038-ios-light-home/);
+    await expect(page.getByRole("main")).toContainText("Choose the other frame to compare it with.");
+    await expect(page.getByRole("img", { name: "Frame 038-ios-light-home" })).toBeVisible();
+  });
+});
