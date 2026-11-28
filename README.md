@@ -28,9 +28,8 @@ Everything is files in git. There is no server.
 
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
-> Evidence (screenshots, the content-addressed store) and the editing surfaces
-> arrive in later releases: their rules are listed by `gantry rules` and
-> reported as skipped until then.
+> Evidence (screenshots in Git LFS) is built; the editing surfaces arrive in
+> later releases.
 
 ## Install
 
@@ -80,6 +79,33 @@ a clean result that read nothing is a failure, so it is never silent. The
 Two projects to start from are in [`examples/`](examples/): `minimal` and
 `reference-slice`.
 
+## Evidence
+
+Screenshots live in the repository, in Git LFS, and every surface reads them
+from the local checkout: no server, no bucket, no credentials. A frame is a
+manifest entry (`docs/design/evidence/manifest.yaml`) plus a blob at
+`docs/design/evidence/blobs/<sha256[0:2]>/<sha256>.<ext>`.
+
+```bash
+gantry doctor                                   # git-lfs installed, and its filter (git lfs install)
+gantry evidence add shot.png --platform ios --device "iPhone 17 Pro" \
+    --appearance dark --pass 037 --label 037-ios-01-places
+git add docs/design                             # Git LFS stores the blobs
+gantry lint                                     # reads at most 1024 bytes per blob
+gantry evidence ls                              # each frame: pulled, pointer or missing
+gantry evidence pull --pass 037                 # git lfs pull for the pointer frames
+gantry evidence verify                          # re-hash every pulled file
+```
+
+A frame is in exactly one state. `pulled` is the real file. `pointer` is an
+LFS pointer that has not been pulled: lint compares its oid and size with the
+manifest and reports the frame by name as `evidence-not-pulled`, so a CI job
+needs no LFS checkout and never reads a pointer as clean. `missing` is
+`evidence-blob-missing`. Lint never hashes a whole file; `gantry evidence
+verify` does, and `gantry evidence pull` prints `nothing to pull` when every
+blob is already there. `evidence add` warns when the new blobs are not stored through LFS by the project's own `.gitattributes` (fix it with `git lfs track "docs/design/evidence/blobs/**"` run from the project directory). `evidence pull` passes the blob paths to `git lfs pull --include`, so a content directory whose path contains `,`, `*`, `?` or `[` is unsupported by it. `evidence add` refuses a symlink that points outside
+the directory it sits in.
+
 ## In CI
 
 The recommended pull-request job:
@@ -111,14 +137,24 @@ const core = createCore({ wasmUrl: new URL("/gantry.wasm", location.href) });
 // listing: every path in the folder, contents "" except gantry.yaml.
 const listing = Object.fromEntries(paths.map((p) => [p, ""]));
 listing["gantry.yaml"] = await readText("gantry.yaml");
-const { read } = await core.scope(listing); // which files the project uses
+let scope = await core.scope(listing); // which files the project uses
+// The evidence manifest lives under the content directory scope names:
+// read it, then scope again so heads lists the frames' blobs.
+const manifest = `${scope.content}/evidence/manifest.yaml`;
+if (manifest in listing) {
+  listing[manifest] = await readText(manifest);
+  scope = await core.scope(listing);
+}
 
-// files: just those, read in full.
-const files = Object.fromEntries(await Promise.all(read.map(async (p) => [p, await readText(p)])));
+// files: read in full, plus the first 1024 bytes of each evidence blob.
+const files = Object.fromEntries([
+  ...(await Promise.all(scope.read.map(async (p) => [p, await readText(p)]))),
+  ...(await Promise.all(scope.heads.map(async (p) => [p, await readHead(p, 1024)]))),
+]);
 const result = await core.lint(files, { strict: true }); // as gantry lint --json
 ```
 
-`paths` and `readText` are the host's: how it lists and reads the folder.
+`paths`, `readText` and `readHead` are the host's: how it lists and reads the folder.
 [Reading a project](docs/reference/core.md#reading-a-project-list-scope-read-call)
 walks through the list → scope → read steps.
 

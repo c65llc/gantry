@@ -37,6 +37,10 @@ type Context struct {
 	// Symbols is the test-symbol index of every platform's test globs; nil
 	// when the caller built none.
 	Symbols symbols.Index
+
+	// evidence is the evidence rules' look at every blob, made by the first
+	// of them to run.
+	evidence *evidenceScan
 }
 
 // Rule is one registered check on one rung. A correctness rule is always an
@@ -322,6 +326,18 @@ func noSymbols(o Options) string {
 		return skipNoSymbols
 	}
 	return ""
+}
+
+// RuleSeverity is the effective severity of the rule id in p, as lint
+// would report it: a correctness rule is always an error, and a quality
+// rule takes lint.rules, then its default. An unknown id is Error.
+func RuleSeverity(p *project.Project, id string) diag.Severity {
+	for _, r := range allRules {
+		if r.ID == id {
+			return severity(p, r)
+		}
+	}
+	return diag.Error
 }
 
 // severity is r's effective severity in p.

@@ -88,6 +88,38 @@ func MergeBase(dir, a, b string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// ErrNotWorkTree is returned by Head when dir is not inside a git work tree.
+var ErrNotWorkTree = errors.New("not a git work tree")
+
+// ErrNoCommits is returned by Head in a work tree whose HEAD names no commit
+// yet.
+var ErrNoCommits = errors.New("no commits yet")
+
+// Head returns the commit SHA HEAD names in the git work tree containing
+// dir, and whether tracked files differ from it (untracked files do not
+// count). Outside a work tree it returns ErrNotWorkTree, and before the first
+// commit ErrNoCommits.
+func Head(dir string) (sha string, dirty bool, err error) { return head(dir, runGit) }
+
+func head(dir string, run gitRunner) (sha string, dirty bool, err error) {
+	out, err := run(dir, "rev-parse", "HEAD")
+	var ge *gitError
+	switch {
+	case errors.As(err, &ge) && strings.Contains(ge.stderr, "unknown revision"):
+		return "", false, ErrNoCommits
+	case errors.As(err, &ge) && (strings.Contains(ge.stderr, "not a git repository") || strings.Contains(ge.stderr, "work tree")):
+		return "", false, ErrNotWorkTree
+	case err != nil:
+		return "", false, err
+	}
+	sha = strings.TrimSpace(string(out))
+	status, err := run(dir, "status", "--porcelain", "--untracked-files=no")
+	if err != nil {
+		return "", false, err
+	}
+	return sha, len(bytes.TrimSpace(status)) > 0, nil
+}
+
 // gitError is git exiting non-zero; stderr is what it said.
 type gitError struct {
 	args   string
@@ -141,4 +173,52 @@ func untar(data []byte, snap project.MemFS) error {
 			return err
 		}
 	}
+}
+
+// ErrNoLFS is returned by LFSPull when git has no lfs command.
+var ErrNoLFS = errors.New("git-lfs is not installed; install it, then run git lfs install")
+
+// lfsBatch is the most paths one `git lfs pull` is given, to stay under
+// the host's command-line limit.
+const lfsBatch = 100
+
+// LFSPull runs `git lfs pull --include=<paths> --exclude=` in dir; the
+// empty exclude clears an inherited lfs.fetchexclude, which -I does not. include holds
+// slash paths relative to the root of dir's repository, which is how git-lfs
+// reads them. Git's stderr is wrapped in the error; a git without lfs is
+// ErrNoLFS.
+func LFSPull(dir string, include []string) error { return lfsPull(dir, include, runGit) }
+
+func lfsPull(dir string, include []string, run gitRunner) error {
+	total := len(include)
+	for len(include) > 0 {
+		n := min(lfsBatch, len(include))
+		_, err := run(dir, "lfs", "pull", "--include="+strings.Join(include[:n], ","), "--exclude=")
+		var ge *gitError
+		switch {
+		case errors.As(err, &ge) && strings.Contains(ge.stderr, "is not a git command"):
+			return ErrNoLFS
+		case err != nil:
+			return fmt.Errorf("git lfs pull: %w (%d of %d paths were pulled before it failed)", err, total-len(include), total)
+		}
+		include = include[n:]
+	}
+	return nil
+}
+
+// Prefix returns the slash path of dir inside its git work tree, with a
+// trailing slash, or "" when dir is the root. Outside a work tree it
+// returns ErrNotWorkTree.
+func Prefix(dir string) (string, error) { return prefix(dir, runGit) }
+
+func prefix(dir string, run gitRunner) (string, error) {
+	out, err := run(dir, "rev-parse", "--show-prefix")
+	var ge *gitError
+	switch {
+	case errors.As(err, &ge) && strings.Contains(ge.stderr, "not a git repository"):
+		return "", ErrNotWorkTree
+	case err != nil:
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
 }

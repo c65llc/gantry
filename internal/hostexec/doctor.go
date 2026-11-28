@@ -25,7 +25,7 @@ const notWorkTree = "not a git work tree"
 
 // Doctor checks the environment gantry runs in, from dir: git on PATH, dir
 // inside a work tree, gantry.yaml and .gitattributes at the work tree's root,
-// and git-lfs. The checks always run in that order, and one that fails does
+// git-lfs and its filter. The checks always run in that order, and one that fails does
 // not stop the next.
 func Doctor(dir string) []DoctorCheck { return doctor(dir, runGit) }
 
@@ -60,7 +60,28 @@ func doctor(dir string, run gitRunner) []DoctorCheck {
 	lfs := DoctorCheck{Name: "git-lfs"}
 	out, err = run(dir, "lfs", "version")
 	lfs.OK, lfs.Detail = detail(out, err)
-	return append(checks, lfs)
+	return append(checks, lfs, filterCheck(dir, tree.OK, run))
+}
+
+// filterCheck passes when git has the LFS filter installed (git lfs install),
+// which is what turns a staged blob into a pointer. It needs the work tree.
+func filterCheck(dir string, inTree bool, run gitRunner) DoctorCheck {
+	c := DoctorCheck{Name: "lfs filter"}
+	if !inTree {
+		c.Detail = notWorkTree
+		return c
+	}
+	for _, key := range []string{"filter.lfs.process", "filter.lfs.clean"} {
+		// An unset key makes git exit 1 with no output: both read as "not set".
+		if out, err := run(dir, "config", "--get", key); err == nil {
+			if v := strings.TrimSpace(string(out)); v != "" {
+				c.OK, c.Detail = true, v
+				return c
+			}
+		}
+	}
+	c.Detail = "run git lfs install"
+	return c
 }
 
 // detail is a command's first line of output, or its error.

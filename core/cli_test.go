@@ -24,6 +24,7 @@ import (
 	. "github.com/c65llc/gantry/core" //nolint:revive // the tests read as core's own
 	"github.com/c65llc/gantry/internal/cli"
 	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/evidence"
 )
 
 // readTree reads every file under dir as Files.
@@ -60,9 +61,11 @@ func writeTree(t *testing.T, f Files) string {
 	return dir
 }
 
-// scoped reads dir as a host would: it lists every file with only
-// gantry.yaml and starboard.yaml read, asks Scope which to read, and reads
-// those alone.
+// scoped reads dir as a host would, in the two steps docs/reference/core.md
+// gives: it lists every file with only gantry.yaml and starboard.yaml read
+// and asks Scope; when <content>/evidence/manifest.yaml is listed it reads
+// that into the listing and asks again. It reads Read in full and each of
+// Heads only as far as evidence.HeadSize bytes.
 func scoped(t *testing.T, dir string) Files {
 	t.Helper()
 	all := readTree(t, dir)
@@ -77,11 +80,25 @@ func scoped(t *testing.T, dir string) Files {
 	}
 	sc, err := Scope(listing)
 	require.NoError(t, err)
+	if manifest := sc.Content + "/evidence/manifest.yaml"; hasFile(listing, manifest) {
+		listing[manifest] = all[manifest]
+		sc, err = Scope(listing)
+		require.NoError(t, err)
+	}
 	f := Files{}
 	for _, name := range sc.Read {
 		f[name] = all[name]
 	}
+	for _, name := range sc.Heads {
+		f[name] = all[name][:min(len(all[name]), evidence.HeadSize)]
+	}
 	return f
+}
+
+// hasFile reports whether name is listed in f.
+func hasFile(f Files, name string) bool {
+	_, ok := f[name]
+	return ok
 }
 
 // projects are the projects the CLI and core are compared on: the two

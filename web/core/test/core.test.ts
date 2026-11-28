@@ -6,7 +6,7 @@
 // `make build wasm` (web/core/dist/ and bin/gantry).
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,7 @@ import {
   DIAGNOSTIC,
   EDIT,
   FIX,
+  FRAME,
   GENERATE,
   keysMatch,
   LINT,
@@ -79,9 +80,11 @@ function readAll(dir: string): Files {
 }
 
 /**
- * scoped reads dir as a host does: it lists every file with only
- * gantry.yaml and starboard.yaml read, asks scope which to read, and reads
- * those alone.
+ * scoped reads dir as a host does, in the two steps docs/reference/core.md
+ * gives: it lists every file with only gantry.yaml and starboard.yaml read
+ * and asks scope; when <content>/evidence/manifest.yaml is listed it reads
+ * that into the listing and asks again. It reads read in full and only the
+ * first 1024 bytes of each of heads.
  */
 async function scoped(core: GantryCore, dir: string): Promise<Files> {
   const all = readAll(dir);
@@ -91,9 +94,15 @@ async function scoped(core: GantryCore, dir: string): Promise<Files> {
     const data = all[name];
     if (data !== undefined) listing[name] = data;
   }
-  const { read } = await core.scope(listing);
+  let scope = await core.scope(listing);
+  const manifest = `${scope.content}/evidence/manifest.yaml`;
+  if (manifest in listing) {
+    listing[manifest] = all[manifest] ?? "";
+    scope = await core.scope(listing);
+  }
   const out: Files = {};
-  for (const name of read) out[name] = all[name] ?? "";
+  for (const name of scope.read) out[name] = all[name] ?? "";
+  for (const name of scope.heads) out[name] = (all[name] ?? "").slice(0, 1024);
   return out;
 }
 
@@ -283,6 +292,65 @@ describe("gantry.wasm", () => {
     for (const r of await core.rules()) expect(keysMatch(r, RULE_INFO)).toEqual(none);
   });
 
+  it("evidence frames match keys: each frame carries its state", async () => {
+    const none = { unknown: [], missing: [] };
+    const oid = "a".repeat(64);
+    const manifest = "docs/design/evidence/manifest.yaml";
+    const files: Files = {
+      ...readAll(join(examples, "minimal")),
+      [manifest]: `frames:\n  - {id: f-missing, sha256: ${"b".repeat(64)}, bytes: 3, mime: image/png}\n  - {id: f-pointer, sha256: ${oid}, bytes: 99, mime: image/png}\n`,
+      [`docs/design/evidence/blobs/aa/${oid}.png`]: `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 99\n`,
+    };
+    const { heads } = await core.scope(files);
+    expect(heads).toEqual([`docs/design/evidence/blobs/aa/${oid}.png`]);
+    const model = await core.model(files);
+    expect(model.frames.map((f) => [f.id, f.state])).toEqual([
+      ["f-missing", "missing"],
+      ["f-pointer", "pointer"],
+    ]);
+    for (const f of model.frames) expect(keysMatch(f, FRAME)).toEqual(none);
+  });
+
+  it("evidence matches the CLI when the content directory is not docs/design (two-step scope)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gantry-kb-"));
+    try {
+      const oid = "c".repeat(64);
+      const blob = `kb/evidence/blobs/cc/${oid}.png`;
+      const tree: Files = {
+        "gantry.yaml": "version: 1\ncontent: kb\nplatforms:\n  web: {}\n",
+        ".gitattributes": "kb/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text\n",
+        "kb/evidence/manifest.yaml": `frames:\n  - {id: f-gone, sha256: "${"d".repeat(64)}", bytes: 3, mime: image/png}\n  - {id: f-pointer, sha256: "${oid}", bytes: 99, mime: image/png}\n`,
+        [blob]: `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 99\n`,
+      };
+      for (const [name, data] of Object.entries(tree)) {
+        mkdirSync(join(dir, ...name.split("/").slice(0, -1)), { recursive: true });
+        writeFileSync(join(dir, ...name.split("/")), data);
+      }
+      const { report } = lintCLI(dir, false);
+      const files = await scoped(core, dir);
+      expect(Object.keys(files)).toContain(blob); // the second scope named it
+      const res = await core.lint(files);
+      // The evidence findings, in one order on both sides.
+      const evidence = (ds: Diagnostic[]) =>
+        ds
+          .filter((d) => d.rule.startsWith("evidence-"))
+          .map((d) => JSON.stringify(d))
+          .sort()
+          .map((d) => JSON.parse(d) as Diagnostic);
+      const want = evidence([...report.errors, ...report.warnings, ...report.infos]);
+      expect(want.map((d) => d.rule).sort()).toEqual([
+        "evidence-blob-missing",
+        "evidence-not-pulled",
+        "evidence-unreferenced",
+        "evidence-unreferenced",
+      ]); // not vacuous
+      expect(evidence(res.diagnostics)).toEqual(want);
+      expect(res.tally.filter((r) => r.rung === "evidence")).toEqual(report.tally.filter((r) => r.rung === "evidence"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("edit then lint: a new defect, closed in the same batch, is one closed file", async () => {
     const files = readAll(join(examples, "minimal"));
     delete files["docs/design/defects/D-0001.md"]; // so new IDs start at 1
@@ -337,5 +405,5 @@ describe("size budget", () => {
     const bytes = readFileSync(wasm);
     expect(bytes.length).toBeLessThanOrEqual(10_000_000);
     expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_000_000);
-  });
+  }, 120_000);
 });

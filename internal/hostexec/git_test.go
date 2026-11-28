@@ -6,9 +6,12 @@ package hostexec
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -183,4 +186,120 @@ func TestRefsAreNeverOptions(t *testing.T) {
 
 	_, err = Snapshot(dir, "--list", []string{"a.txt"})
 	require.ErrorIs(t, err, ErrRefUnavailable)
+}
+
+func TestHeadOutsideWorkTree(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	_, _, err := Head(t.TempDir())
+	require.ErrorIs(t, err, ErrNotWorkTree)
+}
+
+func TestHeadDirty(t *testing.T) {
+	dir := repo(t)
+	sha, dirty, err := Head(dir)
+	require.NoError(t, err)
+	assert.Regexp(t, `^[0-9a-f]{40}$`, sha)
+	assert.False(t, dirty)
+
+	write(t, dir, "untracked.txt", "x")
+	_, dirty, err = Head(dir)
+	require.NoError(t, err)
+	assert.False(t, dirty, "an untracked file does not make the tree dirty")
+
+	write(t, dir, "a.txt", "edited")
+	same, dirty, err := Head(dir)
+	require.NoError(t, err)
+	assert.True(t, dirty)
+	assert.Equal(t, sha, same)
+
+	// From a subdirectory, too.
+	_, dirty, err = Head(filepath.Join(dir, "d"))
+	require.NoError(t, err)
+	assert.True(t, dirty)
+}
+
+func TestHeadErrors(t *testing.T) {
+	t.Setenv("PATH", "")
+	_, _, err := Head(t.TempDir())
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrNotWorkTree)
+
+	boom := errors.New("boom")
+	_, _, err = head(".", func(_ string, args ...string) ([]byte, error) {
+		if args[0] == "status" {
+			return nil, boom
+		}
+		return []byte("abc\n"), nil
+	})
+	assert.ErrorIs(t, err, boom)
+}
+
+func TestHeadBeforeTheFirstCommit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	_, _, err := Head(dir)
+	require.ErrorIs(t, err, ErrNoCommits)
+	assert.NotErrorIs(t, err, ErrNotWorkTree)
+}
+
+func TestLFSPullBatchesAndMapsErrors(t *testing.T) {
+	var calls [][]string
+	run := func(_ string, args ...string) ([]byte, error) { calls = append(calls, args); return nil, nil }
+	var inc []string
+	for i := 0; i < 250; i++ {
+		inc = append(inc, "p/"+strconv.Itoa(i))
+	}
+	require.NoError(t, lfsPull("d", inc, run))
+	require.Len(t, calls, 3)
+	var sizes []int
+	for _, c := range calls {
+		sizes = append(sizes, len(strings.Split(strings.TrimPrefix(c[2], "--include="), ",")))
+	}
+	assert.Equal(t, []int{100, 100, 50}, sizes)
+	assert.Equal(t, []string{"lfs", "pull"}, calls[0][:2])
+	for _, c := range calls {
+		assert.Equal(t, "--exclude=", c[3], "an inherited lfs.fetchexclude is cleared")
+	}
+
+	// A failure in the last batch says how many paths had come down.
+	n := 0
+	failThird := func(string, ...string) ([]byte, error) {
+		if n++; n == 3 {
+			return nil, &gitError{args: "lfs", stderr: "smudge error\n"}
+		}
+		return nil, nil
+	}
+	assert.ErrorContains(t, lfsPull("d", inc, failThird), "200 of 250 paths were pulled")
+	require.NoError(t, lfsPull("d", nil, run))
+	assert.Len(t, calls, 3)
+
+	nolfs := func(string, ...string) ([]byte, error) {
+		return nil, &gitError{args: "lfs", stderr: "git: 'lfs' is not a git command.\n"}
+	}
+	assert.ErrorIs(t, lfsPull("d", []string{"a"}, nolfs), ErrNoLFS)
+	bad := func(string, ...string) ([]byte, error) { return nil, &gitError{args: "lfs", stderr: "smudge error\n"} }
+	assert.ErrorContains(t, lfsPull("d", []string{"a"}, bad), "smudge error")
+}
+
+func TestPrefix(t *testing.T) {
+	ok := func(string, ...string) ([]byte, error) { return []byte("sub/dir/\n"), nil }
+	got, err := prefix("d", ok)
+	require.NoError(t, err)
+	assert.Equal(t, "sub/dir/", got)
+	no := func(string, ...string) ([]byte, error) {
+		return nil, &gitError{args: "rev-parse", stderr: "fatal: not a git repository\n"}
+	}
+	_, err = prefix("d", no)
+	assert.ErrorIs(t, err, ErrNotWorkTree)
+	other := func(string, ...string) ([]byte, error) { return nil, errors.New("x") }
+	_, err = prefix("d", other)
+	assert.EqualError(t, err, "x")
+	root, err := Prefix(t.TempDir())
+	assert.Equal(t, "", root)
+	assert.Error(t, err) // not a work tree, or no git
 }

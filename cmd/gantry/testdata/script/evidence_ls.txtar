@@ -1,0 +1,32 @@
+# evidence ls lists each frame with its state; --json gives the same as an
+# array, and an empty manifest prints nothing (or []).
+exec gantry init
+exec gantry evidence ls
+! stdout .
+exec gantry evidence ls --json
+stdout '^\[\]$'
+
+exec gantry evidence add Shot.txt --platform web --appearance light --label home
+exec gantry evidence ls
+stdout '^home  pulled  web/light  -  0x0$'
+exec gantry evidence ls --json
+stdout '"state": "pulled"'
+stdout '"id": "home"'
+
+# An LFS pointer in place of the file reads as pointer, a deleted file as missing.
+cp pointer.txt docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+exec gantry evidence ls
+stdout '^home  pointer  '
+rm docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+exec gantry evidence ls
+stdout '^home  missing  '
+
+exits 1 gantry evidence ls --pass nope
+stderr 'no pass nope'
+
+-- Shot.txt --
+shot one
+-- pointer.txt --
+version https://git-lfs.github.com/spec/v1
+oid sha256:b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e
+size 9

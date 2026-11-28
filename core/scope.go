@@ -14,8 +14,10 @@ import (
 
 	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
 )
 
 // The files outside the content directory that the project reads when
@@ -26,7 +28,9 @@ const (
 	starboardFile = "starboard.yaml"
 	airframeFile  = "airframe.yaml"
 	evidenceBlobs = "evidence/blobs"
-	projectRoot   = "."
+	// evidenceManifest is under the content directory.
+	evidenceManifest = "evidence/manifest.yaml"
+	projectRoot      = "."
 )
 
 // ScopeResult is which files of a folder a project uses, so a host reads
@@ -34,18 +38,25 @@ const (
 // host must read in full, sorted: gantry.yaml, the lint baseline and
 // .gitattributes, every file under the content directory but its evidence
 // blobs, every file a test glob matches but a blob, starboard.yaml and its screens
-// registry, and airframe.yaml, each when present.
+// registry, and airframe.yaml, each when present. Heads is the blob path of
+// every evidence manifest frame whose blob is in the listing, sorted: a
+// host reads only the first evidence.HeadSize bytes of each, which is all
+// core reads, to tell a Git LFS pointer from the real file.
 type ScopeResult struct {
 	Content string   `json:"content"`
 	Read    []string `json:"read"`
+	Heads   []string `json:"heads"`
 }
 
 // Scope says which of f's files the project uses. f is a folder as a host
-// lists it: gantry.yaml and starboard.yaml with their contents, every
-// other file present with or without its contents. An evidence blob is
-// never read, even when a test glob matches it. When gantry.yaml does not
-// parse, Content is the default, docs/design, and neither content nor test
-// files are read, as the CLI then reads none. When it names an invalid
+// lists it: gantry.yaml, starboard.yaml and the evidence manifest
+// (<content>/evidence/manifest.yaml) with their contents, every other file
+// present with or without its contents. An evidence blob is never read,
+// even when a test glob matches it; the manifest's are in Heads, and with
+// no manifest contents (or one that does not parse) Heads is empty. When
+// gantry.yaml does not parse, Content is the default, docs/design, and
+// neither content nor test files are read, as the CLI then reads none.
+// When it names an invalid
 // content directory, Content is the default too and no content file is
 // read, as lint reads none, but the test-glob files still are: lint still
 // builds the symbol index. A name that is not a project-relative path (a
@@ -58,7 +69,7 @@ func Scope(f Files) (ScopeResult, error) {
 	if _, ok := f[config.FileName]; !ok {
 		return ScopeResult{}, ErrNoProject
 	}
-	res := ScopeResult{Content: config.DefaultContent, Read: []string{}}
+	res := ScopeResult{Content: config.DefaultContent, Read: []string{}, Heads: []string{}}
 	read := map[string]bool{config.FileName: true}
 	for _, name := range []string{baseline.File, gitAttributes, airframeFile, starboardFile} {
 		if _, ok := f[name]; ok {
@@ -90,9 +101,32 @@ func Scope(f Files) (ScopeResult, error) {
 				read[name] = true
 			}
 		}
+		if valid {
+			res.Heads = heads(f, content)
+		}
 	}
 	res.Read = append(res.Read, slices.Sorted(maps.Keys(read))...)
 	return res, nil
+}
+
+// heads is the blob path of every frame of the manifest under content
+// whose blob is in f, sorted, each once: two labels of one image share a
+// blob.
+func heads(f Files, content string) []string {
+	out := []string{}
+	name := path.Join(content, evidenceManifest)
+	m, _ := records.ParseManifest(name, []byte(f[name]))
+	if m == nil {
+		return out
+	}
+	for _, fr := range m.Frames {
+		blob := evidence.BlobPath(content, fr)
+		if _, ok := f[blob]; ok {
+			out = append(out, blob)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // matchesAny reports whether name matches one of globs, as the symbol

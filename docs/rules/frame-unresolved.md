@@ -19,8 +19,6 @@ A frame is a captured screenshot that shows a defect or an amendment's evidence.
 
 Add the frame with `gantry evidence add`, or correct the label in `frames`.
 
-`gantry evidence add` arrives with the evidence release and is not yet available; until then, add the frame's blob and manifest entry by hand.
-
 ## Example
 
 ```yaml

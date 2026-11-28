@@ -1,0 +1,44 @@
+# evidence verify re-hashes pulled frames and checks pointers, through the
+# lint reporters.
+exec gantry init
+exec gantry evidence add Shot.txt --platform web --appearance light --label home
+
+exec gantry evidence verify
+stdout 'verify'
+stdout '^verified 1 pulled, 0 not pulled$'
+
+# A pointer that agrees with the manifest is counted, not hashed.
+cp pointer.txt docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+exec gantry evidence verify
+stdout '^verified 0 pulled, 1 not pulled$'
+
+# A pointer with another oid is a mismatch.
+cp wrong-pointer.txt docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+exits 1 gantry evidence verify
+stdout 'evidence-hash-mismatch'
+stdout 'verified 0 pulled, 1 not pulled'
+
+# A pulled file whose bytes changed is a mismatch.
+cp tampered.txt docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+exits 1 gantry evidence verify
+stdout 'evidence-hash-mismatch'
+exits 1 gantry evidence verify --json
+stdout '"rule": "verify"'
+
+# A deleted file is missing.
+rm docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+exits 1 gantry evidence verify
+stdout 'evidence-blob-missing'
+
+-- Shot.txt --
+shot one
+-- tampered.txt --
+shot two, and longer
+-- pointer.txt --
+version https://git-lfs.github.com/spec/v1
+oid sha256:b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e
+size 9
+-- wrong-pointer.txt --
+version https://git-lfs.github.com/spec/v1
+oid sha256:0000000000000000000000000000000000000000000000000000000000000000
+size 9

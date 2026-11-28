@@ -1,0 +1,53 @@
+# The evidence flow end to end: add two frames, stage them, and lint is clean
+# of evidence findings (both pulled). Then one blob becomes its LFS pointer and
+# the other is deleted: lint shows exactly one evidence-not-pulled and one
+# evidence-blob-missing.
+[!exec:git] skip
+
+env GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+env GIT_CEILING_DIRECTORIES=$WORK
+
+exec git init -q -b main
+exec gantry init
+grep 'docs/design/evidence/blobs/\*\* filter=lfs' .gitattributes
+exec git add .
+exec git commit -q -m base
+
+exec gantry new pass shots --title 'Shots'
+exec gantry generate
+exec gantry evidence add One.txt --platform web --appearance light --pass 001 --label shot-one
+exec gantry evidence add Two.txt --platform web --appearance light --pass 001 --label shot-two
+exec git add docs/design
+exec gantry lint
+stdout '^evidence evidence-blob-missing: examined 2, findings 0$'
+stdout '^evidence evidence-hash-mismatch: examined 0, findings 0$'
+stdout '^evidence evidence-not-pulled: examined 2, findings 0$'
+stdout '^evidence evidence-not-lfs: examined 1, findings 0$'
+stdout '^evidence evidence-unreferenced: examined 2, findings 0$'
+stdout '^0 errors, 0 warnings, '
+! stderr .
+
+# One blob becomes the LFS pointer for the same bytes; the other is deleted.
+cp one.pointer docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+rm docs/design/evidence/blobs/ee/ee90c8fba560736b3fa8d01ad927cabce6349440752924184fd467cc9897e55a.bin
+exits 1 gantry lint
+stdout '^evidence evidence-blob-missing: examined 2, findings 1$'
+stdout '^evidence evidence-hash-mismatch: examined 1, findings 0$'
+stdout '^evidence evidence-not-pulled: examined 2, findings 1$'
+stdout 'error evidence-blob-missing: frame shot-two '
+stdout 'info evidence-not-pulled: 1 frame not pulled: shot-one'
+! stdout 'info evidence-hash|error evidence-hash|error evidence-not-lfs'
+
+exec gantry evidence ls
+stdout '^shot-one  pointer  '
+stdout '^shot-two  missing  '
+
+-- One.txt --
+shot one
+-- Two.txt --
+shot two
+-- one.pointer --
+version https://git-lfs.github.com/spec/v1
+oid sha256:b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e
+size 9

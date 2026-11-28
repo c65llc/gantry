@@ -1,9 +1,9 @@
 # Gantry — design
 
-- **Status:** v1 design; plan 1 (core, CLI, lint, Action) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
+- **Status:** v1 design; steps 1 to 3 (core, CLI, lint, Action; the public core; evidence) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
 - **Family:** [Starboard](https://github.com/c65llc/starboard) (screens and flows) · [Airframe](https://github.com/c65llc/airframe) (design systems) · **Gantry** (decisions, defects, evidence)
 
-Where this document describes something plan 1 did not build, it says so: §6.5 (evidence), §6.8 (the core, wasm and editing surfaces) and §6.9 (skills and MCP) are design for later plans, and §7 orders them.
+Where this document describes something not yet built, it says so: §6.8 (the core, wasm and editing surfaces) and §6.9 (skills and MCP) are design for later plans, and §7 orders them.
 
 ---
 
@@ -118,7 +118,7 @@ docs/design/                     # content root, configurable
   defects/<D-nnnn>.md            # one per defect
   primers/<platform>.md          # what keeps going wrong on one platform
   passes/<nnn>-<slug>/pass.md    # a design pass: scope, findings, frames
-  evidence/manifest.yaml         # every capture: hash + provenance (roadmap, §6.5)
+  evidence/manifest.yaml         # every capture: hash + provenance (§6.5)
   evidence/blobs/                # content-addressed frames, tracked by Git LFS
   generated/                     # owned output, never hand-edited
     ledger.md                    # the page to read first
@@ -261,7 +261,7 @@ A defect ID is the configured prefix and a number. A project that adopts Gantry 
 
 Rule IDs are stable and kebab-case, and each has a docs page (`docs/rules/<id>.md`; `gantry explain <id>` prints it). `gantry rules` lists every rule with its rung, kind and default severity. A **correctness** rule is always an error; a **quality** rule's severity is configurable.
 
-Rules run in **rungs**, in order: schema → refs → assertions → owes → history → gates → evidence. `lint` runs the first five; `sweep` runs gates; evidence is roadmap.
+Rules run in **rungs**, in order: schema → refs → assertions → owes → history → gates → evidence. `lint` runs the first four and the evidence rung (never hashing a whole file); `sweep` runs gates. History runs only with `--base`.
 
 "Base" means the `--base <ref>` comparison (in CI, the PR base). History rules compare HEAD with the **merge-base** of base and HEAD, the point the branch forked from, so a change made on base after the fork is never mistaken for this branch's edit or removal. Without `--base` the history rules are reported as skipped, by name. With a `--base` that cannot be read (a typo, a shallow clone, an unreadable merge-base) lint fails with `base-unavailable` rather than skipping. A base with no Gantry project (the project's first PR) is `base-empty`, at info level: the history rules ran against an empty base, and the finding says so.
 
@@ -298,8 +298,10 @@ Rules run in **rungs**, in order: schema → refs → assertions → owes → hi
 | `baseline-grew` | history | error | the baseline gained an entry that neither base's nor the merge-base's baseline has |
 | `base-unavailable` / `base-empty` | history | error / info | the `--base` ref could not be read / held no project |
 | `gate-empty-scan`, `gate-failed`, `gate-selftest-missing` | gates | error | the gate protocol (§6.6) |
-| `evidence-blob-missing`, `evidence-hash-mismatch`, `evidence-not-lfs` | evidence | error | roadmap (§6.5) |
-| `evidence-unreferenced` | evidence | warn | roadmap: a frame nothing cites |
+| `evidence-blob-missing` | evidence | error | a manifest entry has a file, real or LFS pointer, at its blob path |
+| `evidence-hash-mismatch` | evidence | error | a pointer's oid and size equal the frame's `sha256` and `bytes` |
+| `evidence-not-lfs` | evidence | error | `.gitattributes` stores the evidence blob directory through Git LFS |
+| `evidence-unreferenced` | evidence | warn | a frame nothing cites |
 
 Every finding carries a stable code, a position and, where one exists, a **suggested rewrite** that an agent or an editor quick fix can apply verbatim. One omission gives one finding: when `assertion` is a required field, `ruling-assertion-missing` reports it and `ruling-field-missing` does not.
 
@@ -309,24 +311,25 @@ Every run ends with a tally *by rule name*: what each rule examined and found, a
 
 `--strict` fails on warnings too. `--format github` emits annotations and appends a summary to the job's step summary.
 
-### 6.5 Evidence (roadmap)
+### 6.5 Evidence
 
-Not built in plan 1. `gantry rules` already lists the evidence rules, and `lint` reports them as skipped, by name.
+Built (step 3): `gantry evidence add|ls|pull|verify`, the evidence lint rules, and frames with a `state` in the core's model.
 
-**Evidence will live in the repo, in Git LFS, and every surface reads it from the local checkout.** No server, no bucket and no credentials. Access to the frames is exactly access to the repo, which also settles visibility: unreleased work is seen only by people who can clone.
+**Evidence lives in the repo, in Git LFS, and every surface reads it from the local checkout.** No server, no bucket and no credentials. Access to the frames is exactly access to the repo, which also settles visibility: unreleased work is seen only by people who can clone.
 
-- `gantry init` already writes `.gitattributes` with `docs/design/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text`, and `gantry doctor` already checks for `git-lfs`.
+- `gantry init` already writes `.gitattributes` with `docs/design/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text`, and `gantry doctor` checks for `git-lfs` and that its filter is installed (`git lfs install`).
 - `gantry evidence add <files…> --pass 037 --platform ios --device "iPhone 17 Pro" --appearance dark [--app tasks] [--label 037-ios-01-places]` hashes each file (SHA-256), records it in `evidence/manifest.yaml` and copies it to `evidence/blobs/<sha256[0:2]>/<sha256>.<ext>`. Content addressing dedupes identical frames. Git LFS takes over on `git add` and `push`. The commit defaults to `git rev-parse HEAD` plus a dirty flag.
+- `evidence add` reads each file through a root on its own directory, so it refuses a symlink that points outside the directory it sits in.
 - Manifest entry: `id` (the label, unique), `sha256`, `bytes`, `mime`, `width`, `height`, `platform`, `device`, `appearance`, `app`, `pass`, `commit`, `dirty`, `note`.
 - **An un-pulled LFS pointer is its own state, never "clean" and never "corrupt".** A pointer names its object as `oid sha256:<hex>`, and LFS hashes with SHA-256 too, so the oid must equal the manifest's `sha256`. Lint checks every frame's identity without downloading it:
 
   | Blob file is… | Result |
   |---|---|
-  | the real file | re-hash it |
+  | the real file | not examined by lint; `verify` re-hashes it |
   | a pointer | compare oids, and report "N frames not pulled" by name |
   | absent | `evidence-blob-missing` |
 
-  CI therefore needs no LFS checkout for lint. `gantry evidence verify --pulled` re-hashes real files, and `gantry evidence pull [--pass 037]` wraps `git lfs pull --include` for one pass.
+  CI therefore needs no LFS checkout for lint. `gantry evidence verify` re-hashes real files, and `gantry evidence pull [--pass 037]` wraps `git lfs pull --include` for one pass.
 - Surfaces read the checkout path. A frame whose file is still a pointer renders as a "not pulled — `gantry evidence pull --pass 037`" tile, never a broken image.
 - Existing captures are re-added through `evidence add`, which moves them under LFS. History is never rewritten. Imported frames start in the baseline for `evidence-unreferenced`.
 - **Known cost:** the host's LFS storage and bandwidth quotas. Every clone that pulls frames counts; CI does not need to pull.
@@ -375,7 +378,7 @@ gantry close [--owes OWE]... <defect>       # exit 1 when the owes do not satisf
 gantry show [--json] <ref>
 gantry query [--json] '<rulings|defects|passes|frames> [field=value]...'
 gantry explain <rule-id|ref>                # a rule's page, or a record and everything citing it
-gantry doctor                               # git, the work tree, gantry.yaml, .gitattributes, git-lfs
+gantry doctor                               # git, the work tree, gantry.yaml, .gitattributes, git-lfs, its filter
 gantry schema <config|defect|manifest|pass|primer|ruling>
 gantry rules [--json]
 gantry version
@@ -389,7 +392,7 @@ An owe on the command line is `assertion:<kind>:<platform>:<symbol>`, `primer:<p
 
 `doctor` finds the project root by walking up from `--dir` to the nearest `gantry.yaml`, so a Gantry project can live in a subdirectory of a monorepo. It accepts the `.gitattributes` line in the project root, or in the work-tree root with the path prefixed by the project's subdirectory (gitattributes patterns are relative to the file they sit in).
 
-Roadmap: `gantry evidence add|pull|verify|ls` (§6.5), `gantry skills install|list|hooks`, `gantry hook claude-code` and `gantry mcp` (§6.9), and `gantry migrate` for the first format change.
+Roadmap: `gantry skills install|list|hooks`, `gantry hook claude-code` and `gantry mcp` (§6.9), and `gantry migrate` for the first format change.
 
 ### 6.8 Surfaces
 
@@ -477,7 +480,7 @@ Writes go through `edit` → `fmt` and return the lint result for the touched re
 
 1. **Plan 1, built:** core, CLI, records, references, the schema/refs/assertions/owes/history rules, baseline, `fmt`, `generate`, the gate protocol and `sweep`, `doctor`, the two profiles and examples, the Action and GoReleaser releases.
 2. **The public core:** `core/` and the wasm build (`cmd/gantry-wasm`, `web/core`), with CLI parity tests showing `core.Lint` and `gantry lint` agree. Every later surface sits on it.
-3. **Evidence:** the manifest, LFS-tracked blobs, pointer-aware lint, `evidence add|pull|verify|ls`, and evidence in `core.Model`.
+3. **Evidence, built:** the manifest, LFS-tracked blobs, pointer-aware lint, `evidence add|pull|verify|ls`, and evidence in `core.Model`.
 4. **Skills, hooks and MCP**, over `core`.
 5. **The PWA** (`web/app`), with the evidence views from the start.
 6. **The VS Code extension.**

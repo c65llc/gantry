@@ -304,7 +304,7 @@ func TestLintProject(t *testing.T) {
 	assert.Equal(t, ExitOK, code)
 	assert.Empty(t, errs)
 	assert.Contains(t, out, "schema ruling-cell-blank: examined 1, findings 0\n")
-	assert.Contains(t, out, "(skipped: evidence rules land in plan 3)")
+	assert.Contains(t, out, "evidence evidence-not-lfs: examined 0, findings 0\n", "no frames, so nothing to check")
 	assert.True(t, strings.HasSuffix(out, "0 errors, 0 warnings, 0 infos\n"), out)
 
 	blank := lintFS()
@@ -431,7 +431,7 @@ func TestRulesCommand(t *testing.T) {
 			skipped++
 		}
 	}
-	assert.Equal(t, 7, skipped, "the four evidence rules and the three gate rules")
+	assert.Equal(t, 3, skipped, "the three gate rules, which gantry sweep runs")
 
 	code, _, _ = run("rules", "extra")
 	assert.Equal(t, ExitUsage, code)

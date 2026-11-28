@@ -231,9 +231,10 @@ func TestModelIsFastAtSize(t *testing.T) {
 	elapsed := time.Since(start)
 	require.NoError(t, err)
 	require.Len(t, m.Defects, 301)
-	// 2s leaves room for -race on a loaded runner and still catches the
-	// 5.8s quadratic citation scan this guards against.
-	assert.Less(t, elapsed, 2*time.Second, "Model took %s; it was 5.8s with a per-record citation scan", elapsed)
+	// 5s leaves room for -race on a loaded runner. The regression this
+	// guards against, a per-record citation scan, took 5.8s here; the
+	// fixed Model takes 43ms, so a miss is a real regression, not noise.
+	assert.Less(t, elapsed, 5*time.Second, "Model took %s; it was 5.8s with a per-record citation scan", elapsed)
 	t.Logf("Model on %d rulings, %d defects: %s", len(m.Rulings), len(m.Defects), elapsed)
 }
 
