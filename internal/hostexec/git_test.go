@@ -244,9 +244,9 @@ func TestNoLFSRunsNoAliasOfTheCheckout(t *testing.T) {
 	pwned := filepath.Join(t.TempDir(), "PWNED")
 	git(t, dir, "config", "alias.lfs", "!touch "+pwned)
 	bin := t.TempDir()
-	real, err := exec.LookPath("git")
+	gitBin, err := exec.LookPath("git")
 	require.NoError(t, err)
-	require.NoError(t, os.Symlink(real, filepath.Join(bin, "git")))
+	require.NoError(t, os.Symlink(gitBin, filepath.Join(bin, "git")))
 	t.Setenv("PATH", bin) // git, but no git-lfs
 	require.ErrorIs(t, LFSPull(dir, []string{"a.txt"}), ErrNoLFS)
 	checks := Doctor(dir)
