@@ -157,7 +157,7 @@ desktop-app: wasm web-install
 
 desktop-test: desktop-app ## Test the desktop app: cargo test in web/desktop/src-tauri, then the tauri host's and the Ingest prompt's Vitest in web/app
 	cargo test --locked --manifest-path $(DESKTOP_CRATE)
-	cd web/app && pnpm exec vitest run test/unit/host-tauri.test.ts test/unit/tauri-messages.test.ts test/unit/ingest.test.ts
+	cd web/app && pnpm exec vitest run test/unit/host-tauri.test.ts test/unit/tauri-messages.test.ts test/unit/ingest.test.ts test/unit/badge.test.ts
 
 desktop-build: desktop-app ## Build the desktop app's bundles for this OS (pnpm tauri build), unsigned
 	cd web/desktop && pnpm tauri build

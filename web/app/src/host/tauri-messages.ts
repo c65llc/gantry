@@ -29,6 +29,9 @@ export const CAPTURE_DROPPED = "capture-dropped";
 /** The event a file settled in the project's watch folder comes in as (Rust's watch.rs). */
 export const CAPTURE_READY = "capture-ready";
 
+/** The event a click on a recent checkout in the tray's menu sends, with its path (Rust's tray.rs). */
+export const OPEN_RECENT = "open-recent";
+
 /** The most bytes read_head may ask for: Rust's MAX_HEAD_BYTES. */
 export const MAX_HEAD_BYTES = 64 * HEAD_BYTES;
 
@@ -105,6 +108,8 @@ export interface Args {
   refresh: { rootId: number };
   /** Rust asks the user for the folder through its own dialog: the page names none. */
   set_watch_folder: { rootId: number };
+  /** The dock, taskbar and tray badge: count 0 clears it; the tooltip is plain text of at most MAX_TOOLTIP characters. */
+  set_badge: { count: number; tooltip: string };
 }
 
 /** What each command answers. */
@@ -121,6 +126,7 @@ export interface Results {
   git_head: GitHead | null;
   refresh: null;
   set_watch_folder: WatchFolder | null;
+  set_badge: null;
 }
 
 export type Command = keyof Args;
@@ -138,7 +144,11 @@ export const COMMANDS: readonly Command[] = [
   "git_head",
   "refresh",
   "set_watch_folder",
+  "set_badge",
 ];
+
+/** The most characters of tooltip set_badge takes: Rust's TOOLTIP_MAX. */
+export const MAX_TOOLTIP = 200;
 
 /** A refusal from Rust: its error's name and its sentence. */
 export interface Refusal {
@@ -230,6 +240,12 @@ export function checkArgs<C extends Command>(cmd: C, args: unknown): Checked<Arg
     }
     case "write":
       return shape(["rootId", "changes", "blobs"], checkWriteArgs(a));
+    case "set_badge": {
+      const { count, tooltip } = a;
+      const good = typeof count === "number" && Number.isSafeInteger(count) && count >= 0 && count <= 0xffff_ffff;
+      if (!good) return shape(["count", "tooltip"], "count is a whole number from 0");
+      return shape(["count", "tooltip"], typeof tooltip === "string" && [...tooltip].length <= MAX_TOOLTIP ? undefined : `tooltip is text of at most ${MAX_TOOLTIP} characters`);
+    }
   }
   return refuse(`no command ${JSON.stringify(cmd)}`);
 }
@@ -282,6 +298,7 @@ export function checkResult<C extends Command>(cmd: C, value: unknown): Checked<
         "a commit",
       );
     case "refresh":
+    case "set_badge":
       return ok(value === null || value === undefined, "nothing", null);
     case "set_watch_folder":
       return ok(value === null || (isObject(value) && keysAre(value, ["name"]) && isBaseName(value["name"])), "a folder's name or nothing");
@@ -302,6 +319,13 @@ export function checkFilesChanged(payload: unknown): Checked<{ rootId: number }>
   return isObject(payload) && keysAre(payload, ["rootId"]) && isRootId(payload["rootId"])
     ? { ok: true, value: { rootId: payload["rootId"] } }
     : refuse("files-changed names a root");
+}
+
+/** checkOpenRecent reads open-recent's payload: the path of a recent checkout, as Rust listed it. */
+export function checkOpenRecent(payload: unknown): Checked<{ path: string }> {
+  return isObject(payload) && keysAre(payload, ["path"]) && typeof payload["path"] === "string" && payload["path"] !== ""
+    ? { ok: true, value: { path: payload["path"] } }
+    : refuse("open-recent names a recent checkout");
 }
 
 /** isBaseName reports whether v is a file's name alone: no folder, no path. */

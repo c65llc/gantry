@@ -20,6 +20,7 @@ mod fsops;
 mod git;
 mod intake;
 mod recents;
+mod tray;
 mod watch;
 
 use std::borrow::Cow;
@@ -460,6 +461,7 @@ fn sink<R: Runtime>(app: &tauri::AppHandle<R>) -> Sink {
 /// opened starts watching the root just opened, and gives it to the page.
 fn opened<R: Runtime>(app: &tauri::AppHandle<R>, desktop: &Desktop, o: Opened) -> Reply<Opened> {
     desktop.watch(o.root_id, &sink(app))?;
+    tray::refresh_menu(app);
     Ok(o)
 }
 
@@ -713,6 +715,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Desktop::new(recents::recents_file()));
+            tray::build(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -732,7 +735,8 @@ fn main() {
             write,
             git_head,
             refresh,
-            set_watch_folder
+            set_watch_folder,
+            tray::set_badge
         ])
         .run(context)
         .expect("error while running Gantry");

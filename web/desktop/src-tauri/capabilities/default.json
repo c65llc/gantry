@@ -17,6 +17,7 @@
     "allow-write",
     "allow-git-head",
     "allow-refresh",
+    "allow-set-badge",
     "allow-set-watch-folder"
   ]
 }

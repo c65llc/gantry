@@ -26,9 +26,11 @@ import {
   checkCaptureDropped,
   checkCaptureReady,
   checkFilesChanged,
+  checkOpenRecent,
   checkRefusal,
   checkResult,
   FILES_CHANGED,
+  OPEN_RECENT,
 } from "./tauri-messages.ts";
 import type { Args, CaptureDropped, Command, GitHead, Opened, RecentCheckout, Results, WatchFolder } from "./tauri-messages.ts";
 
@@ -369,4 +371,23 @@ export async function openRecentCheckout(bridge: Bridge, path: string, options: 
 /** recentCheckouts is the recent checkouts, newest first. */
 export function recentCheckouts(bridge: Bridge): Promise<RecentCheckout[]> {
   return call(bridge, "recents", {});
+}
+
+/** setBadge sets the dock, taskbar or tray badge: the count of blocking defects (0 clears it) and a plain-text tooltip. */
+export async function setBadge(bridge: Bridge, count: number, tooltip: string): Promise<void> {
+  await call(bridge, "set_badge", { count, tooltip });
+}
+
+/**
+ * onOpenRecent calls handle with the path of each recent checkout chosen
+ * in the tray's menu (the open-recent event), for the page to open with
+ * openRecentCheckout; Rust opens nothing a recent list does not name. It
+ * gives the way to stop.
+ */
+export function onOpenRecent(bridge: Bridge, handle: (path: string) => void, warn: (message: string) => void = console.warn): Promise<() => void> {
+  return bridge.listen(OPEN_RECENT, (e) => {
+    const got = checkOpenRecent(e.payload);
+    if (got.ok) handle(got.value.path);
+    else warn(`Gantry ignored an event from the desktop app: ${got.error}`);
+  });
 }

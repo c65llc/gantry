@@ -145,7 +145,7 @@ describe("checkResult (Rust → page)", () => {
 
   it("knows every command Rust registers", () => {
     expect([...COMMANDS].sort()).toEqual(
-      ["git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_watch_folder", "stat", "write"],
+      ["git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
     );
     // build.rs lists the commands each needing a permission; capabilities/default.json grants them.
     const crate = new URL("../../../desktop/src-tauri/", import.meta.url);

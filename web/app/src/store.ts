@@ -17,6 +17,8 @@ import { DELETED_LIST, fromDirectoryInput, fromDrop, ReadonlyHost } from "./host
 import type { Bridge, TauriHost } from "./host/tauri.ts";
 import { inTauri } from "./host/tauri-messages.ts";
 import type { RecentCheckout } from "./host/tauri-messages.ts";
+import { badgeFor, noBadge } from "./model/badge.ts";
+import type { Badge } from "./model/badge.ts";
 import { addIntake } from "./model/ingest.ts";
 import type { Intake } from "./model/ingest.ts";
 import { navigate } from "./router.ts";
@@ -140,6 +142,33 @@ export const desktopRecents = async (): Promise<RecentCheckout[]> => {
   const m = await tauriHost();
   return m.recentCheckouts(m.tauriBridge());
 };
+
+// The tray: the badge follows the model (or says why there is none), and a
+// recent checkout chosen in the tray's menu opens like one chosen in the app.
+if (desktop) {
+  let sent: Promise<unknown> = Promise.resolve();
+  let last = "";
+  const push = (b: Badge) => {
+    const key = JSON.stringify(b);
+    if (key === last) return;
+    last = key;
+    // In order, one after another; a badge that cannot be set is not worth a notice.
+    sent = sent
+      .then(async () => {
+        const m = await tauriHost();
+        await m.setBadge(m.tauriBridge(), b.count, b.tooltip);
+      })
+      .catch((err: unknown) => console.warn("Gantry could not set its badge:", err));
+  };
+  effect(() => {
+    const model = app.model.value;
+    const failed = openError.value;
+    push(failed !== null ? noBadge(failed) : model ? badgeFor(model) : noBadge("no project is open"));
+  });
+  void tauriHost()
+    .then((m) => m.onOpenRecent(m.tauriBridge(), (path) => void openDesktopRecent(path)))
+    .catch((err: unknown) => console.warn("Gantry could not listen for the tray's recent checkouts:", err));
+}
 
 /**
  * downloadChanges saves a view-only host's pending changes as a download

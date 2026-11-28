@@ -19,6 +19,7 @@ fn main() {
             "git_head",
             "refresh",
             "set_watch_folder",
+            "set_badge",
         ]),
     ))
     .expect("failed to run tauri-build");
