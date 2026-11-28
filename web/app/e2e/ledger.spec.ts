@@ -7,12 +7,14 @@ import { expectNoAxeViolations, openExample, openFiles } from "./helpers.ts";
 import { referenceSlice } from "./fixtures/reference-slice.ts";
 import { expect, test } from "./test.ts";
 
-/** cell is the matrix cell of ruling on platform, found by its row and column headers. */
-function cell(page: Page, ruling: string, platform: string) {
-  const matrix = page.getByRole("table", { name: /state on each platform/ });
-  return matrix.getByRole("row", { name: new RegExp(`^${ruling}\\b`) }).getByRole("cell").nth(
-    ["web", "macos", "ios", "android", "windows"].indexOf(platform),
-  );
+/** cell is the cell of ruling on platform: its row, and the column whose header names the platform. */
+async function cell(page: Page, ruling: string, platform: string) {
+  const table = page.getByRole("table", { name: /state on each platform/ });
+  const headers = await table.getByRole("columnheader").allTextContents();
+  const column = headers.findIndex((h) => h.trim() === platform);
+  expect(column, `a column for ${platform}`).toBeGreaterThan(0);
+  // The row header is cell 0 of the row's cells, so the column is offset by none: columnheader and rowheader both count as cells.
+  return table.getByRole("row", { name: new RegExp(`^${ruling}\\b`) }).locator("th, td").nth(column);
 }
 
 async function openLedger(page: Page) {
@@ -24,13 +26,15 @@ async function openLedger(page: Page) {
 test.describe("Ledger", () => {
   test("shows the example's states for two rulings", async ({ page }) => {
     await openLedger(page);
-    await expect(cell(page, "mobile-tab-bar", "ios")).toHaveAttribute("data-state", "ruled");
-    await expect(cell(page, "mobile-tab-bar", "ios")).toContainText("Ruled");
-    await expect(cell(page, "mobile-tab-bar", "web")).toHaveAttribute("data-state", "na");
-    await expect(cell(page, "mobile-tab-bar", "web")).toContainText("n/a");
-    await expect(cell(page, "editability", "macos")).toHaveAttribute("data-state", "ruled");
-    await expect(cell(page, "editability", "android")).toHaveAttribute("data-state", "na");
-    await expect(cell(page, "mobile-tab-bar", "ios").getByRole("link")).toHaveAttribute("href", "#/ruling/mobile-tab-bar");
+    await expect(await cell(page, "mobile-tab-bar", "ios")).toHaveAttribute("data-state", "ruled");
+    await expect(await cell(page, "mobile-tab-bar", "ios")).toContainText("Ruled");
+    await expect(await cell(page, "mobile-tab-bar", "web")).toHaveAttribute("data-state", "na");
+    await expect(await cell(page, "mobile-tab-bar", "web")).toContainText("n/a");
+    await expect(await cell(page, "editability", "macos")).toHaveAttribute("data-state", "ruled");
+    await expect(await cell(page, "editability", "android")).toHaveAttribute("data-state", "na");
+    // The row's ID is its one link; the cells are not links.
+    await expect((await cell(page, "mobile-tab-bar", "ios")).getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "mobile-tab-bar", exact: true })).toHaveAttribute("href", "#/ruling/mobile-tab-bar");
   });
 
   test("the list names each ruling's noun, status and owner", async ({ page }) => {
@@ -51,6 +55,12 @@ test.describe("Ledger", () => {
     await expect(page.locator(".ledger__count")).toHaveText("2 of 3 rulings");
     await expect(page.getByRole("link", { name: "naming-labels" })).toHaveCount(0);
 
+    // Asking for superseded by status shows them, without the toggle.
+    await page.getByLabel("Status").selectOption("superseded");
+    await expect(page.locator(".ledger__count")).toHaveText("1 of 3 rulings");
+    await expect(page.getByLabel("Show superseded")).toBeChecked();
+    await page.getByLabel("Status").selectOption("");
+    await expect(page.locator(".ledger__count")).toHaveText("2 of 3 rulings");
     await page.getByLabel("Show superseded").check();
     await expect(page.locator(".ledger__count")).toHaveText("3 of 3 rulings");
     await page.getByLabel("Status").selectOption("superseded");
@@ -72,8 +82,8 @@ test.describe("Ledger", () => {
     await page.goto("./");
     await openFiles(page, files, "variant");
     await expect(page.getByRole("heading", { level: 1, name: "Ledger" })).toBeVisible();
-    await expect(cell(page, "mobile-tab-bar", "ios")).toContainText("Open defect D-042");
-    await expect(cell(page, "editability", "macos")).toContainText("No assertion");
+    await expect(await cell(page, "mobile-tab-bar", "ios")).toContainText("Open defect D-042");
+    await expect(await cell(page, "editability", "macos")).toContainText("No assertion");
   });
 
   test("axe passes, light and dark, and the cells are reachable by keyboard", async ({ page }) => {
@@ -81,7 +91,8 @@ test.describe("Ledger", () => {
     await expectNoAxeViolations(page);
     await page.emulateMedia({ colorScheme: "dark" });
     await expectNoAxeViolations(page);
-    await cell(page, "mobile-tab-bar", "ios").getByRole("link").focus();
-    await expect(cell(page, "mobile-tab-bar", "ios").getByRole("link")).toBeFocused();
+    const id = page.getByRole("link", { name: "mobile-tab-bar", exact: true });
+    await id.focus();
+    await expect(id).toBeFocused();
   });
 });

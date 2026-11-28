@@ -8,7 +8,7 @@ import type { Files, GantryCore, Model } from "@c65llc/gantry-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { exampleFiles } from "../../src/example.ts";
-import { cellState } from "../../src/model/cells.ts";
+import { cellState, overrideCount } from "../../src/model/cells.ts";
 import { realCore } from "./real-core.ts";
 
 const RULINGS = "docs/design/rulings/";
@@ -95,5 +95,33 @@ describe("cellState", () => {
       edited({ [DEFECT]: (t) => t.replace("status: closed", "status: wontfix\nwontfixReason: by design") }),
     );
     expect(cellState(m, "mobile-tab-bar", "ios").kind).toBe("ruled");
+  });
+
+  it("is na for a ruling the model does not hold", async () => {
+    const m = await model(exampleFiles);
+    expect(cellState(m, "no-such-ruling", "ios")).toEqual({ kind: "na" });
+    expect(overrideCount(m, "no-such-ruling", "ios")).toBe(0);
+  });
+
+  it("reflects the default only: an n/a default with a ruled app override is na, and the override is counted", async () => {
+    const m = await model(
+      edited({
+        [`${RULINGS}editability.md`]: (t) =>
+          t.replace(/ {2}web: ".*"\n/, '  web: {default: "n/a: not on the web", apps: {tasks: "Tap it.", wiki: "Click it."}}\n'),
+      }),
+    );
+    expect(cellState(m, "editability", "web")).toEqual({ kind: "na" });
+    expect(overrideCount(m, "editability", "web")).toBe(2);
+    expect(overrideCount(m, "editability", "ios")).toBe(0);
+  });
+
+  it("reflects the default only: an empty default with app overrides is missing-assertion on an active ruling", async () => {
+    const m = await model(
+      edited({
+        [`${RULINGS}editability.md`]: (t) => t.replace(/ {2}web: ".*"\n/, '  web: {default: "", apps: {tasks: "Tap it."}}\n'),
+      }),
+    );
+    expect(cellState(m, "editability", "web")).toEqual({ kind: "missing-assertion" });
+    expect(overrideCount(m, "editability", "web")).toBe(1);
   });
 });

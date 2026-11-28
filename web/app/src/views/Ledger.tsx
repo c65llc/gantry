@@ -10,7 +10,7 @@
 import { useState } from "preact/hooks";
 import type { Model, Ruling } from "@c65llc/gantry-core";
 
-import { cellState } from "../model/cells.ts";
+import { cellState, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
 import { hrefFor } from "../router.ts";
 import { app } from "../store.ts";
@@ -32,14 +32,19 @@ function label(s: CellState): string {
   }
 }
 
-/** visible is the rulings the filters leave. */
+/**
+ * filterRulings is the rulings the filters leave: those with the status (any
+ * when empty), for the app (a ruling for all apps, which core reports as no
+ * apps, matches every app), and, unless superseded is set or the status
+ * filter asks for superseded, not superseded.
+ */
 export function filterRulings(
   rulings: readonly Ruling[],
   f: { status: string; app: string; superseded: boolean },
 ): Ruling[] {
   return rulings.filter(
     (r) =>
-      (f.superseded || r.status !== "superseded") &&
+      (f.superseded || f.status === "superseded" || r.status !== "superseded") &&
       (f.status === ALL || r.status === f.status) &&
       (f.app === ALL || r.apps.length === 0 || r.apps.includes(f.app)),
   );
@@ -97,85 +102,74 @@ export function LedgerPanel({ model }: { model: Model }) {
           onChange={setAppFilter}
         />
         <label class="ledger__check">
-          <input type="checkbox" checked={superseded} onChange={(e) => setSuperseded(e.currentTarget.checked)} /> Show superseded
+          <input
+            type="checkbox"
+            checked={superseded || status === "superseded"}
+            disabled={status === "superseded"}
+            onChange={(e) => setSuperseded(e.currentTarget.checked)} />{" "}
+          Show superseded
         </label>
       </div>
+      <h2 id="ledger-heading" class="visually-hidden">
+        Rulings by platform
+      </h2>
       <p class="ledger__count" role="status">
         {rulings.length} of {model.rulings.length} rulings
       </p>
       {model.rulings.length === 0 ? (
         <p class="view__note">This project has no rulings yet.</p>
       ) : (
-        <div class="ledger">
-          <section class="ledger__section">
-            <h2 id="ledger-list">Rulings</h2>
-            <div class="ledger__scroll" role="region" aria-labelledby="ledger-list" tabIndex={0}>
-              <table class="ledger__table">
-                <caption class="visually-hidden">Rulings</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">ID</th>
-                    <th scope="col">Noun</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Owner</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rulings.map((r) => (
-                    <tr key={r.id}>
-                      <th scope="row">
-                        <a href={hrefFor({ name: "ruling", id: r.id })}>
-                          <code>{r.id}</code>
-                        </a>
-                      </th>
-                      <td>{r.noun}</td>
-                      <td>{r.status}</td>
-                      <td>{r.owner}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <section class="ledger__section">
-            <h2 id="ledger-matrix">Ruling × platform</h2>
-            <div class="ledger__scroll" role="region" aria-labelledby="ledger-matrix" tabIndex={0}>
-              <table class="ledger__table ledger__matrix">
-                <caption class="visually-hidden">Each ruling's state on each platform</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Ruling</th>
-                    {platforms.map((p) => (
-                      <th key={p} scope="col">
-                        {p}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rulings.map((r) => (
-                    <tr key={r.id}>
-                      <th scope="row">{r.id}</th>
-                      {platforms.map((p) => {
-                        const s = cellState(model, r.id, p);
-                        return (
-                          <td key={p} class={`cell cell--${s.kind}`} data-state={s.kind}>
-                            <a href={hrefFor({ name: "ruling", id: r.id })}>
-                              {label(s)}
-                              <span class="visually-hidden">
-                                {" "}
-                                for {r.id} on {p}
-                              </span>
-                            </a>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+        <div class="ledger__scroll" role="region" aria-labelledby="ledger-heading" tabIndex={0}>
+          <table class="ledger__table">
+            <caption class="visually-hidden">Rulings, and each one's state on each platform</caption>
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Noun</th>
+                <th scope="col">Status</th>
+                <th scope="col">Owner</th>
+                {platforms.map((p) => (
+                  <th key={p} scope="col">
+                    {p}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rulings.map((r) => (
+                <tr key={r.id}>
+                  <th scope="row">
+                    <a href={hrefFor({ name: "ruling", id: r.id })}>
+                      <code>{r.id}</code>
+                    </a>
+                  </th>
+                  <td>{r.noun}</td>
+                  <td>{r.status}</td>
+                  <td>{r.owner}</td>
+                  {platforms.map((p) => {
+                    const s = cellState(model, r.id, p);
+                    const extra = overrideCount(model, r.id, p);
+                    return (
+                      <td key={p} class={`ledger__cell ledger__cell--${s.kind}`} data-state={s.kind}>
+                        <span class="ledger__state">
+                          {label(s)}
+                          <span class="visually-hidden">
+                            {" "}
+                            for {r.id} on {p}
+                          </span>
+                        </span>
+                        {extra > 0 ? (
+                          <span class="ledger__overrides">
+                            +{extra} app {extra === 1 ? "override" : "overrides"}
+                          </span>
+                        ) : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </>
