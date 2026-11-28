@@ -309,7 +309,7 @@ impl Desktop {
         let content = std::fs::read_to_string(&config)
             .map_err(|e| Refusal::io("gantry.yaml", &e))
             .and_then(|text| {
-                let content = scan_content(&text);
+                let content = scan_content(&text).map_err(|why| unread_content(&why))?;
                 fsops::bounds(&root, &content).map(|_| content)
             });
         let key = root.to_string_lossy().into_owned();
@@ -412,35 +412,134 @@ impl Desktop {
 const DEFAULT_CONTENT: &str = "docs/design";
 
 /// scan_content is gantry.yaml's top-level `content:` scalar, read by a
-/// line scan rather than a YAML parser (none is among the allowed crates):
-/// the first unindented `content:` line, its value unquoted and any `#`
-/// comment dropped. Without one, or with an empty value, it is
-/// DEFAULT_CONTENT, as the CLI's config defaults it. The result is checked
-/// by the caller (fsops::bounds) as a folder inside the root.
-fn scan_content(yaml: &str) -> String {
+/// line scan rather than a YAML parser (none is among the allowed crates).
+/// It fails closed: it reads only the plain form, `content: <path>` at the
+/// start of a line, with an optional ` # comment`, once in the file. Without
+/// one, or with an empty, `~` or `null` value, it is DEFAULT_CONTENT, as
+/// the CLI's config defaults it. Anything it cannot read for certain the
+/// way the CLI's YAML parser would is an error saying why: a quoted or
+/// escaped value, a tag, an anchor or alias, a flow or block scalar or a
+/// value on the next line, a second top-level `content`, a key spelled
+/// another way (`"content":`, `content :`, `? content`), a merge key, a
+/// flow-style document, or more than one document. The caller then keeps
+/// content unset, so every write is refused. The result is checked by the
+/// caller (fsops::bounds) as a folder inside the root.
+fn scan_content(yaml: &str) -> Result<String, String> {
     let yaml = yaml.strip_prefix('\u{feff}').unwrap_or(yaml);
-    for line in yaml.lines() {
-        let Some(rest) = line.strip_prefix("content:") else {
+    let lines: Vec<&str> = yaml.lines().collect();
+    let meaningful = |l: &str| {
+        let t = l.trim();
+        !t.is_empty() && !t.starts_with('#')
+    };
+    let mut found: Option<(usize, &str)> = None;
+    let mut seen_body = false;
+    for (i, line) in lines.iter().enumerate() {
+        if !meaningful(line) {
+            continue;
+        }
+        let is_marker = |m: &str| {
+            line.strip_prefix(m)
+                .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\t']))
+        };
+        if is_marker("---") {
+            if seen_body {
+                return Err("it holds more than one YAML document".into());
+            }
+            seen_body = true;
+            continue;
+        }
+        if is_marker("...") {
+            return Err("it marks the end of a YAML document (...)".into());
+        }
+        if line.starts_with('%') && !seen_body {
+            continue; // a directive, before the document
+        }
+        seen_body = true;
+        if line.starts_with(['{', '[']) {
+            return Err("it is written in flow style ({ } or [ ])".into());
+        }
+        if line.starts_with("<<") {
+            return Err("it merges in a mapping (<<)".into());
+        }
+        if line.starts_with(['"', '\'']) && line[1..].starts_with("content") {
+            return Err("its content key is quoted".into());
+        }
+        if line.starts_with('?') {
+            return Err("it has a complex key (?)".into());
+        }
+        let Some(rest) = line.strip_prefix("content") else {
             continue;
         };
-        let mut value = rest.trim();
-        if let Some(q) = value.chars().next().filter(|c| *c == '"' || *c == '\'') {
-            // A quoted scalar: up to its closing quote.
-            return value[1..].split(q).next().unwrap_or("").to_string();
+        if rest.trim_start().starts_with(':') && !rest.starts_with(':') {
+            return Err("its content key has a space before the colon".into());
         }
-        if let Some(at) = value.find(" #") {
-            value = value[..at].trim_end();
-        }
-        if value.starts_with('#') {
-            value = "";
-        }
-        return if value.is_empty() || value == "~" || value == "null" {
-            DEFAULT_CONTENT.to_string()
-        } else {
-            value.to_string()
+        let Some(rest) = rest.strip_prefix(':') else {
+            continue; // another key, such as contents:
         };
+        if !(rest.is_empty() || rest.starts_with([' ', '\t'])) {
+            continue; // content:x is a plain scalar, not this key
+        }
+        if found.is_some() {
+            return Err("it has content twice at the top level".into());
+        }
+        found = Some((i, rest));
     }
-    DEFAULT_CONTENT.to_string()
+    let Some((at, rest)) = found else {
+        return Ok(DEFAULT_CONTENT.to_string());
+    };
+    let mut value = rest.trim();
+    if value.starts_with('#') {
+        value = "";
+    } else if let Some(c) = value.find(" #").or_else(|| value.find("\t#")) {
+        value = value[..c].trim_end();
+    }
+    if value.is_empty() {
+        // An empty value is null, unless the next line carries it on.
+        let next = lines[at + 1..].iter().find(|l| meaningful(l));
+        if next.is_some_and(|l| l.starts_with([' ', '\t'])) {
+            return Err("its content value goes on to the next line".into());
+        }
+        return Ok(DEFAULT_CONTENT.to_string());
+    }
+    if matches!(value, "~" | "null" | "Null" | "NULL") {
+        return Ok(DEFAULT_CONTENT.to_string());
+    }
+    let first = value.chars().next().unwrap_or(' ');
+    let why = match first {
+        '"' | '\'' => Some("its content value is quoted"),
+        '&' | '*' => Some("its content value is an anchor or an alias"),
+        '!' => Some("its content value has a tag"),
+        '|' | '>' => Some("its content value is a block scalar"),
+        '{' | '[' => Some("its content value is in flow style"),
+        '@' | '`' | '%' | ',' | '?' | ':' => {
+            Some("its content value starts with a character YAML reserves")
+        }
+        '-' if value == "-" || value.starts_with("- ") => Some("its content value is a list"),
+        _ => None,
+    };
+    if let Some(why) = why {
+        return Err(why.into());
+    }
+    if value.contains('\\') {
+        return Err("its content value has a backslash, which may be an escape".into());
+    }
+    if value.contains(": ") || value.ends_with(':') {
+        return Err("its content value holds a colon and a space".into());
+    }
+    Ok(value.to_string())
+}
+
+/// unread_content is the refusal every write meets when scan_content could
+/// not read gantry.yaml's content line for certain.
+fn unread_content(why: &str) -> Refusal {
+    Refusal::new(
+        "ContentUnreadError",
+        format!(
+            "The desktop app could not read gantry.yaml's content setting for certain ({why}), \
+             so it writes nothing in this project. Make the change with the gantry CLI, \
+             or write the setting as a plain `content: <folder>` line."
+        ),
+    )
 }
 
 /// The files-changed event's payload: which root changed.
@@ -1029,30 +1128,80 @@ mod tests {
     }
 
     #[test]
-    fn scan_content_reads_the_top_level_scalar() {
-        assert_eq!(scan_content("version: 1\n"), "docs/design");
-        assert_eq!(scan_content("version: 1\ncontent: docs\n"), "docs");
-        assert_eq!(
-            scan_content("\u{feff}content: \"my docs\" # x\n"),
-            "my docs"
-        );
-        assert_eq!(scan_content("content: 'a/b'\n"), "a/b");
-        assert_eq!(scan_content("content: .\n"), ".");
-        assert_eq!(
-            scan_content("content: records # where they live\n"),
-            "records"
-        );
-        assert_eq!(scan_content("content:\n"), "docs/design");
-        assert_eq!(scan_content("content: ~\n"), "docs/design");
+    fn scan_content_reads_the_plain_forms() {
+        let ok = |y: &str| scan_content(y).unwrap_or_else(|e| panic!("{y:?}: {e}"));
+        assert_eq!(ok("version: 1\n"), "docs/design");
+        assert_eq!(ok(""), "docs/design");
+        assert_eq!(ok("version: 1\ncontent: docs\n"), "docs");
+        assert_eq!(ok("\u{feff}content: my docs # x\n"), "my docs");
+        assert_eq!(ok("content: .\n"), ".");
+        assert_eq!(ok("content: a/b-c_d.e\n"), "a/b-c_d.e");
+        assert_eq!(ok("content: records # where they live\n"), "records");
+        assert_eq!(ok("content:\n"), "docs/design");
+        assert_eq!(ok("content: # none\nversion: 1\n"), "docs/design");
+        assert_eq!(ok("content:\n# a comment\nversion: 1\n"), "docs/design");
+        assert_eq!(ok("content: ~\n"), "docs/design");
+        assert_eq!(ok("content: null\n"), "docs/design");
+        assert_eq!(ok("---\ncontent: docs\n"), "docs");
+        assert_eq!(ok("%YAML 1.2\n---\ncontent: docs\n"), "docs");
         // Indented, it belongs to another key: not the top-level content.
         assert_eq!(
-            scan_content("platforms:\n  web:\n    content: elsewhere\n"),
+            ok("platforms:\n  web:\n    content: elsewhere\n"),
             "docs/design"
         );
-        assert_eq!(
-            scan_content("# content: commented\ncontent: real\n"),
-            "real"
-        );
+        assert_eq!(ok("# content: commented\ncontent: real\n"), "real");
+        // Other keys that start alike.
+        assert_eq!(ok("contents: x\ncontent_dir: y\ncontent: z\n"), "z");
+    }
+
+    #[test]
+    fn scan_content_fails_closed_on_anything_it_cannot_read_for_certain() {
+        for (yaml, why) in [
+            ("content: \"my docs\"\n", "quoted"),
+            ("content: 'a/b'\n", "quoted"),
+            ("content: docs\\design\n", "backslash"),
+            ("content: docs\nversion: 1\ncontent: other\n", "twice"),
+            ("content: docs\n---\ncontent: other\n", "more than one"),
+            ("---\nversion: 1\n---\nversion: 2\n", "more than one"),
+            ("content: docs\n...\n", "end of a YAML document"),
+            ("content: &c docs\n", "anchor"),
+            ("base: &c docs\ncontent: *c\n", "anchor"),
+            ("<<: *defaults\nversion: 1\n", "merges"),
+            ("{content: docs}\n", "flow style"),
+            ("content: {dir: docs}\n", "flow style"),
+            ("content: [docs]\n", "flow style"),
+            ("content: |\n  docs\n", "block scalar"),
+            ("content: >-\n  docs\n", "block scalar"),
+            ("content:\n  docs\n", "next line"),
+            ("\"content\": docs\n", "quoted"),
+            ("'content': docs\n", "quoted"),
+            ("content : docs\n", "space before the colon"),
+            ("? content\n: docs\n", "complex key"),
+            ("content: !!str docs\n", "tag"),
+            ("content: - docs\n", "list"),
+            ("content: a: b\n", "colon"),
+        ] {
+            let err = scan_content(yaml).expect_err(yaml);
+            assert!(err.contains(why), "{yaml:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn a_content_line_read_unclearly_refuses_every_write_and_says_to_use_the_cli() {
+        let d = TestDir::new();
+        let p = project(&d, "alpha");
+        d.write("alpha/gantry.yaml", "version: 1\ncontent: \"docs\"\n");
+        let desk = Desktop::new(None);
+        // The project opens, to be read; nothing may be written.
+        let id = desk.open(&p).unwrap().root_id;
+        for rel in ["docs/a.md", "docs/design/a.md"] {
+            let changes: BTreeMap<String, Option<String>> =
+                [(rel.to_string(), Some("x".to_string()))].into();
+            let err = desk.write(id, &changes, &BTreeMap::new()).unwrap_err();
+            assert_eq!(err.name, "ContentUnreadError", "{rel}");
+            assert!(err.message.contains("gantry CLI"), "{}", err.message);
+        }
+        assert!(!p.join("docs").exists());
     }
 
     #[test]
