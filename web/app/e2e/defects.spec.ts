@@ -90,8 +90,15 @@ test.describe("Defects board", () => {
 
   test("axe passes in dark too, and a close dialog opens and shuts by keyboard", async ({ page }) => {
     await openBoard(page);
-    // Reduced motion, so axe reads the dark colours, not a theme transition part way.
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    // Reduced motion first, and on its own: WebKit starts a transition from the
+
+    // style before a change, so a button flipped to dark in the same step as
+
+    // motion is turned off still eases its background, and axe reads it part way.
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+
+    await page.emulateMedia({ colorScheme: "dark" });
     await expectNoAxeViolations(page);
     const button = page.getByRole("button", { name: "Close D-043" });
     await button.focus();

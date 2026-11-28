@@ -16,7 +16,7 @@
 
 import * as vscode from "vscode";
 
-import type { Defect, Diagnostic as Finding, EditOp, EditResult, Model, Ruling } from "@c65llc/gantry-core";
+import type { Defect, Diagnostic as Finding, EditOp, EditResult, Model, Ruling, Selection } from "@c65llc/gantry-core";
 
 import { amendOp, emptyDraft, localDate, replacesOptions } from "../../app/src/model/amend.ts";
 import { ASSERTION_KINDS, BLOCKING_RULES, DONE, newDefectOp, oweOf, oweString, stillOwed } from "../../app/src/model/defects.ts";
@@ -430,23 +430,52 @@ export class Commands implements vscode.Disposable {
     } finally {
       await this.previews.forget(shown);
     }
-    return (await this.write(worked)) ? worked : undefined;
+    // The preview stayed open as long as the user liked: what the edit rests
+    // on (a test, a primer line, an amendment) may have changed meanwhile.
+    // Only a result worked out again now, that refuse still lets through and
+    // that is exactly what was shown, is written.
+    let again: EditResult;
+    let scope: Selection;
+    try {
+      scope = await project.host.readAll();
+      again = await project.core.edit(scope.files, ops);
+    } catch (err) {
+      void this.ui.error(`Gantry could not ${what.toLowerCase()}: ${message(err)}`);
+      return undefined;
+    }
+    const refusedNow = refuse?.(again);
+    if (refusedNow !== undefined) {
+      void this.ui.error(`${refusedNow} The project changed while the preview was open, so nothing was written.`);
+      return undefined;
+    }
+    if (!sameFiles(again.files, worked.result.files)) {
+      void this.ui.error(`${what}: the project changed while the preview was open, so nothing was written. Run it again to see the new preview.`);
+      return undefined;
+    }
+    return (await this.write(worked, scope)) ? worked : undefined;
   }
 
   /**
    * write applies the edit through writeFiles (write.ts), which stops
    * when a file changed since the edit read it, so a change made while
-   * the preview was open is never overwritten.
+   * the preview was open is never overwritten, and refuses a file outside
+   * the project's records on scope, the read the edit was checked on.
    */
-  private async write(w: Worked): Promise<boolean> {
+  private async write(w: Worked, scope: Selection): Promise<boolean> {
     try {
-      await writeFiles(w.project.root, w.result.files, w.before);
+      await writeFiles(w.project.root, w.result.files, w.before, scope);
       return true;
     } catch (err) {
       void this.ui.error(message(err));
       return false;
     }
   }
+}
+
+/** sameFiles reports whether a and b change the same paths to the same text. */
+function sameFiles(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((p) => Object.hasOwn(b, p) && a[p] === b[p]);
 }
 
 /** owesText is what closing a defect of class k owes, in words. */

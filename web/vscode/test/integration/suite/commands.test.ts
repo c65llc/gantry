@@ -10,8 +10,9 @@
 // but for one: the CRLF test needs D-043 never opened, so it runs first.
 
 import * as assert from "node:assert/strict";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 import * as vscode from "vscode";
 
@@ -131,6 +132,66 @@ describe("commands", () => {
     assert.deepEqual(script.confirms, [], "no preview is offered");
     assert.equal(script.errors.length, 1);
     assert.equal(script.errors[0]?.message, "D-043 cannot close yet. It still owes one owe of kind assertion.");
+    assert.equal(disk(defect), before);
+  });
+
+  (process.platform === "win32" ? it.skip : it)("new defect refuses to write through a defects folder that links outside the project", async () => {
+    const dir = fileIn(root, DEFECTS).fsPath;
+    const outside = mkdtempSync(join(tmpdir(), "gantry-defects-"));
+    const moved = join(outside, "defects");
+    renameSync(dir, moved);
+    symlinkSync(moved, dir, "dir");
+    const listing = () => readdirSync(moved).sort();
+    const before = listing();
+    try {
+      for (const p of gantry.projects.all()) gantry.projects.invalidate(p);
+      await gantry.diagnostics.settled();
+      const script = new Script([...goldenAnswers(), true]);
+      gantry.commands.ui = script;
+      await vscode.commands.executeCommand("gantry.newDefect");
+      assert.equal(script.left, 0);
+      assert.deepEqual(script.infos, []);
+      assert.equal(script.errors.length, 1, JSON.stringify(script.errors));
+      assert.match(script.errors[0]?.message ?? "", /leads outside the project through a symbolic link, so Gantry does not write it\.$/);
+      assert.deepEqual(listing(), before, "a file was written outside the project");
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      rmSync(dir);
+      renameSync(moved, dir);
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("a close whose owed amendment is removed while the preview is open is refused, and writes nothing", async () => {
+    await fileGolden();
+    // Class contested owes an amendment, which mobile-tab-bar's 2026-09-15 one pays.
+    writeFileSync(defect.fsPath, disk(defect).replace(/^class: .*$/m, "class: contested"));
+    for (const p of gantry.projects.all()) gantry.projects.invalidate(p);
+    await gantry.diagnostics.settled();
+    const before = disk(defect);
+    const ruling = fileIn(root, RULING);
+    const script = new Script([
+      "add",
+      "amendment",
+      "mobile-tab-bar @ 2026-09-15",
+      "done",
+      (detail) => {
+        // The preview found the close paid; now the amendment it rests on goes.
+        assert.ok(!detail.includes("owes-unresolved"), detail);
+        const text = disk(ruling);
+        const cut = text.replace(/^amendments:\n(?:[ \t-].*\n)*/m, "");
+        assert.notEqual(cut, text, "the ruling has no amendments block to remove");
+        writeFileSync(ruling.fsPath, cut);
+        return true;
+      },
+    ]);
+    gantry.commands.ui = script;
+    await vscode.commands.executeCommand("gantry.closeDefect", defect.toString());
+    assert.equal(script.left, 0);
+    assert.equal(script.confirms.length, 1, "the preview was offered");
+    assert.equal(script.errors.length, 1, JSON.stringify(script.errors));
+    assert.match(script.errors[0]?.message ?? "", /^D-043 cannot close yet\. .* The project changed while the preview was open, so nothing was written\.$/);
+    assert.deepEqual(script.infos, []);
     assert.equal(disk(defect), before);
   });
 

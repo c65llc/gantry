@@ -12,19 +12,19 @@
 // PWA does on focus. Any other record (a defect, a frame) opens its file.
 
 import { randomBytes } from "node:crypto";
-import { realpath } from "node:fs/promises";
-import { dirname, isAbsolute, relative, sep } from "node:path";
 
 import * as vscode from "vscode";
 
-import { checkChanges, CONFIG_FILE, SKIPPED_DIRS } from "../../app/src/host/host.ts";
 import { checkToExtension } from "../../app/src/host/vscode-messages.ts";
 import type { EmbedConfig, EmbedView, FromExtension, ReadAllResult, Reply, Request, ToExtension } from "../../app/src/host/vscode-messages.ts";
 
 import { walk } from "./host.ts";
 import type { Project, Projects } from "./projects.ts";
 import { OPEN_COMMAND } from "./refs.ts";
-import { currentText, writeFiles } from "./write.ts";
+import { confine, currentText, writeFiles } from "./write.ts";
+import type { ReadScope } from "./write.ts";
+
+export { outsideRecords, resolvesUnder } from "./write.ts";
 
 export const PANEL_VIEW_TYPE = "gantry.record";
 /** Set by the integration tests' runner only: turns on the panel's test-only messages. */
@@ -76,48 +76,6 @@ export class EditLog {
   take(changes: Readonly<Record<string, string>>): void {
     const at = this.find(changes);
     if (at >= 0) this.results.splice(at, 1);
-  }
-}
-
-/**
- * outsideRecords says why path is not a file core.edit writes, or
- * undefined when it is: under the content directory (or gantry.yaml),
- * with no segment that is hidden (.git, .vscode) or skipped.
- */
-export function outsideRecords(path: string, content: string): string | undefined {
-  const under = content === "." || path === CONFIG_FILE || path.startsWith(`${content}/`);
-  if (!under) return `${path} is not under the content directory ${content}`;
-  if (path.split("/").some((seg) => seg.startsWith(".") || SKIPPED_DIRS.has(seg))) return `${path} is in a hidden or skipped folder`;
-  return undefined;
-}
-
-/** within reports whether real is root or under it, compared segment by segment. */
-function within(root: string, real: string): boolean {
-  const rel = relative(root, real);
-  return rel === "" || (!isAbsolute(rel) && rel.split(sep).every((s) => s !== ".."));
-}
-
-/**
- * resolvesUnder reports whether file, once every symbolic link on its
- * path is resolved, lies under root's real path; for a file not yet made,
- * its nearest existing folder does. Anything that cannot be resolved is not.
- */
-export async function resolvesUnder(root: string, file: string): Promise<boolean> {
-  let realRoot: string;
-  try {
-    realRoot = await realpath(root);
-  } catch {
-    return false;
-  }
-  for (let at = file; ; ) {
-    try {
-      return within(realRoot, await realpath(at));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") return false;
-      const up = dirname(at);
-      if (up === at) return false;
-      at = up;
-    }
   }
 }
 
@@ -235,8 +193,17 @@ class Panel {
     );
   }
 
+  /**
+   * post sends msg to the page. A panel closed meanwhile (a reply to a
+   * request still in flight, a reload timer) has no page to tell: its
+   * webview throws, or its postMessage rejects, and either is dropped.
+   */
   private post(msg: FromExtension): void {
-    void this.panel.webview.postMessage(msg);
+    try {
+      this.panel.webview.postMessage(msg).then(undefined, () => undefined);
+    } catch {
+      // Disposed: nobody is listening.
+    }
   }
 
   private reloadSoon(): void {
@@ -246,17 +213,22 @@ class Panel {
 
   /** testApply has the page apply ops through the app's state, and resolves with the outcome. */
   testApply(ops: Record<string, unknown>[]): Promise<string> {
+    return this.testAsk({ type: "test-apply", ops });
+  }
+
+  /** testAsk posts a test-only message and resolves with the page's applied answer. */
+  private testAsk(msg: FromExtension): Promise<string> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.applied = this.applied.filter((r) => r !== settle);
-        reject(new Error(`the panel did not apply the ops in ${TEST_APPLY_TIMEOUT_MS} ms`));
+        reject(new Error(`the panel did not answer ${msg.type} in ${TEST_APPLY_TIMEOUT_MS} ms`));
       }, TEST_APPLY_TIMEOUT_MS);
       const settle = (outcome: string) => {
         clearTimeout(timer);
         resolve(outcome);
       };
       this.applied.push(settle);
-      this.post({ type: "test-apply", ops });
+      this.post(msg);
     });
   }
 
@@ -345,9 +317,9 @@ class Panel {
         return [...out].sort();
       }
       case "write": {
-        await this.checkWrite(req.changes);
+        const scope = await this.checkWrite(req.changes);
         const before = new Map(Object.entries(req.base).map(([p, t]) => [p, t ?? undefined]));
-        await writeFiles(this.project.root, req.changes, before, (path) => `${path} changed in the editor since the panel read it, so nothing was written.`);
+        await writeFiles(this.project.root, req.changes, before, scope, (path) => `${path} changed in the editor since the panel read it, so nothing was written.`);
         this.edits.take(req.changes);
         const now: Record<string, string> = {};
         for (const path of Object.keys(req.changes)) now[path] = (await currentText(this.uri(path))) ?? "";
@@ -370,31 +342,20 @@ class Panel {
 
   /**
    * checkWrite refuses, with PanelRefusal, a write the page asks for that
-   * the extension would not make itself: one that checkChanges refuses on
-   * the project as the extension reads it now (an evidence file read only
-   * in part); a file outside the records core.edit writes; a file whose
-   * real path, symbolic links resolved, is outside the project; or any
-   * change but, exactly, one of the core.edit results this page was given.
+   * the extension would not make itself: one confine refuses on the
+   * project as the extension reads it now (writeFiles checks it again), or
+   * any change but, exactly, one of the core.edit results this page was
+   * given.
    */
-  private async checkWrite(changes: Readonly<Record<string, string>>): Promise<void> {
-    const sel = await this.project.host.readAll();
+  private async checkWrite(changes: Readonly<Record<string, string>>): Promise<ReadScope> {
+    const scope = await this.project.host.readAll();
     try {
-      checkChanges(changes, sel.content, sel.heads);
+      await confine(this.project.root, changes, scope);
     } catch (err) {
       throw new PanelRefusal(err instanceof Error ? err.message : String(err));
     }
-    for (const path of Object.keys(changes)) {
-      const why = outsideRecords(path, sel.content);
-      if (why !== undefined) throw new PanelRefusal(`${why}, so the panel does not write it.`);
-    }
-    if (this.project.root.scheme === "file") {
-      for (const path of Object.keys(changes)) {
-        if (!(await resolvesUnder(this.project.root.fsPath, this.uri(path).fsPath))) {
-          throw new PanelRefusal(`${path} leads outside the project through a symbolic link, so the panel does not write it.`);
-        }
-      }
-    }
     if (!this.edits.has(changes)) throw new PanelRefusal("the write is not a change core worked out for this panel, so nothing was written.");
+    return scope;
   }
 
   dispose(): void {

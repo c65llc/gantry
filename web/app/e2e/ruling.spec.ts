@@ -78,8 +78,15 @@ test.describe("Ruling", () => {
     await openExample(page);
     await openRuling(page, "mobile-tab-bar");
     await expectNoAxeViolations(page);
-    // Reduced motion: .button eases its background, and axe must not read it halfway to dark.
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    // Reduced motion first, and on its own: WebKit starts a transition from the
+
+    // style before a change, so a button flipped to dark in the same step as
+
+    // motion is turned off still eases its background, and axe reads it part way.
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+
+    await page.emulateMedia({ colorScheme: "dark" });
     await expectNoAxeViolations(page);
     // The amend form and its preview, too.
     await page.getByRole("button", { name: "Amend this ruling" }).click();

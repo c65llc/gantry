@@ -89,8 +89,15 @@ test.describe("Ledger", () => {
   test("axe passes, light and dark, and the cells are reachable by keyboard", async ({ page }) => {
     await openLedger(page);
     await expectNoAxeViolations(page);
-    // Reduced motion, so axe reads the dark colours, not a button's 120ms transition part way.
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    // Reduced motion first, and on its own: WebKit starts a transition from the
+
+    // style before a change, so a button flipped to dark in the same step as
+
+    // motion is turned off still eases its background, and axe reads it part way.
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+
+    await page.emulateMedia({ colorScheme: "dark" });
     await expectNoAxeViolations(page);
     const id = page.getByRole("link", { name: "mobile-tab-bar", exact: true });
     await id.focus();
