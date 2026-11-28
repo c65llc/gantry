@@ -61,6 +61,30 @@ test.describe("Close defect", () => {
     await expect(page.getByRole("region", { name: /^Closed\b/ }).getByRole("article", { name: /D-043/ })).toBeVisible();
   });
 
+  test("Enter in an owe field adds the owe and never submits", async ({ page }) => {
+    const dialog = await openDialog(page);
+    const before = (await hostFiles(page))[FILE];
+    const owes = dialog.getByRole("list", { name: "Owes to close with" });
+    await dialog.getByLabel("Kind", { exact: true }).selectOption("gate");
+    await dialog.getByLabel("Gate", { exact: true }).fill("design-sweep");
+    await dialog.getByLabel("Check", { exact: true }).fill("tab-bar");
+    await dialog.getByLabel("Check", { exact: true }).press("Enter");
+    await expect(owes).toContainText("gate:design-sweep#tab-bar");
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("Kind", { exact: true }).selectOption("assertion");
+    await dialog.getByLabel("Symbol").fill("TabBarIOSTests.testOrder");
+    await dialog.getByLabel("Symbol").press("Enter");
+    await expect(owes).toContainText("TabBarIOSTests.testOrder");
+
+    // An Enter with nothing to add adds nothing, and still does not submit.
+    await dialog.getByLabel("Symbol").press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(owes.getByRole("listitem")).toHaveCount(2);
+    expect((await hostFiles(page))[FILE]).toBe(before);
+    await expect(page.getByRole("status").filter({ hasText: "Closed D-043." })).toHaveCount(0);
+  });
+
   test("removing the owed amendment disables Save again", async ({ page }) => {
     const dialog = await openDialog(page);
     await dialog.getByLabel("Kind", { exact: true }).selectOption("amendment");

@@ -26,7 +26,7 @@ describe("RefText", () => {
     render(h(RefText, { text, model }), document.body);
     expect([...document.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["@ruling:tabs", "#/ruling/tabs"],
-      ["D-042", "#/defects"],
+      ["D-042", "#/defects?focus=D-042"],
       ["@pass:037-editor-iphone", "#/pass/037-editor-iphone"],
     ]);
     expect([...document.querySelectorAll(".ref-unknown")].map((c) => c.textContent)).toEqual(["@ruling:gone", "D-9"]);

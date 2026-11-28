@@ -28,6 +28,12 @@ describe("stemOf", () => {
     expect(stemOf({ id: "001-", pass: "001" })).toBe("001-");
     expect(stemOf({ id: "loose", pass: "" })).toBe("loose");
   });
+
+  it("cuts the pass as Go's defaultLabel writes it: lower-cased, runs of other characters one dash", () => {
+    // internal/capture TestDefaultLabel pins the same label from the Go side.
+    expect(stemOf({ id: "q4-beta-ios-light-home", pass: "Q4_beta" })).toBe("ios-light-home");
+    expect(stemOf({ id: "q4-beta-ios-light-home", pass: "Q4 -- beta" })).toBe("ios-light-home");
+  });
 });
 
 describe("counterpart", () => {

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { DELETED_LIST, ReadonlyHost } from "../host/readonly.ts";
 import { hrefFor, route } from "../router.ts";
 import type { RouteName } from "../router.ts";
+import { PENDING_LABEL } from "../copy.ts";
 import { app, downloadChanges } from "../store.ts";
 
 // The mark on its Midnight tile, as the site's favicon draws it.
@@ -118,7 +119,7 @@ function Pending({ host }: { host: ReadonlyHost }) {
         aria-controls={open ? "pending-panel" : undefined}
         onClick={() => setOpen(!open)}
       >
-        {again ? "Downloaded — download again" : `Not saved to disk (${count})`}
+        {again ? "Downloaded — download again" : `${PENDING_LABEL} (${count})`}
       </button>
       {open ? (
         <section

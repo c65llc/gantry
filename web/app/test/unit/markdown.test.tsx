@@ -66,7 +66,7 @@ describe("Markdown", () => {
     const body = show("See @ruling:tabs and D-042, not `@ruling:tabs`.\n");
     expect([...body.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["@ruling:tabs", "#/ruling/tabs"],
-      ["D-042", "#/defects"],
+      ["D-042", "#/defects?focus=D-042"],
     ]);
     expect(body.querySelector("code")?.textContent).toBe("@ruling:tabs");
   });

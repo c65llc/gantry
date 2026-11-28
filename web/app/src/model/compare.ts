@@ -17,8 +17,10 @@ import type { Query } from "../router.ts";
 
 /** stemOf is a frame's ID without its pass prefix ("037-ios-light-home" in pass 037 is "ios-light-home"). */
 export function stemOf(f: Pick<Frame, "id" | "pass">): string {
-  const prefix = `${f.pass}-`;
-  return f.pass !== "" && f.id.startsWith(prefix) && f.id.length > prefix.length ? f.id.slice(prefix.length) : f.id;
+  // Go's defaultLabel lower-cases the label and makes each run of anything
+  // but a-z and 0-9 one dash, so the pass is cut the same way to be found.
+  const prefix = `${f.pass.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}-`;
+  return prefix !== "-" && f.id.startsWith(prefix) && f.id.length > prefix.length ? f.id.slice(prefix.length) : f.id;
 }
 
 /** sameSlot is true when a and b are the same capture in different passes: platform, appearance, app and stem agree. */

@@ -20,6 +20,7 @@ import { amendOp, emptyDraft, localDate, replacesOptions, saveMode } from "../mo
 import type { AmendDraft } from "../model/amend.ts";
 import { lineDiff } from "../model/linediff.ts";
 import type { DiffLine } from "../model/linediff.ts";
+import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { where } from "./Frame.tsx";
@@ -55,7 +56,7 @@ function message(err: unknown): string {
 
 const OUTCOME: Record<EditOutcome, string> = {
   saved: "Amendment saved.",
-  pending: "Amendment queued for download: download it from Pending changes in the header.",
+  pending: `Amendment queued for download: ${DOWNLOAD_HINT}`,
   reloaded: "The ruling changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then save again.",
   failed: "Not saved: the notice says why.",
   discarded: "Another project was opened, so the amendment was dropped.",

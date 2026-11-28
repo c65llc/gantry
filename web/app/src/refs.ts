@@ -78,7 +78,8 @@ export function splitRefs(text: string, defectPrefix: string): Piece[] {
 /**
  * refHref is where a reference to kind:id leads in the app, or null when
  * the project holds no such record or the app has no page for its kind.
- * A frame ("evidence" in prose, "frame" in citedBy) leads to Compare.
+ * A frame ("evidence" in prose, "frame" in citedBy) leads to Compare with it as a;
+ * a defect leads to its card on the board.
  */
 export function refHref(kind: string, id: string, model: Model | null): string | null {
   if (!model) return null;
@@ -88,10 +89,10 @@ export function refHref(kind: string, id: string, model: Model | null): string |
     case "pass":
       return model.passes.some((p) => p.id === id) ? hrefFor({ name: "pass", id }) : null;
     case "defect":
-      return model.defects.some((d) => d.id === id) ? hrefFor({ name: "defects" }) : null;
+      return model.defects.some((d) => d.id === id) ? hrefFor({ name: "defects", query: { focus: id } }) : null;
     case "evidence":
     case "frame":
-      return model.frames.some((f) => f.id === id) ? hrefFor({ name: "compare" }) : null;
+      return model.frames.some((f) => f.id === id) ? hrefFor({ name: "compare", query: { a: id } }) : null;
     default:
       return null;
   }

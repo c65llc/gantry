@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { findRefs, NAME, REF_KINDS, splitRefs } from "../../src/refs.ts";
+import type { Model } from "@c65llc/gantry-core";
+
+import { findRefs, NAME, REF_KINDS, refHref, splitRefs } from "../../src/refs.ts";
 
 const goSource = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../../internal/refs/refs.go"), "utf8");
 
@@ -57,5 +59,16 @@ describe("splitRefs", () => {
     const pieces = splitRefs(text, "D-");
     expect(pieces.map((p) => ("ref" in p ? p.ref.text : p.text)).join("")).toBe(text);
     expect(pieces.filter((p) => "ref" in p)).toHaveLength(2);
+  });
+});
+
+describe("refHref", () => {
+  const model = { rulings: [], passes: [], defects: [{ id: "D-042" }], frames: [{ id: "037-ios-light-home" }] } as unknown as Model;
+
+  it("leads a frame to Compare with it as a, and a defect to its card", () => {
+    expect(refHref("evidence", "037-ios-light-home", model)).toBe("#/compare?a=037-ios-light-home");
+    expect(refHref("frame", "037-ios-light-home", model)).toBe("#/compare?a=037-ios-light-home");
+    expect(refHref("defect", "D-042", model)).toBe("#/defects?focus=D-042");
+    expect(refHref("defect", "D-1", model)).toBeNull();
   });
 });

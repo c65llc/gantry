@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 
 import { localDate, saveMode } from "../model/amend.ts";
 import { newPassOp } from "../model/pass.ts";
+import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -61,7 +62,7 @@ export function NewPass({ onDone }: Props) {
     try {
       const outcome = await app.apply([preview.op]);
       if (outcome === "saved") shut(`Started pass ${made}.`, preview.created[0] ?? null);
-      else if (outcome === "pending") shut(`Queued pass ${made} for download: download it from Pending changes in the header.`);
+      else if (outcome === "pending") shut(`Queued pass ${made} for download: ${DOWNLOAD_HINT}`);
       else if (outcome === "discarded") shut("Another project was opened, so the pass was dropped.");
       else setStatus(STAYS[outcome] ?? null);
     } catch (err) {

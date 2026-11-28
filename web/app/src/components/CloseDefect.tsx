@@ -15,6 +15,7 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Defect, Model } from "@c65llc/gantry-core";
 
+import { DOWNLOAD_HINT } from "../copy.ts";
 import { saveMode } from "../model/amend.ts";
 import { ASSERTION_KINDS, OWE_KINDS, oweOf, oweString, stillOwed } from "../model/defects.ts";
 import type { OweKind, OwePick } from "../model/defects.ts";
@@ -124,6 +125,13 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
     setPick(freshPick(pick.kind, model, d));
   }
 
+  // Enter in an owe's text field adds the owe; it never submits the form.
+  function addOnEnter(e: KeyboardEvent) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    add();
+  }
+
   async function save(e: Event) {
     e.preventDefault();
     if (!canSave || !preview || "error" in preview) return;
@@ -132,7 +140,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
     try {
       const outcome = await app.apply([preview.op]);
       if (outcome === "saved") shut(`Closed ${d.id}.`);
-      else if (outcome === "pending") shut(`Queued the close of ${d.id} for download: download it from Pending changes in the header.`);
+      else if (outcome === "pending") shut(`Queued the close of ${d.id} for download: ${DOWNLOAD_HINT}`);
       else if (outcome === "discarded") shut("Another project was opened, so the close was dropped.");
       else setStatus(STAYS[outcome] ?? null);
     } catch (err) {
@@ -224,6 +232,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                     placeholder="TabBarIOSTests.testOrder"
                     value={pick.symbol}
                     onInput={(e) => setPick({ ...pick, symbol: e.currentTarget.value })}
+                    onKeyDown={addOnEnter}
                   />
                 </div>
               </>
@@ -252,11 +261,11 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
               <>
                 <div class="defect-form__field">
                   <label for={id("gate")}>Gate</label>
-                  <input id={id("gate")} type="text" value={pick.gate} onInput={(e) => setPick({ ...pick, gate: e.currentTarget.value })} />
+                  <input id={id("gate")} type="text" value={pick.gate} onInput={(e) => setPick({ ...pick, gate: e.currentTarget.value })} onKeyDown={addOnEnter} />
                 </div>
                 <div class="defect-form__field">
                   <label for={id("check")}>Check</label>
-                  <input id={id("check")} type="text" value={pick.check} onInput={(e) => setPick({ ...pick, check: e.currentTarget.value })} />
+                  <input id={id("check")} type="text" value={pick.check} onInput={(e) => setPick({ ...pick, check: e.currentTarget.value })} onKeyDown={addOnEnter} />
                 </div>
               </>
             ) : null}

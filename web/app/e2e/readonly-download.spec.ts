@@ -95,7 +95,11 @@ async function amendThroughForm(page: Page): Promise<void> {
   const save = form.getByRole("button", { name: "Queue amendment for download" });
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Amendment queued for download" })).toBeVisible();
+  const queued = page.getByRole("status").filter({ hasText: "Amendment queued for download" });
+  await expect(queued).toBeVisible();
+  // The advice names the header's real control.
+  await expect(queued).toContainText("download it from Not saved to disk in the header");
+  await expect(page.getByRole("banner").getByRole("button", { name: /^Not saved to disk \(\d+\)$/ })).toBeVisible();
 }
 
 /** fileDefect files the defect-new golden's defect through the New defect dialog. */
