@@ -6,6 +6,7 @@ package hostexec
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,4 +184,52 @@ func TestRefsAreNeverOptions(t *testing.T) {
 
 	_, err = Snapshot(dir, "--list", []string{"a.txt"})
 	require.ErrorIs(t, err, ErrRefUnavailable)
+}
+
+func TestHeadOutsideWorkTree(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	_, _, err := Head(t.TempDir())
+	require.ErrorIs(t, err, ErrNotWorkTree)
+}
+
+func TestHeadDirty(t *testing.T) {
+	dir := repo(t)
+	sha, dirty, err := Head(dir)
+	require.NoError(t, err)
+	assert.Regexp(t, `^[0-9a-f]{40}$`, sha)
+	assert.False(t, dirty)
+
+	write(t, dir, "untracked.txt", "x")
+	_, dirty, err = Head(dir)
+	require.NoError(t, err)
+	assert.False(t, dirty, "an untracked file does not make the tree dirty")
+
+	write(t, dir, "a.txt", "edited")
+	same, dirty, err := Head(dir)
+	require.NoError(t, err)
+	assert.True(t, dirty)
+	assert.Equal(t, sha, same)
+
+	// From a subdirectory, too.
+	_, dirty, err = Head(filepath.Join(dir, "d"))
+	require.NoError(t, err)
+	assert.True(t, dirty)
+}
+
+func TestHeadErrors(t *testing.T) {
+	t.Setenv("PATH", "")
+	_, _, err := Head(t.TempDir())
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrNotWorkTree)
+
+	boom := errors.New("boom")
+	_, _, err = head(".", func(_ string, args ...string) ([]byte, error) {
+		if args[0] == "status" {
+			return nil, boom
+		}
+		return []byte("abc\n"), nil
+	})
+	assert.ErrorIs(t, err, boom)
 }

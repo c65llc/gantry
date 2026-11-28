@@ -88,6 +88,31 @@ func MergeBase(dir, a, b string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// ErrNotWorkTree is returned by Head when dir is not inside a git work tree.
+var ErrNotWorkTree = errors.New("not a git work tree")
+
+// Head returns the commit SHA HEAD names in the git work tree containing
+// dir, and whether tracked files differ from it (untracked files do not
+// count). Outside a work tree it returns ErrNotWorkTree.
+func Head(dir string) (sha string, dirty bool, err error) { return head(dir, runGit) }
+
+func head(dir string, run gitRunner) (sha string, dirty bool, err error) {
+	out, err := run(dir, "rev-parse", "HEAD")
+	var ge *gitError
+	switch {
+	case errors.As(err, &ge) && (strings.Contains(ge.stderr, "not a git repository") || strings.Contains(ge.stderr, "work tree")):
+		return "", false, ErrNotWorkTree
+	case err != nil:
+		return "", false, err
+	}
+	sha = strings.TrimSpace(string(out))
+	status, err := run(dir, "status", "--porcelain", "--untracked-files=no")
+	if err != nil {
+		return "", false, err
+	}
+	return sha, len(bytes.TrimSpace(status)) > 0, nil
+}
+
 // gitError is git exiting non-zero; stderr is what it said.
 type gitError struct {
 	args   string

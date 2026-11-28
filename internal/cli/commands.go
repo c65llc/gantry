@@ -118,6 +118,26 @@ var Commands = []Command{
 		Summary: "Say what a lint rule checks, or print a record and every record that cites it.",
 	},
 	{
+		Name:    "evidence",
+		Summary: "Record evidence frames.",
+		Subcommands: []Command{
+			{
+				Name:    "add",
+				Args:    "<file>...",
+				Summary: "Hash each screenshot into the content-addressed store and list it in the manifest.",
+				Flags: []Flag{
+					{Name: "platform", Arg: "P", Summary: "the platform it was captured on (required)"},
+					{Name: "appearance", Arg: "A", Summary: "the appearance it shows (required)"},
+					{Name: "pass", Arg: "ID", Summary: "the design pass it belongs to"},
+					{Name: "device", Arg: "D", Summary: "the device it was captured on"},
+					{Name: "app", Arg: "APP", Summary: "the app it shows"},
+					{Name: "label", Arg: "L", Summary: "the frame's id, for a single file (default: <pass>-<platform>-<appearance>-<file name>)"},
+					{Name: "note", Arg: "N", Summary: "a note on the frame"},
+				},
+			},
+		},
+	},
+	{
 		Name:    "doctor",
 		Summary: "Check the environment: git, the work tree, gantry.yaml, .gitattributes and git-lfs.",
 	},
@@ -130,23 +150,24 @@ var Commands = []Command{
 
 // handlers run each command by name.
 var handlers = map[string]func(*invocation) int{
-	"version":    runVersion,
-	"fmt":        runFmt,
-	"lint":       runLint,
-	"sweep":      runSweep,
-	"generate":   runGenerate,
-	"rules":      runRules,
-	"init":       runInit,
-	"new ruling": runNewRuling,
-	"new defect": runNewDefect,
-	"new pass":   runNewPass,
-	"amend":      runAmend,
-	"close":      runClose,
-	"show":       runShow,
-	"query":      runQuery,
-	"explain":    runExplain,
-	"schema":     runSchema,
-	"doctor":     runDoctor,
+	"version":      runVersion,
+	"fmt":          runFmt,
+	"lint":         runLint,
+	"sweep":        runSweep,
+	"generate":     runGenerate,
+	"rules":        runRules,
+	"init":         runInit,
+	"new ruling":   runNewRuling,
+	"new defect":   runNewDefect,
+	"new pass":     runNewPass,
+	"amend":        runAmend,
+	"close":        runClose,
+	"show":         runShow,
+	"query":        runQuery,
+	"explain":      runExplain,
+	"schema":       runSchema,
+	"doctor":       runDoctor,
+	"evidence add": runEvidenceAdd,
 }
 
 // runDoctor prints one line per environment check, "ok   <name>  <detail>" or
