@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/c65llc/gantry/internal/config"
@@ -237,16 +238,12 @@ func Model(f Files) (ModelResult, error) {
 			m.Frames = append(m.Frames, Frame(fr))
 		}
 	}
-	for _, rec := range query.All(p) {
-		if rec.Kind != query.Ruling && rec.Kind != query.Defect && rec.Kind != query.Pass {
+	for ref, citers := range query.CitedByIndex(p) {
+		if !strings.HasPrefix(ref, query.Ruling+":") && !strings.HasPrefix(ref, query.Defect+":") && !strings.HasPrefix(ref, query.Pass+":") {
 			continue
 		}
-		var citers []string
-		for _, c := range query.CitedBy(p, rec) {
-			citers = append(citers, c.Kind+":"+c.ID)
-		}
-		if len(citers) > 0 {
-			m.CitedBy[rec.Kind+":"+rec.ID] = citers
+		for _, c := range citers {
+			m.CitedBy[ref] = append(m.CitedBy[ref], c.Kind+":"+c.ID)
 		}
 	}
 	return m, nil

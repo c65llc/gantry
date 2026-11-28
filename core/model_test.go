@@ -5,6 +5,7 @@ package core_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -209,4 +210,27 @@ func TestRulesMatchesCLI(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `"id"`)
 	assert.Contains(t, string(data), `"docs"`)
+}
+
+func TestModelIsFastAtSize(t *testing.T) {
+	f := referenceSlice(t)
+	for i := range 150 {
+		src := f["docs/design/rulings/mobile-tab-bar.md"]
+		id := fmt.Sprintf("clone-%03d", i)
+		src = strings.Replace(src, "id: mobile-tab-bar", "id: "+id, 1)
+		f["docs/design/rulings/"+id+".md"] = src + "\nSee @defect:D-042 and @ruling:editability.\n"
+	}
+	for i := range 300 {
+		src := f["docs/design/defects/D-042.md"]
+		id := fmt.Sprintf("D-%03d", 100+i)
+		src = strings.Replace(src, "id: D-042", "id: "+id, 1)
+		f["docs/design/defects/"+id+".md"] = src + "\nSee @ruling:mobile-tab-bar.\n"
+	}
+	start := time.Now()
+	m, err := Model(f)
+	elapsed := time.Since(start)
+	require.NoError(t, err)
+	require.Len(t, m.Defects, 301)
+	assert.Less(t, elapsed, 500*time.Millisecond, "Model took %s; it was 5.8s with a per-record citation scan", elapsed)
+	t.Logf("Model on %d rulings, %d defects: %s", len(m.Rulings), len(m.Defects), elapsed)
 }

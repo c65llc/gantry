@@ -235,11 +235,24 @@ func Find(p *project.Project, ref string) (Record, bool) {
 // CitedBy is every other record that cites target, in its body or in a
 // field that names it, by kind and then ID.
 func CitedBy(p *project.Project, target Record) []Record {
-	want := target.Kind + ":" + target.ID
-	var out []Record
+	return CitedByIndex(p)[target.Kind+":"+target.ID]
+}
+
+// CitedByIndex is CitedBy for every record at once, keyed "<kind>:<id>" of
+// the cited record: one pass over the project instead of one per record. A
+// record never cites itself, is listed once per target however often it
+// cites it, and the citers of a target are in All order. A record nobody
+// cites has no key.
+func CitedByIndex(p *project.Project) map[string][]Record {
+	out := map[string][]Record{}
 	for _, r := range All(p) {
-		if (r.Kind != target.Kind || r.ID != target.ID) && slices.Contains(cites(p, r), want) {
-			out = append(out, r)
+		self := r.Kind + ":" + r.ID
+		seen := map[string]bool{self: true}
+		for _, want := range cites(p, r) {
+			if !seen[want] {
+				seen[want] = true
+				out[want] = append(out[want], r)
+			}
 		}
 	}
 	return out

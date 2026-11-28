@@ -5,6 +5,7 @@ package query
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -209,4 +210,26 @@ func TestQueryDefectOrderIsTotal(t *testing.T) {
 	got, err := Run(p, "defects")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"D-2", "D-2b", "D-9", "D-10", "D-5_"}, ids(t, got))
+}
+
+func TestCitedByIndexMatchesCitedBy(t *testing.T) {
+	p := fixture(t)
+	// Self and repeated citations.
+	p.Rulings["tab-bar"].Body = append(p.Rulings["tab-bar"].Body, []byte("\nsee @defect:D-1 and @defect:D-1 and @ruling:tab-bar\n")...)
+	idx := CitedByIndex(p)
+	for _, r := range All(p) {
+		key := r.Kind + ":" + r.ID
+		var want []string // the per-record scan the index replaces
+		for _, o := range All(p) {
+			if (o.Kind != r.Kind || o.ID != r.ID) && slices.Contains(cites(p, o), key) {
+				want = append(want, o.Kind+":"+o.ID)
+			}
+		}
+		var got []string
+		for _, c := range idx[key] {
+			got = append(got, c.Kind+":"+c.ID)
+		}
+		assert.Equal(t, want, got, key)
+		assert.Equal(t, len(got), len(CitedBy(p, r)), key)
+	}
 }
