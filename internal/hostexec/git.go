@@ -216,11 +216,11 @@ func filtersOff(dir string, run gitRunner) ([]string, error) {
 	seen := map[string]bool{}
 	for _, key := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		at := strings.LastIndexByte(key, '.')
-		if !strings.HasPrefix(key, "filter.") || at <= len("filter.") {
-			continue
+		if !strings.HasPrefix(key, "filter.") || at < len("filter.") {
+			continue // not filter.<driver>.<key>: no driver to turn off
 		}
 		driver := key[len("filter."):at]
-		if !driverName.MatchString(driver) {
+		if !driverName.MatchString(driver) { // an empty name too: filter..clean
 			return nil, fmt.Errorf("%w: %q", ErrUnsafeFilter, driver)
 		}
 		if seen[driver] {
@@ -255,11 +255,15 @@ func (e *gitError) Error() string {
 // point git at another repository or inject config. A read (runGit) also
 // refuses every transport, so a partial clone's missing blob cannot make git
 // fetch and run core.sshCommand: GIT_ALLOW_PROTOCOL=none stops that on every
-// git, where GIT_NO_LAZY_FETCH exists only from 2.44. Only `git lfs pull`,
-// which the user runs to fetch, keeps the network.
+// git, where GIT_NO_LAZY_FETCH exists only from 2.44. alias.lfs is
+// emptied, so where git-lfs is not installed the checkout's alias of that
+// name does not run in its place. Only `git lfs pull`, which the user runs
+// to fetch, keeps the network, and it trusts the checkout as `git lfs pull`
+// itself does: its transfer agents, ssh command and credential helper are
+// the repository's (docs/guides/evidence.md says so).
 
 // safeArgs come before every git command's own.
-var safeArgs = []string{"-c", "core.fsmonitor=false"}
+var safeArgs = []string{"-c", "core.fsmonitor=false", "-c", "alias.lfs="}
 
 // dropped are the variables removed from git's environment: each points git
 // elsewhere or carries config from outside the repository's files.

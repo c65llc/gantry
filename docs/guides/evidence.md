@@ -64,6 +64,12 @@ gantry evidence verify --pass 001   # exit 1 on any mismatch
 ```
 
 `evidence pull` prints `nothing to pull` when every blob is already there.
+
+`evidence pull` is `git lfs pull`, and it trusts the checkout the same way:
+the repository's own git config chooses its LFS transfer agent, ssh command
+and credential helper, which run as you. Pull only in a repository you cloned
+or otherwise trust. Every other command reads git without running anything the
+repository's config names.
 `gantry show 001-ios-01-tab-bar` prints a frame's manifest entry.
 
 ## In CI

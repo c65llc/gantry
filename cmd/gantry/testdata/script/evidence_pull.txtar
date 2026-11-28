@@ -39,9 +39,9 @@ exits 1 gantry evidence pull --pass nope
 -- bin/git --
 #!/bin/sh
 [ "$1" = -C ] && shift 2
-# Gantry turns off the repository's fsmonitor on every git it runs.
-[ "$1 $2" = "-c core.fsmonitor=false" ] || { echo "no -c core.fsmonitor=false" >&2; exit 3; }
-shift 2
+# Gantry turns off the repository's fsmonitor and lfs alias on every git it runs.
+[ "$1 $2 $3 $4" = "-c core.fsmonitor=false -c alias.lfs=" ] || { echo "no safety -c options" >&2; exit 3; }
+shift 4
 case "$1 $2" in
   "rev-parse --show-prefix") echo sub/ ;;
   "lfs pull")

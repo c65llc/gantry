@@ -195,11 +195,17 @@ func TestFiltersOffFailure(t *testing.T) {
 	_, err := filtersOff("x", fail)
 	require.Error(t, err)
 	odd := func(string, ...string) ([]byte, error) {
-		return []byte("filter.\x00other.key\x00filter.x.clean\x00filter.x.smudge\x00"), nil
+		return []byte("filter\x00filter.x\x00other.key\x00filter.x.clean\x00filter.x.smudge\x00"), nil
 	}
 	got, err := filtersOff("x", odd)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"-c", "filter.x.clean=", "-c", "filter.x.smudge=", "-c", "filter.x.process=", "-c", "filter.x.required=false"}, got)
+}
+
+func TestFiltersOffRefusesAnEmptyDriver(t *testing.T) {
+	empty := func(string, ...string) ([]byte, error) { return []byte("filter.x.clean\x00filter..clean\x00"), nil }
+	_, err := filtersOff("x", empty)
+	require.ErrorIs(t, err, ErrUnsafeFilter)
 }
 
 func TestHeadRefusesAFilterItCannotTurnOff(t *testing.T) {
@@ -231,6 +237,23 @@ func TestHeadIgnoresSubmodules(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, dirty)
 	assert.NoFileExists(t, pwned, "the submodule's own filter")
+}
+
+func TestNoLFSRunsNoAliasOfTheCheckout(t *testing.T) {
+	dir := repo(t)
+	pwned := filepath.Join(t.TempDir(), "PWNED")
+	git(t, dir, "config", "alias.lfs", "!touch "+pwned)
+	bin := t.TempDir()
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(real, filepath.Join(bin, "git")))
+	t.Setenv("PATH", bin) // git, but no git-lfs
+	require.ErrorIs(t, LFSPull(dir, []string{"a.txt"}), ErrNoLFS)
+	checks := Doctor(dir)
+	i := slices.IndexFunc(checks, func(c DoctorCheck) bool { return c.Name == "git-lfs" })
+	require.GreaterOrEqual(t, i, 0)
+	assert.False(t, checks[i].OK, "the alias is not git-lfs")
+	assert.NoFileExists(t, pwned, "the checkout's alias.lfs ran in git-lfs's place")
 }
 
 // promisor makes dir a partial clone of an ssh remote whose core.sshCommand
