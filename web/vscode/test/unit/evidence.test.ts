@@ -127,3 +127,53 @@ describe("Add evidence in a workspace that is not trusted", () => {
     }
   });
 });
+
+describe.skipIf(process.platform === "win32")("Add evidence when the file's folder becomes a link out of the project during the dialogs", () => {
+  const base = mkdtempSync(join(tmpdir(), "gantry-swap-"));
+  const root = join(base, "project");
+  const outside = join(base, "outside");
+  mkdirSync(join(root, "shots"), { recursive: true });
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(join(root, "shots", "a.png"), "");
+  writeFileSync(join(outside, "a.png"), "");
+  afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+  it("checks the path again before the CLI runs, and runs nothing", async () => {
+    const errors: string[] = [];
+    const ran: unknown[] = [];
+    let swapped = false;
+    const ui = {
+      error: async (m: string) => void errors.push(m),
+      info: () => undefined,
+      pickOne: async <T>(items: { value: T }[]) => {
+        if (!swapped) {
+          // While the user picks, shots/ becomes a link to a folder outside.
+          swapped = true;
+          rmSync(join(root, "shots"), { recursive: true });
+          symlinkSync(outside, join(root, "shots"), "dir");
+        }
+        return items[0];
+      },
+    } as unknown as Ui;
+    const project = { root: vscode.Uri.file(root) };
+    const projects = {
+      projectFor: () => project,
+      all: () => [project],
+      relativePath: () => "shots/a.png",
+      model: async () => ({ config: { platforms: ["ios"], appearances: ["light"] }, passes: [] }),
+    } as unknown as Projects;
+    const diagnostics = { relint: () => undefined } as unknown as Diagnostics;
+    const evidence = new Evidence(projects, diagnostics, ui, async (...args) => {
+      ran.push(args);
+      return { stdout: "", stderr: "" };
+    });
+    try {
+      await evidence.add(vscode.Uri.file(join(root, "shots", "a.png")));
+      expect(swapped).toBe(true);
+      expect(ran).toEqual([]);
+      expect(errors).toEqual([`${join(root, "shots", "a.png")} no longer resolves inside the Gantry project, so it was not added as evidence.`]);
+    } finally {
+      evidence.dispose();
+    }
+  });
+});

@@ -19,3 +19,5 @@ web/vscode/.vscode-test/
 web/vscode/test-results/
 web/vscode/*.vsix
 web/vscode/gantry-vscode.sha256
+# The root LICENSE, copied in by make vscode-package so the .vsix carries it.
+web/vscode/LICENSE

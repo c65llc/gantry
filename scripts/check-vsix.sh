@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026 C65 LLC
 #
-# Checks a packaged VS Code extension: the bundle and the record panel's page
-# are inside, and nothing that should stay out is (node_modules, source maps,
+# Checks a packaged VS Code extension: the bundle, the record panel's page
+# and the license are inside, and nothing that should stay out is (node_modules, source maps,
 # the TypeScript sources). Usage: scripts/check-vsix.sh [file.vsix]
 # With no argument it checks web/vscode/gantry-vscode-*.vsix, which must be
 # exactly one file. Needs unzip.
@@ -54,6 +54,7 @@ require '^extension/dist/worker\.js$' 'extension/dist/worker.js'
 require '^extension/dist/gantry\.wasm$' 'extension/dist/gantry.wasm'
 require '^extension/dist-embed/.' 'extension/dist-embed/ (the record panel'"'"'s page)'
 require '^extension/package\.json$' 'extension/package.json'
+require '^extension/LICENSE(\.txt)?$' 'extension/LICENSE'
 forbid '(^|/)node_modules/' 'node_modules'
 forbid '\.map$' 'source maps'
 forbid '^extension/src/' 'the extension sources (src/)'

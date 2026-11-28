@@ -136,10 +136,12 @@ vscode-test: build wasm web-install ## Build web/vscode and run its integration 
 # in web/vscode/gantry-vscode.sha256 (a line `sha256sum -c` reads). release.yml
 # passes the tag without its v; `vsce package <version>` stamps it into the
 # .vsix without touching the committed package.json. --no-dependencies:
-# esbuild bundles everything. scripts/check-vsix.sh checks the result.
+# esbuild bundles everything. The root LICENSE is copied in (gitignored) so
+# the .vsix carries it. scripts/check-vsix.sh checks the result.
 VERSION ?= 0.0.0-dev
 vscode-package: build wasm web-install ## Package web/vscode as gantry-vscode-$(VERSION).vsix, with its SHA-256
 	rm -f web/vscode/gantry-vscode-*.vsix web/vscode/gantry-vscode.sha256
 	cd web/vscode && pnpm run build
+	cp LICENSE web/vscode/LICENSE
 	cd web/vscode && pnpm exec vsce package $(VERSION) --no-dependencies --no-update-package-json --no-git-tag-version --out gantry-vscode-$(VERSION).vsix
 	cd web/vscode && (sha256sum gantry-vscode-$(VERSION).vsix 2>/dev/null || shasum -a 256 gantry-vscode-$(VERSION).vsix) > gantry-vscode.sha256

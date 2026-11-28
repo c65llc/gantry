@@ -15,7 +15,7 @@ import * as vscode from "vscode";
 
 import type { Frame, Model, Ref } from "@c65llc/gantry-core";
 
-import { DONE } from "../../app/src/model/defects.ts";
+import { DONE, oweOf } from "../../app/src/model/defects.ts";
 
 import { platformsFor } from "./glob.ts";
 import type { TestGlobs } from "./glob.ts";
@@ -185,6 +185,12 @@ export function resolve(model: Model, kind: string, id: string): Resolved | unde
           if (d.rulings.length > 0) {
             md.appendMarkdown("\n\n");
             md.appendText(`rulings: ${d.rulings.join(", ")}`);
+          }
+          // What it owes, in `gantry close --owes` grammar, as Close Defect starts from.
+          const owes = d.owes.map(oweOf).filter((o): o is string => o !== null);
+          if (owes.length > 0) {
+            md.appendMarkdown("\n\n");
+            md.appendText(`owes: ${owes.join("; ")}`);
           }
           return finish(md, root, d.file, DONE.has(d.status) ? undefined : { label: "Close", command: CLOSE_COMMAND });
         },

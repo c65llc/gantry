@@ -11,7 +11,7 @@
 
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 
 import * as vscode from "vscode";
 
@@ -173,8 +173,18 @@ export class Evidence implements vscode.Disposable {
     return { platform: platform.value, appearance: appearance.value, pass: pass.value };
   }
 
-  /** addFile runs the CLI on rel, says how it went, and lints the project again either way. */
+  /**
+   * addFile runs the CLI on rel, says how it went, and lints the project
+   * again either way. rel is checked again just before the CLI runs: the
+   * dialogs take as long as the user does, and a folder on its path could
+   * have become a symbolic link out of the project meanwhile.
+   */
   private async addFile(project: Project, rel: string, choice: EvidenceChoice): Promise<void> {
+    const file = join(project.root.fsPath, ...rel.split("/"));
+    if (!insideRoot(rel) || !(await resolvesInside(file, project.root.fsPath))) {
+      void this.ui.error(`${file} no longer resolves inside the Gantry project, so it was not added as evidence.`);
+      return;
+    }
     const cli = vscode.workspace.getConfiguration("gantry").get<string>("cliPath", "gantry") || "gantry";
     try {
       const out = await this.run(cli, evidenceArgs(rel, choice), { cwd: project.root.fsPath });

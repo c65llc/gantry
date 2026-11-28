@@ -89,8 +89,9 @@ function model(): Model {
       },
     ],
     defects: [
-      { id: "D-1", title: HOSTILE, status: "seen", rulings: ["bar"], severity: "blocking", class: "unseen", file: "docs/design/defects/D-1.md" },
-      { id: "D-2", title: "done", status: "closed", rulings: ["bar"], severity: "polish", class: "unread", file: "docs/design/defects/D-2.md" },
+      { id: "D-1", title: HOSTILE, status: "seen", rulings: ["bar"], severity: "blocking", class: "unseen", file: "docs/design/defects/D-1.md",
+        owes: [{ kind: "gate", gate: "contrast#tabbar" }, { kind: "primer", primer: { platform: "ios", line: HOSTILE } }] },
+      { id: "D-2", title: "done", status: "closed", rulings: ["bar"], severity: "polish", class: "unread", file: "docs/design/defects/D-2.md", owes: [] },
     ],
     passes: [{ id: "037", title: "Editor", date: "2026-09-15", file: "docs/design/passes/037/pass.md" }],
     primers: [],
@@ -146,6 +147,15 @@ describe("hover cards", () => {
     // The only live links are the ones the extension builds.
     const links = [...md.matchAll(/(?<!\\)\]\(command:([a-zA-Z.]+)/g)].map((m) => m[1]);
     expect(links).toEqual(["gantry.open", "gantry.openFile", "gantry.amendRuling"]);
+  });
+
+  it("a defect's card has what it owes, in the close grammar, escaped; one that owes nothing says nothing of it", () => {
+    const card = resolve(model(), "defect", "D-1")?.card(undefined, root).value ?? "";
+    expect(plain(card)).toContain(`owes: gate:contrast#tabbar; primer:ios:${HOSTILE}`);
+    // The hostile line is text, escaped: the only live links are the card's own.
+    const links = [...card.matchAll(/(?<!\\)\]\(command:([a-zA-Z.]+)/g)].map((m) => m[1]);
+    expect(links).toEqual(["gantry.open", "gantry.openFile", "gantry.closeDefect"]);
+    expect(plain(resolve(model(), "defect", "D-2")?.card(undefined, root).value ?? "")).not.toContain("owes");
   });
 
   it("a defect's card has title, status, severity, class and rulings; a pass's, title and date; a frame's, platform/appearance and state", () => {

@@ -98,9 +98,10 @@ it checks again whenever the project changes. A link to another ruling or
 pass opens that record in a panel of its own; any other record opens its
 file.
 
-The panel runs nothing but its own bundle: no network, no inline script
-but the line that names the record, no WebAssembly (core runs in the
-extension), and evidence images come to it as bytes, not as file URLs.
+The panel runs only its own bundle and a nonce'd config script, the one
+line that names the record to show; its Content Security Policy allows no
+other script. No network, no WebAssembly (core runs in the extension), and
+evidence images come to it as bytes, not as file URLs.
 
 ## Adding evidence
 
