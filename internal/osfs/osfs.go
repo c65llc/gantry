@@ -46,6 +46,107 @@ func (d *Dir) Close() error { return d.root.Close() }
 // that resolves outside the directory through a symbolic link, is refused.
 func (d *Dir) Open(name string) (fs.File, error) { return d.fsys.Open(name) }
 
+// Stat describes name without opening it, so a pipe or device can be told
+// from a file before anything blocks on it. A link out of the directory is
+// refused as Open refuses it.
+func (d *Dir) Stat(name string) (fs.FileInfo, error) { return fs.Stat(d.fsys, name) }
+
+// OpenRegular opens name for reading without blocking, so a pipe swapped in
+// for a file cannot hold the caller: the open returns at once, and the
+// caller checks the handle's own Stat before reading. Links are resolved
+// inside the directory only.
+func (d *Dir) OpenRegular(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	return d.root.OpenFile(filepath.FromSlash(name), os.O_RDONLY|nonblock, 0)
+}
+
+// InGitDir reports whether name is, or lies under, the project's own .git
+// (a directory, or the file a linked work tree has), by identity rather than
+// by name, so a spelling the operating system resolves to it (a short name,
+// a trailing dot, a link) is caught. The .git sought is the first one at the
+// directory or at an ancestor of it.
+func (d *Dir) InGitDir(name string) (bool, error) {
+	if !fs.ValidPath(name) {
+		return false, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrInvalid}
+	}
+	var gits []fs.FileInfo
+	for dir := d.root.Name(); ; {
+		if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			gits = append(gits, info)
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	if len(gits) == 0 {
+		return false, nil
+	}
+	parts := strings.Split(name, "/")
+	for i := range parts {
+		info, err := d.root.Stat(filepath.FromSlash(strings.Join(parts[:i+1], "/")))
+		if err != nil {
+			return false, err
+		}
+		if os.SameFile(info, gits[0]) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// maxLinks is the most symbolic links ResolvePath follows.
+const maxLinks = 40
+
+// ResolvePath is name's location after every symbolic link in it is
+// followed, as a slash path relative to the directory. A link that leads
+// outside the directory is an error, as for Open.
+func (d *Dir) ResolvePath(name string) (string, error) {
+	if !fs.ValidPath(name) {
+		return "", &fs.PathError{Op: "resolve", Path: name, Err: fs.ErrInvalid}
+	}
+	links := 0
+	for {
+		parts := strings.Split(name, "/")
+		changed := false
+		for i := range parts {
+			cur := strings.Join(parts[:i+1], "/")
+			info, err := d.root.Lstat(filepath.FromSlash(cur))
+			if err != nil {
+				return "", err
+			}
+			if info.Mode()&fs.ModeSymlink == 0 {
+				continue
+			}
+			if links++; links > maxLinks {
+				return "", &fs.PathError{Op: "resolve", Path: name, Err: errors.New("too many links")}
+			}
+			target, err := d.root.Readlink(filepath.FromSlash(cur))
+			if err != nil {
+				return "", err
+			}
+			target = filepath.ToSlash(target)
+			if strings.HasPrefix(target, "/") {
+				return "", &fs.PathError{Op: "resolve", Path: name, Err: fs.ErrInvalid}
+			}
+			next := path.Join(path.Dir(cur), target)
+			if next == ".." || strings.HasPrefix(next, "../") {
+				return "", &fs.PathError{Op: "resolve", Path: name, Err: fs.ErrInvalid}
+			}
+			name = path.Join(append([]string{next}, parts[i+1:]...)...)
+			changed = true
+			break
+		}
+		if !changed {
+			return name, nil
+		}
+	}
+}
+
 // WriteFile writes data to name with mode 0644, creating parent directories.
 // The write is atomic: data goes to a temporary file in the same directory,
 // which is then renamed over name. A symbolic link at name is replaced, not
@@ -99,6 +200,31 @@ func (d *Dir) Remove(name string) error {
 	return d.root.Remove(name)
 }
 
+// RemoveEmptyDir removes the directory at name when it has no entries. A
+// missing name, a directory with entries, or anything that is not a
+// directory (a symbolic link included, which is never followed) is left,
+// and is not an error.
+func (d *Dir) RemoveEmptyDir(name string) error {
+	if err := check("remove", name); err != nil {
+		return err
+	}
+	fi, err := d.root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		return nil
+	}
+	entries, err := fs.ReadDir(d.fsys, name)
+	if err != nil || len(entries) > 0 {
+		return err
+	}
+	return d.root.Remove(name)
+}
+
 // check refuses a name that is not a valid slash path (absolute, or with a
 // ".." segment), is ".", contains a backslash, or on Windows contains a
 // colon (a drive letter or an alternate data stream).
@@ -122,7 +248,7 @@ func FindRoot(start string) (string, error) {
 	if !fi.IsDir() {
 		return "", fmt.Errorf("%s is not a directory", start)
 	}
-	dir, err := filepath.Abs(start)
+	dir, err := abs(start)
 	if err != nil {
 		return "", err
 	}
@@ -140,4 +266,74 @@ func FindRoot(start string) (string, error) {
 		}
 		dir = parent
 	}
+}
+
+// abs is filepath.Abs. It fails only when the working directory cannot be
+// read, which tests cannot arrange, so they replace it.
+var abs = filepath.Abs
+
+// ProjectFile finds the Gantry project holding file, a path an agent's hook
+// reported: absolute, or relative to cwd. The project is the one holding
+// file's directory, else the one holding cwd. It returns the project root and
+// file's slash path relative to it; ok is false when there is no such project
+// or file is not inside it. Symbolic links are resolved when the plain paths
+// do not match.
+func ProjectFile(cwd, file string) (root, rel string, ok bool) {
+	file = filepath.FromSlash(file)
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(cwd, file)
+	}
+	file, err := abs(file)
+	if err != nil {
+		return "", "", false
+	}
+	if root, err = FindRoot(filepath.Dir(file)); err != nil {
+		if root, err = FindRoot(cwd); err != nil {
+			return "", "", false
+		}
+	}
+	rel, ok = within(root, file)
+	return root, rel, ok
+}
+
+// foldCase is whether paths that differ only in case name the same file, as
+// they do by default on Windows and macOS.
+var foldCase = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+
+// within returns file's slash path relative to root, and whether it lies
+// inside root. Where foldCase is set, root and file may differ in case.
+// Symbolic links in either are resolved when the plain paths do not match.
+func within(root, file string) (string, bool) {
+	if rel, ok := inside(root, file); ok {
+		return rel, true
+	}
+	r, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false
+	}
+	f, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return "", false
+	}
+	return inside(r, f)
+}
+
+// inside is within without resolving symbolic links.
+func inside(root, file string) (string, bool) {
+	rel, err := filepath.Rel(root, file)
+	rel = filepath.ToSlash(rel)
+	if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, "../") {
+		return rel, true
+	}
+	if !foldCase {
+		return "", false
+	}
+	root, file = filepath.Clean(root), filepath.Clean(file)
+	if !strings.HasSuffix(root, string(filepath.Separator)) {
+		root += string(filepath.Separator)
+	}
+	if len(file) <= len(root) || !strings.EqualFold(file[:len(root)], root) {
+		return "", false
+	}
+	return filepath.ToSlash(file[len(root):]), true
 }

@@ -4,10 +4,13 @@
 package osfs
 
 import (
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -75,6 +78,18 @@ func TestDirReads(t *testing.T) {
 	got, err := fs.ReadFile(open(t, root), "gantry.yaml")
 	require.NoError(t, err)
 	assert.Equal(t, "version: 1\n", string(got))
+}
+
+func TestDirStat(t *testing.T) {
+	root, _ := sandbox(t)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("abc"), 0o600))
+	d := open(t, root)
+	info, err := d.Stat("a.txt")
+	require.NoError(t, err)
+	assert.True(t, info.Mode().IsRegular())
+	assert.EqualValues(t, 3, info.Size())
+	_, err = d.Stat("../a.txt")
+	assert.Error(t, err)
 }
 
 func TestOpenRefusesSymlinkOutside(t *testing.T) {
@@ -256,6 +271,31 @@ func TestRemove(t *testing.T) {
 	assert.Equal(t, []string{".", "docs"}, entries(t, root))
 }
 
+func TestRemoveEmptyDir(t *testing.T) {
+	root, outside := sandbox(t)
+	d := open(t, root)
+	require.NoError(t, d.WriteFile("full/a.md", []byte("x")))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "empty"), 0o750))
+
+	require.NoError(t, d.RemoveEmptyDir("empty"))
+	for _, name := range []string{"full", "full/a.md", "missing", "missing/x", "full/a.md/x"} {
+		require.NoError(t, d.RemoveEmptyDir(name), "%s is left, and is not an error", name)
+	}
+	assert.Equal(t, []string{".", "full", "full/a.md"}, entries(t, root))
+	for _, name := range append(escapes, ".", `a\b`) {
+		require.ErrorIs(t, d.RemoveEmptyDir(name), fs.ErrInvalid, name)
+	}
+
+	// A link to an empty directory is not a directory: both stay. A link
+	// out of the root is refused.
+	require.NoError(t, os.Mkdir(filepath.Join(root, "target"), 0o750))
+	symlink(t, "target", filepath.Join(root, "ln"))
+	symlink(t, outside, filepath.Join(root, "out"))
+	require.NoError(t, d.RemoveEmptyDir("ln"))
+	assert.Equal(t, []string{".", "full", "full/a.md", "ln", "out", "target"}, entries(t, root))
+	require.Error(t, d.RemoveEmptyDir("out/x"))
+}
+
 func TestFindRoot(t *testing.T) {
 	base := t.TempDir()
 	proj := filepath.Join(base, "proj")
@@ -298,4 +338,192 @@ func TestFindRootStatError(t *testing.T) {
 	_, err = FindRoot(filepath.Join(base, "missing"))
 	require.ErrorIs(t, err, fs.ErrNotExist, "a missing start is an error, not ErrNoProject")
 	require.NotErrorIs(t, err, project.ErrNoProject)
+}
+
+func TestProjectFile(t *testing.T) {
+	base := t.TempDir()
+	proj := filepath.Join(base, "proj")
+	require.NoError(t, os.MkdirAll(filepath.Join(proj, "docs", "design"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(proj, "gantry.yaml"), []byte("version: 1\n"), 0o600))
+	other := filepath.Join(base, "other")
+	require.NoError(t, os.MkdirAll(other, 0o750))
+	wantRoot, err := FindRoot(proj)
+	require.NoError(t, err)
+
+	root, rel, ok := ProjectFile(other, filepath.Join(proj, "docs", "design", "a.md"))
+	assert.True(t, ok)
+	assert.Equal(t, wantRoot, root)
+	assert.Equal(t, "docs/design/a.md", rel)
+
+	root, rel, ok = ProjectFile(proj, "docs/design/a.md")
+	assert.True(t, ok)
+	assert.Equal(t, wantRoot, root)
+	assert.Equal(t, "docs/design/a.md", rel)
+
+	// A file whose directory is gone falls back to cwd's project.
+	_, rel, ok = ProjectFile(proj, "gone/x.md")
+	assert.True(t, ok)
+	assert.Equal(t, "gone/x.md", rel)
+
+	_, _, ok = ProjectFile(other, filepath.Join(other, "x.md"))
+	assert.False(t, ok, "no project")
+
+	_, _, ok = ProjectFile(proj, ".")
+	assert.False(t, ok, "the root itself is not a file in it")
+
+	_, _, ok = ProjectFile(proj, filepath.Join(base, "missing", "x.md"))
+	assert.False(t, ok, "cwd's project does not hold a file elsewhere")
+}
+
+func TestProjectFileThroughSymlink(t *testing.T) {
+	base := t.TempDir()
+	proj := filepath.Join(base, "proj")
+	require.NoError(t, os.MkdirAll(proj, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(proj, "gantry.yaml"), []byte("version: 1\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(proj, "a.md"), []byte("a\n"), 0o600))
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(proj, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	_, rel, ok := ProjectFile(base, filepath.Join(link, "a.md"))
+	assert.True(t, ok)
+	assert.Equal(t, "a.md", rel)
+
+	r, err := FindRoot(proj)
+	require.NoError(t, err)
+	rel, ok = within(r, filepath.Join(link, "a.md"))
+	assert.True(t, ok)
+	assert.Equal(t, "a.md", rel)
+	_, ok = within(r, filepath.Join(link, "nope.md"))
+	assert.False(t, ok, "a missing file cannot be resolved")
+	_, ok = within(filepath.Join(base, "nope"), filepath.Join(link, "a.md"))
+	assert.False(t, ok, "a missing root cannot be resolved")
+}
+
+// TestWithinFoldsCaseOnCaseInsensitiveSystems: where case folds, a root and a
+// file that differ only in case are the same directory.
+func TestWithinFoldsCaseOnCaseInsensitiveSystems(t *testing.T) {
+	assert.Equal(t, runtime.GOOS == "windows" || runtime.GOOS == "darwin", foldCase)
+	t.Cleanup(func(old bool) func() { return func() { foldCase = old } }(foldCase))
+
+	root := filepath.Join(t.TempDir(), "Proj")
+	file := filepath.Join(strings.ToLower(root), "Flows", "a.md")
+	for _, fold := range []bool{true, false} {
+		foldCase = fold
+		rel, ok := within(root, file)
+		// filepath.Rel itself ignores case on Windows.
+		want := fold || runtime.GOOS == "windows"
+		assert.Equal(t, want, ok, "fold %v", fold)
+		if want {
+			assert.Equal(t, "Flows/a.md", rel)
+		}
+	}
+
+	foldCase = true
+	for name, tc := range map[string]struct{ root, file string }{
+		"the root itself":         {root, strings.ToUpper(root)},
+		"a sibling with a prefix": {root, strings.ToLower(root) + "x" + string(filepath.Separator) + "a.md"},
+		"outside":                 {root, filepath.Join(filepath.Dir(root), "a.md")},
+	} {
+		_, ok := within(tc.root, tc.file)
+		assert.False(t, ok, name)
+	}
+	top := filepath.VolumeName(file) + string(filepath.Separator)
+	rel, ok := within(top, strings.ToUpper(file))
+	assert.True(t, ok)
+	assert.Equal(t, filepath.ToSlash(strings.ToUpper(file)[len(top):]), rel)
+}
+
+// TestAbsFailure: filepath.Abs fails only when the working directory cannot
+// be read, which a test cannot arrange; abs stands in for it.
+func TestAbsFailure(t *testing.T) {
+	t.Cleanup(func(old func(string) (string, error)) func() { return func() { abs = old } }(abs))
+	errGone := errors.New("working directory is gone")
+	abs = func(string) (string, error) { return "", errGone }
+	dir := t.TempDir()
+	_, err := FindRoot(dir)
+	assert.ErrorIs(t, err, errGone)
+	_, _, ok := ProjectFile(dir, "a.md")
+	assert.False(t, ok)
+}
+
+func TestResolvePathAndOpenRegular(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	root, _ := sandbox(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "a", "b"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a", "b", "f"), []byte("hi"), 0o600))
+	require.NoError(t, os.Symlink("b", filepath.Join(root, "a", "dir")))
+	require.NoError(t, os.Symlink("dir/f", filepath.Join(root, "a", "link")))
+	require.NoError(t, os.Symlink("loop", filepath.Join(root, "loop")))
+	require.NoError(t, os.Symlink("/etc/hosts", filepath.Join(root, "abs")))
+	require.NoError(t, os.Symlink("../../x", filepath.Join(root, "a", "out")))
+	d := open(t, root)
+
+	got, err := d.ResolvePath("a/link")
+	require.NoError(t, err)
+	assert.Equal(t, "a/b/f", got)
+	got, err = d.ResolvePath("a/b/f")
+	require.NoError(t, err)
+	assert.Equal(t, "a/b/f", got)
+	for _, p := range []string{"loop", "abs", "a/out", "missing"} {
+		_, err = d.ResolvePath(p)
+		assert.Error(t, err, p)
+	}
+
+	f, err := d.OpenRegular("a/link")
+	require.NoError(t, err)
+	data, err := io.ReadAll(f)
+	require.NoError(t, err)
+	assert.Equal(t, "hi", string(data))
+	require.NoError(t, f.Close())
+}
+
+func TestInGitDirByIdentity(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	base := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(base, ".git", "hooks"), 0o750))
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "proj", "shots"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "proj", "a.png"), nil, 0o600))
+	require.NoError(t, os.Symlink("../../.git", filepath.Join(base, "proj", "shots", "alias")))
+	require.NoError(t, os.Symlink("../../.git/hooks", filepath.Join(base, "proj", "shots", "h")))
+	d, err := Open(filepath.Join(base, "proj"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = d.Close() })
+
+	// The .git is an ancestor's: an alias of it, and of what is under it, is caught.
+	// (os.Root refuses links that leave the project, so these error.)
+	_, err = d.InGitDir("shots/alias")
+	assert.Error(t, err)
+	got, err := d.InGitDir("a.png")
+	require.NoError(t, err)
+	assert.False(t, got)
+	_, err = d.InGitDir("../x")
+	assert.Error(t, err)
+
+	// A .git in the project itself, as a directory and as a work tree's file.
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "proj", ".git"), 0o750))
+	require.NoError(t, os.Symlink("../.git", filepath.Join(base, "proj", "shots", "g")))
+	got, err = d.InGitDir("shots/g")
+	require.NoError(t, err)
+	assert.True(t, got)
+	got, err = d.InGitDir(".git")
+	require.NoError(t, err)
+	assert.True(t, got)
+
+	require.NoError(t, os.RemoveAll(filepath.Join(base, "proj", ".git")))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "proj", ".git"), []byte("gitdir: x\n"), 0o600))
+	got, err = d.InGitDir(".git")
+	require.NoError(t, err)
+	assert.True(t, got, "a work tree's .git file")
+
+	// No .git anywhere above: nothing is one.
+	require.NoError(t, os.Remove(filepath.Join(base, "proj", ".git")))
+	require.NoError(t, os.RemoveAll(filepath.Join(base, ".git")))
+	got, err = d.InGitDir("a.png")
+	require.NoError(t, err)
+	assert.False(t, got)
 }

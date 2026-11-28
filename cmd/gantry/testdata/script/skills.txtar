@@ -1,0 +1,51 @@
+# skills list names what this release carries; hooks prints configuration
+# and edits nothing; install writes each agent's shape, is idempotent, and
+# never overwrites an edited file.
+exec gantry skills list
+stdout '^gantry +Use in a project that has a gantry.yaml, before any UI change'
+stdout '^gantry-file +Use when a screenshot or report disagrees with a ruling'
+stdout '^gantry-adopt +Use when bringing an existing ledger into Gantry'
+
+exec gantry skills hooks pre-commit
+stdout 'gantry fmt --check && gantry lint'
+exec gantry skills hooks claude-code
+stdout '"command": "gantry hook claude-code"'
+stderr '\.claude/settings\.json'
+! exec gantry skills hooks emacs
+stderr 'unknown hook target emacs'
+
+# install without a project, or without a detected agent, says so.
+! exec gantry skills install --agent codex
+stderr 'no gantry.yaml found'
+exec gantry init
+! exec gantry skills install
+stderr 'no agents detected: pass --agent'
+
+exec gantry skills install --dry-run --agent claude-code --agent codex
+stdout 'would write \.claude/skills/gantry/SKILL\.md'
+stdout '\(dry run\)'
+! exists .claude
+! exists .gantry/skills.lock.json
+
+exec gantry skills install --agent claude-code --agent codex
+stdout '^wrote \.claude/skills/gantry/SKILL\.md$'
+stdout '^wrote AGENTS\.md$'
+stdout '^7 written, 0 unchanged, 0 staged$'
+exists .claude/skills/gantry-close/SKILL.md
+exists .claude/skills/gantry-adopt/SKILL.md
+exists .gantry/skills.lock.json
+grep '<!-- gantry:skills:start -->' AGENTS.md
+
+exec gantry skills install --agent claude-code --agent codex
+stdout '^0 written, 7 unchanged, 0 staged$'
+
+# A file edited by hand is kept; the new version is staged.
+cp mine.md .claude/skills/gantry/SKILL.md
+exec gantry skills install --agent claude-code
+stdout '^staged \.claude/skills/gantry/SKILL\.md as \.gantry/pending/\.claude/skills/gantry/SKILL\.md$'
+stderr 'warning: 1 file was edited'
+cmp .claude/skills/gantry/SKILL.md mine.md
+exists .gantry/pending/.claude/skills/gantry/SKILL.md
+
+-- mine.md --
+my own notes

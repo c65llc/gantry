@@ -49,6 +49,21 @@ type Record struct {
 	Source, Body   []byte
 }
 
+// Shown is a record as `gantry show --json` prints it: its kind, ID, file,
+// front matter and body.
+type Shown struct {
+	Kind  string         `json:"kind"`
+	ID    string         `json:"id"`
+	File  string         `json:"file"`
+	Front map[string]any `json:"front"`
+	Body  string         `json:"body"`
+}
+
+// Shown is r as `gantry show --json` prints it.
+func (r Record) Shown() Shown {
+	return Shown{Kind: r.Kind, ID: r.ID, File: r.File, Front: r.Front, Body: string(r.Body)}
+}
+
 // All is every record of the project, by kind and then ID.
 func All(p *project.Project) []Record {
 	var out []Record
@@ -147,7 +162,7 @@ func Run(p *project.Project, expr string) ([]any, error) {
 			field = list
 		}
 		if !slices.Contains(valid, field) {
-			return nil, fmt.Errorf("unknown field %s for %s; its fields are %s", field, words[0], strings.Join(valid, ", "))
+			return nil, &FieldError{Field: field, Kind: words[0], Valid: valid, Schema: schemaFields(kind)}
 		}
 		terms = append(terms, term{field, value})
 	}
@@ -166,9 +181,33 @@ var aliases = map[string]map[string]string{
 	Defect: {"platform": "platforms", "app": "apps", "ruling": "rulings", "frame": "frames"},
 }
 
+// FieldError is a query term naming a field its kind does not have. Field
+// is the field as the term names it (after aliasing) and Kind the plural
+// the query names. Valid is every field the kind has, sorted; Schema is
+// those of them the record schema defines, without the profile fields
+// gantry.yaml's rulings.required adds, which are free text.
+type FieldError struct {
+	Field, Kind   string
+	Valid, Schema []string
+}
+
+func (e *FieldError) Error() string {
+	return fmt.Sprintf("unknown field %s for %s; its fields are %s", e.Field, e.Kind, strings.Join(e.Valid, ", "))
+}
+
 // fields is every field a record of kind can have, sorted: its schema's
 // properties, and for a ruling the profile fields rulings.required adds.
 func fields(p *project.Project, kind string) []string {
+	out := schemaFields(kind)
+	if kind == Ruling {
+		out = append(out, slices.DeleteFunc(slices.Clone(p.Config.RequiredRulingFields), func(f string) bool { return f == "assertion" })...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// schemaFields is the properties of kind's record schema, sorted.
+func schemaFields(kind string) []string {
 	var props map[string]*jsonschema.Schema
 	switch kind {
 	case Ruling:
@@ -180,12 +219,7 @@ func fields(p *project.Project, kind string) []string {
 	default: // Frame
 		props = schema.Manifest().Properties["frames"].Items2020.Properties
 	}
-	out := slices.Collect(maps.Keys(props))
-	if kind == Ruling {
-		out = append(out, slices.DeleteFunc(slices.Clone(p.Config.RequiredRulingFields), func(f string) bool { return f == "assertion" })...)
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return slices.Sorted(maps.Keys(props))
 }
 
 // matches reports whether the front-matter value v is value, or holds it.
