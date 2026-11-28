@@ -107,9 +107,20 @@ module Worker behind a typed, promise-based client:
 import { createCore } from "@c65llc/gantry-core";
 
 const core = createCore({ wasmUrl: new URL("/gantry.wasm", location.href) });
+
+// listing: every path in the folder, contents "" except gantry.yaml.
+const listing = Object.fromEntries(paths.map((p) => [p, ""]));
+listing["gantry.yaml"] = await readText("gantry.yaml");
 const { read } = await core.scope(listing); // which files the project uses
+
+// files: just those, read in full.
+const files = Object.fromEntries(await Promise.all(read.map(async (p) => [p, await readText(p)])));
 const result = await core.lint(files, { strict: true }); // as gantry lint --json
 ```
+
+`paths` and `readText` are the host's: how it lists and reads the folder.
+[Reading a project](docs/reference/core.md#reading-a-project-list-scope-read-call)
+walks through the list → scope → read steps.
 
 For the same files it gives the same findings as the CLI. See
 [`docs/reference/core.md`](docs/reference/core.md) for every function, its
