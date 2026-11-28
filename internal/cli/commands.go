@@ -164,6 +164,29 @@ var Commands = []Command{
 		Summary: "Check the environment: git, the work tree, gantry.yaml, .gitattributes and git-lfs.",
 	},
 	{
+		Name:    "skills",
+		Summary: "Install Gantry's agent skills and print hook configuration.",
+		Subcommands: []Command{
+			{
+				Name:    "install",
+				Summary: "Install the skills for each agent the project uses, or each --agent.",
+				Flags: []Flag{
+					{
+						Name: "agent", Arg: "A", Repeat: true,
+						Summary: "install for agent A: claude-code, cursor, copilot, codex, gemini or aider",
+					},
+					{Name: "dry-run", Summary: "list what install would write or stage, and change nothing"},
+				},
+			},
+			{Name: "list", Summary: "List the skills this release carries."},
+			{
+				Name:    "hooks",
+				Args:    "<agent|pre-commit>",
+				Summary: "Print configuration that runs fmt and lint after edits; edits nothing.",
+			},
+		},
+	},
+	{
 		Name:    "schema",
 		Args:    "<" + strings.Join(schema.Kinds, "|") + ">",
 		Summary: "Print the JSON Schema of a file kind.",
@@ -193,6 +216,9 @@ var handlers = map[string]func(*invocation) int{
 	"evidence ls":     runEvidenceLs,
 	"evidence verify": runEvidenceVerify,
 	"evidence pull":   runEvidencePull,
+	"skills install":  runSkillsInstall,
+	"skills list":     runSkillsList,
+	"skills hooks":    runSkillsHooks,
 }
 
 // runDoctor prints one line per environment check, "ok   <name>  <detail>" or

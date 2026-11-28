@@ -114,3 +114,16 @@ func TestMemFSRemove(t *testing.T) {
 	}
 	assert.Contains(t, m, "docs/design/evidence/manifest.yaml")
 }
+
+// TestMemFSRemoveEmptyDir: an empty directory cannot exist in a MemFS, so
+// there is never one to remove; a directory with files and a file are left.
+func TestMemFSRemoveEmptyDir(t *testing.T) {
+	m := MemFS{"docs/design/a.md": []byte("a")}
+	for _, name := range []string{"docs/design", "docs/design/a.md", "missing"} {
+		require.NoError(t, m.RemoveEmptyDir(name), name)
+	}
+	assert.Equal(t, MemFS{"docs/design/a.md": []byte("a")}, m)
+	for _, name := range []string{"../x", "/abs", `a\b`, "."} {
+		require.Error(t, m.RemoveEmptyDir(name), name)
+	}
+}

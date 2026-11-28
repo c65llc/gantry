@@ -1,0 +1,35 @@
+-- .gantry/skills.lock.json --
+{
+  "version": 1,
+  "files": {
+    "GEMINI.md": "754d87b9331c5594ef291df231cbbbfc9d4a68389f0ace44cb7d8cef144b95cb"
+  }
+}
+-- GEMINI.md --
+<!-- gantry:skills:start -->
+## Gantry skills
+
+Installed by Gantry. To change these skills, change them in Gantry;
+an edit made here is kept, and the next install stages its new version
+under `.gantry/pending/` for you to merge.
+
+### alpha
+
+Use when testing alpha.
+
+#### Alpha
+
+##### When to use
+
+Always.
+
+### beta
+
+Use when testing beta.
+
+#### Beta
+
+##### Rules
+
+- Never.
+<!-- gantry:skills:end -->
