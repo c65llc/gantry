@@ -43,6 +43,12 @@ export interface Tree {
   read(path: string): Promise<string>;
   /** The first n bytes of a file list found, as text. */
   readHead(path: string, n: number): Promise<string>;
+  /**
+   * The first n bytes of a file as a host reads it in full, for a host that
+   * lays unsaved text over the disk: that text first, the disk only when
+   * there is none. Without it, selectFiles caps Airframe's files with readHead.
+   */
+  readCapped?(path: string, n: number): Promise<string>;
 }
 
 /**
@@ -114,5 +120,5 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
  * unreadable (larger than 8 MiB) without the host loading it whole.
  */
 async function readCapped(tree: Tree, path: string): Promise<string> {
-  return tree.readHead(path, AIRFRAME_MAX_BYTES + 1);
+  return (tree.readCapped ?? tree.readHead).call(tree, path, AIRFRAME_MAX_BYTES + 1);
 }

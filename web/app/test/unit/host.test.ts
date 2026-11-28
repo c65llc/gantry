@@ -117,6 +117,13 @@ describe("selectFiles", () => {
     expect(t.heads).toContain("kb/components/c.yaml:8388609");
   });
 
+  it("prefers a tree's readCapped (unsaved text over disk) for an Airframe file", async () => {
+    const t = { ...tree({ ...kb, "kb/a.tokens.json": "on disk" }), readCapped: (path: string, n: number) => Promise.resolve(`unsaved ${path} ${n}`) };
+    const { files } = await selectFiles(t, kbScope([]));
+    expect(files["kb/a.tokens.json"]).toBe("unsaved kb/a.tokens.json 8388609");
+    expect(t.heads).not.toContain("kb/a.tokens.json:8388609");
+  });
+
   it("reads airframe.yaml in the first listing, when the folder holds one", async () => {
     const calls: Record<string, string>[] = [];
     await selectFiles(tree({ ...kb, "airframe.yaml": "content: ds\n" }), kbScope(calls));
