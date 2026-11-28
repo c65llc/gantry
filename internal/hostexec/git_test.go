@@ -233,3 +233,14 @@ func TestHeadErrors(t *testing.T) {
 	})
 	assert.ErrorIs(t, err, boom)
 }
+
+func TestHeadBeforeTheFirstCommit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	_, _, err := Head(dir)
+	require.ErrorIs(t, err, ErrNoCommits)
+	assert.NotErrorIs(t, err, ErrNotWorkTree)
+}

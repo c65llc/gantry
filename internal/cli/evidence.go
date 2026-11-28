@@ -138,6 +138,7 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 	for _, f := range p.Manifest.Frames {
 		taken[f.ID] = true
 	}
+	fromThisCall := map[string]bool{}
 	var added []records.Frame
 	blobs := map[string][]byte{}
 	for _, in := range inputs {
@@ -146,11 +147,14 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 		case !kebabLabel.MatchString(f.ID):
 			bad = append(bad, fmt.Sprintf("label %q is not kebab-case (lower-case words joined by -)", f.ID))
 			continue
+		case fromThisCall[f.ID]:
+			bad = append(bad, fmt.Sprintf("label %s is used by more than one file", f.ID))
+			continue
 		case taken[f.ID]:
 			bad = append(bad, fmt.Sprintf("label %s is already a frame", f.ID))
 			continue
 		}
-		taken[f.ID] = true
+		fromThisCall[f.ID] = true
 		added = append(added, f)
 		blobs[evidence.BlobPath(content, f)] = in.data
 	}
@@ -166,6 +170,9 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 	case errors.Is(err, hostexec.ErrNotWorkTree):
 		_, _ = fmt.Fprintln(stderr, "gantry: not a git work tree; frames carry no commit")
 		sha, dirty = "", false
+	case errors.Is(err, hostexec.ErrNoCommits):
+		_, _ = fmt.Fprintln(stderr, "gantry: no commits yet; frames carry no commit")
+		sha, dirty = "", false
 	case err != nil:
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
@@ -173,7 +180,7 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 	for i := range added {
 		added[i].Commit, added[i].Dirty = sha, dirty
 	}
-	data, err := manifestBytes(manifestFile, append(slices.Clone(p.Manifest.Frames), added...), p.Config)
+	data, err := appendFrames(manifestFile, p.Sources[manifestFile], added, p.Config)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
@@ -298,20 +305,41 @@ type manifestFrame struct {
 	Note       string `yaml:"note,omitempty"`
 }
 
-// manifestBytes is the manifest holding frames, in the form gantry fmt
-// leaves it.
-func manifestBytes(file string, frames []records.Frame, cfg *config.Config) ([]byte, error) {
-	out := make([]manifestFrame, len(frames))
-	for i, f := range frames {
-		out[i] = manifestFrame{
+// appendFrames is the manifest src with frames added to its frames
+// sequence, in the form gantry fmt leaves it. Everything already in src,
+// comments included, is kept as written; an empty or absent src starts a
+// new manifest.
+func appendFrames(file string, src []byte, frames []records.Frame, cfg *config.Config) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(src, &doc); err != nil {
+		return nil, err
+	}
+	if doc.Kind == 0 {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
+	}
+	root := doc.Content[0]
+	var seq *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "frames" {
+			seq = root.Content[i+1]
+		}
+	}
+	if seq == nil {
+		seq = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "frames"}, seq)
+	}
+	for _, f := range frames {
+		var n yaml.Node
+		if err := n.Encode(manifestFrame{
 			ID: f.ID, SHA256: f.SHA256, Bytes: f.Bytes, MIME: f.MIME, Width: f.Width, Height: f.Height,
 			Platform: f.Platform, Device: f.Device, Appearance: f.Appearance, App: f.App, Pass: f.Pass,
 			Commit: f.Commit, Dirty: f.Dirty, Note: f.Note,
+		}); err != nil {
+			return nil, err
 		}
+		seq.Content = append(seq.Content, &n)
 	}
-	raw, err := yaml.Marshal(struct {
-		Frames []manifestFrame `yaml:"frames"`
-	}{out})
+	raw, err := yaml.Marshal(&doc)
 	if err != nil {
 		return nil, err
 	}

@@ -91,15 +91,22 @@ func MergeBase(dir, a, b string) (string, error) {
 // ErrNotWorkTree is returned by Head when dir is not inside a git work tree.
 var ErrNotWorkTree = errors.New("not a git work tree")
 
+// ErrNoCommits is returned by Head in a work tree whose HEAD names no commit
+// yet.
+var ErrNoCommits = errors.New("no commits yet")
+
 // Head returns the commit SHA HEAD names in the git work tree containing
 // dir, and whether tracked files differ from it (untracked files do not
-// count). Outside a work tree it returns ErrNotWorkTree.
+// count). Outside a work tree it returns ErrNotWorkTree, and before the first
+// commit ErrNoCommits.
 func Head(dir string) (sha string, dirty bool, err error) { return head(dir, runGit) }
 
 func head(dir string, run gitRunner) (sha string, dirty bool, err error) {
 	out, err := run(dir, "rev-parse", "HEAD")
 	var ge *gitError
 	switch {
+	case errors.As(err, &ge) && strings.Contains(ge.stderr, "unknown revision"):
+		return "", false, ErrNoCommits
 	case errors.As(err, &ge) && (strings.Contains(ge.stderr, "not a git repository") || strings.Contains(ge.stderr, "work tree")):
 		return "", false, ErrNotWorkTree
 	case err != nil:

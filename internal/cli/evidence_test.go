@@ -137,7 +137,7 @@ func TestAddDuplicateLabel(t *testing.T) {
 	// Two new files that name the same label clash with each other.
 	code, _, errs = add(fsys, atHead(sha1, false), []addInput{{"x/s.png", other}, {"y/s.png", other}}, nil, addOpts{platform: "web", appearance: "light"})
 	assert.Equal(t, ExitFindings, code)
-	assert.Contains(t, errs, "label web-light-s is already a frame")
+	assert.Contains(t, errs, "label web-light-s is used by more than one file")
 	assert.Equal(t, before, string(fsys[manifestPath]))
 }
 
@@ -230,6 +230,39 @@ func TestAddWithoutAWorkTree(t *testing.T) {
 	assert.Equal(t, "gantry: not a git work tree; frames carry no commit\n", errs)
 	assert.Contains(t, string(fsys[manifestPath]), "commit: \"\"\n")
 	assert.Contains(t, string(fsys[manifestPath]), "dirty: false\n")
+}
+
+func TestAddKeepsManifestComments(t *testing.T) {
+	fsys := evidenceFS(t)
+	sha := strings.Repeat("a", 64)
+	fsys[manifestPath] = []byte("# head comment\nframes:\n  # about old\n  - id: old\n    sha256: " + sha + "\n    bytes: 3\n    mime: image/png # trailing\n")
+	code, _, errs := add(fsys, atHead(sha1, false), []addInput{{"a.png", tinyPNG(t)}}, nil, addOpts{platform: "web", appearance: "light", label: "zeta"})
+	require.Equal(t, ExitOK, code, errs)
+	got := string(fsys[manifestPath])
+	want := "# head comment\nframes:\n  # about old\n  - id: old\n    sha256: " + sha + "\n    bytes: 3\n    mime: image/png # trailing\n"
+	assert.True(t, strings.HasPrefix(got, "# head comment\nframes:\n  # about old\n"), got)
+	assert.Contains(t, got, strings.TrimPrefix(want, "# head comment\nframes:\n"), "the old frame is as written")
+	assert.Contains(t, got, "id: zeta\n")
+
+	// An empty frames list takes a frame.
+	for _, src := range []string{"frames: []\n", "# head\nframes: []\n"} {
+		fsys := evidenceFS(t)
+		fsys[manifestPath] = []byte(src)
+		code, _, errs := add(fsys, atHead(sha1, false), []addInput{{"a.png", tinyPNG(t)}}, nil, addOpts{platform: "web", appearance: "light"})
+		require.Equal(t, ExitOK, code, errs)
+		m, ds := records.ParseManifest(manifestPath, fsys[manifestPath])
+		require.Empty(t, ds, src)
+		assert.Len(t, m.Frames, 1, src)
+	}
+}
+
+func TestAddInAnUnbornRepo(t *testing.T) {
+	fsys := evidenceFS(t)
+	noCommits := func() (string, bool, error) { return "", false, hostexec.ErrNoCommits }
+	code, _, errs := add(fsys, noCommits, []addInput{{"a.png", tinyPNG(t)}}, nil, addOpts{platform: "web", appearance: "light"})
+	require.Equal(t, ExitOK, code)
+	assert.Equal(t, "gantry: no commits yet; frames carry no commit\n", errs)
+	assert.Contains(t, string(fsys[manifestPath]), "commit: \"\"\n")
 }
 
 func TestAddFailures(t *testing.T) {
