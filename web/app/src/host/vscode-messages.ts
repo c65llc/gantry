@@ -15,9 +15,13 @@
 // read one model and the webview runs no WebAssembly. A core call's files
 // are checked here for their shape alone: the extension ignores them and
 // passes core its own read of the project, so a page can never have core
-// speak of files the extension did not read. The extension also
-// tells the webview when the project changed (reload), and the webview
-// asks it to open another record in a panel of its own (open).
+// speak of files the extension did not read. An edit to save (edit) is
+// core.edit on that read with the panel's edits not yet confirmed laid
+// over, which the extension keeps: a write is taken only when it is all of
+// them, exactly, and they are kept until the webview says it took the
+// write's stamps (confirm). The extension also tells the webview when the
+// project changed (reload), and the webview asks it to open another
+// record in a panel of its own (open).
 
 import { checkPath, HEAD_BYTES } from "./host.ts";
 
@@ -65,7 +69,9 @@ export type Request =
    * is refused if the editor now holds anything else. Nothing is deleted.
    */
   | { type: "write"; id: number; changes: Record<string, string>; base: Record<string, string | null> }
-  | { type: "core"; id: number; fn: CoreFn; args: unknown[] };
+  | { type: "core"; id: number; fn: CoreFn; args: unknown[] }
+  /** core.edit of ops to save, which the extension keeps so its result may be written (Host.edit). */
+  | { type: "edit"; id: number; ops: Record<string, unknown>[] };
 
 export type RequestType = Request["type"];
 
@@ -73,6 +79,8 @@ export type ToExtension =
   | Request
   /** Open another record in a panel of its own. */
   | { type: "open"; ref: { kind: EmbedView; id: string } }
+  /** The app took the stamps of the last write's files: that write is final (Host.confirm). */
+  | { type: "confirm" }
   /**
    * Test-only: the view rendered, with its h1's text, how many evidence
    * images loaded, and whether embed.css applied (the header is drawn).
@@ -227,6 +235,12 @@ export function checkToExtension(msg: unknown): Checked<ToExtension> {
       const args = m["args"];
       return withId(Array.isArray(args) ? checkCoreArgs(fn as CoreFn, args) : "core's args are a list");
     }
+    case "edit": {
+      const ops = m["ops"];
+      return withId(Array.isArray(ops) && ops.every(isObject) ? undefined : "edit takes a list of ops");
+    }
+    case "confirm":
+      return { ok: true, value: { type: "confirm" } };
     case "open":
       return isRef(m["ref"]) ? { ok: true, value: m as unknown as ToExtension } : refuse("open names a ruling or a pass");
     case "rendered":
@@ -292,5 +306,7 @@ export function checkValue(type: RequestType, value: unknown): Checked<unknown> 
       return ok(isFiles(value), "the files written");
     case "core":
       return ok(typeof value === "object" && value !== null, "a result");
+    case "edit":
+      return ok(isObject(value) && isFiles(value["files"]), "an edit's result");
   }
 }

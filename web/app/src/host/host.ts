@@ -98,6 +98,75 @@ export interface Host {
    * app emits files-changed); absent where the app checks them itself.
    */
   refresh?(): Promise<void>;
+  /**
+   * Tells a host that writes only core's results (edit) that the app took
+   * the stamps of everything its last write wrote: that write is final.
+   * Until then the host keeps it, so Save again after a write whose stat
+   * failed may write it again. Absent on a host that writes whatever it
+   * is given.
+   */
+  confirm?(): void;
+}
+
+/**
+ * PendingEdits is what a host that writes only core's results (Host.edit)
+ * has computed for the app and not yet seen confirmed: every edit result
+ * since the last confirmed write or fresh read, laid one over the next in
+ * the order core made them. That is exactly what the app's state holds
+ * unsaved plus its newest change, so:
+ *
+ * - each edit is computed from the host's read with these laid over (over),
+ *   as the app's files hold them, and a later edit never drops an earlier
+ *   one whose write failed;
+ * - a write is taken only when it equals all of them together (matches):
+ *   never one of them alone once a later edit is made, so no result is
+ *   replayed over a later one;
+ * - a write that lands keeps them until confirm, so a Save again after a
+ *   failed stat writes the same text again, and nothing newer.
+ *
+ * clear (a fresh read) and confirm forget them; a result computed across
+ * a clear is dropped (mark, add), as it is of a read that is gone.
+ */
+export class PendingEdits {
+  private merged: Record<string, string | null> = {};
+  private epoch = 0;
+
+  /** over is files with every pending change laid over (null deletes). */
+  over(files: Readonly<Record<string, string>>): Files {
+    const out: Record<string, string | null> = { ...files, ...this.merged };
+    return Object.fromEntries(Object.entries(out).filter((e): e is [string, string] => e[1] !== null));
+  }
+
+  /** mark is the epoch to hand add, taken before the edit is computed. */
+  mark(): number {
+    return this.epoch;
+  }
+
+  /** add lays an edit result over the pending ones, unless a clear came since mark. */
+  add(changes: Readonly<Record<string, string | null>>, mark: number): void {
+    if (mark === this.epoch) this.merged = { ...this.merged, ...changes };
+  }
+
+  /** matches reports whether changes is every pending change, exactly: the same paths, the same text. */
+  matches(changes: Readonly<Record<string, string | null>>): boolean {
+    const paths = Object.keys(changes);
+    return (
+      paths.length > 0 &&
+      paths.length === Object.keys(this.merged).length &&
+      paths.every((p) => Object.hasOwn(this.merged, p) && this.merged[p] === changes[p])
+    );
+  }
+
+  /** empty reports whether nothing is pending. */
+  get empty(): boolean {
+    return Object.keys(this.merged).length === 0;
+  }
+
+  /** clear forgets every pending change (a fresh read, or a confirmed write). */
+  clear(): void {
+    this.merged = {};
+    this.epoch++;
+  }
 }
 
 /** The content directory when the folder has not been scoped yet. */

@@ -183,6 +183,49 @@ describe("panel", () => {
     });
   });
 
+  // As the page's state does when a save fails, then is made again.
+  describe("a save that fails, then is made again", () => {
+    let next = 2_000_000;
+    before(async () => {
+      await vscode.commands.executeCommand("gantry.open", ruling.toString());
+    });
+    const ask = (raw: Record<string, unknown>) => gantry.panels.testRequest("ruling", "mobile-tab-bar", { ...raw, id: next++ });
+    const amend = (summary: string) => amendOp("mobile-tab-bar", { ...emptyDraft(), summary, replaces: "none", by: "panel" }, localDate(new Date()));
+    const edited = async (summary: string) => {
+      const reply = await ask({ type: "edit", ops: [amend(summary)] });
+      assert.equal(reply.ok, true, JSON.stringify(reply));
+      return (reply as { value: { files: Record<string, string> } }).value.files;
+    };
+    const textOf = (path: string): string | null => (existsSync(fileIn(root, path).fsPath) ? readFileSync(fileIn(root, path).fsPath, "utf8") : null);
+
+    it("keeps the first amendment through a failed write, and writes a landed one again until confirmed", async () => {
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+      const disk = readFileSync(ruling.fsPath, "utf8");
+      const first = await edited("First, whose write failed");
+      // The write fails (its base is not what the editor holds): nothing is written.
+      const failed = await ask({ type: "write", changes: first, base: Object.fromEntries(Object.keys(first).map((p) => [p, "stale"])) });
+      assert.equal(failed.ok, false);
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), disk);
+      // The next edit is made with the first laid over, as the page's files hold it.
+      const second = await edited("Second, made before Save again");
+      const both = { ...first, ...second };
+      assert.ok(both[RULING]?.includes("First, whose write failed"), "the second edit dropped the first");
+      const wrote = await ask({ type: "write", changes: both, base: Object.fromEntries(Object.keys(both).map((p) => [p, textOf(p)])) });
+      assert.equal(wrote.ok, true, JSON.stringify(wrote));
+      const text = readFileSync(ruling.fsPath, "utf8");
+      assert.ok(text.includes("First, whose write failed") && text.includes("Second, made before Save again"), "an amendment is missing on disk");
+      // Not confirmed (the stat after it failed): Save again writes the same text again.
+      const now = (wrote as { value: Record<string, string> }).value;
+      const again = await ask({ type: "write", changes: both, base: now });
+      assert.equal(again.ok, true, JSON.stringify(again));
+      // Confirmed: it is never written again.
+      void gantry.panels.testRequest("ruling", "mobile-tab-bar", { type: "confirm" });
+      const replay = await ask({ type: "write", changes: both, base: now });
+      assert.equal(replay.ok, false);
+      assert.match(replay.ok ? "" : replay.error, /not a change core worked out/);
+    });
+  });
+
   it("gantry.open opens any other record's file, and ignores a bad argument or a path outside the project", async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     await vscode.commands.executeCommand("gantry.open", 42);

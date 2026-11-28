@@ -13,8 +13,10 @@
 
 import { randomBytes } from "node:crypto";
 
+import type { EditOp } from "@c65llc/gantry-core";
 import * as vscode from "vscode";
 
+import { PendingEdits } from "../../app/src/host/host.ts";
 import { checkToExtension } from "../../app/src/host/vscode-messages.ts";
 import type { EmbedConfig, EmbedView, FromExtension, ReadAllResult, Reply, Request, ToExtension } from "../../app/src/host/vscode-messages.ts";
 
@@ -33,50 +35,12 @@ export const PANEL_TEST_ENV = "GANTRY_PANEL_TEST";
 const RELOAD_DELAY_MS = 300;
 /** The largest evidence blob a panel is sent. */
 export const MAX_BLOB_BYTES = 64 * 1024 * 1024;
-/** How many of core.edit's results a panel keeps, the newest, for a write to match. */
-export const MAX_EDITS = 8;
 /** How long testApply waits for the page's answer. */
 const TEST_APPLY_TIMEOUT_MS = 30_000;
 
 /** The page asked for a write the extension will not make. */
 export class PanelRefusal extends Error {
   override name = "PanelRefusal";
-}
-
-/**
- * EditLog is the files of the core.edit results the extension gave one
- * panel's page, the newest MAX_EDITS of them. The page is not trusted: it
- * may write only a change core made, exactly, and each once.
- */
-export class EditLog {
-  private results: Record<string, string>[] = [];
-
-  add(files: Record<string, string>): void {
-    this.results.push({ ...files });
-    if (this.results.length > MAX_EDITS) this.results.shift();
-  }
-
-  clear(): void {
-    this.results = [];
-  }
-
-  private find(changes: Readonly<Record<string, string>>): number {
-    const paths = Object.keys(changes);
-    return this.results.findIndex(
-      (r) => Object.keys(r).length === paths.length && paths.every((p) => Object.hasOwn(r, p) && r[p] === changes[p]),
-    );
-  }
-
-  /** has reports whether a result's files equal changes exactly: the same paths, the same text. */
-  has(changes: Readonly<Record<string, string>>): boolean {
-    return this.find(changes) >= 0;
-  }
-
-  /** take forgets that result, once written, so it is written once; a write that failed keeps it for Save again. */
-  take(changes: Readonly<Record<string, string>>): void {
-    const at = this.find(changes);
-    if (at >= 0) this.results.splice(at, 1);
-  }
 }
 
 const decoder = new TextDecoder();
@@ -176,8 +140,12 @@ class Panel {
   private reloadTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly subscriptions: vscode.Disposable[] = [];
   private applied: ((outcome: string) => void)[] = [];
-  /** The core.edit results given to this page, which alone it may write. */
-  private readonly edits = new EditLog();
+  /**
+   * The core.edit results given to this page to save (an edit request),
+   * not yet confirmed: the page is not trusted, and may write only all of
+   * them together, exactly (PendingEdits).
+   */
+  private readonly edits = new PendingEdits();
 
   constructor(owner: Panels, project: Project, view: EmbedView, id: string, panel: vscode.WebviewPanel) {
     this.owner = owner;
@@ -259,6 +227,9 @@ class Panel {
       case "applied":
         if (this.owner.testing) this.applied.shift()?.(msg.outcome);
         return;
+      case "confirm":
+        this.edits.clear();
+        return;
       default:
         await this.answer(msg, reply);
     }
@@ -320,7 +291,9 @@ class Panel {
         const scope = await this.checkWrite(req.changes);
         const before = new Map(Object.entries(req.base).map(([p, t]) => [p, t ?? undefined]));
         await writeFiles(this.project.root, req.changes, before, scope, (path) => `${path} changed in the editor since the panel read it, so nothing was written.`);
-        this.edits.take(req.changes);
+        // The edits stay until the page confirms the write (it took the
+        // files' stamps), so a Save again after a stat that failed may
+        // write the same text again.
         const now: Record<string, string> = {};
         for (const path of Object.keys(req.changes)) now[path] = (await currentText(this.uri(path))) ?? "";
         return now;
@@ -333,8 +306,16 @@ class Panel {
         const args = [...req.args];
         if (req.fn !== "rules") args[0] = (await this.project.host.readAll()).files;
         const fn = this.project.core[req.fn] as (...args: unknown[]) => Promise<unknown>;
-        const value = await fn.apply(this.project.core, args);
-        if (req.fn === "edit") this.edits.add((value as { files: Record<string, string> }).files);
+        return fn.apply(this.project.core, args);
+      }
+      case "edit": {
+        // On the extension's own read, with the edits not yet confirmed
+        // laid over, as the page's files hold them: a later edit never
+        // drops an earlier one whose write failed.
+        const mark = this.edits.mark();
+        const files = this.edits.over((await this.project.host.readAll()).files);
+        const value = await this.project.core.edit(files, req.ops as unknown as EditOp[]);
+        this.edits.add(value.files, mark);
         return value;
       }
     }
@@ -344,8 +325,8 @@ class Panel {
    * checkWrite refuses, with PanelRefusal, a write the page asks for that
    * the extension would not make itself: one confine refuses on the
    * project as the extension reads it now (writeFiles checks it again), or
-   * any change but, exactly, one of the core.edit results this page was
-   * given.
+   * any change but, exactly, every edit this page was given to save and
+   * has not confirmed, together.
    */
   private async checkWrite(changes: Readonly<Record<string, string>>): Promise<ReadScope> {
     const scope = await this.project.host.readAll();
@@ -354,7 +335,7 @@ class Panel {
     } catch (err) {
       throw new PanelRefusal(err instanceof Error ? err.message : String(err));
     }
-    if (!this.edits.has(changes)) throw new PanelRefusal("the write is not a change core worked out for this panel, so nothing was written.");
+    if (!this.edits.matches(changes)) throw new PanelRefusal("the write is not a change core worked out for this panel, so nothing was written.");
     return scope;
   }
 

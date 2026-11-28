@@ -153,6 +153,20 @@ export class VscodeHost implements Host {
     return this.heads;
   }
 
+  /**
+   * edit is core.edit of ops in the extension, on its own read with this
+   * panel's edits not yet confirmed laid over (files is ignored), which
+   * the extension keeps so the result may be written.
+   */
+  edit(_files: Files, ops: EditOp[]): Promise<EditResult> {
+    return this.channel.request<EditResult>({ type: "edit", ops: ops as unknown as Record<string, unknown>[] });
+  }
+
+  /** confirm tells the extension the app took the stamps of the last write: it is final. */
+  confirm(): void {
+    this.channel.send({ type: "confirm" });
+  }
+
   async write(changes: Record<string, string | null>): Promise<void> {
     checkChanges(changes, this.content, this.heads);
     const text: Record<string, string> = {};

@@ -13,7 +13,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { csp, EditLog, MAX_EDITS, outsideRecords, pageHtml, resolvesUnder } from "../../src/panel.ts";
+import { PendingEdits } from "../../../app/src/host/host.ts";
+import { csp, outsideRecords, pageHtml, resolvesUnder } from "../../src/panel.ts";
 
 const SOURCE = "https://example.vscode-cdn.net";
 
@@ -46,20 +47,32 @@ describe("the panel's page", () => {
 });
 
 describe("what the panel writes", () => {
-  it("EditLog matches only a core.edit result exactly, keeps the newest MAX_EDITS, and forgets one once taken", () => {
-    const log = new EditLog();
-    log.add({ "docs/design/rulings/a.md": "amended" });
-    expect(log.has({ "docs/design/rulings/a.md": "amended" })).toBe(true);
-    expect(log.has({ "docs/design/rulings/a.md": "amended\n" })).toBe(false);
-    expect(log.has({ "docs/design/rulings/a.md": "amended", "docs/design/rulings/b.md": "x" })).toBe(false);
-    expect(log.has({})).toBe(false);
-    log.take({ "docs/design/rulings/a.md": "amended" });
-    expect(log.has({ "docs/design/rulings/a.md": "amended" })).toBe(false);
-    for (let i = 0; i <= MAX_EDITS; i++) log.add({ "a.md": String(i) });
-    expect(log.has({ "a.md": "0" })).toBe(false);
-    expect(log.has({ "a.md": String(MAX_EDITS) })).toBe(true);
-    log.clear();
-    expect(log.has({ "a.md": String(MAX_EDITS) })).toBe(false);
+  it("PendingEdits takes only every edit not yet confirmed, together and exactly", () => {
+    const A = "docs/design/rulings/a.md";
+    const B = "docs/design/rulings/b.md";
+    const edits = new PendingEdits();
+    expect(edits.matches({})).toBe(false);
+    edits.add({ [A]: "amended" }, edits.mark());
+    expect(edits.matches({ [A]: "amended" })).toBe(true);
+    expect(edits.matches({ [A]: "amended\n" })).toBe(false);
+    expect(edits.matches({ [A]: "amended", [B]: "x" })).toBe(false);
+    // Kept after a write until confirmed, for Save again.
+    expect(edits.matches({ [A]: "amended" })).toBe(true);
+    // A later edit is computed with the earlier laid over, and only both together are taken.
+    expect(edits.over({ [A]: "read", [B]: "read" })).toEqual({ [A]: "amended", [B]: "read" });
+    edits.add({ [A]: "amended twice", [B]: "x" }, edits.mark());
+    expect(edits.matches({ [A]: "amended" })).toBe(false);
+    expect(edits.matches({ [A]: "amended twice", [B]: "x" })).toBe(true);
+    // Confirmed (or read afresh): nothing more is taken, and a result computed across it is dropped.
+    const mark = edits.mark();
+    edits.clear();
+    edits.add({ [A]: "stale" }, mark);
+    expect(edits.empty).toBe(true);
+    expect(edits.matches({ [A]: "amended twice", [B]: "x" })).toBe(false);
+    expect(edits.matches({ [A]: "stale" })).toBe(false);
+    // A deletion (the desktop app's generated pages) removes the file from what core is given.
+    edits.add({ [B]: null }, edits.mark());
+    expect(edits.over({ [A]: "a", [B]: "b" })).toEqual({ [A]: "a" });
   });
 
   it("outsideRecords keeps writes under the content directory, out of hidden and skipped folders", () => {

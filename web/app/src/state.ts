@@ -399,6 +399,9 @@ export function createState(core: StateCore) {
       unverified.delete(p);
     });
     unsaved = {};
+    // Only now is the write final: a host that keeps core's results for
+    // Save again (Host.confirm) may forget them.
+    h.confirm?.();
     if (needsRetry(notices.value)) notices.value = null;
     if (h.canWrite) {
       const left = new Set(dirty.value);

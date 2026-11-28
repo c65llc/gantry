@@ -6,9 +6,10 @@
 // with the folder dialog or from the recent checkouts, named by its id.
 // Core runs here in the page, in the PWA's own worker; the host keeps the
 // results of the core.edit and core.capture calls it made from its own
-// read of the project, and writes only a change equal to one of them, as
-// the VS Code panel does (web/vscode/src/panel.ts). Rust re-checks the
-// deletion and partial-head rules and confines every path to the root.
+// read of the project, and writes only what they made: every edit not yet
+// confirmed, together (PendingEdits, as the VS Code panel keeps them,
+// web/vscode/src/panel.ts), or one capture. Rust re-checks the deletion
+// and partial-head rules and confines every path to the root.
 //
 // Loaded only in the desktop app (store.ts imports it dynamically), so the
 // PWA does not carry @tauri-apps/api.
@@ -17,7 +18,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore, Head } from "@c65llc/gantry-core";
 
-import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, selectFiles } from "./host.ts";
+import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, PendingEdits, selectFiles } from "./host.ts";
 import type { Host, Stamp } from "./host.ts";
 import {
   CAPTURE_DROPPED,
@@ -54,7 +55,7 @@ export type HostCore = Pick<GantryCore, "scope" | "edit" | "capture">;
 /** The warning a capture carries when the desktop app could not check for uncommitted changes. */
 export const DIRTY_UNCHECKED_WARNING = "uncommitted changes were not checked: the desktop app does not run git";
 
-/** How many of core's results a host keeps, the newest, for a write to match: the panel's MAX_EDITS. */
+/** How many of core.capture's results a host keeps, the newest, for a write to match. */
 export const MAX_RESULTS = 8;
 
 /** A write that is not, exactly, a change core worked out from the host's read. */
@@ -94,7 +95,7 @@ export async function call<C extends Command>(bridge: Bridge, cmd: C, args: Args
   return got.value;
 }
 
-/** A change core computed: its text files (null deletes) and its base64 blobs. */
+/** A capture core computed: its text files (null deletes) and its base64 blobs. */
 interface Result {
   files: Readonly<Record<string, string | null>>;
   blobs: Readonly<Record<string, string>>;
@@ -106,8 +107,9 @@ function sameMap<T>(a: Readonly<Record<string, T>>, b: Readonly<Record<string, T
 }
 
 /**
- * ResultLog is the newest MAX_RESULTS changes core computed for a host. A
- * write is taken only if it equals one exactly, and each once.
+ * ResultLog is the newest MAX_RESULTS captures core computed for a host. A
+ * write is taken only if it equals one exactly, and each once: the app
+ * never writes a capture twice (one whose write fails is computed afresh).
  */
 class ResultLog {
   private list: Result[] = [];
@@ -154,8 +156,10 @@ export class TauriHost implements Host {
   private content = DEFAULT_CONTENT;
   private heads = new Set<string>();
   // The project as the host last read it, with its own writes since laid
-  // over: what core computes from, whatever files the page passes.
+  // over: what core computes from (with the pending edits laid over),
+  // whatever files the page passes.
   private view: Files = {};
+  private readonly edits = new PendingEdits();
   private readonly results = new ResultLog();
 
   constructor(bridge: Bridge, opened: Opened, options: TauriHostOptions) {
@@ -188,6 +192,7 @@ export class TauriHost implements Host {
     this.heads = new Set(sel.heads);
     this.view = { ...sel.files };
     // A fresh read: what core worked out from the old one is stale.
+    this.edits.clear();
     this.results.clear();
     return sel.files;
   }
@@ -228,11 +233,21 @@ export class TauriHost implements Host {
     return this.heads;
   }
 
-  /** edit is core.edit of ops on the host's own read (files is ignored), kept so its result may be written. */
+  /**
+   * edit is core.edit of ops on the host's own read with every pending
+   * edit laid over (files is ignored: the app's own files are that, when
+   * it is honest), kept with them so they may be written together.
+   */
   async edit(_files: Files, ops: EditOp[]): Promise<EditResult> {
-    const res = await this.core.edit({ ...this.view }, ops);
-    this.results.add({ files: res.files, blobs: {} });
+    const mark = this.edits.mark();
+    const res = await this.core.edit(this.edits.over(this.view), ops);
+    this.edits.add(res.files, mark);
     return res;
+  }
+
+  /** confirm forgets the pending edits once the app has taken the stamps of their write. */
+  confirm(): void {
+    this.edits.clear();
   }
 
   /** gitHead is the root's commit, read from its repository's files, or null outside one. */
@@ -257,9 +272,12 @@ export class TauriHost implements Host {
 
   /**
    * write writes changes (null deletes) and blobs (base64), which must
-   * equal, exactly, a result of edit or capture since the last readAll; it
-   * is then forgotten, so it is written once. A write that fails keeps it,
-   * for Save again. checkChanges runs first; Rust checks again.
+   * equal, exactly, every edit since the last readAll or confirm together
+   * (no blobs), or, with none pending, one capture since the last readAll.
+   * Edits stay pending after their write, until confirm: a Save again
+   * after a stat that failed writes them again. A capture is forgotten
+   * once written. A write that fails keeps either, for Save again.
+   * checkChanges runs first; Rust checks again.
    */
   async write(changes: Record<string, string | null>, blobs: Record<string, string> = {}): Promise<void> {
     if (Object.keys(changes).length + Object.keys(blobs).length === 0) return;
@@ -268,10 +286,11 @@ export class TauriHost implements Host {
       checkPath(path);
       if (this.heads.has(path)) throw new PartialWriteError(path);
     }
-    const at = this.results.find(changes, blobs);
-    if (at < 0) throw new WriteRefusedError();
+    const whole = Object.keys(blobs).length === 0 && this.edits.matches(changes);
+    const at = whole || !this.edits.empty ? -1 : this.results.find(changes, blobs);
+    if (!whole && at < 0) throw new WriteRefusedError();
     await this.call("write", { changes, blobs });
-    this.results.take(at);
+    if (at >= 0) this.results.take(at);
     const view = { ...this.view, ...changes };
     for (const [path, data] of Object.entries(blobs)) {
       view[path] = headOf(data);

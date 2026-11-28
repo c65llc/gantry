@@ -42,6 +42,10 @@ class FakeDesktop {
   clock = 1;
   /** A refusal the next write answers with, as Rust would. */
   refuseWrite: { name: string; message: string } | undefined;
+  /** How many stats to refuse next, as Rust would when access to the folder goes. */
+  refuseStats = 0;
+  /** How many stats to refuse once the next write lands. */
+  refuseStatsAfterWrite = 0;
   head: (Head & { dirtyChecked: boolean }) | null = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false, dirtyChecked: false };
   picked: string | null = "/home/someone/proj";
   recents = [{ path: "/home/someone/proj", name: "proj", openedAt: 5 }];
@@ -104,6 +108,10 @@ class FakeDesktop {
         return e ? Promise.resolve(e.bytes.slice().buffer) : refuse("NotFoundError");
       }
       case "stat": {
+        if (this.refuseStats > 0) {
+          this.refuseStats--;
+          return refuse("IoError", `${path}: permission denied`);
+        }
         const e = this.files.get(path);
         return Promise.resolve(e ? { mtime: e.mtime, size: e.bytes.length } : null);
       }
@@ -120,6 +128,8 @@ class FakeDesktop {
           else this.put(p, t);
         }
         for (const [p, b] of Object.entries(blobs)) this.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
+        this.refuseStats += this.refuseStatsAfterWrite;
+        this.refuseStatsAfterWrite = 0;
         this.emit(FILES_CHANGED, { rootId: 0 });
         return Promise.resolve([...Object.keys(changes), ...Object.keys(blobs)].sort());
       }
@@ -259,7 +269,7 @@ describe("TauriHost reads", () => {
 });
 
 describe("TauriHost writes only what core computed from its own read", () => {
-  it("writes an edit's result, with the content directory, and only once", async () => {
+  it("writes an edit's result, with the content directory, and once confirmed never again", async () => {
     const { desk, host } = await opened();
     await host.readAll();
     const res = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "new" } as EditOp]);
@@ -267,8 +277,43 @@ describe("TauriHost writes only what core computed from its own read", () => {
     await host.write(res.files);
     expect(desk.text(RULING)).toBe("new (from a read)");
     expect(desk.called("write")).toEqual([{ rootId: 0, changes: res.files, blobs: {} }]);
-    // Once written, the same result is not written again.
+    // Until the app confirms it (it took the stamps), Save again may write it again.
+    await host.write(res.files);
+    host.confirm();
+    // Once confirmed, the same result is not written again.
     await expect(host.write(res.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    expect(desk.called("write")).toHaveLength(2);
+  });
+
+  it("lays a later edit over one whose write failed, and writes only both together", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const other = `${CONTENT}/rulings/b.md`;
+    const first = await host.edit({}, [{ op: "amend", ruling: other, summary: "one" } as EditOp]);
+    desk.refuseWrite = { name: "IoError", message: "disk full" };
+    await expect(host.write(first.files)).rejects.toMatchObject({ name: "IoError" });
+    const second = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "two" } as EditOp]);
+    // Neither alone: the first would drop the second, the second the first.
+    await expect(host.write(first.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    await expect(host.write(second.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    await host.write({ ...first.files, ...second.files });
+    expect(desk.text(other)).toBe("one (from nothing)");
+    expect(desk.text(RULING)).toBe("two (from a read)");
+  });
+
+  it("never replays a written edit over a later one", async () => {
+    const { desk, host } = await opened();
+    await host.readAll();
+    const first = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "one" } as EditOp]);
+    await host.write(first.files);
+    // Not confirmed (the stat after it failed), then edited again.
+    const second = await host.edit({}, [{ op: "amend", ruling: RULING, summary: "two" } as EditOp]);
+    await expect(host.write(first.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    await host.write({ ...first.files, ...second.files });
+    host.confirm();
+    await expect(host.write(first.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    await expect(host.write(second.files)).rejects.toBeInstanceOf(WriteRefusedError);
+    expect(desk.text(RULING)).toBe("two (from a read)");
   });
 
   it("computes from its own read, never the files the page passes", async () => {
@@ -366,6 +411,78 @@ describe("TauriHost writes only what core computed from its own read", () => {
     await host.write(first.files);
     const second = await host.edit({}, [{ op: "amend", ruling: `${CONTENT}/rulings/new.md`, summary: "two" } as EditOp]);
     expect(second.files[`${CONTENT}/rulings/new.md`]).toBe("two (from a read)");
+  });
+});
+
+/** appendingCore is fakeCore whose edit adds each op's summary to its ruling's text, as an amendment does. */
+function appendingCore() {
+  return {
+    ...fakeCore(),
+    edit(files: Files, ops: EditOp[]): Promise<EditResult> {
+      const out: Record<string, string> = {};
+      for (const op of ops) {
+        const path = op.ruling ?? "";
+        out[path] = `${out[path] ?? files[path] ?? ""}${op.summary ?? ""}\n`;
+      }
+      return Promise.resolve({ files: out, created: [], diagnostics: [] });
+    },
+  } satisfies HostCore;
+}
+
+describe("a save that fails, through the app's state", () => {
+  async function running() {
+    const desk = new FakeDesktop(project());
+    const core = appendingCore();
+    const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+    const state = createState(core);
+    await state.open(host);
+    return { desk, host, state };
+  }
+  const amend = (summary: string) => [{ op: "amend", ruling: RULING, summary } as EditOp];
+
+  it("keeps the first amendment when the same ruling is amended again before Save again", async () => {
+    const { desk, state } = await running();
+    desk.refuseWrite = { name: "IoError", message: "disk full" };
+    expect(await state.apply(amend("first"))).toBe("failed");
+    expect(state.notices.value).toMatch(/^Not saved: disk full/);
+    expect(await state.apply(amend("second"))).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\nfirst\nsecond\n");
+    expect(state.files.value[RULING]).toBe("# A\nfirst\nsecond\n");
+    expect(state.notices.value).toBeNull();
+  });
+
+  it("keeps the first amendment when the stat before its write failed", async () => {
+    const { desk, state } = await running();
+    desk.refuseStats = 1;
+    expect(await state.apply(amend("first"))).toBe("failed");
+    expect(desk.called("write")).toEqual([]);
+    expect(await state.apply(amend("second"))).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\nfirst\nsecond\n");
+  });
+
+  it("saves again a write that landed when the stat after it failed, and edits on after", async () => {
+    const { desk, state } = await running();
+    desk.refuseStatsAfterWrite = 1;
+    expect(await state.apply(amend("first"))).toBe("failed");
+    expect(state.notices.value).toMatch(/^Saved, not confirmed:/);
+    expect(desk.text(RULING)).toBe("# A\nfirst\n");
+    expect(await state.retrySave()).toBe("saved");
+    expect(state.notices.value).toBeNull();
+    expect(desk.called("write")).toHaveLength(2);
+    expect(desk.text(RULING)).toBe("# A\nfirst\n");
+    // Confirmed: the next edit is written alone, over the first.
+    expect(await state.apply(amend("second"))).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\nfirst\nsecond\n");
+    expect(desk.called("write").at(-1)?.["changes"]).toEqual({ [RULING]: "# A\nfirst\nsecond\n" });
+  });
+
+  it("amends on after a write whose stat failed, writing both together", async () => {
+    const { desk, state } = await running();
+    desk.refuseStatsAfterWrite = 1;
+    expect(await state.apply(amend("first"))).toBe("failed");
+    expect(await state.apply(amend("second"))).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\nfirst\nsecond\n");
+    expect(state.notices.value).toBeNull();
   });
 });
 
