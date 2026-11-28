@@ -29,8 +29,7 @@ Everything is files in git. There is no server.
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
 > Evidence (screenshots in Git LFS), agent skills, the MCP server and the web
-> app are built; the VS Code extension and the desktop app arrive in later
-> releases.
+> app, the VS Code extension and the desktop app are built.
 
 ## Install
 
@@ -147,6 +146,18 @@ visit.
 `web/app/dist/` is built with the base `/app/`: serve it from any static host
 at `/app/`. See [the app guide](docs/guides/app.md).
 
+## Desktop
+
+The desktop app is the web app in a window of its own, built with Tauri v2
+([`web/desktop/`](web/desktop/)). It opens a project by path, so edits
+happen in place without a browser's folder permission, and it adds captures by drag and drop or a watch
+folder (the Ingest prompt is `gantry evidence add`'s flags) and shows a badge
+for open blocking defects. It runs the same core as WebAssembly. Each release
+attaches `Gantry_<version>_aarch64.dmg`, `Gantry_<version>_x64-setup.exe` and
+`Gantry_<version>_amd64.AppImage` with `gantry-desktop.sha256`. **The bundles
+are unsigned**; the guide says how to open one on each OS. See
+[the desktop guide](docs/guides/desktop.md).
+
 ## Editor
 
 The VS Code extension, in [`web/vscode/`](web/vscode/), lints the records as
@@ -229,6 +240,8 @@ arguments and result, and the bridge underneath.
   server for coding agents.
 - [`docs/guides/app.md`](docs/guides/app.md): the web app, its views,
   view-only browsers, offline use and deploying it.
+- [`docs/guides/desktop.md`](docs/guides/desktop.md): the desktop app,
+  installing its unsigned bundles, capture ingestion and the badge.
 - [`docs/guides/vscode.md`](docs/guides/vscode.md): the VS Code extension,
   its commands and settings, and installing it from a release.
 - [`docs/reference/mcp.md`](docs/reference/mcp.md): every MCP tool, its

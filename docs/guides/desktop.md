@@ -1,0 +1,155 @@
+# The Gantry desktop app
+
+The desktop app is the [web app](app.md) in a window of its own, with native
+access to your files. It opens a project by path, so Safari and Firefox users,
+whose browsers cannot write to a folder, can edit in place. It adds capture
+ingestion (drop a screenshot on the window, or point it at a folder that
+screenshots land in) and a badge for open blocking defects. It runs the same
+core as the CLI, compiled to WebAssembly in the window, so what it lints and
+writes is what `gantry` lints and writes. Nothing leaves your machine: there
+is no account, no server and no telemetry.
+
+It runs on macOS (Apple silicon), Windows (x64) and Linux (x64).
+
+## Install
+
+Each [release](https://github.com/c65llc/gantry/releases) carries the
+bundles and one checksum file:
+
+| OS | File |
+|----|------|
+| macOS (Apple silicon) | `Gantry_<version>_aarch64.dmg` |
+| Windows (x64) | `Gantry_<version>_x64-setup.exe` |
+| Linux (x64) | `Gantry_<version>_amd64.AppImage` |
+| all | `gantry-desktop.sha256` |
+
+There is no Intel Mac build: GitHub no longer offers Intel macOS runners to
+build one on. Check a download before you open it (run it in the folder that
+holds the files; `shasum -a 256 -c` on macOS):
+
+```bash
+sha256sum -c --ignore-missing gantry-desktop.sha256
+```
+
+**The bundles are unsigned.** Signing and notarization need certificates that
+the maintainer holds, and are not part of the release pipeline. Each OS warns
+about an unsigned app; the checksum above is how you know the file is the one
+the release built.
+
+- **macOS.** Open the `.dmg` and drag Gantry to Applications. The first time,
+  right-click (or Control-click) Gantry and choose **Open**, then **Open**
+  again in the dialog. Or clear the quarantine flag once:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Gantry.app
+  ```
+
+- **Windows.** Run the installer. SmartScreen says "Windows protected your
+  PC": choose **More info**, then **Run anyway**.
+- **Linux.** Make the file executable and run it:
+
+  ```bash
+  chmod +x Gantry_<version>_amd64.AppImage
+  ./Gantry_<version>_amd64.AppImage
+  ```
+
+  The window needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`) on the system. The tray
+  icon needs an AppIndicator library (`libayatana-appindicator3`).
+
+To update, install the next release over the old one. The app does not
+check for updates.
+
+## Open a project
+
+Choose **Open folder…** and pick the project's folder, the one that holds
+`gantry.yaml`. The native dialog is the only way in: the app can read and write
+only inside a folder you chose there, or one from the recent list that you
+chose before. Projects you open are remembered under **Recent** (the last ten),
+and in the tray menu's **Recent** submenu.
+
+**Try the example** opens `examples/reference-slice`, bundled with the app, in
+memory.
+
+The app reads what `gantry` reads: `gantry.yaml`, the content directory and
+the files your platforms' test globs match. It skips `.git` and `node_modules`,
+so a test glob that reaches into `node_modules` finds nothing here, though the
+CLI would. The history rules, which need git, show as skipped, as they do in
+the web app.
+
+## Edit
+
+Editing works as it does in the web app: amend a ruling, file and close a
+defect, start a pass. The same views and the same forms, in the same
+[guide](app.md). A change writes the files `gantry` would write, and the app
+shows a diff before it writes. If another program changes a file the app has
+open, the app notices and reloads it.
+
+## Add captures
+
+Drop screenshots (or any file) onto the window, or choose a **watch folder**
+for the project: a folder, usually where your screenshot tool saves, outside
+the project. A file that settles in it is offered to you as it lands. Either
+way an **Ingest** prompt opens with the files, and its fields are the flags of
+`gantry evidence add`: platform, appearance, pass, device, app and a note.
+Choose **Record**, and the app stores each blob and writes its manifest entry,
+the way `gantry evidence add` does. A file that is not an image is recorded
+too, as a `.bin` blob.
+
+The limits:
+
+- A file over 64 MiB is refused, the cap `gantry evidence add` holds.
+- One drop takes at most 50 files and 256 MiB. The prompt holds at most 256 MiB
+  waiting to be recorded; record or cancel those first, then bring in more.
+- A dropped folder is refused: drop the files in it.
+- The watch folder is for files that arrive after you set it; what is there
+  already is not a capture. A partly written file waits until it stops
+  changing. A symbolic link in the watch folder is **never followed** or read,
+  because anyone who can write to that folder could point one anywhere. A
+  dropped link is followed, because you chose it.
+- Every refusal is listed in the prompt with its reason.
+
+Each capture is stamped with the commit `HEAD` names. **The app does not check
+whether your tracked files have uncommitted changes**, so it cannot record
+that a frame was captured from a dirty tree, and the result carries a warning saying so. Where
+that matters, add the evidence with the CLI, which checks it.
+
+## The badge
+
+The app shows how many open defects are at your most severe level (`blocking`
+in both profiles). The count follows what you do and what changes on disk. The
+tray menu has **Open Gantry**, **Recent** and **Quit**. What each OS shows
+for the count:
+
+- **macOS:** the number on the Dock icon, and a tooltip on the tray icon.
+- **Windows:** a small red mark on the taskbar button (it carries no number)
+  and a tooltip on the tray icon that says how many.
+- **Linux:** the count in the tray icon's title, and a tooltip where the
+  desktop shows one. There is no Dock badge, and some AppIndicator desktops
+  show no tooltip.
+
+At zero the badge clears.
+
+## What the app never does
+
+- It **runs no process.** It reads the repository's files to find the commit
+  `HEAD` names, rather than running `git`, because a checkout's own config can
+  make git run programs, and opening a project must run nothing of the
+  project's.
+- It **writes only inside the project's content directory** (the one
+  `gantry.yaml` names), and each write is atomic: a temporary file, then a
+  rename.
+- It **never reads or writes inside `.git`**, and a path that tries to leave
+  the project, by `..`, an absolute path or a symbolic link, is refused.
+- It deletes only generated pages, under `<content>/generated/`.
+- It **makes no network request.** Its page security policy allows none.
+
+## Build it yourself
+
+```bash
+make desktop-build   # builds the bundles for this OS, unsigned
+```
+
+It needs Go, Node (see `web/.nvmrc`), pnpm and the Rust toolchain the repository
+pins; on Linux, the WebKitGTK and AppIndicator development packages. A release
+builds each OS's bundle on a runner of its own: see
+[Releasing](../releasing.md).

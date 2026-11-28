@@ -10,7 +10,7 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build fmt-check tidy-check spdx build examples-check
+.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check
 
 help: ## Show this help message
 	@echo "Available targets:"
@@ -161,3 +161,10 @@ desktop-test: desktop-app ## Test the desktop app: cargo test in web/desktop/src
 
 desktop-build: desktop-app ## Build the desktop app's bundles for this OS (pnpm tauri build), unsigned
 	cd web/desktop && pnpm tauri build
+
+# One bundle kind (BUNDLES: dmg, nsis or appimage) at VERSION, which overrides
+# tauri.conf.json's version for this build only, so a release commits no
+# version bump. The bundle lands in web/desktop/src-tauri/target/release/bundle/.
+# release.yml and CI's desktop-bundle job run this; unsigned.
+desktop-bundle: desktop-app ## Build one desktop bundle: make desktop-bundle BUNDLES=dmg|nsis|appimage VERSION=x.y.z
+	cd web/desktop && pnpm tauri build --bundles $(BUNDLES) --config '{"version":"$(VERSION)"}'

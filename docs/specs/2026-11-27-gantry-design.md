@@ -1,9 +1,9 @@
 # Gantry — design
 
-- **Status:** v1 design; steps 1 to 6 (core, CLI, lint, Action; the public core; evidence; skills, hooks and MCP; the PWA; the VS Code extension) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
+- **Status:** v1 design; steps 1 to 7 (core, CLI, lint, Action; the public core; evidence; skills, hooks and MCP; the PWA; the VS Code extension; the desktop app) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
 - **Family:** [Starboard](https://github.com/c65llc/starboard) (screens and flows) · [Airframe](https://github.com/c65llc/airframe) (design systems) · **Gantry** (decisions, defects, evidence)
 
-Where this document describes something not yet built, it says so: of the editing surfaces of §6.8, the PWA and the VS Code extension are built, and the desktop app is design for a later plan, which §7 orders.
+Where this document describes something not yet built, it says so: the editing surfaces of §6.8, the PWA, the VS Code extension and the desktop app, are all built.
 
 ---
 
@@ -17,7 +17,7 @@ Teams that ship one product on several platforms tend to run a design-decision l
 - Screenshots that justify decisions pile up as untracked binaries in git history, with no record of which device, appearance or commit they came from.
 - Project checks that pass on an empty scan look exactly like checks that passed.
 
-**Gantry formalizes the loop as a tool.** Records are plain text in the adopting repo, with a schema. A linter with stable rule IDs enforces the loop's integrity rules in CI. A gate protocol runs the project's own checks and refuses a clean result that read nothing. It adds a content-addressed evidence store for the screenshots that justify each decision, and editing surfaces for people (the PWA and VS Code, built; a desktop app, later) and for agents (skills, MCP).
+**Gantry formalizes the loop as a tool.** Records are plain text in the adopting repo, with a schema. A linter with stable rule IDs enforces the loop's integrity rules in CI. A gate protocol runs the project's own checks and refuses a clean result that read nothing. It adds a content-addressed evidence store for the screenshots that justify each decision, and editing surfaces for people (the PWA, VS Code and a desktop app, all built) and for agents (skills, MCP).
 
 The aim is a *simple* tool that supports cross-platform app development and design.
 
@@ -416,7 +416,7 @@ Built in step 4 (§6.9): `gantry skills install|list|hooks|mcp`, `gantry hook cl
 | `internal/mcp` | `gantry mcp`, over the same `core`. |
 | `skills/` | Embedded skill Markdown that `gantry skills install` writes into an agent's folder. |
 
-The VS Code extension (built) and the Tauri desktop app join the `web/` pnpm workspace and reuse `web/core` and `web/app`. Starboard has neither, so they set the pattern for the family. History rules need git, so a surface without it (the PWA) reports them as skipped by name, as the CLI does without `--base`.
+The VS Code extension and the Tauri desktop app (both built) join the `web/` pnpm workspace and reuse `web/core` and `web/app`. Starboard has neither, so they set the pattern for the family. History rules need git, so a surface without it (the PWA) reports them as skipped by name, as the CLI does without `--base`.
 
 *PWA* (built) — static Preact/Vite; File System Access on Chromium for in-place edits; read-only on Safari and Firefox through the folder picker, with changes downloaded; the guide is `docs/guides/app.md`:
 - **Ledger:** the rulings list and a ruling × platform matrix. Each cell shows its state: ruled, n/a, missing assertion, or open defect.
@@ -425,7 +425,7 @@ The VS Code extension (built) and the Tauri desktop app join the `web/` pnpm wor
 - **Pass:** a frame grid. Select a frame, choose "disagrees with…", pick a ruling, and a draft defect is pre-filled with the frame and platform: capture → read → file in one gesture.
 - **Compare:** any two frames, or one label across two passes, side by side or as an onion-skin overlay.
 
-*Tauri desktop app* (macOS, Windows, Linux):
+*Tauri desktop app* (built; `web/desktop`, packaged as unsigned `Gantry_<version>_aarch64.dmg`, `_x64-setup.exe` and `_amd64.AppImage` attached to each release; the guide is `docs/guides/desktop.md`) (macOS, Windows, Linux):
 - the same PWA bundle with native filesystem access, so Safari and Firefox users can edit;
 - drag-and-drop or watch-folder ingestion of captures (`evidence add` with a metadata prompt);
 - open a checkout by path, with recent checkouts remembered;
@@ -484,7 +484,7 @@ Writes go through `edit` → `fmt` and return the lint result for the touched re
 4. **Skills, hooks and MCP, built:** the six skills, `gantry skills install|list|hooks|mcp`, `gantry hook claude-code` and `gantry mcp`, over `core`.
 5. **The PWA, built** (`web/app`), with the evidence views from the start: Ledger, Ruling, Defects, Pass and Compare, editing in place on Chromium and view only with downloads on Safari and Firefox, offline, and the app guide `docs/guides/app.md`.
 6. **The VS Code extension, built** (`web/vscode`): diagnostics as you type, hovers, go-to-definition and completion for refs, CodeLens over named tests, New defect, Amend ruling, Close defect and Add evidence, and the Ruling and Pass views in a panel. It ships as a `.vsix` attached to each release, not yet on the Marketplace; the guide is `docs/guides/vscode.md`.
-7. **The Tauri desktop app.**
+7. **The Tauri desktop app, built** (`web/desktop`): the PWA in a Tauri v2 window with native file access confined to the opened project, drop or watch-folder ingestion through the Ingest prompt, recent projects and a tray badge for blocking defects. It ships as unsigned bundles attached to each release (macOS on Apple silicon only); the guide is `docs/guides/desktop.md`.
 8. **An Airframe reader,** so `@component` and `@token` refs resolve.
 
 Each step is its own reviewed pull request and minor release. All of them are in scope for 1.0. The core comes first because MCP and every UI are built on it. Evidence comes before the PWA so the screenshot views ship with it.
