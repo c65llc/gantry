@@ -4,7 +4,17 @@
 // The messages between the client and the worker that hosts gantry.wasm.
 
 /** The functions cmd/gantry-wasm puts on globalThis.__gantry: internal/wasmbridge.Names. */
-export type FnName = "scope" | "lint" | "format" | "generate" | "model" | "query" | "edit" | "rules";
+export type FnName =
+  | "scope"
+  | "lint"
+  | "format"
+  | "generate"
+  | "model"
+  | "query"
+  | "edit"
+  | "rules"
+  | "refs"
+  | "symbols";
 
 /** The first message to a new worker: where to load the module from. */
 export interface InitMessage {

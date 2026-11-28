@@ -6,7 +6,11 @@
 # entry point, gofmt, SPDX headers, the 95% per-package coverage floor, a
 # tidy, committed go.mod and go.sum, and clean example projects on Linux.
 # The web job is `make web-test`: the web/ workspace linted, built and
-# tested against gantry.wasm and the CLI. Actions are pinned to a full commit SHA.
+# tested against gantry.wasm and the CLI. The vscode job is
+# `make vscode-test`: the extension's integration tests in VS Code 1.105.0,
+# under xvfb-run for a display, then `make vscode-package` and
+# scripts/check-vsix.sh: the .vsix the release attaches. Actions are pinned
+# to a full commit SHA.
 # `CI Gate` is the one job to mark as a required status check: it passes only
 # when every other job passed, so adding a matrix entry never means editing
 # the ruleset.
@@ -116,19 +120,60 @@ jobs:
             web/app/test-results/
           retention-days: 14
 
+  # The extension in a real VS Code: @vscode/test-electron downloads the
+  # pinned 1.105.0, and xvfb-run gives it a display.
+  vscode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+      - name: Enable corepack
+        run: corepack enable
+      # VS Code is pinned to 1.105.0 in runTest.ts, so the download is the
+      # same on every run: keep it rather than fetch 150 MB each time.
+      - name: Cache the downloaded VS Code
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/vscode/.vscode-test/
+          key: vscode-test-1.105.0-${{ runner.os }}
+      - name: Integration tests (web/vscode)
+        run: xvfb-run -a make vscode-test
+      # The release path on every PR: the same package the release job
+      # builds, and the check that it holds the bundle and the panel's page
+      # and nothing else.
+      - name: Package the extension
+        run: make vscode-package
+      - name: Check the .vsix
+        run: sh scripts/check-vsix.sh
+      - name: Upload the VS Code logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vscode-test-logs
+          path: web/vscode/test-results/*/logs/
+          retention-days: 14
+
   # The ONLY job to list as a required status check: it passes only when
   # every other job passed. It gives the ruleset one stable check name across
   # matrix changes.
   ci-gate:
     name: CI Gate
-    needs: [test, lint, web]
+    needs: [test, lint, web, vscode]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
         env:
-          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }}
+          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }} ${{ needs.vscode.result }}
         run: |
           set -euo pipefail
           echo "Job results: $LANE_RESULTS"

@@ -52,6 +52,10 @@ type ModelConfig struct {
 	Owners               []string             `json:"owners"`
 	RequiredRulingFields []string             `json:"requiredRulingFields"`
 	DefectPrefix         string               `json:"defectPrefix"`
+	// TestGlobs maps each platform, and "core" when the project has one, to
+	// the globs of its test files, project-relative, as doublestar reads
+	// them. A platform with no globs maps to an empty list.
+	TestGlobs map[string][]string `json:"testGlobs"`
 }
 
 // ClassOwes is what closing a defect of one class must carry, as
@@ -296,6 +300,13 @@ func modelConfig(c *config.Config) ModelConfig {
 	for name, o := range c.Classes {
 		owes[name] = ClassOwes{AnyOf: nonNil(o.AnyOf), AllOf: nonNil(o.AllOf), AssertionKinds: nonNil(o.AssertionKinds)}
 	}
+	globs := make(map[string][]string, len(c.Platforms)+1)
+	for name, p := range c.Platforms {
+		globs[name] = nonNil(p.Tests)
+	}
+	if c.Core != nil {
+		globs["core"] = nonNil(c.Core.Tests)
+	}
 	return ModelConfig{
 		Content:              c.Content,
 		Platforms:            nonNil(c.PlatformOrder),
@@ -308,6 +319,7 @@ func modelConfig(c *config.Config) ModelConfig {
 		Owners:               nonNil(c.Owners),
 		RequiredRulingFields: nonNil(c.RequiredRulingFields),
 		DefectPrefix:         c.DefectID.Prefix,
+		TestGlobs:            globs,
 	}
 }
 

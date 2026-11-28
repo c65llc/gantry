@@ -5,7 +5,19 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/", "**/node_modules/", "**/dev-dist/", "**/test-results/", "**/playwright-report/"] },
+  {
+    ignores: [
+      "**/dist/",
+      "**/dist-embed/",
+      "**/node_modules/",
+      "**/dev-dist/",
+      "**/test-results/",
+      "**/playwright-report/",
+      "vscode/dist-test/",
+      "vscode/.vscode-test/",
+      "vscode/test-results/",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

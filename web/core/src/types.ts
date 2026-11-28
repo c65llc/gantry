@@ -145,6 +145,12 @@ export interface ModelConfig {
   owners: string[];
   requiredRulingFields: string[];
   defectPrefix: string;
+  /**
+   * Each platform's test-file globs (and "core"'s, when the project has a
+   * core platform), project-relative, with doublestar's syntax: `**`, `*`,
+   * `?` and `{a,b}`. A platform with none maps to [].
+   */
+  testGlobs: Record<string, string[]>;
 }
 
 /**
@@ -360,4 +366,33 @@ export interface RuleInfo {
   default: Severity;
   summary: string;
   docs: string;
+}
+
+/**
+ * core.Ref: one reference in a text, an @kind:id reference or a bare
+ * defect ID (kind "defect"). fragment is what follows a "#", or "". offset
+ * and length are UTF-16 code units, as a JavaScript string (and an editor)
+ * counts them: the reference is text.slice(offset, offset + length).
+ */
+export interface Ref {
+  kind: RefKind;
+  id: string;
+  fragment: string;
+  offset: number;
+  length: number;
+}
+
+/** The record kinds a reference can name. */
+export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "component" | "token";
+
+/**
+ * core.Symbol: one test declared in a test file. name is the symbol an
+ * assertion or a defect owe names it by, fully scoped (T.testX, or
+ * "suite › test"); line is the 0-based line its name is on.
+ */
+export interface TestSymbol {
+  name: string;
+  /** The test's own name, without its scope: exact where name cannot be split. */
+  bare: string;
+  line: number;
 }

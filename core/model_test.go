@@ -249,6 +249,26 @@ func TestModelCitedByOmitsDanglingRefs(t *testing.T) {
 	assert.Contains(t, m.CitedBy["defect:D-042"], "ruling:editability")
 }
 
+func TestModelTestGlobs(t *testing.T) {
+	m, err := Model(referenceSlice(t))
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{
+		"web": {}, "macos": {"tests/macos/**/*.swift"}, "ios": {"tests/ios/**/*.swift"}, "android": {}, "windows": {},
+	}, m.Config.TestGlobs)
+
+	f := Files{"gantry.yaml": "version: 1\ncontent: docs\nplatforms:\n  web:\n    label: Web\n    tests: [\"a/**/*.ts\"]\ncore:\n  label: Core\n  tests: [\"b/*_test.go\"]\n"}
+	m, err = Model(f)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"web": {"a/**/*.ts"}, "core": {"b/*_test.go"}}, m.Config.TestGlobs)
+
+	m, err = Model(Files{"gantry.yaml": "version: [\n"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{}, m.Config.TestGlobs)
+	data, err := json.Marshal(m.Config)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"testGlobs":{}`)
+}
+
 func TestModelClassOwes(t *testing.T) {
 	m, err := Model(referenceSlice(t))
 	require.NoError(t, err)

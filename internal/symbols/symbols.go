@@ -128,15 +128,73 @@ func scanFile(fsys fs.FS, f string) []string {
 		return nil
 	}
 	src, err := fs.ReadFile(fsys, f)
-	if err != nil || len(src) > maxFileBytes || !utf8.Valid(src) {
+	if err != nil || !scannable(src) {
 		return nil
 	}
 	return l.scan(string(src))
 }
 
+// scannable reports whether src is a file Build reads: at most 2 MiB, and
+// valid UTF-8.
+func scannable(src []byte) bool {
+	return len(src) <= maxFileBytes && utf8.Valid(src)
+}
+
+// Decl is one test declaration: the symbol an assertion names it by (its
+// name qualified by its scope, when it sits in one) and the 0-based line
+// its name is on.
+type Decl struct {
+	Name string
+	// Bare is the test's own name, without its scope: the last segment of
+	// Name, as Build indexes it, whatever the name itself contains.
+	Bare string
+	Line int
+}
+
+// Declarations returns the test declarations in text, the contents of the
+// file named file, in the order the language's patterns find them. It uses
+// the matchers Build does, picked by file's extension, and skips what Build
+// skips: a file over 2 MiB, one that is not valid UTF-8, or an extension no
+// language claims gives nil. Every name Build indexes for the file is a
+// Decl's Name or, for a scoped one, the bare test name that ends it.
+func Declarations(file, text string) []Decl {
+	l := langs[path.Ext(file)]
+	if l == nil || !scannable([]byte(text)) {
+		return nil
+	}
+	var out []Decl
+	for _, d := range l.decls(text) {
+		name := d.name
+		if d.scoped != "" {
+			name = d.scoped
+		}
+		out = append(out, Decl{Name: name, Bare: d.name, Line: strings.Count(text[:d.off], "\n")})
+	}
+	return out
+}
+
+// decl is one test declaration found by scan: its bare name, its name
+// qualified by its scope ("" outside any) and the offset of its name.
+type decl struct {
+	name, scoped string
+	off          int
+}
+
 // scan returns every test symbol in src: each test's bare name, and, when it
 // sits in a scope, its name qualified by the scope.
 func (l *lang) scan(src string) []string {
+	var out []string
+	for _, d := range l.decls(src) {
+		out = append(out, d.name)
+		if d.scoped != "" {
+			out = append(out, d.scoped)
+		}
+	}
+	return out
+}
+
+// decls finds every test declaration in src, pattern by pattern.
+func (l *lang) decls(src string) []decl {
 	var scopes []scope
 	for _, re := range l.scopes {
 		for _, m := range re.FindAllStringSubmatchIndex(src, -1) {
@@ -146,14 +204,15 @@ func (l *lang) scan(src string) []string {
 		}
 	}
 	slices.SortFunc(scopes, func(a, b scope) int { return a.off - b.off })
-	var out []string
+	var out []decl
 	for _, re := range l.tests {
 		for _, m := range re.FindAllStringSubmatchIndex(src, -1) {
 			name, off := firstGroup(src, m)
-			out = append(out, name)
+			d := decl{name: name, off: off}
 			if enc := l.enclosing(src, scopes, off); len(enc) > 0 {
-				out = append(out, strings.Join(enc, l.sep)+l.sep+name)
+				d.scoped = strings.Join(enc, l.sep) + l.sep + name
 			}
+			out = append(out, d)
 		}
 	}
 	return out

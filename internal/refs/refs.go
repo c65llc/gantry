@@ -30,7 +30,18 @@ var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|component|t
 // followed by digits and an optional letter b to z (the form legacy
 // duplicates take); it counts as a defect reference.
 func Find(text []byte, defectPrefix string) []Ref {
-	masked := maskCode(text)
+	return FindIn(text, defectPrefix, true)
+}
+
+// FindIn is Find, masking Markdown's code spans and fenced code blocks only
+// when markdown is set. A source file's backticks are not Markdown, and a
+// reference in its comments counts wherever it sits. An empty defectPrefix
+// finds no bare defect IDs, as a run of digits alone is no ID.
+func FindIn(text []byte, defectPrefix string, markdown bool) []Ref {
+	masked := text
+	if markdown {
+		masked = maskCode(text)
+	}
 	var out []Ref
 	var spans [][2]int // the byte range of each typed ref
 	for _, m := range typed.FindAllSubmatchIndex(masked, -1) {
@@ -40,6 +51,9 @@ func Find(text []byte, defectPrefix string) []Ref {
 			r.Fragment = string(masked[m[6]:m[7]])
 		}
 		out = append(out, r)
+	}
+	if defectPrefix == "" {
+		return out
 	}
 	bare := regexp.MustCompile(regexp.QuoteMeta(defectPrefix) + `[0-9]+[b-z]?`)
 	for _, m := range bare.FindAllIndex(masked, -1) {

@@ -147,6 +147,20 @@ visit.
 `web/app/dist/` is built with the base `/app/`: serve it from any static host
 at `/app/`. See [the app guide](docs/guides/app.md).
 
+## Editor
+
+The VS Code extension, in [`web/vscode/`](web/vscode/), lints the records as
+you type, with the same findings as `gantry lint`. It gives hover,
+go-to-definition and completion for `@ruling:` and defect references in any
+file, a CodeLens over each test a record names, the New Defect, Amend Ruling,
+Close Defect and Add Evidence commands, and the web app's Ruling and Pass
+views in a panel. It runs the same core as WebAssembly, so it needs no
+server. Add Evidence needs the CLI and a trusted workspace.
+
+Each release attaches `gantry-vscode-<version>.vsix` and its checksum:
+install it with `code --install-extension gantry-vscode-<version>.vsix`. The
+extension is not on the Marketplace. See [the editor guide](docs/guides/vscode.md).
+
 ## In CI
 
 The recommended pull-request job:
@@ -215,6 +229,8 @@ arguments and result, and the bridge underneath.
   server for coding agents.
 - [`docs/guides/app.md`](docs/guides/app.md): the web app, its views,
   view-only browsers, offline use and deploying it.
+- [`docs/guides/vscode.md`](docs/guides/vscode.md): the VS Code extension,
+  its commands and settings, and installing it from a release.
 - [`docs/reference/mcp.md`](docs/reference/mcp.md): every MCP tool, its
   arguments and its result.
 - [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md):

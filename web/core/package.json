@@ -2,7 +2,7 @@
   "name": "@c65llc/gantry-core",
   "version": "0.0.0",
   "private": true,
-  "description": "Gantry's core (scope, lint, format, generate, model, query, edit, rules) as WebAssembly, behind a typed worker client",
+  "description": "Gantry's core (scope, lint, format, generate, model, query, edit, rules, refs, symbols) as WebAssembly, behind a typed worker client",
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
@@ -13,7 +13,12 @@
     },
     "./gantry.wasm": "./dist/gantry.wasm",
     "./wasm_exec.js": "./dist/wasm_exec.js",
-    "./worker.js": "./dist/worker.js"
+    "./worker.js": "./dist/worker.js",
+    "./serve": {
+      "source": "./src/serve.ts",
+      "types": "./dist/serve.d.ts",
+      "default": "./dist/serve.js"
+    }
   },
   "files": ["dist"],
   "scripts": {

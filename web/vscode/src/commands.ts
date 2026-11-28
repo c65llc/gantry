@@ -1,0 +1,484 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// File a defect, amend a ruling and close a defect from the editor. Each
+// command asks, in quick picks and input boxes, for exactly the fields of
+// its core.EditOp (new-defect, amend or close), has core.edit work out the
+// change on the project as the editor holds it (unsaved buffers laid over
+// the disk), shows that change as a diff with core's findings in the
+// changed files, and on Apply writes it as one WorkspaceEdit, then saves
+// the documents it edited. Nothing is written to disk behind a buffer.
+//
+// The ops are built by the web app's own pure helpers (newDefectOp,
+// amendOp, oweString, stillOwed), so the editor and the app file the same
+// bytes; they hold only type imports, so no Preact comes with them. The
+// questions and messages are ui.ts's; the diff is preview.ts's.
+
+import * as vscode from "vscode";
+
+import type { Defect, Diagnostic as Finding, EditOp, EditResult, Model, Ruling, Selection } from "@c65llc/gantry-core";
+
+import { amendOp, emptyDraft, localDate, replacesOptions } from "../../app/src/model/amend.ts";
+import { ASSERTION_KINDS, BLOCKING_RULES, DONE, newDefectOp, oweOf, oweString, stillOwed } from "../../app/src/model/defects.ts";
+import type { OweKind } from "../../app/src/model/defects.ts";
+import { evidencePasses } from "../../app/src/model/evidence.ts";
+
+import { Previews } from "./preview.ts";
+import type { Project, Projects } from "./projects.ts";
+import { toUri } from "./ui.ts";
+import type { Choice, Ui } from "./ui.ts";
+import { currentText, writeFiles } from "./write.ts";
+
+export const NEW_DEFECT_COMMAND = "gantry.newDefect";
+export const AMEND_COMMAND = "gantry.amendRuling";
+export const CLOSE_COMMAND = "gantry.closeDefect";
+
+
+/** The project as the edit read it, and what core made of the ops. */
+interface Worked {
+  project: Project;
+  /** The text of each changed file before the edit, as core read it; undefined for a file the edit creates. */
+  before: Map<string, string | undefined>;
+  result: EditResult;
+}
+
+/** describe is the findings in words, one per line, for the confirmation. */
+export function describe(findings: readonly Finding[]): string {
+  if (findings.length === 0) return "Lint finds nothing in the changed files.";
+  const lines = findings.map((f) => `${f.severity} ${f.rule}: ${f.message} (${f.file}${f.line ? `:${f.line}` : ""})`);
+  return `Lint in the changed files:\n${lines.join("\n")}`;
+}
+
+function message(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : String(err);
+}
+
+function fileUri(project: Project, path: string): vscode.Uri {
+  return vscode.Uri.joinPath(project.root, ...path.split("/"));
+}
+
+// ---------------------------------------------------------------------
+// The commands.
+
+export class Commands implements vscode.Disposable {
+  /** The dialogs; the integration tests swap in scripted ones. */
+  ui: Ui;
+  private readonly projects: Projects;
+  private readonly previews = new Previews();
+  private readonly registration: vscode.Disposable;
+
+  constructor(projects: Projects, ui: Ui) {
+    this.projects = projects;
+    this.ui = ui;
+    this.registration = vscode.Disposable.from(
+      this.previews,
+      vscode.commands.registerCommand(NEW_DEFECT_COMMAND, (arg: unknown) => this.newDefect(arg)),
+      vscode.commands.registerCommand(AMEND_COMMAND, (arg: unknown) => this.amendRuling(arg)),
+      vscode.commands.registerCommand(CLOSE_COMMAND, (arg: unknown) => this.closeDefect(arg)),
+    );
+  }
+
+  dispose(): void {
+    this.registration.dispose();
+  }
+
+  /**
+   * projectOf is the project a command acts in: the one above the file it
+   * was given, or the active editor's, or the only one, or the one picked.
+   */
+  async projectOf(uri: vscode.Uri | undefined): Promise<Project | undefined> {
+    const at = uri ?? vscode.window.activeTextEditor?.document.uri;
+    const found = at ? this.projects.projectFor(at) : undefined;
+    if (found) return found;
+    const all = this.projects.all();
+    if (all.length <= 1) return all[0];
+    const picked = await this.ui.pickOne(
+      all.map((p) => ({ label: vscode.workspace.asRelativePath(p.root, true) || p.root.fsPath, value: p })),
+      { title: "Gantry project", placeHolder: "Which project?" },
+    );
+    return picked?.value;
+  }
+
+  /** relOf is the project-relative path of uri when project is the one it belongs to, else "". */
+  private relOf(project: Project, uri: vscode.Uri | undefined): string {
+    if (!uri || this.projects.projectFor(uri) !== project) return "";
+    return this.projects.relativePath(project, uri);
+  }
+
+  // --- New defect ------------------------------------------------------
+
+  async newDefect(arg?: unknown): Promise<void> {
+    const uri = toUri(arg);
+    const project = await this.projectOf(uri);
+    if (!project) return this.noProject();
+    const model = await this.model(project);
+    if (!model) return;
+    const op = await this.askNewDefect(model, this.relOf(project, uri));
+    if (!op) return;
+    const done = await this.run(project, [op], "File the defect");
+    if (!done) return;
+    const id = done.result.created[0] ?? "the defect";
+    const file = Object.keys(done.result.files)[0];
+    if (file) await vscode.window.showTextDocument(fileUri(project, file), { preview: false });
+    this.ui.info(`Filed ${id}.`);
+  }
+
+  private async askNewDefect(model: Model, rel: string): Promise<EditOp | undefined> {
+    const title = "Gantry: New defect";
+    const c = model.config;
+    const name = await this.ui.input({
+      title,
+      prompt: "What is wrong, in one line",
+      validate: (v) => (v.trim() === "" ? "A defect needs a title." : undefined),
+    });
+    if (name === undefined) return undefined;
+    const cls = await this.ui.pickOne(
+      c.classes.map((k) => ({ label: k, description: owesText(model, k), value: k })),
+      { title, placeHolder: "Class: what kind of miss it is" },
+    );
+    if (!cls) return undefined;
+    const severity = await this.ui.pickOne(
+      c.severities.map((s) => ({ label: s, value: s })),
+      { title, placeHolder: "Severity" },
+    );
+    if (!severity) return undefined;
+    const here = model.rulings.find((r) => r.file === rel)?.id;
+    const rulings = await this.ui.pickMany(
+      model.rulings.map((r) => ({ label: r.id, description: r.noun, value: r.id, picked: r.id === here })),
+      { title, placeHolder: "Rulings it breaks (any number)" },
+    );
+    if (!rulings) return undefined;
+    const platforms = await this.ui.pickMany(
+      c.platforms.map((p) => ({ label: p, value: p })),
+      { title, placeHolder: "Platforms it shows on (any number)" },
+    );
+    if (!platforms) return undefined;
+    const apps = c.apps.length === 0 ? [] : await this.ui.pickMany(c.apps.map((a) => ({ label: a, value: a })), { title, placeHolder: "Apps (any number)" });
+    if (!apps) return undefined;
+    const frames =
+      model.frames.length === 0
+        ? []
+        : await this.ui.pickMany(
+            model.frames.map((f) => ({ label: f.id, description: [f.platform, f.appearance, f.pass].filter((x) => x !== "").join(" · "), value: f.id })),
+            { title, placeHolder: "Evidence frames that show it (any number)" },
+          );
+    if (!frames) return undefined;
+    return newDefectOp({
+      title: name,
+      class: cls.value,
+      severity: severity.value,
+      rulings: rulings.map((x) => x.value),
+      platforms: platforms.map((x) => x.value),
+      apps: apps.map((x) => x.value),
+      frames: frames.map((x) => x.value),
+    });
+  }
+
+  // --- Amend ruling ----------------------------------------------------
+
+  async amendRuling(arg?: unknown): Promise<void> {
+    const uri = toUri(arg);
+    const project = await this.projectOf(uri);
+    if (!project) return this.noProject();
+    const model = await this.model(project);
+    if (!model) return;
+    const rel = this.relOf(project, uri ?? vscode.window.activeTextEditor?.document.uri);
+    let ruling = model.rulings.find((r) => r.file === rel);
+    if (!ruling) {
+      const picked = await this.ui.pickOne(
+        model.rulings.map((r) => ({ label: r.id, description: r.noun, value: r })),
+        { title: "Gantry: Amend ruling", placeHolder: "Which ruling?" },
+      );
+      if (!picked) return;
+      ruling = picked.value;
+    }
+    const op = await this.askAmend(model, ruling);
+    if (!op) return;
+    const done = await this.run(project, [op], `Amend ${ruling.id}`);
+    if (done) this.ui.info(`Amended ${ruling.id}.`);
+  }
+
+  private async askAmend(model: Model, r: Ruling): Promise<EditOp | undefined> {
+    const title = `Gantry: Amend ${r.id}`;
+    const draft = emptyDraft();
+    const summary = await this.ui.input({
+      title,
+      prompt: "What changed, in one line",
+      validate: (v) => (v.trim() === "" ? "An amendment needs a summary." : undefined),
+    });
+    if (summary === undefined) return undefined;
+    draft.summary = summary;
+    const replaces = await this.ui.pickOne(
+      replacesOptions(r, evidencePasses(model, r).map((p) => p.id)).map((o) => ({ label: o.label, description: o.value, value: o.value })),
+      { title, placeHolder: "What it replaces" },
+    );
+    if (!replaces) return undefined;
+    draft.replaces = replaces.value;
+    const change = await this.ui.pickOne(
+      [
+        { label: "Not said", value: "" },
+        { label: "answer", description: "the rule itself changed", value: "answer" },
+        { label: "scope", description: "where it applies changed", value: "scope" },
+        { label: "none", description: "wording only", value: "none" },
+      ],
+      { title, placeHolder: "Change" },
+    );
+    if (!change) return undefined;
+    draft.change = change.value;
+    const by = await this.ui.input({ title, prompt: "By: who ruled (optional)" });
+    if (by === undefined) return undefined;
+    draft.by = by;
+    const pass = await this.ui.pickOne(
+      [{ label: "No pass", value: "" }, ...model.passes.map((p) => ({ label: p.id, description: p.title, value: p.id }))],
+      { title, placeHolder: "Pass" },
+    );
+    if (!pass) return undefined;
+    draft.pass = pass.value;
+    const assertions = await this.ui.input({
+      title,
+      prompt: "Assertions that now hold it (optional): kind:platform:symbol, separated by spaces or commas, such as ui-test:ios:TabBarTests.testOrder",
+    });
+    if (assertions === undefined) return undefined;
+    draft.assertions = assertions.split(/[\s,]+/).join("\n");
+    if (model.frames.length > 0) {
+      const evidence = await this.ui.pickMany(
+        model.frames.map((f) => ({ label: f.id, description: [f.platform, f.appearance, f.pass].filter((x) => x !== "").join(" · "), value: f.id })),
+        { title, placeHolder: "Evidence frames that show it (any number)" },
+      );
+      if (!evidence) return undefined;
+      draft.evidence = evidence.map((e) => e.value);
+    }
+    return amendOp(r.id, draft, localDate(new Date()));
+  }
+
+  // --- Close defect ----------------------------------------------------
+
+  async closeDefect(arg?: unknown): Promise<void> {
+    const uri = toUri(arg);
+    const project = await this.projectOf(uri);
+    if (!project) return this.noProject();
+    const model = await this.model(project);
+    if (!model) return;
+    const rel = this.relOf(project, uri ?? vscode.window.activeTextEditor?.document.uri);
+    let d = model.defects.find((x) => x.file === rel);
+    if (d && DONE.has(d.status)) {
+      this.ui.info(`${d.id} is already ${d.status}.`);
+      return;
+    }
+    if (!d) {
+      const open = model.defects.filter((x) => !DONE.has(x.status));
+      if (open.length === 0) {
+        this.ui.info("No open defect to close.");
+        return;
+      }
+      const picked = await this.ui.pickOne(
+        open.map((x) => ({ label: x.id, description: x.title, value: x })),
+        { title: "Gantry: Close defect", placeHolder: "Which defect?" },
+      );
+      if (!picked) return;
+      d = picked.value;
+    }
+    const owes = await this.askOwes(model, d);
+    if (!owes) return;
+    const op: EditOp = { op: "close", defect: d.id, owes };
+    const defect = d;
+    const done = await this.run(project, [op], `Close ${d.id}`, (res) => {
+      const blocking = res.diagnostics.filter((x) => x.file === defect.file && BLOCKING_RULES.has(x.rule));
+      if (blocking.length === 0) return undefined;
+      let owed = stillOwed(model.config.classOwes[defect.class], owes);
+      if (owed.length === 0) owed = blocking.map((x) => x.message);
+      return `${defect.id} cannot close yet. It still owes ${owed.join("; and ")}.`;
+    });
+    if (done) this.ui.info(`Closed ${d.id}.`);
+  }
+
+  /** askOwes is the owes to close d with, in `gantry close --owes` grammar, starting from those it has. */
+  private async askOwes(model: Model, d: Defect): Promise<string[] | undefined> {
+    const title = `Gantry: Close ${d.id}`;
+    const owes = d.owes.map(oweOf).filter((o): o is string => o !== null);
+    const classLine = `Class ${d.class || "(none)"} owes ${stillOwed(model.config.classOwes[d.class], []).join(" and ")}.`;
+    for (;;) {
+      const items: Choice[] = [
+        ...(owes.length > 0 ? [{ label: "$(check) Close with these owes", description: owes.join(", "), value: "done" }] : []),
+        { label: "$(add) Add an owe", value: "add" },
+        ...owes.map((o) => ({ label: `$(remove) Remove ${o}`, value: `remove:${o}` })),
+      ];
+      const next = await this.ui.pickOne(items, { title, placeHolder: classLine });
+      if (!next) return undefined;
+      if (next.value === "done") return owes;
+      if (next.value.startsWith("remove:")) {
+        const o = next.value.slice("remove:".length);
+        owes.splice(owes.indexOf(o), 1);
+        continue;
+      }
+      const owe = await this.askOwe(model, d, title);
+      if (owe === null) return undefined;
+      if (owe !== undefined && !owes.includes(owe)) owes.push(owe);
+    }
+  }
+
+  /** askOwe is one owe, undefined when a step was left empty (back to the list), or null when a pick was dismissed. */
+  private async askOwe(model: Model, d: Defect, title: string): Promise<string | undefined | null> {
+    const kinds: Choice<OweKind>[] = [
+      { label: "assertion", description: "a test that holds it", value: "assertion" },
+      { label: "primer", description: "a primer line", value: "primer" },
+      { label: "gate", description: "a gate's check", value: "gate" },
+      { label: "amendment", description: "a ruling amendment", value: "amendment" },
+    ];
+    const kind = await this.ui.pickOne(kinds, { title, placeHolder: "Kind of owe" });
+    if (!kind) return null;
+    switch (kind.value) {
+      case "assertion": {
+        const owed = model.config.classOwes[d.class]?.assertionKinds ?? [];
+        const order = [...ASSERTION_KINDS].sort((a, b) => Number(owed.includes(b)) - Number(owed.includes(a)));
+        const ak = await this.ui.pickOne(order.map((k) => ({ label: k, value: k })), { title, placeHolder: "Assertion kind" });
+        if (!ak) return null;
+        const platforms = [...new Set([...d.platforms, ...model.config.platforms])];
+        const platform = await this.ui.pickOne(platforms.map((p) => ({ label: p, value: p })), { title, placeHolder: "Platform" });
+        if (!platform) return null;
+        const symbol = await this.ui.input({ title, prompt: "The test's symbol, such as TabBarTests.testOrder" });
+        if (symbol === undefined) return null;
+        return oweString({ kind: "assertion", assertionKind: ak.value, platform: platform.value, symbol }) ?? undefined;
+      }
+      case "primer": {
+        const primers = [...model.primers].sort((a, b) => Number(d.platforms.includes(b.platform)) - Number(d.platforms.includes(a.platform)));
+        const lines = primers.flatMap((p) =>
+          p.lines.map((l) => ({ label: `${p.platform}: ${l.id}`, description: l.right, value: oweString({ kind: "primer", platform: p.platform, line: l.id }) ?? "" })),
+        );
+        if (lines.length === 0) {
+          this.ui.info("This project's primers have no lines.");
+          return undefined;
+        }
+        const line = await this.ui.pickOne(lines, { title, placeHolder: "Primer line" });
+        return line ? line.value || undefined : null;
+      }
+      case "gate": {
+        const gate = await this.ui.input({
+          title,
+          prompt: "The gate and its check, as gate#check",
+          validate: (v) => (/^[^#\s]+#[^#\s]+$/.test(v.trim()) ? undefined : "Write it as gate#check."),
+        });
+        if (gate === undefined) return null;
+        const [g = "", check = ""] = gate.trim().split("#");
+        return oweString({ kind: "gate", gate: g, check }) ?? undefined;
+      }
+      case "amendment": {
+        const rulings = [...model.rulings].sort((a, b) => Number(d.rulings.includes(b.id)) - Number(d.rulings.includes(a.id)));
+        const amendments = rulings.flatMap((r) =>
+          [...r.amendments].reverse().map((a) => ({
+            label: `${r.id} @ ${a.date}`,
+            description: a.summary,
+            value: oweString({ kind: "amendment", ruling: r.id, date: a.date }) ?? "",
+          })),
+        );
+        if (amendments.length === 0) {
+          this.ui.info("No ruling has an amendment yet.");
+          return undefined;
+        }
+        const a = await this.ui.pickOne(amendments, { title, placeHolder: "Amendment" });
+        return a ? a.value || undefined : null;
+      }
+    }
+  }
+
+  // --- Shared steps ----------------------------------------------------
+
+  private noProject(): void {
+    this.ui.info("No Gantry project here: open a folder that holds a gantry.yaml.");
+  }
+
+  private async model(project: Project): Promise<Model | undefined> {
+    try {
+      return await this.projects.model(project);
+    } catch (err) {
+      void this.ui.error(`Gantry could not read the project: ${message(err)}`);
+      return undefined;
+    }
+  }
+
+  /**
+   * run works out ops on project, refuses it when refuse says why, shows
+   * the preview and, on Apply, writes it. It resolves with what was
+   * written, or undefined when nothing was.
+   */
+  async run(project: Project, ops: EditOp[], what: string, refuse?: (res: EditResult) => string | undefined): Promise<Worked | undefined> {
+    let worked: Worked;
+    try {
+      const { files } = await project.host.readAll();
+      const result = await project.core.edit(files, ops);
+      const before = new Map<string, string | undefined>();
+      for (const path of Object.keys(result.files)) before.set(path, files[path] ?? (await currentText(fileUri(project, path))));
+      worked = { project, before, result };
+    } catch (err) {
+      void this.ui.error(`Gantry could not ${what.toLowerCase()}: ${message(err)}`);
+      return undefined;
+    }
+    const refusal = refuse?.(worked.result);
+    if (refusal !== undefined) {
+      void this.ui.error(refusal);
+      return undefined;
+    }
+    const shown: vscode.Uri[] = [];
+    try {
+      await this.previews.show(
+        Object.entries(worked.result.files).map(([path, after]) => ({ path, uri: fileUri(project, path), before: worked.before.get(path), after })),
+        shown,
+      );
+      const paths = Object.keys(worked.result.files).sort();
+      const ok = await this.ui.confirm(`${what}: write ${paths.join(", ")}?`, describe(worked.result.diagnostics));
+      if (!ok) return undefined;
+    } finally {
+      await this.previews.forget(shown);
+    }
+    // The preview stayed open as long as the user liked: what the edit rests
+    // on (a test, a primer line, an amendment) may have changed meanwhile.
+    // Only a result worked out again now, that refuse still lets through and
+    // that is exactly what was shown, is written.
+    let again: EditResult;
+    let scope: Selection;
+    try {
+      scope = await project.host.readAll();
+      again = await project.core.edit(scope.files, ops);
+    } catch (err) {
+      void this.ui.error(`Gantry could not ${what.toLowerCase()}: ${message(err)}`);
+      return undefined;
+    }
+    const refusedNow = refuse?.(again);
+    if (refusedNow !== undefined) {
+      void this.ui.error(`${refusedNow} The project changed while the preview was open, so nothing was written.`);
+      return undefined;
+    }
+    if (!sameFiles(again.files, worked.result.files)) {
+      void this.ui.error(`${what}: the project changed while the preview was open, so nothing was written. Run it again to see the new preview.`);
+      return undefined;
+    }
+    return (await this.write(worked, scope)) ? worked : undefined;
+  }
+
+  /**
+   * write applies the edit through writeFiles (write.ts), which stops
+   * when a file changed since the edit read it, so a change made while
+   * the preview was open is never overwritten, and refuses a file outside
+   * the project's records on scope, the read the edit was checked on.
+   */
+  private async write(w: Worked, scope: Selection): Promise<boolean> {
+    try {
+      await writeFiles(w.project.root, w.result.files, w.before, scope);
+      return true;
+    } catch (err) {
+      void this.ui.error(message(err));
+      return false;
+    }
+  }
+}
+
+/** sameFiles reports whether a and b change the same paths to the same text. */
+function sameFiles(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((p) => Object.hasOwn(b, p) && a[p] === b[p]);
+}
+
+/** owesText is what closing a defect of class k owes, in words. */
+function owesText(model: Model, k: string): string {
+  return `closes with ${stillOwed(model.config.classOwes[k], []).join(" and ")}`;
+}

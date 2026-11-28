@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# The .vsix holds only the bundle (dist/: extension.js, worker.js,
+# gantry.wasm and wasm_exec.js), the record panel's page (dist-embed/,
+# web/app's embed build), package.json, README.md and LICENSE (the
+# repository's, copied in by make vscode-package). esbuild
+# bundles every dependency, so node_modules stays out (vsce package
+# --no-dependencies).
+**
+!dist/**
+!dist-embed/**
+!package.json
+!README.md
+!LICENSE

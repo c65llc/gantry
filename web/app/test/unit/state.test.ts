@@ -32,6 +32,7 @@ const EMPTY_MODEL: Model = {
     owners: [],
     requiredRulingFields: [],
     defectPrefix: "D-",
+    testGlobs: {},
   },
   rulings: [],
   defects: [],
@@ -284,6 +285,49 @@ describe("serialised saves", () => {
     expect((await mem.readAll())[OTHER]).toBe("# B\none\ntwo\n");
     expect(state.files.value[OTHER]).toBe("# B\none\ntwo\n");
     expect(state.dirty.value.size).toBe(0);
+  });
+
+  it("an edit queued behind a check that reads the project again is reloaded, not discarded, and writes nothing", async () => {
+    // The VS Code panel's case: a reload check is stat'ing the files when
+    // the user types in a buffer and saves an edit in the panel. The check
+    // sees the typing and reads the project again under the queued edit.
+    const mem = createMemoryHost(project, { name: "p" });
+    let open: () => void = () => undefined;
+    let gate: Promise<void> | null = new Promise<void>((resolve) => (open = resolve));
+    const writes: string[] = [];
+    const host: Host = {
+      kind: mem.kind,
+      name: mem.name,
+      canWrite: mem.canWrite,
+      readAll: () => mem.readAll(),
+      readHead: (path, n) => mem.readHead(path, n),
+      readBlob: (path) => mem.readBlob(path),
+      stat: async (path) => {
+        if (gate) await gate;
+        return mem.stat(path);
+      },
+      write: (changes) => {
+        writes.push(...Object.keys(changes));
+        return mem.write(changes);
+      },
+    };
+    const state = createState(fakeCore());
+    gate = null;
+    await state.open(host);
+    gate = new Promise<void>((resolve) => (open = resolve));
+    const check = state.checkDisk();
+    await settle();
+    mem.put(RULING, "# A typed in the editor\n");
+    const edit = state.apply([setOp(RULING, "# A mine\n")]);
+    await settle();
+    gate = null;
+    open();
+    expect(await check).toBe(true);
+    expect(await edit).toBe("reloaded");
+    expect(writes).toEqual([]);
+    expect(state.notices.value).toBe(RELOADED_NOTICE);
+    expect((await mem.readAll())[RULING]).toBe("# A typed in the editor\n");
+    expect(state.files.value[RULING]).toBe("# A typed in the editor\n");
   });
 
   it("an edit that finishes after another project opened leaves the new project alone", async () => {

@@ -1,0 +1,144 @@
+{
+  "name": "gantry-vscode",
+  "displayName": "Gantry",
+  "description": "Gantry's design ledger in the editor: lint as you type, and hover, go-to-definition and completion for refs",
+  "version": "0.0.0-dev",
+  "publisher": "c65llc",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/c65llc/gantry"
+  },
+  "engines": {
+    "vscode": "^1.105.0"
+  },
+  "categories": [
+    "Linters"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/gantry.yaml"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode Gantry lints, hovers and edits records, but Add Evidence, which runs the gantry CLI, is off, and gantry.cliPath is read only from your user settings.",
+      "restrictedConfigurations": [
+        "gantry.cliPath"
+      ]
+    }
+  },
+  "main": "./dist/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Gantry",
+      "properties": {
+        "gantry.lint.debounceMs": {
+          "type": "number",
+          "default": 300,
+          "minimum": 0,
+          "description": "How long, in milliseconds, Gantry waits after the last keystroke before it lints the project again."
+        },
+        "gantry.cliPath": {
+          "type": "string",
+          "default": "gantry",
+          "description": "The gantry CLI that Add evidence runs: a name on your PATH, or the full path to the program. Run with no shell, in the project's root."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "gantry.open",
+        "title": "Gantry: Open Record"
+      },
+      {
+        "command": "gantry.openFile",
+        "title": "Gantry: Open Record File"
+      },
+      {
+        "command": "gantry.newDefect",
+        "title": "New Defect",
+        "category": "Gantry"
+      },
+      {
+        "command": "gantry.amendRuling",
+        "title": "Amend Ruling",
+        "category": "Gantry"
+      },
+      {
+        "command": "gantry.closeDefect",
+        "title": "Close Defect",
+        "category": "Gantry"
+      },
+      {
+        "command": "gantry.addEvidence",
+        "title": "Add Evidence",
+        "category": "Gantry",
+        "enablement": "isWorkspaceTrusted"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "gantry.open",
+          "when": "false"
+        },
+        {
+          "command": "gantry.openFile",
+          "when": "false"
+        },
+        {
+          "command": "gantry.addEvidence",
+          "when": "isWorkspaceTrusted"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gantry.amendRuling",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]rulings[\\\\/][^\\\\/]+$/",
+          "group": "gantry@1"
+        },
+        {
+          "command": "gantry.closeDefect",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]defects[\\\\/][^\\\\/]+$/",
+          "group": "gantry@2"
+        },
+        {
+          "command": "gantry.addEvidence",
+          "when": "isWorkspaceTrusted && resourceExtname =~ /^\\.(png|jpe?g|webp|gif)$/i",
+          "group": "gantry@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "gantry.amendRuling",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]rulings[\\\\/][^\\\\/]+$/",
+          "group": "gantry@1"
+        },
+        {
+          "command": "gantry.closeDefect",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]defects[\\\\/][^\\\\/]+$/",
+          "group": "gantry@2"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:integration": "node esbuild.mjs --tests && node dist-test/runTest.js"
+  },
+  "devDependencies": {
+    "@c65llc/gantry-core": "workspace:*",
+    "@types/mocha": "10.0.10",
+    "@types/node": "24.19.2",
+    "@types/vscode": "1.105.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "mocha": "12.0.3",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

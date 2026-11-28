@@ -25,12 +25,14 @@ import type {
   Primer,
   PrimerLine,
   PrimerRef,
+  Ref,
   Replacement,
   Replaces,
   RuleInfo,
   Ruling,
   ScopeResult,
   TallyRow,
+  TestSymbol,
 } from "../src/types.ts";
 
 /** fields lists T's keys; `true` marks a field Go always sends, `false` one it may omit (omitempty). */
@@ -59,6 +61,7 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   owners: true,
   requiredRulingFields: true,
   defectPrefix: true,
+  testGlobs: true,
 };
 
 export const CLASS_OWES: Fields<ClassOwes> = { anyOf: true, allOf: true, assertionKinds: true };
@@ -214,6 +217,10 @@ export const RULE_INFO: Fields<RuleInfo> = {
   summary: true,
   docs: true,
 };
+
+export const REF: Fields<Ref> = { kind: true, id: true, fragment: true, offset: true, length: true };
+
+export const TEST_SYMBOL: Fields<TestSymbol> = { name: true, bare: true, line: true };
 
 /**
  * keysMatch reports how value's keys differ from fields: the keys Go sent

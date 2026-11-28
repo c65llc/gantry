@@ -31,7 +31,9 @@ export const RELOADED_NOTICE = "Reloaded: changed on disk";
  * file had changed on disk, nothing written. failed: the host refused the
  * write, or a stat before or after it threw (the notice says whether the
  * write landed); the change stays in files, dirty and unsaved for retrySave.
- * discarded: another project was opened before the edit finished.
+ * discarded: another project was opened before the edit finished. An edit
+ * queued while this project was read again (a check that found a change)
+ * is reloaded, not discarded: the same project, nothing written.
  */
 export type EditOutcome = "saved" | "pending" | "reloaded" | "failed" | "discarded";
 
@@ -424,6 +426,15 @@ export function createState(core: StateCore) {
   }
 
   /**
+   * movedOn is the outcome of an edit whose read was replaced before it
+   * wrote anything: reloaded when h is still the open project (read again,
+   * which says so in the reload notice), discarded when another was opened.
+   */
+  function movedOn(h: Host): EditOutcome {
+    return host.value === h && opening === null ? "reloaded" : "discarded";
+  }
+
+  /**
    * change queues a save of the changes make computes from the files as
    * they stand once everything before it has run. A null change deletes
    * the file. When ops allocate an ID (a new defect or pass) and their
@@ -435,7 +446,7 @@ export function createState(core: StateCore) {
     if (!h) return Promise.reject(new Error("No project is open; open one, then edit it."));
     let gen = generation;
     return serial(async () => {
-      if (gen !== generation) return "discarded";
+      if (gen !== generation) return movedOn(h);
       if (await listedAnew(h, ops)) {
         if (gen !== generation) return "discarded";
         await reloadNow();
@@ -443,9 +454,9 @@ export function createState(core: StateCore) {
         if (host.value !== h || opening !== null) return "discarded";
         gen = generation;
       }
-      if (gen !== generation) return "discarded";
+      if (gen !== generation) return movedOn(h);
       const changes = await make(files.value);
-      if (gen !== generation) return "discarded";
+      if (gen !== generation) return movedOn(h);
       batch(() => {
         const merged = { ...files.value, ...changes };
         files.value = Object.fromEntries(

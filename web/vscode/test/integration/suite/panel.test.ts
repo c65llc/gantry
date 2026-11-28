@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// The record panel, on fixtures.panel: gantry.open shows a ruling in a
+// webview running web/app's own Ruling view, its evidence image read as
+// bytes over postMessage; an amend made in the panel goes through the
+// WorkspaceEdit path into the editor's buffer and onto the disk; and any
+// other record still opens its file. What the view rendered comes back
+// in the test-only messages GANTRY_PANEL_TEST turns on (runTest.ts).
+
+import * as assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import * as vscode from "vscode";
+
+import { amendOp, emptyDraft, localDate } from "../../../../app/src/model/amend.ts";
+import { RULING } from "../../fixtures/fixtures.ts";
+import type { PanelReport } from "../../../src/panel.ts";
+import type { GantryApi } from "../../../src/extension.ts";
+import { api, fileIn, waitFor } from "./helpers.ts";
+
+const root = process.env["GANTRY_WORKSPACE"] ?? "";
+const ruling = fileIn(root, RULING);
+
+describe("panel", () => {
+  let gantry: GantryApi;
+  const reports: PanelReport[] = [];
+  let listening: vscode.Disposable | undefined;
+
+  before(async () => {
+    gantry = await api();
+    listening = gantry.panels.onDidReport((r) => reports.push(r));
+  });
+
+  after(() => listening?.dispose());
+
+  it("opens a ruling in a panel that renders the ruling's noun, styled, and its evidence image", async () => {
+    await vscode.commands.executeCommand("gantry.open", ruling.toString());
+    const panel = gantry.panels.find("ruling", "mobile-tab-bar");
+    assert.ok(panel, "no panel for the ruling");
+    assert.equal(panel.title, "mobile-tab-bar");
+    await waitFor(
+      "the view's heading",
+      () => reports.some((r) => r.id === "mobile-tab-bar" && r.heading.startsWith("Mobile tab bar")),
+      30_000,
+    );
+    // The frame's PNG came as a Uint8Array and shows as a blob: image.
+    await waitFor("the evidence image", () => reports.some((r) => r.id === "mobile-tab-bar" && r.images === 1), 30_000);
+    // embed.css applied under the panel's CSP.
+    assert.ok(reports.some((r) => r.styled), "the page's stylesheet did not apply");
+    // Opening it again reveals the same panel.
+    await vscode.commands.executeCommand("gantry.open", ruling.toString());
+    assert.equal(gantry.panels.find("ruling", "mobile-tab-bar"), panel);
+  });
+
+  it("an amend made in the panel lands in the workspace buffer, and on disk", async () => {
+    const doc = await vscode.workspace.openTextDocument(ruling);
+    const summary = "Amended from the panel";
+    const op = amendOp("mobile-tab-bar", { ...emptyDraft(), summary, replaces: "none", by: "panel" }, localDate(new Date()));
+    const outcome = await gantry.panels.testApply("ruling", "mobile-tab-bar", [op as unknown as Record<string, unknown>]);
+    assert.equal(outcome, "saved");
+    assert.ok(doc.getText().includes(summary), "the buffer has no amendment");
+    assert.equal(doc.isDirty, false);
+    assert.ok(readFileSync(ruling.fsPath, "utf8").includes(summary), "the file has no amendment");
+  });
+
+  it("refuses to overwrite a buffer typed in since the panel read it", async () => {
+    // Beside the panel, which a hidden webview would not survive.
+    const doc = await vscode.workspace.openTextDocument(ruling);
+    await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
+    const before = doc.getText();
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(ruling, doc.positionAt(before.length), "\nTyped in the editor.\n");
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    const op = amendOp("mobile-tab-bar", { ...emptyDraft(), summary: "Second amendment", replaces: "none", by: "panel" }, localDate(new Date()));
+    // The panel's stat of the buffer has moved, so it reads the project
+    // again rather than writing over the typing.
+    const outcome = await gantry.panels.testApply("ruling", "mobile-tab-bar", [op as unknown as Record<string, unknown>]);
+    assert.equal(outcome, "reloaded");
+    assert.ok(doc.getText().includes("Typed in the editor."));
+    assert.ok(!doc.getText().includes("Second amendment"));
+    await vscode.window.showTextDocument(doc);
+    await vscode.commands.executeCommand("workbench.action.files.revert");
+  });
+
+  // Mocha runs this after the tests above, the last of which closes every editor.
+  describe("a page that forges a write", () => {
+    let next = 1_000_000;
+    before(async () => {
+      await vscode.commands.executeCommand("gantry.open", ruling.toString());
+    });
+    /** ask sends raw as the page would, and is the reply. */
+    const ask = (raw: Record<string, unknown>) => gantry.panels.testRequest("ruling", "mobile-tab-bar", { ...raw, id: next++ });
+    const refused = async (changes: Record<string, string>, pattern: RegExp) => {
+      const base = Object.fromEntries(Object.keys(changes).map((p) => [p, null]));
+      const reply = await ask({ type: "write", changes, base });
+      assert.equal(reply.ok, false, JSON.stringify(reply));
+      assert.match(reply.ok ? "" : reply.error, pattern);
+    };
+
+    it("cannot write .git/config or .vscode/tasks.json", async () => {
+      await refused({ ".git/config": "[core]\n\tfsmonitor = touch pwned\n" }, /not under the content directory/);
+      await refused({ ".vscode/tasks.json": "{}" }, /not under the content directory/);
+      await refused({ "docs/design/.vscode/tasks.json": "{}" }, /hidden or skipped/);
+      assert.equal(existsSync(fileIn(root, ".git/config").fsPath), false);
+      assert.equal(existsSync(fileIn(root, ".vscode/tasks.json").fsPath), false);
+    });
+
+    it("cannot write an evidence file read only in part", async () => {
+      const heads = (await gantry.projects.all()[0]?.host.readAll())?.heads ?? new Set<string>();
+      const head = [...heads][0];
+      assert.ok(head, "the fixture has no evidence blob");
+      const before = readFileSync(fileIn(root, head).fsPath);
+      await refused({ [head]: "text" }, /read only the start/);
+      assert.deepEqual(readFileSync(fileIn(root, head).fsPath), before);
+    });
+
+    it("cannot write a record with text other than core's edit gave it", async () => {
+      const { files } = (await gantry.projects.all()[0]?.host.readAll()) ?? { files: {} };
+      const op = amendOp("mobile-tab-bar", { ...emptyDraft(), summary: "Forged", replaces: "none", by: "panel" }, localDate(new Date()));
+      const edit = await ask({ type: "core", fn: "edit", args: [files, [op]] });
+      assert.equal(edit.ok, true, JSON.stringify(edit));
+      const made = (edit as { value: { files: Record<string, string> } }).value.files;
+      const disk = readFileSync(ruling.fsPath, "utf8");
+      const forged = Object.fromEntries(Object.entries(made).map(([p, t]) => [p, `${t}\nInjected by the page.\n`]));
+      const reply = await ask({ type: "write", changes: forged, base: Object.fromEntries(Object.keys(made).map((p) => [p, disk])) });
+      assert.equal(reply.ok, false);
+      assert.match(reply.ok ? "" : reply.error, /not a change core worked out/);
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), disk);
+    });
+
+    it("cannot have core speak of files it forged: core reads the project itself", async () => {
+      const files: Record<string, string> = (await gantry.projects.all()[0]?.host.readAll())?.files ?? {};
+      const real = files[RULING];
+      assert.ok(real, "the fixture has no ruling");
+      const marker = "Forged by the page, never read from the project";
+      const forgedFile = "docs/design/rulings/forged-by-page.md";
+      const forged: Record<string, string> = {
+        ...files,
+        [RULING]: real.replace(/^noun: .*$/m, `noun: ${marker}`),
+        [forgedFile]: real.replace(/mobile-tab-bar/g, "forged-by-page").replace(/^noun: .*$/m, `noun: ${marker}`),
+      };
+      const disk = readFileSync(ruling.fsPath, "utf8");
+
+      const model = await ask({ type: "core", fn: "model", args: [forged] });
+      assert.equal(model.ok, true, JSON.stringify(model));
+      const rulings = (model as { value: { rulings: { id: string }[] } }).value.rulings;
+      assert.ok(!rulings.some((r) => r.id === "forged-by-page"), "core modelled a ruling the page forged");
+      const lint = await ask({ type: "core", fn: "lint", args: [forged] });
+      assert.equal(lint.ok, true, JSON.stringify(lint));
+      assert.ok(!JSON.stringify(lint).includes("forged-by-page"), "core linted a file the page forged");
+
+      const op = amendOp("mobile-tab-bar", { ...emptyDraft(), summary: "Amend on forged files", replaces: "none", by: "panel" }, localDate(new Date()));
+      const edit = await ask({ type: "core", fn: "edit", args: [forged, [op]] });
+      assert.equal(edit.ok, true, JSON.stringify(edit));
+      const made = (edit as { value: { files: Record<string, string> } }).value.files;
+      assert.ok(!Object.hasOwn(made, forgedFile), "core edited a file the page forged");
+      assert.ok(made[RULING]?.includes("Amend on forged files"), "core's edit has no amendment");
+      for (const [path, text] of Object.entries(made)) assert.ok(!text.includes(marker), `core's edit of ${path} holds the forged text`);
+      // The page's forged text, amended, is no change core made, so it is not written.
+      const injected = { [RULING]: forged[RULING] + "\nAmend on forged files\n" };
+      const reply = await ask({ type: "write", changes: injected, base: { [RULING]: disk } });
+      assert.equal(reply.ok, false);
+      assert.match(reply.ok ? "" : reply.error, /not a change core worked out/);
+      assert.ok(!readFileSync(ruling.fsPath, "utf8").includes(marker), "the forged text reached the disk");
+      assert.ok(!existsSync(fileIn(root, forgedFile).fsPath));
+    });
+
+    (process.platform === "win32" ? it.skip : it)("cannot write through a symbolic link that leads outside the project", async () => {
+      const outside = mkdtempSync(join(tmpdir(), "gantry-outside-"));
+      const link = fileIn(root, "docs/design/rulings/linked").fsPath;
+      mkdirSync(join(outside, "x"));
+      symlinkSync(outside, link);
+      try {
+        await refused({ "docs/design/rulings/linked/x/evil.md": "x" }, /outside the project through a symbolic link/);
+        assert.equal(existsSync(join(outside, "x", "evil.md")), false);
+      } finally {
+        rmSync(link);
+        rmSync(outside, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("gantry.open opens any other record's file, and ignores a bad argument or a path outside the project", async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    await vscode.commands.executeCommand("gantry.open", 42);
+    await vscode.commands.executeCommand("gantry.open", vscode.Uri.file("/etc/hosts").toString());
+    assert.equal(vscode.window.activeTextEditor, undefined);
+    const defect = fileIn(root, "docs/design/defects/D-042.md");
+    await vscode.commands.executeCommand("gantry.open", defect.toString());
+    const active = (): string | undefined => vscode.window.activeTextEditor?.document.uri.toString();
+    assert.equal(active(), defect.toString());
+  });
+});

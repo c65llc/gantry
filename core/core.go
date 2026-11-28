@@ -8,9 +8,10 @@
 // WebAssembly bundle and the web app read them. core never touches the
 // operating system, so it compiles to js/wasm.
 //
-// Every function returns ErrInvalidPath for a key that is not a
-// project-relative slash path, except Scope, which ignores one, and
-// ErrNoProject when Files has no gantry.yaml.
+// Every function that takes Files returns ErrInvalidPath for a key that is
+// not a project-relative slash path, except Scope, which ignores one, and
+// ErrNoProject when Files has no gantry.yaml. Refs and Symbols read one
+// text, not a project, and never fail.
 package core
 
 import (
