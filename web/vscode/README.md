@@ -110,7 +110,7 @@ Command Palette, records an image inside the project as an evidence frame,
 by running `gantry evidence add` in the project's root. An image reached
 through a symbolic link that leads outside the project is refused. It asks for the
 platform, the appearance and, optionally, the pass. It needs the
-[gantry CLI](https://gantry.c65llc.com/): set `gantry.cliPath` if it is
+[gantry CLI](https://gantry.uijig.com/): set `gantry.cliPath` if it is
 not on your `PATH`. The CLI is run directly, never through a shell.
 
 In a workspace you have not trusted (Restricted Mode), Add Evidence is off,

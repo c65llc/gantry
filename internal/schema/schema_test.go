@@ -19,7 +19,7 @@ func TestPrintConfig(t *testing.T) {
 	var doc map[string]any
 	require.NoError(t, json.Unmarshal(data, &doc))
 	assert.Equal(t, "https://json-schema.org/draft/2020-12/schema", doc["$schema"])
-	assert.Equal(t, "https://gantry.c65llc.com/schema/v1/config.json", doc["$id"])
+	assert.Equal(t, "https://gantry.uijig.com/schema/v1/config.json", doc["$id"])
 	assert.Equal(t, byte('\n'), data[len(data)-1])
 	assert.NotContains(t, string(data), "\r")
 
@@ -74,7 +74,7 @@ func TestEveryKindPrintsAndCompiles(t *testing.T) {
 		require.NoError(t, err, kind)
 		var doc map[string]any
 		require.NoError(t, json.Unmarshal(data, &doc), kind)
-		assert.Equal(t, "https://gantry.c65llc.com/schema/v1/"+kind+".json", doc["$id"], kind)
+		assert.Equal(t, "https://gantry.uijig.com/schema/v1/"+kind+".json", doc["$id"], kind)
 		assert.Equal(t, byte('\n'), data[len(data)-1], kind)
 		assert.NotNil(t, compiledSchemas[kind](), kind)
 		assert.Same(t, compiledSchemas[kind](), compiledSchemas[kind](), kind)

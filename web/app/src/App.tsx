@@ -40,7 +40,7 @@ const views: Record<ProjectRoute, ComponentType<{ route: Route }>> = {
 function Footer() {
   return (
     <footer class="app-footer">
-      <ExternalLink href="https://gantry.c65llc.com">Docs</ExternalLink>
+      <ExternalLink href="https://gantry.uijig.com">Docs</ExternalLink>
       <ExternalLink href="https://github.com/c65llc/gantry">Source (AGPL-3.0)</ExternalLink>
       <span>No account, no server, no telemetry.</span>
     </footer>

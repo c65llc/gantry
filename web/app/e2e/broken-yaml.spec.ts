@@ -33,7 +33,7 @@ test("a ruling with broken YAML opens, and the lint panel says where it breaks",
   await expect(finding).toContainText(`${BROKEN}:`);
   await expect(finding.getByRole("link", { name: "Docs for yaml-syntax" })).toHaveAttribute(
     "href",
-    "https://gantry.c65llc.com/rules/yaml-syntax/",
+    "https://gantry.uijig.com/rules/yaml-syntax/",
   );
   await expectNoAxeViolations(page);
 

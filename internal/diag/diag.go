@@ -83,7 +83,7 @@ type TallyRow struct {
 }
 
 // docsBase is where the rule pages are published, one directory per rule.
-const docsBase = "https://gantry.c65llc.com/rules/"
+const docsBase = "https://gantry.uijig.com/rules/"
 
 // DocsURL is the documentation page of the rule with the given ID.
 func DocsURL(rule string) string { return docsBase + rule + "/" }

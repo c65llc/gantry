@@ -29,12 +29,12 @@ function show(text: string): HTMLElement {
 
 describe("Markdown", () => {
   it("renders emphasis, lists, code and links", () => {
-    const body = show("Some **bold** and `code`.\n\n- one\n- two\n\n[docs](https://gantry.c65llc.com)\n");
+    const body = show("Some **bold** and `code`.\n\n- one\n- two\n\n[docs](https://gantry.uijig.com)\n");
     expect(body.querySelector("strong")?.textContent).toBe("bold");
     expect(body.querySelector("code")?.textContent).toBe("code");
     expect(body.querySelectorAll("li")).toHaveLength(2);
     const a = body.querySelector("a");
-    expect(a?.getAttribute("href")).toBe("https://gantry.c65llc.com");
+    expect(a?.getAttribute("href")).toBe("https://gantry.uijig.com");
     expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
   });
 

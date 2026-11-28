@@ -64,7 +64,7 @@ describe("LintPanel", () => {
     expect([...skipped.querySelectorAll(".finding__rule")].map((el) => el.textContent)).toEqual(history);
     expect(skipped.textContent).toContain("gantry lint --base <ref>");
     const docs = [...skipped.querySelectorAll<HTMLAnchorElement>("a.finding__docs")].map((a) => a.href);
-    expect(docs).toEqual(history.map((id) => `https://gantry.c65llc.com/rules/${id}/`));
+    expect(docs).toEqual(history.map((id) => `https://gantry.uijig.com/rules/${id}/`));
   });
 
   it("groups the findings by severity, each with rule, file, message and docs link", async () => {
@@ -78,7 +78,7 @@ describe("LintPanel", () => {
     expect(row?.querySelector(".finding__where")?.textContent).toBe("kb/evidence/manifest.yaml:1");
     expect(row?.querySelector(".finding__message")?.textContent).toContain("f-pointer");
     const docs = row?.querySelector<HTMLAnchorElement>("a.finding__docs");
-    expect(docs?.href).toBe("https://gantry.c65llc.com/rules/evidence-not-pulled/");
+    expect(docs?.href).toBe("https://gantry.uijig.com/rules/evidence-not-pulled/");
     expect(docs?.target).toBe("_blank");
     expect(docs?.rel).toBe("noopener noreferrer");
   });

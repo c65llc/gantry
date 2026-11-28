@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gantry.c65llc.com/schema/v1/defect.json",
+  "$id": "https://gantry.uijig.com/schema/v1/defect.json",
   "title": "A Gantry defect",
   "description": "The front matter of a defect record.",
   "type": "object",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 //
-// The `gantry` Worker that serves https://gantry.c65llc.com: static assets
+// The `gantry` Worker that serves https://gantry.uijig.com: static assets
 // only, no script. This directory (website/deploy/) is the source of the
 // deploy half of the `live` branch: publish.yml's `publish` job copies its
 // tracked files (this file, package.json, pnpm-lock.yaml,
@@ -11,14 +11,17 @@
 // that root, so `./public` below is `live`'s public/. Cloudflare builds
 // nothing. The `name` must match the Worker's name in the dashboard, or the
 // Workers Build fails. publish.yml refuses a file that names another Worker,
-// another assets directory, or any route but the custom domain
-// gantry.c65llc.com. Comments stay on lines of their own: publish.yml drops
+// another assets directory, or routes outside the two Gantry custom
+// domains. Comments stay on lines of their own: publish.yml drops
 // them to read this file as JSON. See docs/releasing.md, "Publishing the
 // website".
 {
   "name": "gantry",
   "compatibility_date": "2026-11-01",
-  "routes": [{ "pattern": "gantry.c65llc.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "gantry.uijig.com", "custom_domain": true },
+    { "pattern": "gantry.c65llc.com", "custom_domain": true }
+  ],
   "workers_dev": false,
   "assets": {
     "directory": "./public",

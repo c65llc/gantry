@@ -2,7 +2,7 @@
 // Copyright 2026 C65 LLC
 
 // Package rulepages embeds the rule documentation pages, so that `gantry
-// explain <rule>` can print the page that gantry.c65llc.com/rules/<id>/
+// explain <rule>` can print the page that gantry.uijig.com/rules/<id>/
 // serves.
 package rulepages
 

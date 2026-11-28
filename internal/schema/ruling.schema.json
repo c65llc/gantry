@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gantry.c65llc.com/schema/v1/ruling.json",
+  "$id": "https://gantry.uijig.com/schema/v1/ruling.json",
   "title": "A Gantry ruling",
   "description": "The front matter of a ruling record. The fields a project's gantry.yaml lists under rulings.required (the pattern box: box, touch, states, dark-edge, tokens...) are also allowed; the loader checks them against the configuration, which a schema cannot see.",
   "type": "object",

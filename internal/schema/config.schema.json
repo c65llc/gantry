@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gantry.c65llc.com/schema/v1/config.json",
+  "$id": "https://gantry.uijig.com/schema/v1/config.json",
   "title": "gantry.yaml",
   "description": "A Gantry project's configuration: its platforms, apps, record vocabularies, gates and lint settings.",
   "type": "object",

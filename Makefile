@@ -174,12 +174,12 @@ desktop-build: desktop-app ## Build the desktop app's bundles for this OS (pnpm 
 desktop-bundle: desktop-app ## Build one desktop bundle: make desktop-bundle BUNDLES=dmg|nsis|appimage VERSION=x.y.z
 	cd web/desktop && pnpm tauri build --bundles $(BUNDLES) --config '{"version":"$(VERSION)"}'
 
-# The website (gantry.c65llc.com): Astro and Starlight in website/, its own
+# The website (gantry.uijig.com): Astro and Starlight in website/, its own
 # pnpm project (pnpm runs inside website/). The web app is built first
 # because the site publishes it at /app/; scripts/sync-content.sh copies the
 # docs, the app and the brand in before `astro build`, and
 # scripts/csp-postbuild.mjs renders the CSP after it.
-site: build wasm web-install ## Build gantry.c65llc.com into website/dist
+site: build wasm web-install ## Build gantry.uijig.com into website/dist
 	cd web && pnpm build
 	cd website && pnpm install --frozen-lockfile
 	cd website && pnpm build

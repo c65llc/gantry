@@ -130,7 +130,7 @@ func TestLoadRejectsUnknownBackend(t *testing.T) {
 	assert.Equal(t, "evidence.store.backend", d.Path)
 	assert.Equal(t, 5, d.Line)
 	assert.Contains(t, d.Message, "lfs")
-	assert.Equal(t, "https://gantry.c65llc.com/rules/config-invalid/", d.Docs)
+	assert.Equal(t, "https://gantry.uijig.com/rules/config-invalid/", d.Docs)
 }
 
 func TestLoadRejectsCoreAsCellPlatform(t *testing.T) {

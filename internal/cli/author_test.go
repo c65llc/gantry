@@ -365,7 +365,7 @@ func TestAuthoringCommands(t *testing.T) {
 	assert.Equal(t, "D-0001\n", step(ExitOK, "query", "defects", "status=closed"))
 	assert.Contains(t, step(ExitOK, "show", "D-0001", "--json"), `"kind": "defect"`)
 	assert.Contains(t, step(ExitOK, "explain", "tab-bar"), "Cited by:\n  defect D-0001")
-	assert.Contains(t, step(ExitOK, "schema", "ruling"), `"https://gantry.c65llc.com/schema/v1/ruling.json"`)
+	assert.Contains(t, step(ExitOK, "schema", "ruling"), `"https://gantry.uijig.com/schema/v1/ruling.json"`)
 }
 
 func TestAuthoringUsageErrors(t *testing.T) {
@@ -415,7 +415,7 @@ func TestExplainRule(t *testing.T) {
 	require.NotEmpty(t, summary)
 	assert.Contains(t, out, "ruling-cell-blank (schema, correctness, default error)\n")
 	assert.Contains(t, out, summary)
-	assert.Contains(t, out, "Docs: https://gantry.c65llc.com/rules/ruling-cell-blank/\n")
+	assert.Contains(t, out, "Docs: https://gantry.uijig.com/rules/ruling-cell-blank/\n")
 }
 
 func TestSchemaPrintsEveryKind(t *testing.T) {
