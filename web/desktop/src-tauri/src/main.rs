@@ -1333,7 +1333,20 @@ mod tests {
         let g = got.clone();
         let sink: Sink = Arc::new(move |e| g.lock().unwrap().push(e));
         desk.watch(id, &sink).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        // FSEvents can deliver the writes made just before the watch began:
+        // wait for a quiet second (at most ten), then forget them.
+        let start = std::time::Instant::now();
+        let (mut seen, mut quiet) = (usize::MAX, std::time::Instant::now());
+        while start.elapsed().as_secs() < 10 {
+            let n = got.lock().unwrap().len();
+            if n != seen {
+                (seen, quiet) = (n, std::time::Instant::now());
+            } else if quiet.elapsed().as_secs() >= 1 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        got.lock().unwrap().clear();
         let mine: BTreeMap<String, Option<String>> =
             [("docs/design/rulings/c.md".to_string(), Some("mine".into()))].into();
         desk.write(id, &mine, &BTreeMap::new()).unwrap();

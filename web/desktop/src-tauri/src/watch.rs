@@ -877,6 +877,26 @@ mod tests {
         (Arc::new(move |e| g.lock().unwrap().push(e)), got)
     }
 
+    /// settle waits until the watcher has sent nothing for a second (at
+    /// most ten), then forgets what it sent: FSEvents can deliver the
+    /// writes that set the test up, made just before the watch began.
+    fn settle(got: &Arc<Mutex<Vec<Emit>>>) {
+        let start = Instant::now();
+        let mut seen = usize::MAX;
+        let mut quiet_since = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) {
+            let n = got.lock().unwrap().len();
+            if n != seen {
+                seen = n;
+                quiet_since = Instant::now();
+            } else if quiet_since.elapsed() >= Duration::from_secs(1) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        got.lock().unwrap().clear();
+    }
+
     fn wait_for(got: &Arc<Mutex<Vec<Emit>>>, n: usize, within: Duration) -> Vec<Emit> {
         let start = Instant::now();
         while start.elapsed() < within {
@@ -1022,7 +1042,7 @@ mod tests {
         let suppress = Arc::new(Mutex::new(Suppress::default()));
         let (sink, got) = collect();
         let _w = watch_project_in(mode, 2, root.clone(), suppress.clone(), sink).unwrap();
-        std::thread::sleep(Duration::from_millis(300));
+        settle(&got);
         // Inside .git or node_modules: nothing.
         std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/other\n").unwrap();
         std::fs::write(root.join("web/node_modules/pkg/index.js"), "y\n").unwrap();
