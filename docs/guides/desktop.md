@@ -36,9 +36,18 @@ the maintainer holds, and are not part of the release pipeline. Each OS warns
 about an unsigned app; the checksum above is how you know the file is the one
 the release built.
 
-- **macOS.** Open the `.dmg` and drag Gantry to Applications. The first time,
-  right-click (or Control-click) Gantry and choose **Open**, then **Open**
-  again in the dialog. Or clear the quarantine flag once:
+- **macOS.** Open the `.dmg` and drag Gantry to Applications, then open it.
+  Since macOS 15 (Sequoia) the right-click **Open** route is gone. The first
+  time, macOS shows **“Gantry” Not Opened** (“Apple could not verify
+  “Gantry” is free of malware…”); choose **Done**. Then open **System
+  Settings → Privacy & Security**, scroll to **Security**, where it says
+  “Gantry” was blocked to protect your Mac, and choose **Open Anyway**.
+  Confirm with your password or Touch ID, then choose **Open Anyway** once
+  more in the dialog that follows. macOS remembers this; later launches open
+  straight away.
+
+  If macOS says the app **is damaged and can’t be opened**, or you prefer
+  the terminal, clear the quarantine flag once instead:
 
   ```bash
   xattr -dr com.apple.quarantine /Applications/Gantry.app
@@ -53,8 +62,9 @@ the release built.
   ./Gantry_<version>_amd64.AppImage
   ```
 
-  The window needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`) on the system. The tray
-  icon needs an AppIndicator library (`libayatana-appindicator3`).
+  The AppImage carries its own WebKitGTK 4.1 and AppIndicator libraries,
+  so it needs neither installed. Whether the tray icon shows depends on your
+  desktop: GNOME shows it only with an AppIndicator extension.
 
 To update, install the next release over the old one. The app does not
 check for updates.
@@ -69,6 +79,15 @@ and in the tray menu's **Recent** submenu.
 
 **Try the example** opens `examples/reference-slice`, bundled with the app, in
 memory.
+
+Writes stay inside the project's content directory, which the app reads
+from `gantry.yaml` itself: with `content: .` the content directory is the
+project folder, so the app may write anywhere in the project except `.git`.
+If the app cannot read the `content:` line for certain (it is quoted, holds
+an escape, appears twice, or is written in a form the app's line reader does
+not take, such as an anchor or a flow map), it writes nothing in that project
+and says so: make such changes with the `gantry` CLI, or write the line as a
+plain `content: <folder>`.
 
 The app reads what `gantry` reads: `gantry.yaml`, the content directory and
 the files your platforms' test globs match. It skips `.git` and `node_modules`,
