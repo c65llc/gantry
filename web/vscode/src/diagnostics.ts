@@ -6,12 +6,17 @@
 // created, changed or deleted on disk. The findings go to one
 // DiagnosticCollection, "gantry", each with its rule as the code and the
 // rule's page as the code's target. A project runs one lint at a time; a
-// change during a run asks for one more run after it. Lint runs with no
-// base, so the history rules are skipped, as in the web app.
+// change during a run asks for one more run after it, and the run that
+// read the older text publishes nothing. Lint runs with no base, so the
+// history rules are skipped, as in the web app.
+//
+// Projects can nest, and an outer project can read a nested one's files.
+// So a buffer is laid over every project above it, and each file shows
+// the union of every project's findings on it, each project replacing only
+// its own.
 
 import * as vscode from "vscode";
 
-import { skipped } from "@c65llc/gantry-core";
 import type { Diagnostic as Finding, LintResult } from "@c65llc/gantry-core";
 
 import type { Project, Projects } from "./projects.ts";
@@ -26,13 +31,36 @@ const SEVERITY: Record<string, vscode.DiagnosticSeverity> = {
 /** A finding with no file is about the project, so it goes on gantry.yaml. */
 const PROJECT_FILE = "gantry.yaml";
 
+/**
+ * Folders whose changes on disk never re-lint: version control, installed
+ * packages, and common build output, which a build rewrites by the
+ * thousand and no ledger reads.
+ */
+export const UNWATCHED_DIRS: ReadonlySet<string> = new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "target",
+  "build",
+  "out",
+  ".next",
+  "coverage",
+]);
+
+/** unwatched reports whether the project-relative path lies under an UNWATCHED_DIRS folder. */
+export function unwatched(path: string): boolean {
+  return path.split("/").slice(0, -1).some((part) => UNWATCHED_DIRS.has(part));
+}
+
 interface State {
   timer?: ReturnType<typeof setTimeout> | undefined;
   running?: Promise<void> | undefined;
   /** A change arrived during the run, so it runs once more. */
   again: boolean;
-  /** The files this project's last run put findings on. */
-  published: vscode.Uri[];
+  /** Counts the changes seen; a run publishes only if none came after it read the files. */
+  generation: number;
+  /** This project's findings, by file URI. */
+  findings: Map<string, { uri: vscode.Uri; list: vscode.Diagnostic[] }>;
   /** The skipped history rules have been logged. */
   toldSkipped: boolean;
 }
@@ -50,17 +78,23 @@ export class Diagnostics implements vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[] = [];
   private readonly projects: Projects;
   private readonly opts: DiagnosticsOptions;
+  private disposed = false;
 
   constructor(projects: Projects, opts: DiagnosticsOptions) {
     this.projects = projects;
     this.opts = opts;
     const watcher = vscode.workspace.createFileSystemWatcher("**/*");
-    const onDisk = (uri: vscode.Uri) => this.schedule(uri, opts.debounceMs());
+    const onDisk = (uri: vscode.Uri) => this.changedOnDisk(uri);
     this.subscriptions.push(
       this.collection,
       watcher,
       watcher.onDidCreate(onDisk),
-      watcher.onDidChange(onDisk),
+      // A change to an open file arrives as a document event (a save, or
+      // the reload of an outside edit), so the watcher's copy of it would
+      // only lint the same text twice.
+      watcher.onDidChange((uri) => {
+        if (!isOpen(uri)) onDisk(uri);
+      }),
       watcher.onDidDelete(onDisk),
       vscode.workspace.onDidOpenTextDocument((doc) => this.track(doc, 0)),
       vscode.workspace.onDidChangeTextDocument((e) => this.track(e.document, opts.debounceMs())),
@@ -81,6 +115,7 @@ export class Diagnostics implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
     for (const s of this.state.values()) clearTimeout(s.timer);
     this.state.clear();
     for (const d of this.subscriptions) d.dispose();
@@ -95,44 +130,47 @@ export class Diagnostics implements vscode.Disposable {
     for (const [p, s] of this.state) {
       if (live.has(p)) continue;
       clearTimeout(s.timer);
-      for (const uri of s.published) this.collection.delete(uri);
       this.state.delete(p);
+      for (const { uri } of s.findings.values()) this.show(uri);
     }
     for (const p of live) {
       if (this.state.has(p)) continue;
-      this.state.set(p, { again: false, published: [], toldSkipped: false });
+      this.state.set(p, { again: false, generation: 0, findings: new Map(), toldSkipped: false });
       for (const doc of vscode.workspace.textDocuments) this.overlay(doc, false);
       this.lintSoon(p, 0);
     }
   }
 
   /**
-   * track lays doc's text over its file while it is dirty (closed: never),
-   * and lints its project after delay ms.
+   * track lays doc's text over its file, in every project above it, while
+   * it is dirty (closed: never), and lints those projects after delay ms.
    */
   private track(doc: vscode.TextDocument, delay: number, closed = false): void {
-    const p = this.overlay(doc, closed);
-    if (p) this.lintSoon(p, delay);
+    for (const p of this.overlay(doc, closed)) this.lintSoon(p, delay);
   }
 
-  /** overlay sets or clears doc's buffer on its project's host, and returns the project. */
-  private overlay(doc: vscode.TextDocument, closed: boolean): Project | undefined {
-    if (doc.uri.scheme !== "file") return undefined;
-    const p = this.projects.projectFor(doc.uri);
-    if (!p) return undefined;
-    p.host.overlay(this.projects.relativePath(p, doc.uri), !closed && doc.isDirty ? doc.getText() : null);
-    return p;
+  /** overlay sets or clears doc's buffer on each project above it, and returns them. */
+  private overlay(doc: vscode.TextDocument, closed: boolean): Project[] {
+    if (doc.uri.scheme !== "file") return [];
+    const ps = this.projects.projectsFor(doc.uri);
+    for (const p of ps) {
+      p.host.overlay(this.projects.relativePath(p, doc.uri), !closed && doc.isDirty ? doc.getText() : null);
+    }
+    return ps;
   }
 
-  /** schedule lints the project of a file that changed on disk, unless it is under .git or node_modules. */
-  private schedule(uri: vscode.Uri, delay: number): void {
-    const p = this.projects.projectFor(uri);
-    if (p && !skipped(this.projects.relativePath(p, uri))) this.lintSoon(p, delay);
+  /** changedOnDisk lints each project above a file that changed on disk, unless it is under UNWATCHED_DIRS. */
+  private changedOnDisk(uri: vscode.Uri): void {
+    for (const p of this.projects.projectsFor(uri)) {
+      if (!unwatched(this.projects.relativePath(p, uri))) this.lintSoon(p, this.opts.debounceMs());
+    }
   }
 
+  /** lintSoon notes a change to p and lints it after delay ms. */
   private lintSoon(p: Project, delay: number): void {
     const s = this.state.get(p);
     if (!s) return;
+    s.generation++;
     clearTimeout(s.timer);
     s.timer = setTimeout(() => {
       s.timer = undefined;
@@ -149,22 +187,32 @@ export class Diagnostics implements vscode.Disposable {
       do {
         s.again = false;
         await this.lint(p, s);
-      } while (s.again && this.state.get(p) === s);
+      } while (s.again && this.live(p, s));
     })().finally(() => {
       s.running = undefined;
     });
   }
 
+  /** live reports whether s is still p's state: the project was not removed, nor the extension disposed. */
+  private live(p: Project, s: State): boolean {
+    return !this.disposed && this.state.get(p) === s;
+  }
+
   private async lint(p: Project, s: State): Promise<void> {
+    const generation = s.generation;
     let result: LintResult;
     try {
       const { files } = await p.host.readAll();
       result = await p.core.lint(files);
     } catch (err) {
-      this.opts.log(`Linting ${p.root.fsPath} failed: ${err instanceof Error ? err.message : String(err)}`);
+      // A project removed mid-run had its session closed under it: no news.
+      if (this.live(p, s)) {
+        this.opts.log(`Linting ${p.root.fsPath} failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
       return;
     }
-    if (this.state.get(p) !== s) return; // the project went away mid-run
+    // Gone, or a newer change is waiting on its own run: these findings are stale.
+    if (!this.live(p, s) || s.generation !== generation) return;
     this.publish(p, s, result.diagnostics);
     if (!s.toldSkipped) {
       s.toldSkipped = true;
@@ -178,18 +226,33 @@ export class Diagnostics implements vscode.Disposable {
     }
   }
 
+  /** publish replaces p's findings, and shows every file whose findings changed. */
   private publish(p: Project, s: State, findings: Finding[]): void {
-    const byFile = new Map<string, { uri: vscode.Uri; list: vscode.Diagnostic[] }>();
+    const before = s.findings;
+    s.findings = new Map();
     for (const f of findings) {
       const uri = vscode.Uri.joinPath(p.root, ...(f.file || PROJECT_FILE).split("/"));
-      const entry = byFile.get(uri.toString()) ?? { uri, list: [] };
+      const entry = s.findings.get(uri.toString()) ?? { uri, list: [] };
       entry.list.push(toDiagnostic(f, uri));
-      byFile.set(uri.toString(), entry);
+      s.findings.set(uri.toString(), entry);
     }
-    for (const uri of s.published) if (!byFile.has(uri.toString())) this.collection.delete(uri);
-    for (const { uri, list } of byFile.values()) this.collection.set(uri, list);
-    s.published = [...byFile.values()].map((e) => e.uri);
+    const touched = new Map([...before, ...s.findings]);
+    for (const { uri } of touched.values()) this.show(uri);
   }
+
+  /** show sets uri's diagnostics to every live project's findings on it, or deletes them when there are none. */
+  private show(uri: vscode.Uri): void {
+    const key = uri.toString();
+    const list = [...this.state.values()].flatMap((s) => s.findings.get(key)?.list ?? []);
+    if (list.length > 0) this.collection.set(uri, list);
+    else this.collection.delete(uri);
+  }
+}
+
+/** isOpen reports whether uri is open as a text document. */
+function isOpen(uri: vscode.Uri): boolean {
+  const key = uri.toString();
+  return vscode.workspace.textDocuments.some((d) => d.uri.toString() === key);
 }
 
 /** toDiagnostic is f as the editor shows it on the file at uri. */

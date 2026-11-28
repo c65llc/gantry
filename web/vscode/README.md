@@ -40,6 +40,14 @@ make vscode-test                 # the integration tests, in VS Code 1.105.0
 ```
 
 `make vscode-test` downloads VS Code 1.105.0 into `.vscode-test/` the first
-time. On Linux without a display, run it under `xvfb-run -a`.
+time. On Linux without a display, run it under `xvfb-run -a`. The suites'
+VS Code profiles and logs are left in `test-results/`.
+
+`@types/vscode` is pinned to `1.105.0`, the same version as
+`engines.vscode`'s floor (`^1.105.0`), on purpose. Newer types would let the
+code call an API that VS Code 1.105 lacks, and `vsce package` refuses an
+extension whose `@types/vscode` is newer than its `engines.vscode`. Raise
+them together, with the version in `test/integration/runTest.ts` and the
+CI cache key.
 
 Licensed AGPL-3.0-only.

@@ -32,8 +32,12 @@ export class Uri {
   get fsPath(): string {
     return this.path;
   }
+  /** parse keeps any URI whole, as a path: enough for the docs links diagnostics.ts makes. */
+  static parse(value: string): Uri {
+    return new Uri("parsed", value);
+  }
   toString(): string {
-    return `${this.scheme}://${this.path}`;
+    return this.scheme === "parsed" ? this.path : `${this.scheme}://${this.path}`;
   }
 }
 
@@ -88,3 +92,88 @@ export const workspace = {
     return found;
   },
 };
+
+// What diagnostics.ts uses: the document and watcher events (fired by the
+// tests), the open documents, and a DiagnosticCollection that records
+// every set and delete.
+
+export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
+
+export class Range {
+  readonly start: { line: number; character: number };
+  readonly end: { line: number; character: number };
+  constructor(sl: number, sc: number, el: number, ec: number) {
+    this.start = { line: sl, character: sc };
+    this.end = { line: el, character: ec };
+  }
+}
+
+export class Diagnostic {
+  source?: string;
+  code?: string | { value: string; target: Uri };
+  readonly range: Range;
+  readonly message: string;
+  readonly severity: number;
+  constructor(range: Range, message: string, severity: number) {
+    this.range = range;
+    this.message = message;
+    this.severity = severity;
+  }
+}
+
+/** A stand-in TextDocument: what diagnostics.ts reads of one. */
+export interface StubDocument {
+  uri: Uri;
+  isDirty: boolean;
+  getText(): string;
+}
+
+export const events = {
+  open: new EventEmitter<StubDocument>(),
+  change: new EventEmitter<{ document: StubDocument }>(),
+  save: new EventEmitter<StubDocument>(),
+  close: new EventEmitter<StubDocument>(),
+  create: new EventEmitter<Uri>(),
+  changeOnDisk: new EventEmitter<Uri>(),
+  delete: new EventEmitter<Uri>(),
+};
+
+/** workspace.textDocuments: the tests put their open documents here. */
+export const textDocuments: StubDocument[] = [];
+
+/** Every collection created, and its contents by URI string. */
+export const collections: { name: string; items: Map<string, Diagnostic[]>; history: [string, string[]][] }[] = [];
+
+export const languages = {
+  createDiagnosticCollection(name: string) {
+    const record = { name, items: new Map<string, Diagnostic[]>(), history: [] as [string, string[]][] };
+    collections.push(record);
+    return {
+      set(uri: Uri, list: Diagnostic[]) {
+        record.items.set(uri.toString(), list);
+        record.history.push([uri.toString(), list.map((d) => d.message)]);
+      },
+      delete(uri: Uri) {
+        record.items.delete(uri.toString());
+        record.history.push([uri.toString(), []]);
+      },
+      dispose() {
+        record.items.clear();
+      },
+    };
+  },
+};
+
+Object.assign(workspace, {
+  textDocuments,
+  onDidOpenTextDocument: events.open.event,
+  onDidChangeTextDocument: events.change.event,
+  onDidSaveTextDocument: events.save.event,
+  onDidCloseTextDocument: events.close.event,
+  createFileSystemWatcher: () => ({
+    onDidCreate: events.create.event,
+    onDidChange: events.changeOnDisk.event,
+    onDidDelete: events.delete.event,
+    dispose: () => undefined,
+  }),
+});

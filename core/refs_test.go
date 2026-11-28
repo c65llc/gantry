@@ -60,3 +60,14 @@ func TestRefsInvalidUTF8CountsOneUnitPerBadByte(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, 3, got[0].Offset)
 }
+
+func TestRefsCRLF(t *testing.T) {
+	// Each \r is a code unit an editor counts, and a CRLF fence still masks.
+	text := "see D-1\r\n```\r\n@ruling:hidden\r\n```\r\n@pass:037 ok\r\n"
+	got := Refs(text, "D-", true)
+	require.Len(t, got, 2)
+	assert.Equal(t, Ref{Kind: "defect", ID: "D-1", Offset: 4, Length: 3}, got[0])
+	assert.Equal(t, Ref{Kind: "pass", ID: "037", Offset: 35, Length: 9}, got[1])
+	assert.Equal(t, "@pass:037", text[35:44])
+	assert.Len(t, Refs(text, "D-", false), 3)
+}

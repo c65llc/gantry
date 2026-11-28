@@ -232,6 +232,13 @@ describe("gantry.wasm", () => {
     expect(await core.refs("nothing", "", false)).toEqual([]);
   });
 
+  it("refs counts a CRLF file's \\r as the editor does, and masks its fences", async () => {
+    const text = "see D-1\r\n```\r\n@ruling:hidden\r\n```\r\n@pass:037 ok\r\n";
+    const got = await core.refs(text, "D-", true);
+    expect(got.map((r) => text.slice(r.offset, r.offset + r.length))).toEqual(["D-1", "@pass:037"]);
+    expect((await core.refs(text, "D-", false)).map((r) => r.id)).toEqual(["D-1", "hidden", "037"]);
+  });
+
   it("symbols gives each test of the example projects, scoped as lint names it, on its line", async () => {
     const swift = "reference-slice/tests/ios/TabBarIOSTests.swift";
     const text = readFileSync(join(examples, swift), "utf8");

@@ -31,6 +31,8 @@ export class Projects implements vscode.Disposable {
   private readonly makeCore: () => GantryCore;
   /** The refresh running or last run. */
   private queue: Promise<void> = Promise.resolve();
+  /** Set by dispose: a refresh still waiting on its listing then starts nothing. */
+  private disposed = false;
 
   /** makeCore starts a core session; each project gets its own. */
   constructor(makeCore: () => GantryCore) {
@@ -50,7 +52,9 @@ export class Projects implements vscode.Disposable {
   }
 
   private async find(): Promise<void> {
+    if (this.disposed) return;
     const found = await vscode.workspace.findFiles(CONFIG_GLOB, CONFIG_EXCLUDE);
+    if (this.disposed) return;
     const roots = new Map(found.map((uri) => [key(parent(uri)), parent(uri)]));
     let changed = false;
     for (const [k, p] of this.byRoot) {
@@ -75,11 +79,18 @@ export class Projects implements vscode.Disposable {
 
   /** projectFor is the project whose root is nearest above uri, or undefined. */
   projectFor(uri: vscode.Uri): Project | undefined {
-    let best: Project | undefined;
-    for (const p of this.byRoot.values()) {
-      if (inside(uri, p.root) && (!best || p.root.path.length > best.root.path.length)) best = p;
-    }
-    return best;
+    return this.projectsFor(uri)[0];
+  }
+
+  /**
+   * projectsFor is every project whose root is above uri, nearest first. A
+   * nested project's files can also be its outer project's (content or a
+   * test glob reaching into it), so each of them reads the file.
+   */
+  projectsFor(uri: vscode.Uri): Project[] {
+    return [...this.byRoot.values()]
+      .filter((p) => inside(uri, p.root))
+      .sort((a, b) => b.root.path.length - a.root.path.length);
   }
 
   /** relativePath is uri's slash path inside project's root. */
@@ -87,7 +98,9 @@ export class Projects implements vscode.Disposable {
     return uri.path.slice(trimmed(project.root.path).length + 1);
   }
 
+  /** dispose closes every session; a refresh still in flight starts none. */
   dispose(): void {
+    this.disposed = true;
     for (const p of this.byRoot.values()) p.core.close();
     this.byRoot.clear();
     this.changed.dispose();

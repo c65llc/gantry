@@ -90,6 +90,23 @@ describe("Projects", () => {
     expect(made.every((c) => c.closed)).toBe(true);
   });
 
+  it("lists every project above a file, nearest first", () => {
+    const roots = (uri: string) => projects.projectsFor(Uri.file(uri)).map((p) => p.root.path);
+    expect(roots("/w/a/sub/inner/docs/x.md")).toEqual(["/w/a/sub/inner", "/w/a"]);
+    expect(roots("/w/a/docs/x.md")).toEqual(["/w/a"]);
+    expect(roots("/w/b/x.md")).toEqual([]);
+  });
+
+  it("a refresh in flight at dispose starts no session", async () => {
+    disk.set("/w/d/gantry.yaml", yaml);
+    findFilesDelays.push(20);
+    const pending = projects.refresh();
+    projects.dispose();
+    await pending;
+    expect(made).toHaveLength(3);
+    expect(projects.all()).toEqual([]);
+  });
+
   it("refreshes run in turn, so a slow, older listing never lands after a newer one", async () => {
     disk.set("/w/d/gantry.yaml", yaml);
     findFilesDelays.push(30, 0);

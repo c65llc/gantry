@@ -19,9 +19,12 @@ const VERSION = "1.105.0";
 // Bundled into dist-test/, so the package is one folder up.
 const extension = resolve(__dirname, "..");
 const examples = resolve(extension, "../../examples");
+// Each suite's VS Code profile, logs included, kept for CI to upload when a run fails.
+const results = join(extension, "test-results");
 
 async function main(): Promise<void> {
   const out = mkdtempSync(join(tmpdir(), "gantry-vscode-"));
+  rmSync(results, { recursive: true, force: true });
   try {
     const fixtures = buildFixtures(examples, out);
     for (const [suite, workspace] of [
@@ -40,7 +43,10 @@ async function main(): Promise<void> {
           "--disable-workspace-trust",
           "--skip-welcome",
           "--skip-release-notes",
-          `--user-data-dir=${join(out, `user-${suite}`)}`,
+          `--user-data-dir=${join(results, suite)}`,
+          // Ubuntu 24.04 restricts unprivileged user namespaces through
+          // AppArmor, which kills Electron's sandbox on CI's Linux runners.
+          ...(process.platform === "linux" ? ["--no-sandbox"] : []),
         ],
       });
     }

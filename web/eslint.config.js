@@ -14,6 +14,7 @@ export default tseslint.config(
       "**/playwright-report/",
       "vscode/dist-test/",
       "vscode/.vscode-test/",
+      "vscode/test-results/",
     ],
   },
   js.configs.recommended,
