@@ -14,17 +14,18 @@ grep 'docs/design/evidence/blobs/\*\* filter=lfs' .gitattributes
 exec git add .
 exec git commit -q -m base
 
-exec gantry evidence add One.txt --platform web --appearance light --label shot-one
-exec gantry evidence add Two.txt --platform web --appearance light --label shot-two
+exec gantry new pass shots --title 'Shots'
+exec gantry generate
+exec gantry evidence add One.txt --platform web --appearance light --pass 001 --label shot-one
+exec gantry evidence add Two.txt --platform web --appearance light --pass 001 --label shot-two
 exec git add docs/design
 exec gantry lint
 stdout '^evidence evidence-blob-missing: examined 2, findings 0$'
 stdout '^evidence evidence-hash-mismatch: examined 0, findings 0$'
 stdout '^evidence evidence-not-pulled: examined 2, findings 0$'
 stdout '^evidence evidence-not-lfs: examined 1, findings 0$'
-# Nothing cites the frames, which is the only evidence finding, and a warning.
-stdout '^evidence evidence-unreferenced: examined 2, findings 2$'
-! stdout 'error '
+stdout '^evidence evidence-unreferenced: examined 2, findings 0$'
+stdout '^0 errors, 0 warnings, '
 ! stderr .
 
 # One blob becomes the LFS pointer for the same bytes; the other is deleted.

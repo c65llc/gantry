@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -339,6 +340,25 @@ func TestEvidenceAddCommand(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(manifestPath))) //nolint:gosec // G304: a test reads its own temp directory
 	require.NoError(t, err)
 	assert.Contains(t, string(got), "id: home\n")
+}
+
+func TestEvidenceAddRefusesAnEscapingSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gantry.yaml"), []byte(evidenceConfig), 0o600))
+	outside := filepath.Join(t.TempDir(), "secret.png")
+	require.NoError(t, os.WriteFile(outside, tinyPNG(t), 0o600))
+	sub := filepath.Join(dir, "shots")
+	require.NoError(t, os.Mkdir(sub, 0o750))
+	link := filepath.Join(sub, "link.png")
+	require.NoError(t, os.Symlink(outside, link))
+
+	code, _, errs := run("--dir", dir, "evidence", "add", link, "--platform", "web", "--appearance", "light")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, errs, "cannot read")
+	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifestPath)))
 }
 
 // framesFS is evidenceFS with one pulled PNG frame "a" (pass 001, ios/dark)

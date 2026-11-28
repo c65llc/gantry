@@ -298,7 +298,9 @@ Rules run in **rungs**, in order: schema → refs → assertions → owes → hi
 | `baseline-grew` | history | error | the baseline gained an entry that neither base's nor the merge-base's baseline has |
 | `base-unavailable` / `base-empty` | history | error / info | the `--base` ref could not be read / held no project |
 | `gate-empty-scan`, `gate-failed`, `gate-selftest-missing` | gates | error | the gate protocol (§6.6) |
-| `evidence-blob-missing`, `evidence-hash-mismatch`, `evidence-not-lfs` | evidence | error | built (§6.5) |
+| `evidence-blob-missing` | evidence | error | a manifest entry has a file, real or LFS pointer, at its blob path |
+| `evidence-hash-mismatch` | evidence | error | a pointer's oid and size equal the frame's `sha256` and `bytes` |
+| `evidence-not-lfs` | evidence | error | `.gitattributes` stores the evidence blob directory through Git LFS |
 | `evidence-unreferenced` | evidence | warn | a frame nothing cites |
 
 Every finding carries a stable code, a position and, where one exists, a **suggested rewrite** that an agent or an editor quick fix can apply verbatim. One omission gives one finding: when `assertion` is a required field, `ruling-assertion-missing` reports it and `ruling-field-missing` does not.
@@ -323,7 +325,7 @@ Built (step 3): `gantry evidence add|ls|pull|verify`, the evidence lint rules, a
 
   | Blob file is… | Result |
   |---|---|
-  | the real file | re-hash it |
+  | the real file | not examined by lint; `verify` re-hashes it |
   | a pointer | compare oids, and report "N frames not pulled" by name |
   | absent | `evidence-blob-missing` |
 

@@ -49,7 +49,8 @@ func TestDoctorNotAWorkTree(t *testing.T) {
 	cs := doctor(t.TempDir(), fakeGit(map[string]string{"--version": "git version 2\n"}))
 	require.Len(t, cs, 6)
 	assert.True(t, cs[0].OK)
-	for _, c := range append(cs[1:4:4], cs[5]) {
+	for _, i := range []int{1, 2, 3, 5} {
+		c := cs[i]
 		assert.False(t, c.OK, c.Name)
 		assert.Equal(t, "not a git work tree", c.Detail, c.Name)
 	}
