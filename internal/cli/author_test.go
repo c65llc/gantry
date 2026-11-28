@@ -351,10 +351,10 @@ func TestAuthoringCommands(t *testing.T) {
 	assert.Contains(t, string(pass), "date: \"2026-11-27\"", "the date is the host clock's")
 
 	step(ExitOK, "amend", "tab-bar", "--summary", "49pt", "--replaces", "none", "--change", "answer",
-		"--by", "don", "--pass", "001", "--assertion", "ui-test:ios:T.testBar")
+		"--by", "reviewer", "--pass", "001", "--assertion", "ui-test:ios:T.testBar")
 	ruling, err := os.ReadFile(filepath.Join(dir, "docs/design/rulings/tab-bar.md")) //nolint:gosec // G304: a file in the test's own temp dir
 	require.NoError(t, err)
-	assert.Contains(t, string(ruling), "- date: \"2026-11-27\"\n    pass: \"001\"\n    by: don\n")
+	assert.Contains(t, string(ruling), "- date: \"2026-11-27\"\n    pass: \"001\"\n    by: reviewer\n")
 
 	step(ExitOK, "close", "D-0001", "--owes", "amendment:tab-bar@2026-11-27")
 	step(ExitFindings, "close", "D-0001", "--owes", "gate:chrome#nope")

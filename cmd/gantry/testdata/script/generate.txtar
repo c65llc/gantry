@@ -28,6 +28,22 @@ stdout '^removed docs/design/generated/platforms/gone.md$'
 ! exists docs/design/generated/platforms/gone.md
 exec gantry lint
 stdout '^0 errors, 0 warnings, 0 infos$'
+
+# A record that does not parse is a load error: generate shows it, refuses,
+# and writes and removes nothing; lint skips generated-stale and says why.
+cp docs/design/generated/ledger.md ledger.before
+cp edited.md docs/design/generated/platforms/gone.md
+cp broken.md docs/design/rulings/broken.md
+exits 1 gantry generate
+! stdout .
+stderr 'docs/design/rulings/broken.md.*: error '
+stderr '^gantry: the project has load errors; run gantry lint, fix them, then generate$'
+cmp docs/design/generated/ledger.md ledger.before
+exists docs/design/generated/platforms/gone.md
+exits 1 gantry generate --check
+! stdout .
+exits 1 gantry lint
+stdout '^schema generated-stale: examined 0, findings 0 \(skipped: the project has load errors; fix them first\)$'
 -- gantry.yaml --
 version: 1
 platforms:
@@ -59,3 +75,7 @@ assertions:
   - {kind: ui-test, ref: T.testA, platform: ios}
 ---
 Body.
+-- broken.md --
+---
+id: [
+---

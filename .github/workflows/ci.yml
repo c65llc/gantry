@@ -2,9 +2,11 @@
 # Copyright 2026 C65 LLC
 #
 # CI. The test and lint jobs are the Go gate `make ci` runs: tests with the
-# race detector on all three platforms, then lint, gofmt, SPDX headers, the
-# 95% per-package coverage floor, a tidy, committed go.mod and go.sum, and
-# clean example projects on Linux. Actions are pinned to a full commit SHA.
+# race detector on all three platforms, then lint, go vet of the js/wasm
+# entry point, gofmt, SPDX headers, the 95% per-package coverage floor, a
+# tidy, committed go.mod and go.sum, and clean example projects on Linux.
+# The web job is `make web-test`: the web/ workspace linted, built and
+# tested against gantry.wasm and the CLI. Actions are pinned to a full commit SHA.
 # `CI Gate` is the one job to mark as a required status check: it passes only
 # when every other job passed, so adding a matrix entry never means editing
 # the ruleset.
@@ -58,26 +60,56 @@ jobs:
         with:
           version: v2.15.0
           install-only: true
-      - name: Lint, format, SPDX and coverage
-        run: make lint fmt-check spdx cover
+      - name: Lint, wasm vet, format, SPDX and coverage
+        run: make lint wasm-vet fmt-check spdx cover
       - name: Every example project lints clean with --strict
         run: make examples-check
       - name: go.mod and go.sum are tidy and committed
         run: make tidy-check
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+      - name: Enable corepack
+        run: corepack enable
+      - name: Build the CLI and gantry.wasm
+        run: make build wasm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+        working-directory: web
+      - name: Lint (ESLint and tsc --noEmit)
+        run: pnpm lint
+        working-directory: web
+      - name: Build
+        run: pnpm build
+        working-directory: web
+      - name: Test (includes the size budget)
+        run: pnpm test
+        working-directory: web
 
   # The ONLY job to list as a required status check: it passes only when
   # every other job passed. It gives the ruleset one stable check name across
   # matrix changes.
   ci-gate:
     name: CI Gate
-    needs: [test, lint]
+    needs: [test, lint, web]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
         env:
-          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }}
+          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }}
         run: |
           set -euo pipefail
           echo "Job results: $LANE_RESULTS"

@@ -13,8 +13,8 @@ import (
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/project"
-	"github.com/c65llc/gantry/internal/records"
 )
 
 // baseInfo is what loading --base yields: the project at the ref, the
@@ -51,7 +51,7 @@ func gitBase(root, ref string) baseLoader {
 		}
 		info := baseInfo{Base: base}
 		if base == nil {
-			info.Base, info.Empty = emptyProject(head), true
+			info.Base, info.Empty = lintrun.EmptyProject(head), true
 			info.Diags = []diag.Diagnostic{{
 				Rule: ruleBaseEmpty, Severity: diag.Info, File: config.FileName,
 				Message: ref + " has no gantry.yaml that loads, so the history rules compared against an empty base",
@@ -59,7 +59,7 @@ func gitBase(root, ref string) baseLoader {
 		}
 		sha, err := hostexec.MergeBase(root, ref, "HEAD")
 		if errors.Is(err, hostexec.ErrNoMergeBase) {
-			info.Ancestor = emptyProject(head)
+			info.Ancestor = lintrun.EmptyProject(head)
 			return info
 		}
 		if err != nil {
@@ -70,7 +70,7 @@ func gitBase(root, ref string) baseLoader {
 			return baseInfo{Diags: unavailable(ref, err)}
 		}
 		if anc == nil {
-			anc = emptyProject(head)
+			anc = lintrun.EmptyProject(head)
 		}
 		info.Ancestor = anc
 		return info
@@ -107,19 +107,6 @@ func unavailable(ref string, err error) []diag.Diagnostic {
 		Rule: ruleBaseUnavailable, Severity: diag.Error, File: config.FileName,
 		Message: fmt.Sprintf("cannot read --base %s: %v. In CI, check out with fetch-depth: 0.", ref, err),
 	}}
-}
-
-// emptyProject is a project with no records.
-func emptyProject(head *project.Project) *project.Project {
-	return &project.Project{
-		Config:   head.Config,
-		Rulings:  map[string]*records.Ruling{},
-		Defects:  map[string]*records.Defect{},
-		Primers:  map[string]*records.Primer{},
-		Passes:   map[string]*records.Pass{},
-		Manifest: &records.Manifest{},
-		Sources:  map[string][]byte{},
-	}
 }
 
 // baseFailed reports whether ds holds the base-unavailable finding.

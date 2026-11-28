@@ -84,8 +84,11 @@ type Options struct {
 	// BaseEmpty says the base holds no gantry project: a new project's first PR.
 	BaseEmpty bool
 	Generated map[string][]byte
-	Symbols   symbols.Index
-	Strict    bool
+	// LoadErrors says the project loaded with errors, so nothing was
+	// generated from it and generated-stale is skipped with that reason.
+	LoadErrors bool
+	Symbols    symbols.Index
+	Strict     bool
 	// Baseline is the findings to suppress: the project's lint baseline.
 	// A NeverBaselined rule's findings are never suppressed.
 	Baseline []baseline.Entry
@@ -298,12 +301,20 @@ var dynamicSkip = map[string]func(Options) string{
 		return ""
 	},
 	"generated-stale": func(o Options) string {
+		if o.LoadErrors {
+			return SkipLoadErrors
+		}
 		if o.Generated == nil {
 			return "no generated output to compare"
 		}
 		return ""
 	},
 }
+
+// SkipLoadErrors is why generated-stale does not run on a project that
+// loaded with errors: generating from a partly read project would drop the
+// pages of whatever was not read, as gantry generate refuses to.
+const SkipLoadErrors = "the project has load errors; fix them first"
 
 // noSymbols is the skip reason of a rule that needs the test-symbol index.
 func noSymbols(o Options) string {

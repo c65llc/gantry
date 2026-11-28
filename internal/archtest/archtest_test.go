@@ -2,7 +2,8 @@
 // Copyright 2026 C65 LLC
 
 // Package archtest holds architecture tests: rules about how the module's
-// packages may depend on each other, checked by parsing the source.
+// packages may depend on each other, checked by parsing the source and by
+// go list -deps.
 package archtest
 
 import (
@@ -27,10 +28,32 @@ var forbiddenImports = map[string]bool{
 // os/exec: osfs reads and writes files, hostexec runs git and gate commands.
 var allowed = []string{"osfs", "hostexec"}
 
+// coreDir is the public core package, which compiles to js/wasm and so may
+// not touch the OS either.
+var coreDir = filepath.Join("..", "..", "core")
+
+// wasmDir is the WebAssembly command, which runs in a browser: it has no
+// OS to touch.
+var wasmDir = filepath.Join("..", "..", "cmd", "gantry-wasm")
+
 // TestNoOSImports fails if any non-test Go file under internal/, other than
-// the allowlisted packages, imports os or os/exec.
+// the allowlisted packages, or under core/ or cmd/gantry-wasm/ imports os or
+// os/exec. Build tags are ignored, so the js/wasm-only main is checked.
 func TestNoOSImports(t *testing.T) {
-	checkNoOSImports(t, "..")
+	for _, dir := range []string{"..", coreDir, wasmDir} {
+		checkNoOSImports(t, dir)
+	}
+}
+
+// TestCoreDirExists guards the walk above against passing vacuously if
+// core/ or cmd/gantry-wasm/ is ever moved.
+func TestCoreDirExists(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(coreDir, "core.go")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(wasmDir, "main.go")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // isAllowed reports whether path is one of the allowlisted directories.

@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package core
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/query"
+	"github.com/c65llc/gantry/internal/records"
+)
+
+// ModelResult is the read view of a project that the web app, the editor
+// extension and the MCP server render. Its field names are API. Every list
+// and map is non-nil. CitedBy maps "ruling:<id>", "defect:<id>" and
+// "pass:<id>" to the records that cite it, each as "<kind>:<id>" (the kind
+// may also be primer or frame).
+type ModelResult struct {
+	Config     ModelConfig         `json:"config"`
+	Rulings    []Ruling            `json:"rulings"`
+	Defects    []Defect            `json:"defects"`
+	Passes     []Pass              `json:"passes"`
+	Primers    []Primer            `json:"primers"`
+	Frames     []Frame             `json:"frames"`
+	CitedBy    map[string][]string `json:"citedBy"`
+	LoadErrors int                 `json:"loadErrors"`
+}
+
+// ModelConfig is the part of gantry.yaml a UI needs. Platforms are in the
+// order gantry.yaml writes them, and Core says whether the project has a
+// core platform.
+type ModelConfig struct {
+	Content              string   `json:"content"`
+	Platforms            []string `json:"platforms"`
+	Core                 bool     `json:"core"`
+	Apps                 []string `json:"apps"`
+	Appearances          []string `json:"appearances"`
+	Severities           []string `json:"severities"`
+	Classes              []string `json:"classes"`
+	Owners               []string `json:"owners"`
+	RequiredRulingFields []string `json:"requiredRulingFields"`
+	DefectPrefix         string   `json:"defectPrefix"`
+}
+
+// Assertion is a test that holds a ruling.
+type Assertion struct {
+	Kind     string `json:"kind"`
+	Ref      string `json:"ref"`
+	Platform string `json:"platform"`
+}
+
+// Cell is a ruling's rule for one platform: the default and any per-app
+// override.
+type Cell struct {
+	Default string            `json:"default"`
+	Apps    map[string]string `json:"apps"`
+}
+
+// Replaces says what an amendment replaces.
+type Replaces struct {
+	Ruling  string `json:"ruling"`
+	Pass    string `json:"pass"`
+	Section string `json:"section"`
+	None    bool   `json:"none"`
+}
+
+// Amendment is one dated change to a ruling.
+type Amendment struct {
+	Date       string      `json:"date"`
+	Pass       string      `json:"pass"`
+	By         string      `json:"by"`
+	Summary    string      `json:"summary"`
+	Change     string      `json:"change"`
+	Replaces   Replaces    `json:"replaces"`
+	Assertions []Assertion `json:"assertions"`
+	Evidence   []string    `json:"evidence"`
+}
+
+// Ruling is a ruled pattern. Fields holds the profile fields beyond the
+// fixed ones, with dates as "2006-01-02" text.
+type Ruling struct {
+	ID           string          `json:"id"`
+	Noun         string          `json:"noun"`
+	Status       string          `json:"status"`
+	SupersededBy string          `json:"supersededBy"`
+	Owner        string          `json:"owner"`
+	Apps         []string        `json:"apps"`
+	Cells        map[string]Cell `json:"cells"`
+	Fields       map[string]any  `json:"fields"`
+	Assertions   []Assertion     `json:"assertions"`
+	Refs         []string        `json:"refs"`
+	Amendments   []Amendment     `json:"amendments"`
+	Body         string          `json:"body"`
+	File         string          `json:"file"`
+}
+
+// PrimerRef names a line of a platform's primer.
+type PrimerRef struct {
+	Platform string `json:"platform"`
+	Line     string `json:"line"`
+}
+
+// Owe is one thing a defect owes before it closes. Kind says which of the
+// other fields is set.
+type Owe struct {
+	Kind      string     `json:"kind"`
+	Assertion *Assertion `json:"assertion,omitempty"`
+	Primer    *PrimerRef `json:"primer,omitempty"`
+	Gate      string     `json:"gate,omitempty"`
+	Amendment string     `json:"amendment,omitempty"`
+}
+
+// Defect is a seen defect.
+type Defect struct {
+	ID                string   `json:"id"`
+	Title             string   `json:"title"`
+	Platforms         []string `json:"platforms"`
+	Apps              []string `json:"apps"`
+	Rulings           []string `json:"rulings"`
+	Severity          string   `json:"severity"`
+	Class             string   `json:"class"`
+	Status            string   `json:"status"`
+	LegacyDuplicateOf string   `json:"legacyDuplicateOf"`
+	WontfixReason     string   `json:"wontfixReason"`
+	Frames            []string `json:"frames"`
+	Issue             string   `json:"issue"`
+	Owes              []Owe    `json:"owes"`
+	Body              string   `json:"body"`
+	File              string   `json:"file"`
+}
+
+// Pass is one design pass.
+type Pass struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Date        string   `json:"date"`
+	Status      string   `json:"status"`
+	Apps        []string `json:"apps"`
+	Platforms   []string `json:"platforms"`
+	Appearances []string `json:"appearances"`
+	Rulings     []string `json:"rulings"`
+	Defects     []string `json:"defects"`
+	Body        string   `json:"body"`
+	File        string   `json:"file"`
+}
+
+// PrimerLine is one wrong/right pair of a platform's primer.
+type PrimerLine struct {
+	ID        string `json:"id"`
+	Wrong     string `json:"wrong"`
+	Right     string `json:"right"`
+	Reference string `json:"reference"`
+	Why       string `json:"why"`
+	Defect    string `json:"defect"`
+}
+
+// Primer is one platform's primer.
+type Primer struct {
+	Platform string       `json:"platform"`
+	Lines    []PrimerLine `json:"lines"`
+	Body     string       `json:"body"`
+	File     string       `json:"file"`
+}
+
+// Frame is one entry of the evidence manifest.
+type Frame struct {
+	ID         string `json:"id"`
+	SHA256     string `json:"sha256"`
+	MIME       string `json:"mime"`
+	Platform   string `json:"platform"`
+	Device     string `json:"device"`
+	Appearance string `json:"appearance"`
+	App        string `json:"app"`
+	Pass       string `json:"pass"`
+	Commit     string `json:"commit"`
+	Note       string `json:"note"`
+	Bytes      int64  `json:"bytes"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	Dirty      bool   `json:"dirty"`
+}
+
+// Model returns f as a ModelResult, as far as it loaded: a record that does not parse is
+// absent, and LoadErrors counts the load findings of error severity so a
+// UI can say "fix lint first". A gantry.yaml that does not parse gives an
+// empty model with LoadErrors set. Only ErrInvalidPath and ErrNoProject
+// are errors.
+func Model(f Files) (ModelResult, error) {
+	_, p, ds, err := load(f)
+	if err != nil {
+		return ModelResult{}, err
+	}
+	m := ModelResult{
+		Config:  ModelConfig{},
+		Rulings: []Ruling{}, Defects: []Defect{}, Passes: []Pass{}, Primers: []Primer{}, Frames: []Frame{},
+		CitedBy: map[string][]string{},
+	}
+	m.Config = modelConfig(nil)
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			m.LoadErrors++
+		}
+	}
+	if p == nil {
+		return m, nil
+	}
+	m.Config = modelConfig(p.Config)
+	for _, r := range p.Rulings {
+		m.Rulings = append(m.Rulings, rulingOf(r))
+	}
+	slices.SortFunc(m.Rulings, func(a, b Ruling) int {
+		return cmp.Or(cmp.Compare(a.Noun, b.Noun), cmp.Compare(a.ID, b.ID))
+	})
+	for _, d := range p.Defects {
+		m.Defects = append(m.Defects, defectOf(d))
+	}
+	slices.SortFunc(m.Defects, func(a, b Defect) int {
+		return records.CompareDefectIDs(a.ID, b.ID, p.Config.DefectID)
+	})
+	for _, ps := range p.Passes {
+		m.Passes = append(m.Passes, passOf(ps))
+	}
+	slices.SortFunc(m.Passes, func(a, b Pass) int { return cmp.Compare(a.ID, b.ID) })
+	for _, pr := range p.Primers {
+		m.Primers = append(m.Primers, primerOf(pr))
+	}
+	slices.SortFunc(m.Primers, func(a, b Primer) int { return cmp.Compare(a.Platform, b.Platform) })
+	if p.Manifest != nil {
+		for _, fr := range p.Manifest.Frames {
+			m.Frames = append(m.Frames, Frame(fr))
+		}
+	}
+	exists := func(ref string) bool {
+		kind, id, _ := strings.Cut(ref, ":")
+		switch kind {
+		case query.Ruling:
+			return p.Rulings[id] != nil
+		case query.Defect:
+			return p.Defects[id] != nil
+		case query.Pass:
+			return p.Passes[id] != nil
+		}
+		return false
+	}
+	for ref, citers := range query.CitedByIndex(p) {
+		if !exists(ref) {
+			continue // a dangling ref is ref-unresolved's finding, not the model's
+		}
+		for _, c := range citers {
+			m.CitedBy[ref] = append(m.CitedBy[ref], c.Kind+":"+c.ID)
+		}
+	}
+	return m, nil
+}
+
+func modelConfig(c *config.Config) ModelConfig {
+	if c == nil {
+		c = &config.Config{}
+	}
+	return ModelConfig{
+		Content:              c.Content,
+		Platforms:            nonNil(c.PlatformOrder),
+		Core:                 c.Core != nil,
+		Apps:                 nonNil(c.Apps),
+		Appearances:          nonNil(c.Appearances),
+		Severities:           nonNil(c.Severities),
+		Classes:              nonNil(c.ClassOrder),
+		Owners:               nonNil(c.Owners),
+		RequiredRulingFields: nonNil(c.RequiredRulingFields),
+		DefectPrefix:         c.DefectID.Prefix,
+	}
+}
+
+// nonNil is s, or an empty list for nil, so that it marshals to [].
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return slices.Clone(s)
+}
+
+func assertionsOf(as []records.Assertion) []Assertion {
+	out := make([]Assertion, len(as))
+	for i, a := range as {
+		out[i] = Assertion(a)
+	}
+	return out
+}
+
+func rulingOf(r *records.Ruling) Ruling {
+	out := Ruling{
+		ID: r.ID, Noun: r.Noun, Status: r.Status, SupersededBy: r.SupersededBy, Owner: r.Owner,
+		Apps: nonNil(r.Apps), Cells: map[string]Cell{}, Fields: map[string]any{},
+		Assertions: assertionsOf(r.Assertions), Refs: nonNil(r.Refs), Amendments: []Amendment{},
+		Body: string(r.Body), File: r.File,
+	}
+	for pl, c := range r.Cells {
+		apps := map[string]string{}
+		maps.Copy(apps, c.Apps)
+		out.Cells[pl] = Cell{Default: c.Default, Apps: apps}
+	}
+	for k, v := range r.Fields {
+		out.Fields[k] = plain(v)
+	}
+	for _, a := range r.Amendments {
+		out.Amendments = append(out.Amendments, Amendment{
+			Date: a.Date, Pass: a.Pass, By: a.By, Summary: a.Summary, Change: a.Change,
+			Replaces:   Replaces(a.Replaces),
+			Assertions: assertionsOf(a.Assertions), Evidence: nonNil(a.Evidence),
+		})
+	}
+	return out
+}
+
+// plain is v with every date as its YAML text, so that it marshals to the
+// same JSON on every run.
+func plain(v any) any {
+	switch v := v.(type) {
+	case time.Time:
+		return v.Format(time.DateOnly)
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, e := range v {
+			out[k] = plain(e)
+		}
+		return out
+	case map[any]any:
+		out := make(map[string]any, len(v))
+		for k, e := range v {
+			out[fmt.Sprint(k)] = plain(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, e := range v {
+			out[i] = plain(e)
+		}
+		return out
+	}
+	return v
+}
+
+func defectOf(d *records.Defect) Defect {
+	out := Defect{
+		ID: d.ID, Title: d.Title, Platforms: nonNil(d.Platforms), Apps: nonNil(d.Apps), Rulings: nonNil(d.Rulings),
+		Severity: d.Severity, Class: d.Class, Status: d.Status, LegacyDuplicateOf: d.LegacyDuplicateOf,
+		WontfixReason: d.WontfixReason, Frames: nonNil(d.Frames), Issue: d.Issue, Owes: []Owe{},
+		Body: string(d.Body), File: d.File,
+	}
+	for _, o := range d.Owes {
+		owe := Owe{Kind: o.Kind, Gate: o.Gate, Amendment: o.Amendment}
+		if o.Assertion != nil {
+			a := Assertion(*o.Assertion)
+			owe.Assertion = &a
+		}
+		if o.Primer != nil {
+			pr := PrimerRef(*o.Primer)
+			owe.Primer = &pr
+		}
+		out.Owes = append(out.Owes, owe)
+	}
+	return out
+}
+
+func passOf(p *records.Pass) Pass {
+	return Pass{
+		ID: p.ID, Title: p.Title, Date: p.Date, Status: p.Status,
+		Apps: nonNil(p.Apps), Platforms: nonNil(p.Platforms), Appearances: nonNil(p.Appearances),
+		Rulings: nonNil(p.Rulings), Defects: nonNil(p.Defects), Body: string(p.Body), File: p.File,
+	}
+}
+
+func primerOf(p *records.Primer) Primer {
+	out := Primer{Platform: p.Platform, Lines: []PrimerLine{}, Body: string(p.Body), File: p.File}
+	for _, l := range p.Lines {
+		out.Lines = append(out.Lines, PrimerLine(l))
+	}
+	return out
+}
+
+// Query lists the records expr selects as their front-matter objects,
+// sorted by ID, exactly as `gantry query --json` does. The expression is a
+// kind (rulings, defects, passes or frames) and any field=value terms. A
+// bad expression is an error. It returns ErrNotLoaded when gantry.yaml does
+// not parse.
+func Query(f Files, expr string) ([]any, error) {
+	_, p, _, err := load(f)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		return nil, ErrNotLoaded
+	}
+	got, err := query.Run(p, expr)
+	if err != nil {
+		return nil, fmt.Errorf("query: %w", err)
+	}
+	return got, nil
+}
+
+// RuleInfo describes a lint rule, as `gantry rules --json` does.
+type RuleInfo struct {
+	ID      string `json:"id"`
+	Rung    string `json:"rung"`
+	Kind    string `json:"kind"`
+	Default string `json:"default"`
+	Summary string `json:"summary"`
+	Docs    string `json:"docs"`
+}
+
+// Rules lists every lint rule by rung, then ID, as `gantry rules` does. The
+// findings only the CLI reports are not rules and are left out.
+func Rules() []RuleInfo {
+	rules := lint.Rules()
+	out := make([]RuleInfo, len(rules))
+	for i, r := range rules {
+		out[i] = RuleInfo{
+			ID: r.ID, Rung: string(r.Rung), Kind: r.Kind(), Default: string(r.Default),
+			Summary: r.Summary, Docs: diag.DocsURL(r.ID),
+		}
+	}
+	return out
+}

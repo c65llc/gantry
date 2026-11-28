@@ -45,19 +45,10 @@ func (p *Project) loadSiblings() ([]diag.Diagnostic, error) {
 	if err != nil {
 		return nil, err
 	}
-	var sb struct{ Content string }
-	if err := yaml.Unmarshal(cfg, &sb); err != nil {
-		return unreadable("starboard.yaml", err.Error()), nil
+	name, why := StarboardRegistry(cfg)
+	if why != "" {
+		return unreadable("starboard.yaml", why), nil
 	}
-	content := starboardContent
-	if sb.Content != "" {
-		content = path.Clean(sb.Content)
-	}
-	if strings.Contains(content, `\`) || !fs.ValidPath(content) {
-		return unreadable("starboard.yaml", fmt.Sprintf("content %s must be a relative path inside the project", sb.Content)), nil
-	}
-
-	name := path.Join(content, "screens.yaml")
 	data, err := fs.ReadFile(p.FS, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -72,6 +63,25 @@ func (p *Project) loadSiblings() ([]diag.Diagnostic, error) {
 	}
 	p.Siblings.Screens = screens
 	return nil, nil
+}
+
+// StarboardRegistry is the path of the screens.yaml the starboard.yaml cfg
+// names, under its content directory (docs/flows when it names none). why
+// says what is wrong when cfg cannot be read or names an invalid directory;
+// name is then "".
+func StarboardRegistry(cfg []byte) (name, why string) {
+	var sb struct{ Content string }
+	if err := yaml.Unmarshal(cfg, &sb); err != nil {
+		return "", err.Error()
+	}
+	content := starboardContent
+	if sb.Content != "" {
+		content = path.Clean(sb.Content)
+	}
+	if strings.Contains(content, `\`) || !fs.ValidPath(content) {
+		return "", fmt.Sprintf("content %s must be a relative path inside the project", sb.Content)
+	}
+	return path.Join(content, "screens.yaml"), ""
 }
 
 // exists reports whether name is a file in the project.

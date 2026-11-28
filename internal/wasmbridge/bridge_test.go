@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package wasmbridge
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/core"
+)
+
+// minimal is examples/minimal as Files.
+func minimal(t *testing.T) core.Files {
+	t.Helper()
+	root := filepath.Join("..", "..", "examples", "minimal")
+	f := core.Files{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p) //nolint:gosec // G304: a file under the repo's own examples/minimal
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		f[filepath.ToSlash(rel)] = string(b)
+		return nil
+	})
+	require.NoError(t, err)
+	return f
+}
+
+// call runs Call with args marshalled and returns the decoded envelope.
+func call(t *testing.T, fn string, args any) (ok bool, value json.RawMessage, msg string) {
+	t.Helper()
+	in, err := json.Marshal(args)
+	require.NoError(t, err)
+	var out struct {
+		OK    bool            `json:"ok"`
+		Value json.RawMessage `json:"value"`
+		Error string          `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(Call(fn, string(in))), &out))
+	return out.OK, out.Value, out.Error
+}
+
+func wire(t *testing.T, v any, err error) string {
+	t.Helper()
+	require.NoError(t, err)
+	b, err := json.Marshal(v)
+	require.NoError(t, err)
+	return string(b)
+}
+
+func TestNames(t *testing.T) {
+	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules"}, Names)
+}
+
+func TestNamesMatchFuncs(t *testing.T) {
+	for _, n := range Names {
+		assert.Contains(t, funcs, n)
+	}
+	assert.Len(t, funcs, len(Names))
+}
+
+func TestCallEveryName(t *testing.T) {
+	f := minimal(t)
+	args := map[string]map[string]any{
+		"scope":    {"files": f},
+		"lint":     {"files": f, "strict": true},
+		"format":   {"files": f},
+		"generate": {"files": f},
+		"model":    {"files": f},
+		"query":    {"files": f, "expr": "rulings"},
+		"edit":     {"files": f, "ops": []core.EditOp{}},
+		"rules":    {},
+	}
+	for _, n := range Names {
+		t.Run(n, func(t *testing.T) {
+			ok, _, msg := call(t, n, args[n])
+			assert.True(t, ok, msg)
+		})
+	}
+}
+
+func TestCallMatchesCore(t *testing.T) {
+	f := minimal(t)
+	lint, err := core.Lint(f, core.LintOptions{Strict: true})
+	ok, v, _ := call(t, "lint", map[string]any{"files": f, "strict": true})
+	require.True(t, ok)
+	assert.JSONEq(t, wire(t, lint, err), string(v))
+
+	ok, v, _ = call(t, "rules", map[string]any{})
+	require.True(t, ok)
+	assert.JSONEq(t, wire(t, core.Rules(), nil), string(v))
+
+	q, err := core.Query(f, "rulings")
+	ok, v, _ = call(t, "query", map[string]any{"files": f, "expr": "rulings"})
+	require.True(t, ok)
+	assert.JSONEq(t, wire(t, q, err), string(v))
+}
+
+func TestCallUnknown(t *testing.T) {
+	ok, _, msg := call(t, "explode", map[string]any{})
+	assert.False(t, ok)
+	assert.Equal(t, `unknown function "explode"`, msg)
+}
+
+func TestCallBadJSON(t *testing.T) {
+	var out struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(Call("lint", "{")), &out))
+	assert.False(t, out.OK)
+	assert.Contains(t, out.Error, "lint: ")
+}
+
+func TestCallTrailingData(t *testing.T) {
+	var out struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(Call("model", `{"files":{}} {}`)), &out))
+	assert.False(t, out.OK)
+	assert.Contains(t, out.Error, "model: invalid arguments")
+}
+
+func TestCallUnknownField(t *testing.T) {
+	for _, fn := range Names {
+		ok, _, msg := call(t, fn, map[string]any{"bogus": 1})
+		assert.False(t, ok, fn)
+		assert.Contains(t, msg, fn+`: invalid arguments: json: unknown field "bogus"`)
+	}
+}
+
+func TestCoreErrorIsAnErrorEnvelope(t *testing.T) {
+	ok, v, msg := call(t, "lint", map[string]any{"files": map[string]string{}})
+	assert.False(t, ok)
+	assert.Nil(t, v)
+	assert.Contains(t, msg, "lint: ")
+}
+
+func TestCallPanicIsInternalError(t *testing.T) {
+	saved := funcs["model"]
+	t.Cleanup(func() { funcs["model"] = saved })
+	funcs["model"] = func([]byte) (any, error) { panic("boom") }
+
+	ok, _, msg := call(t, "model", map[string]any{})
+	assert.False(t, ok)
+	assert.Equal(t, "model: internal error: boom", msg)
+}
+
+func TestUnencodableValueIsAnErrorEnvelope(t *testing.T) {
+	saved := funcs["model"]
+	t.Cleanup(func() { funcs["model"] = saved })
+	funcs["model"] = func([]byte) (any, error) { return func() {}, nil }
+
+	ok, _, msg := call(t, "model", map[string]any{})
+	assert.False(t, ok)
+	assert.Contains(t, msg, "model: encoding the result")
+}

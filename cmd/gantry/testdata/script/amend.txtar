@@ -7,7 +7,7 @@ exec gantry generate
 exec gantry lint
 stdout '^0 errors, 0 warnings, '
 
-exec gantry amend tab-bar --summary 'Tab bar is 49pt' --replaces none --change answer --by don --pass 001 --assertion ui-test:ios:T.testBar
+exec gantry amend tab-bar --summary 'Tab bar is 49pt' --replaces none --change answer --by reviewer --pass 001 --assertion ui-test:ios:T.testBar
 stdout '^wrote docs/design/rulings/tab-bar.md$'
 grep '^amendments:$' docs/design/rulings/tab-bar.md
 grep '^  - date: "20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]"$' docs/design/rulings/tab-bar.md

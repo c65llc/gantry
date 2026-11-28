@@ -74,6 +74,6 @@ cells:
 assertions:
   - {kind: ui-test, ref: T.testA, platform: ios}
 amendments:
-  - {date: 2026-11-02, pass: "001", by: don, summary: s, change: answer, replaces: none}
+  - {date: 2026-11-02, pass: "001", by: reviewer, summary: s, change: answer, replaces: none}
 ---
 Body.

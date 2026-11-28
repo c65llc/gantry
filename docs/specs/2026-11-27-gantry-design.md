@@ -3,7 +3,7 @@
 - **Status:** v1 design; plan 1 (core, CLI, lint, Action) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
 - **Family:** [Starboard](https://github.com/c65llc/starboard) (screens and flows) · [Airframe](https://github.com/c65llc/airframe) (design systems) · **Gantry** (decisions, defects, evidence)
 
-Where this document describes something plan 1 did not build, it says so: §6.5 (evidence), §6.8 (editing surfaces) and §6.9 (skills and MCP) are design for later plans, and §7 orders them.
+Where this document describes something plan 1 did not build, it says so: §6.5 (evidence), §6.8 (the core, wasm and editing surfaces) and §6.9 (skills and MCP) are design for later plans, and §7 orders them.
 
 ---
 
@@ -126,7 +126,7 @@ docs/design/                     # content root, configurable
     platforms/<platform>.md      # every ruling's cell for one platform
 ```
 
-`gantry generate` owns `generated/`: it rewrites every file there and deletes files it no longer produces. `generated/ledger.md` is for reading, never a parsing contract; tools use `gantry query --json` or `gantry show --json`.
+`gantry generate` owns `generated/`: it rewrites every file there and deletes files it no longer produces. It refuses a project with load errors (a record that does not parse, a content root outside the project): it prints those errors, writes and deletes nothing, and exits 1, since generating from a partly read project would drop the pages of whatever was not read. `lint` then shows `generated-stale` as skipped, with that reason. `generated/ledger.md` is for reading, never a parsing contract; tools use `gantry query --json` or `gantry show --json`.
 
 ### 6.2 `gantry.yaml`
 
@@ -402,7 +402,18 @@ Roadmap: `gantry evidence add|pull|verify|ls` (§6.5), `gantry skills install|li
   with: { version: v0.1.0, args: "lint --format github --base origin/${{ github.base_ref }}" }
 ```
 
-**Roadmap.** Each later surface calls the same wasm core with the same operations: `parse`, `lint`, `fmt`, `edit`, `generate`, `query`. Edits go through `edit` → `fmt` → write, as in Starboard.
+**Architecture of the later surfaces.** They follow [Starboard](https://github.com/c65llc/starboard)'s architecture piece for piece:
+
+| Piece | What it is |
+|---|---|
+| `core/` | Gantry's public, pure Go API. Every function takes a project as `Files` (contents keyed by project-relative slash path) and returns values that marshal to JSON with lowerCamelCase names, never `null` lists or maps. It never touches the OS. Its main operations are `Scope`, `Lint`, `Format`, `Generate`, `Edit`, `Query` and `Model`. `Scope` says which files a host must read: the content root plus the configured test globs, so `Lint` builds the test-symbol index itself and needs nothing from git. `Model` is the read view the UIs render. |
+| `cmd/gantry-wasm` + `internal/wasmbridge` | The same `core`, compiled to WebAssembly and exposed as `__gantry`. |
+| `web/core` | `@c65llc/gantry-core`: the wasm bundle with typed wrappers. |
+| `web/app` | The PWA: Preact, Vite and signals. A `host/` layer covers File System Access, in-memory and read-only folders; tests are Vitest and Playwright. Edits go through `Edit` → `Format` → write. |
+| `internal/mcp` | `gantry mcp`, over the same `core`. |
+| `skills/` | Embedded skill Markdown that `gantry skills install` writes into an agent's folder. |
+
+The VS Code extension and the Tauri desktop app join the `web/` pnpm workspace and reuse `web/core` and `web/app`. Starboard has neither, so they set the pattern for the family. History rules need git, so a surface without it (the PWA) reports them as skipped by name, as the CLI does without `--base`.
 
 *PWA* (static Preact/Vite; File System Access on Chromium for in-place edits; read-only on Safari and Firefox through the folder picker):
 - **Ledger:** the rulings list and a ruling × platform matrix. Each cell shows its state: ruled, n/a, missing assertion, or open defect.
@@ -465,14 +476,15 @@ Writes go through `edit` → `fmt` and return the lint result for the touched re
 ## 7 · Build order and roadmap
 
 1. **Plan 1, built:** core, CLI, records, references, the schema/refs/assertions/owes/history rules, baseline, `fmt`, `generate`, the gate protocol and `sweep`, `doctor`, the two profiles and examples, the Action and GoReleaser releases.
-2. Evidence: manifest, LFS-tracked blobs, pointer-aware lint, `evidence add|pull|verify|ls`.
-3. Skills, hooks, MCP.
-4. The wasm core and the PWA. The CLI builds a test-symbol index for `assertion-unresolved` and assertion owes; the wasm core must supply one too, or split assertion owes into a rule of their own.
-5. VS Code extension.
-6. Tauri desktop app.
-7. An Airframe reader, so `@component` and `@token` refs resolve.
+2. **The public core:** `core/` and the wasm build (`cmd/gantry-wasm`, `web/core`), with CLI parity tests showing `core.Lint` and `gantry lint` agree. Every later surface sits on it.
+3. **Evidence:** the manifest, LFS-tracked blobs, pointer-aware lint, `evidence add|pull|verify|ls`, and evidence in `core.Model`.
+4. **Skills, hooks and MCP**, over `core`.
+5. **The PWA** (`web/app`), with the evidence views from the start.
+6. **The VS Code extension.**
+7. **The Tauri desktop app.**
+8. **An Airframe reader,** so `@component` and `@token` refs resolve.
 
-All of these are in scope for 1.0. The order proves the format on real projects before three UIs are built on top of it.
+Each step is its own reviewed pull request and minor release. All of them are in scope for 1.0. The core comes first because MCP and every UI are built on it. Evidence comes before the PWA so the screenshot views ship with it.
 
 ## 8 · Prior art
 

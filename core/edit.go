@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package core
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/scaffold"
+)
+
+// EditOp is one edit to the project. Op names it and the other fields are
+// that op's arguments; the string fields use the CLI's grammar.
+//
+//	new-ruling: ID, Noun
+//	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames
+//	new-pass:   Slug, Title, Date
+//	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions
+//	close:      Defect, Owes
+//
+// The host always passes Date: core reads no clock.
+type EditOp struct {
+	Op         string   `json:"op"`
+	ID         string   `json:"id,omitempty"`
+	Noun       string   `json:"noun,omitempty"`
+	Title      string   `json:"title,omitempty"`
+	Class      string   `json:"class,omitempty"`
+	Severity   string   `json:"severity,omitempty"`
+	Rulings    []string `json:"rulings,omitempty"`
+	Platforms  []string `json:"platforms,omitempty"`
+	Apps       []string `json:"apps,omitempty"`
+	Frames     []string `json:"frames,omitempty"`
+	Slug       string   `json:"slug,omitempty"`
+	Date       string   `json:"date,omitempty"`
+	Ruling     string   `json:"ruling,omitempty"`
+	Summary    string   `json:"summary,omitempty"`
+	Replaces   string   `json:"replaces,omitempty"`
+	Change     string   `json:"change,omitempty"`
+	By         string   `json:"by,omitempty"`
+	Pass       string   `json:"pass,omitempty"`
+	Assertions []string `json:"assertions,omitempty"`
+	Defect     string   `json:"defect,omitempty"`
+	Owes       []string `json:"owes,omitempty"`
+}
+
+// EditResult is what an edit changed: the full new content of every
+// changed or new file, the IDs of the records the ops created in op order,
+// and the lint findings in the changed files. The host writes Files.
+type EditResult struct {
+	Files       map[string]string `json:"files"`
+	Created     []string          `json:"created"`
+	Diagnostics []diag.Diagnostic `json:"diagnostics"`
+}
+
+// Edit applies ops to f in order, each seeing the results of the ones
+// before, through the scaffolding `gantry new`, `amend` and `close` use. Any
+// op's error fails the whole call, with a zero result, as
+// "op <i> (<op>): <message>"; an amend or close of a record that does not
+// exist wraps ErrUnknownRecord, and an op whose file would not be a
+// project-relative path (a content directory outside the project) wraps
+// ErrInvalidPath. new-pass and amend need a Date in YYYY-MM-DD form. Edit changes nothing it was given.
+func Edit(f Files, ops []EditOp) (EditResult, error) {
+	work := maps.Clone(f)
+	changed := map[string]string{}
+	created := []string{}
+	for i, op := range ops {
+		file, data, id, err := apply(work, op)
+		if err != nil {
+			return EditResult{}, fmt.Errorf("op %d (%s): %w", i, op.Op, err)
+		}
+		if !validName(file) {
+			return EditResult{}, fmt.Errorf("op %d (%s): %w: %q", i, op.Op, ErrInvalidPath, file)
+		}
+		work[file], changed[file] = string(data), string(data)
+		if id != "" {
+			created = append(created, id)
+		}
+	}
+	res, err := Lint(work, LintOptions{})
+	if err != nil {
+		return EditResult{}, err
+	}
+	found := []diag.Diagnostic{}
+	for _, d := range res.Diagnostics {
+		if _, ok := changed[d.File]; ok {
+			found = append(found, d)
+		}
+	}
+	return EditResult{Files: changed, Created: created, Diagnostics: found}, nil
+}
+
+// apply runs one op on the project in f and returns the file it writes, its
+// content, and the ID of the record it created, if any.
+func apply(f Files, op EditOp) (file string, data []byte, id string, err error) {
+	_, p, _, err := load(f)
+	if err != nil {
+		return "", nil, "", err
+	}
+	if p == nil {
+		return "", nil, "", ErrNotLoaded
+	}
+	switch op.Op {
+	case "new-ruling":
+		file, data, err = scaffold.NewRuling(p, op.ID, op.Noun)
+		id = op.ID
+	case "new-defect":
+		id, file, data, err = scaffold.NewDefect(p, scaffold.DefectOpts{
+			Title: op.Title, Class: op.Class, Severity: op.Severity,
+			Rulings: op.Rulings, Platforms: op.Platforms, Apps: op.Apps, Frames: op.Frames,
+		})
+	case "new-pass":
+		if err = checkDate(op.Date); err == nil {
+			id, file, data, err = scaffold.NewPass(p, op.Slug, op.Title, op.Date)
+		}
+	case "amend":
+		if _, ok := p.Rulings[op.Ruling]; !ok {
+			return "", nil, "", fmt.Errorf("%w: ruling %s", ErrUnknownRecord, op.Ruling)
+		}
+		if err = checkDate(op.Date); err != nil {
+			return "", nil, "", err
+		}
+		var a records.Amendment
+		if a, err = amendment(op); err == nil {
+			file, data, err = scaffold.Amend(p, op.Ruling, a)
+		}
+	case "close":
+		if _, ok := p.Defects[op.Defect]; !ok {
+			return "", nil, "", fmt.Errorf("%w: defect %s", ErrUnknownRecord, op.Defect)
+		}
+		var owes []records.Owe
+		for _, s := range op.Owes {
+			o, perr := scaffold.ParseOwe(s)
+			if perr != nil {
+				return "", nil, "", fmt.Errorf("owes: %w", perr)
+			}
+			owes = append(owes, o)
+		}
+		file, data, err = scaffold.Close(p, op.Defect, owes)
+	default:
+		err = fmt.Errorf("unknown op %q", op.Op)
+	}
+	return file, data, id, err
+}
+
+// checkDate checks the Date a new-pass or amend op carries: the host
+// passes it, since core reads no clock, and it must be a calendar day.
+func checkDate(date string) error {
+	if date == "" {
+		return errors.New("date is required")
+	}
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return errors.New("date must be YYYY-MM-DD")
+	}
+	return nil
+}
+
+// amendment builds the amendment an amend op describes, checking what
+// `gantry amend` checks.
+func amendment(op EditOp) (records.Amendment, error) {
+	if op.Summary == "" || op.Replaces == "" {
+		return records.Amendment{}, errors.New("summary and replaces are required")
+	}
+	if op.Change != "" && !slices.Contains([]string{"answer", "none", "scope"}, op.Change) {
+		return records.Amendment{}, fmt.Errorf("change must be answer, none or scope, not %s", op.Change)
+	}
+	replaces, err := scaffold.ParseReplaces(op.Replaces)
+	if err != nil {
+		return records.Amendment{}, err
+	}
+	a := records.Amendment{
+		Date: op.Date, Pass: op.Pass, By: op.By, Summary: op.Summary,
+		Change: op.Change, Replaces: replaces,
+	}
+	for _, s := range op.Assertions {
+		as, err := scaffold.ParseAssertion(s)
+		if err != nil {
+			return records.Amendment{}, fmt.Errorf("assertion %q: %w", s, err)
+		}
+		a.Assertions = append(a.Assertions, as)
+	}
+	return a, nil
+}

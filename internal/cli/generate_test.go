@@ -6,6 +6,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,7 +99,36 @@ func TestGenerateFailures(t *testing.T) {
 	bad["gantry.yaml"] = []byte(lintConfig + "content: ../out\n")
 	code, _, errs = genRun(bad, false)
 	assert.Equal(t, ExitFindings, code)
-	assert.Contains(t, errs, "path-invalid")
+	assert.Contains(t, errs, ": error path-invalid: ", "the load error that blocks generate is shown")
+	assertRefusal(t, errs)
+}
+
+// assertRefusal checks errs is the error-severity load findings, one per
+// line, then the generic refusal.
+func assertRefusal(t *testing.T, errs string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSuffix(errs, "\n"), "\n")
+	require.Greater(t, len(lines), 1, "the findings come before the refusal")
+	assert.Equal(t, "gantry: "+errLoadErrors, lines[len(lines)-1])
+	for _, l := range lines[:len(lines)-1] {
+		assert.Contains(t, l, ": error ", "only errors are shown")
+	}
+}
+
+func TestGenerateRefusesLoadErrors(t *testing.T) {
+	fsys := lintFS()
+	genRun(fsys, false)
+	fsys["docs/design/generated/old.md"] = []byte("x\n")
+	fsys["docs/design/rulings/broken.md"] = []byte("---\nid: [\n---\n")
+	before := maps.Clone(fsys)
+	for _, check := range []bool{false, true} {
+		code, out, errs := genRun(fsys, check)
+		assert.Equal(t, ExitFindings, code)
+		assert.Empty(t, out)
+		assert.Contains(t, errs, "docs/design/rulings/broken.md")
+		assertRefusal(t, errs)
+		assert.Equal(t, before, fsys, "nothing is written or removed")
+	}
 }
 
 // failingFS fails every write and remove.

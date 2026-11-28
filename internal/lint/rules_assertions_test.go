@@ -96,7 +96,7 @@ func TestAssertionResolvesOnlyInItsPlatform(t *testing.T) {
 
 func TestAssertionOnAnyStatusAndInAmendments(t *testing.T) {
 	src := "---\nid: tab-bar\nnoun: Tab bar\nstatus: proposed\nowner: split\nassertions:\n  - {kind: ui-test, ref: Gone.a, platform: ios}\n" +
-		"amendments:\n  - date: 2026-11-01\n    pass: \"001\"\n    by: don\n    summary: s\n    change: none\n    replaces: none\n    assertions:\n      - {kind: ui-test, ref: Gone.b, platform: ios}\n---\nBody.\n"
+		"amendments:\n  - date: 2026-11-01\n    pass: \"001\"\n    by: reviewer\n    summary: s\n    change: none\n    replaces: none\n    assertions:\n      - {kind: ui-test, ref: Gone.b, platform: ios}\n---\nBody.\n"
 	res := lintWithSymbols(t, assertFS(assertConfig, []byte(src)))
 	got := only(res, "assertion-unresolved")
 	require.Len(t, got, 2)
@@ -183,7 +183,7 @@ func TestCellUnassertedWarn(t *testing.T) {
 	assert.Len(t, only(res, "cell-unasserted"), 1, "macos varies by app and is unasserted")
 
 	// An assertion in an amendment counts.
-	src = strings.Replace(src, "---\nBody.", "amendments:\n  - date: 2026-11-01\n    pass: \"001\"\n    by: don\n    summary: s\n    change: none\n    replaces: none\n    assertions:\n      - {kind: ui-test, ref: RailMacTests.testMacOnly, platform: macos}\n---\nBody.", 1)
+	src = strings.Replace(src, "---\nBody.", "amendments:\n  - date: 2026-11-01\n    pass: \"001\"\n    by: reviewer\n    summary: s\n    change: none\n    replaces: none\n    assertions:\n      - {kind: ui-test, ref: RailMacTests.testMacOnly, platform: macos}\n---\nBody.", 1)
 	assert.Empty(t, only(lintWithSymbols(t, assertFS(assertConfig, []byte(src))), "cell-unasserted"))
 
 	// A quality rule: lint.rules sets it.

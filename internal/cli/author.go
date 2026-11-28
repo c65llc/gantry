@@ -16,12 +16,12 @@ import (
 	"time"
 
 	rulepages "github.com/c65llc/gantry/docs/rules"
-	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/profile"
 	"github.com/c65llc/gantry/internal/project"
@@ -29,7 +29,6 @@ import (
 	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/scaffold"
 	"github.com/c65llc/gantry/internal/schema"
-	"github.com/c65llc/gantry/internal/symbols"
 )
 
 // now is the host clock, which only the authoring commands read; a test
@@ -225,10 +224,7 @@ func writeAndReport(fsys project.WriteFS, file string, data []byte, stdout, stde
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return nil, ExitUsage
 	}
-	opts := lint.Options{Generated: generate.All(p)}
-	if opts.Baseline, err = baseline.Load(fsys); err == nil {
-		opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config))
-	}
+	opts, err := lintrun.Options(p, ds, fsys, false)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return nil, ExitUsage

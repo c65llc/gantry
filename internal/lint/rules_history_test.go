@@ -176,7 +176,7 @@ func TestRulingEditedWithoutAmendment(t *testing.T) {
 }
 
 const amendedTail = `amendments:
-  - {date: 2026-11-02, pass: "001", by: don, summary: s, change: answer, replaces: none}
+  - {date: 2026-11-02, pass: "001", by: reviewer, summary: s, change: answer, replaces: none}
 `
 
 func TestRulingEditWithAmendmentIsFine(t *testing.T) {

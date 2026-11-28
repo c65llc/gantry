@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# The web workspace: core (@c65llc/gantry-core, the WebAssembly bundle and
+# its TypeScript client).
+packages:
+  - core
+
+# The dependency age rule: pnpm resolves no version, direct or transitive,
+# published less than 3 days (4320 minutes) ago.
+minimumReleaseAge: 4320

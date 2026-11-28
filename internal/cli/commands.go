@@ -14,12 +14,12 @@ import (
 	"text/tabwriter"
 
 	"github.com/c65llc/gantry/internal/baseline"
-	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
+	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/schema"
@@ -63,7 +63,7 @@ var Commands = []Command{
 	},
 	{
 		Name:    "generate",
-		Summary: "Write the generated ledger, defects and per-platform pages.",
+		Summary: "Write the generated ledger, defects and per-platform pages; refuse, writing nothing, while the project has load errors.",
 		Flags: []Flag{
 			{Name: "check", Summary: "write nothing; list the generated files that are stale and exit 1"},
 		},
@@ -251,12 +251,29 @@ func runGenerate(inv *invocation) int {
 	return generateProject(dir, *inv.bools["check"], inv.stdout, inv.stderr)
 }
 
+// errLoadErrors is why generate refuses a project with load errors.
+const errLoadErrors = "the project has load errors; run gantry lint, fix them, then generate"
+
+// loadErrors is the error-severity findings of ds, the ones that make
+// generate refuse.
+func loadErrors(ds []diag.Diagnostic) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // generateProject writes the generated pages of the project in fsys, and
 // removes the files under generated/ that generate would not write. Each
 // file written (or, with check, found stale: missing, different or orphaned)
-// is listed on stdout, and a removed file as "removed <path>". It returns 0
-// when nothing is stale or everything has been written, 1 when check finds a
-// stale file or gantry.yaml does not load, and 2 when the project cannot be
+// is listed on stdout, and a removed file as "removed <path>". A project with
+// a load error is refused, writing and removing nothing: its error findings
+// go to stderr, then the refusal. It returns 0 when
+// nothing is stale or everything has been written, 1 when check finds a
+// stale file or the project does not load cleanly, and 2 when the project cannot be
 // read or written. A CRLF-only difference is current.
 func generateProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer) int {
 	p, ds, err := project.Load(fsys)
@@ -267,12 +284,12 @@ func generateProject(fsys project.WriteFS, check bool, stdout, stderr io.Writer)
 	case p == nil: // gantry.yaml does not parse
 		diag.WriteText(stderr, ds, nil)
 		return ExitFindings
-	}
-	files := generate.All(p)
-	if files == nil { // the content root is not a valid path
-		diag.WriteText(stderr, ds, nil)
+	case lintrun.HasErrors(ds): // generating from a partly read project would drop its pages
+		diag.WriteText(stderr, loadErrors(ds), nil)
+		_, _ = fmt.Fprintln(stderr, "gantry: "+errLoadErrors)
 		return ExitFindings
 	}
+	files := generate.All(p) // never nil: an invalid content root is a load error
 	status := ExitOK
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if have, err := fs.ReadFile(fsys, name); err == nil && format.Equal(have, files[name]) {
@@ -374,26 +391,18 @@ func lintProject(fsys fs.FS, form string, strict bool, base baseLoader, stdout, 
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	opts := lint.Options{Strict: strict, BaseRequested: base != nil}
-	if p != nil {
-		opts.Generated = generate.All(p)
-	}
-	if opts.Baseline, err = baseline.Load(fsys); err != nil {
+	opts, err := lintrun.Options(p, ds, fsys, strict)
+	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
+	opts.BaseRequested = base != nil
 	if p != nil && base != nil {
 		info := base(p)
 		opts.Base, opts.Ancestor, opts.BaseEmpty = info.Base, info.Ancestor, info.Empty
 		ds = append(ds, info.Diags...)
 		if msg, failed := baseFailed(info.Diags); failed {
 			_, _ = fmt.Fprintf(stderr, "gantry: %s\n", msg)
-		}
-	}
-	if p != nil {
-		if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
-			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
-			return ExitUsage
 		}
 	}
 	res := lint.Run(p, ds, opts)
@@ -421,7 +430,7 @@ func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
 		return ExitFindings
 	}
 	opts := lint.Options{}
-	if opts.Symbols, err = symbols.Build(fsys, testGlobs(p.Config)); err != nil {
+	if opts.Symbols, err = symbols.Build(fsys, lintrun.TestGlobs(p.Config)); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
@@ -444,18 +453,6 @@ func updateBaseline(fsys project.WriteFS, stdout, stderr io.Writer) int {
 		diag.WriteText(stderr, live, nil)
 	}
 	return ExitOK
-}
-
-// testGlobs is each platform's test globs, with core's under "core".
-func testGlobs(cfg *config.Config) map[string][]string {
-	globs := map[string][]string{}
-	for name, pf := range cfg.Platforms {
-		globs[name] = pf.Tests
-	}
-	if cfg.Core != nil {
-		globs["core"] = cfg.Core.Tests
-	}
-	return globs
 }
 
 // plural is "1 error" or "n errors".
