@@ -509,6 +509,23 @@ func TestVerifyHonoursTheNotPulledSeverity(t *testing.T) {
 	require.Equal(t, ExitOK, code, errs+out)
 	assert.Contains(t, out, "warning")
 	assert.Contains(t, out, "evidence-not-pulled")
+
+	fsys["gantry.yaml"] = []byte(cfg + "lint:\n  rules:\n    evidence-not-pulled: error\n")
+	code, out, _ = verify(fsys, "", "text")
+	assert.Equal(t, ExitFindings, code, out)
+	assert.Contains(t, out, "1 error")
+}
+
+func TestAddOfAnAlreadyStoredBlobClaimsNoLFS(t *testing.T) {
+	fsys := evidenceFS(t)
+	o := addOpts{platform: "ios", appearance: "dark", pass: "001", device: "d", app: "tasks"}
+	data := tinyPNG(t)
+	code, _, errs := add(fsys, atHead(sha1, false), []addInput{{"a.png", data}}, nil, o)
+	require.Equal(t, ExitOK, code, errs)
+	code, out, errs := add(fsys, atHead(sha1, false), []addInput{{"b.png", data}}, nil, o)
+	require.Equal(t, ExitOK, code, errs)
+	assert.NotContains(t, out, "Git LFS stores the blobs")
+	assert.Contains(t, out, "already stored")
 }
 
 func TestVerifyMissingJSONAndPass(t *testing.T) {

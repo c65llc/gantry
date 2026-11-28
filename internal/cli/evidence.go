@@ -192,6 +192,7 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 		return ExitUsage
 	}
 	// Blobs first: a manifest never names a blob that was not written.
+	written := 0
 	for _, name := range slices.Sorted(mapKeys(blobs)) {
 		if _, err := fs.Stat(fsys, name); err == nil {
 			continue // the same bytes are already stored
@@ -200,6 +201,7 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 			return ExitUsage
 		}
+		written++
 	}
 	if err := fsys.WriteFile(manifestFile, data); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
@@ -216,8 +218,12 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 			untracked = append(untracked, name)
 		}
 	}
-	if len(untracked) == 0 {
+	if len(untracked) == 0 && written > 0 {
 		_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s; Git LFS stores the blobs\n", manifestFile, blobDir)
+		return ExitOK
+	}
+	if len(untracked) == 0 {
+		_, _ = fmt.Fprintf(stdout, "git add %s; every blob was already stored\n", manifestFile)
 		return ExitOK
 	}
 	_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s\n", manifestFile, blobDir)
@@ -555,6 +561,8 @@ func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int
 			Message: evidence.NotPulledMessage(notPulled), Docs: diag.DocsURL("evidence-not-pulled"),
 		})
 		switch sev {
+		case diag.Error:
+			errs++
 		case diag.Warn:
 			warns = 1
 		case diag.Info:

@@ -17,7 +17,7 @@ Lint reads no more than the first 1024 bytes of each blob, so CI needs no LFS ch
 
 ## Fix
 
-Run `gantry evidence pull` to fetch the blobs, then `gantry evidence verify` to hash them. Nothing needs fixing when the pointers are expected, as in a CI job without LFS; set the rule to `off` in `lint.rules` to silence it. `gantry evidence verify` honours the same setting: `off` drops the finding there too, and `warn` raises it, while the `verified N pulled, M not pulled` line still counts the pointers.
+Run `gantry evidence pull` to fetch the blobs, then `gantry evidence verify` to hash them. Nothing needs fixing when the pointers are expected, as in a CI job without LFS; set the rule to `off` in `lint.rules` to silence it. `gantry evidence verify` honours the same setting: `off` drops the finding there too, and `warn` raises it, while the `verified N pulled, M not pulled` line still counts the pointers. With `off`, the json and github forms of verify carry no record of unpulled frames; only the text summary line counts them.
 
 ## Example
 
