@@ -479,3 +479,51 @@ func TestResolvePathAndOpenRegular(t *testing.T) {
 	assert.Equal(t, "hi", string(data))
 	require.NoError(t, f.Close())
 }
+
+func TestInGitDirByIdentity(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	base := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(base, ".git", "hooks"), 0o750))
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "proj", "shots"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "proj", "a.png"), nil, 0o600))
+	require.NoError(t, os.Symlink("../../.git", filepath.Join(base, "proj", "shots", "alias")))
+	require.NoError(t, os.Symlink("../../.git/hooks", filepath.Join(base, "proj", "shots", "h")))
+	d, err := Open(filepath.Join(base, "proj"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = d.Close() })
+
+	// The .git is an ancestor's: an alias of it, and of what is under it, is caught.
+	// (os.Root refuses links that leave the project, so these error.)
+	_, err = d.InGitDir("shots/alias")
+	assert.Error(t, err)
+	got, err := d.InGitDir("a.png")
+	require.NoError(t, err)
+	assert.False(t, got)
+	_, err = d.InGitDir("../x")
+	assert.Error(t, err)
+
+	// A .git in the project itself, as a directory and as a work tree's file.
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "proj", ".git"), 0o750))
+	require.NoError(t, os.Symlink("../.git", filepath.Join(base, "proj", "shots", "g")))
+	got, err = d.InGitDir("shots/g")
+	require.NoError(t, err)
+	assert.True(t, got)
+	got, err = d.InGitDir(".git")
+	require.NoError(t, err)
+	assert.True(t, got)
+
+	require.NoError(t, os.RemoveAll(filepath.Join(base, "proj", ".git")))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "proj", ".git"), []byte("gitdir: x\n"), 0o600))
+	got, err = d.InGitDir(".git")
+	require.NoError(t, err)
+	assert.True(t, got, "a work tree's .git file")
+
+	// No .git anywhere above: nothing is one.
+	require.NoError(t, os.Remove(filepath.Join(base, "proj", ".git")))
+	require.NoError(t, os.RemoveAll(filepath.Join(base, ".git")))
+	got, err = d.InGitDir("a.png")
+	require.NoError(t, err)
+	assert.False(t, got)
+}

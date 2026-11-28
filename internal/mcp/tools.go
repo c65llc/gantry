@@ -989,13 +989,28 @@ const maxEvidenceBytes = 64 << 20
 
 // inGitDir reports whether any element of the slash path name is .git.
 func inGitDir(name string) bool {
-	return slices.ContainsFunc(strings.FieldsFunc(name, func(r rune) bool { return r == '/' || r == '\\' }), func(e string) bool { return strings.EqualFold(e, ".git") })
+	return slices.ContainsFunc(strings.FieldsFunc(name, func(r rune) bool { return r == '/' || r == '\\' }), gitElement)
+}
+
+// shortGit is the 8.3 short name Windows may give .git.
+var shortGit = regexp.MustCompile(`(?i)^git~[0-9]+$`)
+
+// gitElement reports whether one path element names .git, or something
+// Windows resolves to it or to an alternate data stream: a colon, trailing
+// dots or spaces, or a short name.
+func gitElement(e string) bool {
+	if strings.Contains(e, ":") {
+		return true
+	}
+	e = strings.TrimRight(e, ". ")
+	return strings.EqualFold(e, ".git") || shortGit.MatchString(e)
 }
 
 // A disk-backed project gives the two helpers below; any other file
 // system (the tests' in-memory one) opens with Open.
 type diskFS interface {
 	ResolvePath(name string) (string, error)
+	InGitDir(name string) (bool, error)
 	OpenRegular(name string) (fs.File, error)
 }
 
@@ -1011,7 +1026,11 @@ func readEvidenceFile(fsys fs.FS, name string) ([]byte, error) {
 		if err != nil {
 			return nil, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", name)
 		}
-		if inGitDir(resolved) {
+		same, err := d.InGitDir(resolved)
+		if err != nil {
+			return nil, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", name)
+		}
+		if same || inGitDir(resolved) {
 			return nil, failf("a file under .git cannot be recorded as evidence")
 		}
 		open = d.OpenRegular

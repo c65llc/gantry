@@ -62,6 +62,43 @@ func (d *Dir) OpenRegular(name string) (fs.File, error) {
 	return d.root.OpenFile(filepath.FromSlash(name), os.O_RDONLY|nonblock, 0)
 }
 
+// InGitDir reports whether name is, or lies under, the project's own .git
+// (a directory, or the file a linked work tree has), by identity rather than
+// by name, so a spelling the operating system resolves to it (a short name,
+// a trailing dot, a link) is caught. The .git sought is the first one at the
+// directory or at an ancestor of it.
+func (d *Dir) InGitDir(name string) (bool, error) {
+	if !fs.ValidPath(name) {
+		return false, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrInvalid}
+	}
+	var gits []fs.FileInfo
+	for dir := d.root.Name(); ; {
+		if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			gits = append(gits, info)
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	if len(gits) == 0 {
+		return false, nil
+	}
+	parts := strings.Split(name, "/")
+	for i := range parts {
+		info, err := d.root.Stat(filepath.FromSlash(strings.Join(parts[:i+1], "/")))
+		if err != nil {
+			return false, err
+		}
+		if os.SameFile(info, gits[0]) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // maxLinks is the most symbolic links ResolvePath follows.
 const maxLinks = 40
 

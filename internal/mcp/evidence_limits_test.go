@@ -67,6 +67,17 @@ func TestEvidenceAddRefusesBackslashPaths(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifest)))
 }
 
+func TestEvidenceAddRefusesWindowsGitSpellings(t *testing.T) {
+	dir, root := diskProject(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git"), 0o750))
+	for _, p := range []string{".git.", ".git ", "GIT~1/config", "x.png:stream", ".git::$DATA", "a/.git./config", "a/git~12"} {
+		assert.Equal(t, "a file under .git cannot be recorded as evidence",
+			refused(t, root, writeOpts, "gantry_evidence_add", addArgs(p)), p)
+	}
+	assert.False(t, inGitDir("gitx/gist.png"))
+	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifest)))
+}
+
 func TestEvidenceAddRefusesLinkIntoGit(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
