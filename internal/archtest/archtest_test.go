@@ -27,10 +27,24 @@ var forbiddenImports = map[string]bool{
 // os/exec: osfs reads and writes files, hostexec runs git and gate commands.
 var allowed = []string{"osfs", "hostexec"}
 
+// coreDir is the public core package, which compiles to js/wasm and so may
+// not touch the OS either.
+var coreDir = filepath.Join("..", "..", "core")
+
 // TestNoOSImports fails if any non-test Go file under internal/, other than
-// the allowlisted packages, imports os or os/exec.
+// the allowlisted packages, or under core/ imports os or os/exec.
 func TestNoOSImports(t *testing.T) {
-	checkNoOSImports(t, "..")
+	for _, dir := range []string{"..", coreDir} {
+		checkNoOSImports(t, dir)
+	}
+}
+
+// TestCoreDirExists guards the walk above against passing vacuously if
+// core/ is ever moved.
+func TestCoreDirExists(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(coreDir, "core.go")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // isAllowed reports whether path is one of the allowlisted directories.
