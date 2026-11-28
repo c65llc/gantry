@@ -104,8 +104,12 @@ func loadClean(f Files) (project.MemFS, *project.Project, error) {
 // errors. Base is the project at the ref the history rules compare with,
 // as `gantry lint --base` reads it: nil skips those rules ("no --base"),
 // and files with no gantry.yaml that loads are an empty base (base-empty).
-// Ancestor is the project at the merge-base of the base and HEAD, nil for
-// none, and empty, like Base, when it has no gantry.yaml that loads. Of
+// Ancestor is the project at the merge-base of the base and HEAD, empty,
+// like Base, when it has no gantry.yaml that loads. A nil Ancestor, for a
+// caller that knows no merge-base, makes the base the fork point: a defect
+// retitled since the base is then an edit, never a defect-id-collision, so
+// such a caller sees no false collisions and is told of no real ones. The
+// CLI always passes the merge-base. Of
 // each, only gantry.yaml, the lint baseline and the content directory are
 // read, as the CLI reads them from git.
 type LintOptions struct {
@@ -152,6 +156,7 @@ func Lint(f Files, opts LintOptions) (LintResult, error) {
 				Message: "the base has no gantry.yaml that loads, so the history rules compared against an empty base",
 			})
 		}
+		lo.Ancestor = lo.Base // no merge-base known: the base is the fork point
 		if opts.Ancestor != nil {
 			if lo.Ancestor, err = historyProject(opts.Ancestor); err != nil {
 				return LintResult{}, err

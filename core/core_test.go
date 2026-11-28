@@ -286,3 +286,22 @@ func marshal(t *testing.T, v any) string {
 	require.NoError(t, err)
 	return string(data)
 }
+
+func TestLintBaseWithoutAncestorTreatsBaseAsTheForkPoint(t *testing.T) {
+	base := minimal(t)
+	head := maps.Clone(base)
+	d1 := "docs/design/defects/D-0001.md"
+	head[d1] = strings.Replace(head[d1], "title: The tab bar clips under the home indicator", "title: The tab bar is clipped", 1)
+	require.NotEqual(t, base[d1], head[d1])
+	collides := func(res LintResult) bool {
+		return slices.ContainsFunc(res.Diagnostics, func(d diag.Diagnostic) bool { return d.Rule == "defect-id-collision" })
+	}
+
+	res, err := Lint(head, LintOptions{Base: base})
+	require.NoError(t, err)
+	assert.False(t, collides(res), "%v", res.Diagnostics)
+
+	res, err = Lint(head, LintOptions{Base: base, Ancestor: Files{"gantry.yaml": base["gantry.yaml"]}})
+	require.NoError(t, err)
+	assert.True(t, collides(res), "an empty merge-base makes the retitle a collision: %v", res.Diagnostics)
+}
