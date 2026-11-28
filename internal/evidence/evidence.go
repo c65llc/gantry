@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+// Package evidence holds the pure logic for evidence frames: where a blob
+// lives, whether a file on disk is a real blob or a Git LFS pointer, and how
+// to hash one. It reads through fs.FS and never touches the OS.
+package evidence
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/c65llc/gantry/internal/records"
+)
+
+// HeadSize is the most bytes lint reads from a blob. A Git LFS pointer is
+// pointer-shaped only if it is smaller than this.
+const HeadSize = 1024
+
+const (
+	pointerVersion = "version https://git-lfs.github.com/spec/v1"
+	oidPrefix      = "oid sha256:"
+	sizePrefix     = "size "
+)
+
+// ExtForMIME maps a frame's MIME type to its blob file extension. Anything
+// outside the table is "bin".
+func ExtForMIME(mime string) string {
+	switch mime {
+	case "image/png":
+		return "png"
+	case "image/jpeg":
+		return "jpg"
+	case "image/gif":
+		return "gif"
+	case "image/webp":
+		return "webp"
+	case "video/mp4":
+		return "mp4"
+	}
+	return "bin"
+}
+
+// BlobPath is the slash path of a frame's blob under the content directory.
+// Writers and readers both use it.
+func BlobPath(content string, f records.Frame) string {
+	sha := f.SHA256
+	prefix := sha
+	if len(prefix) > 2 {
+		prefix = prefix[:2]
+	}
+	return path.Join(content, "evidence/blobs", prefix, sha+"."+ExtForMIME(f.MIME))
+}
+
+// Pointer is the oid and size recorded in a Git LFS pointer file.
+type Pointer struct {
+	OID  string
+	Size int64
+}
+
+// ParsePointer reports whether b is a well-formed Git LFS pointer smaller
+// than HeadSize bytes, and returns its oid and size.
+func ParsePointer(b []byte) (Pointer, bool) {
+	if len(b) >= HeadSize {
+		return Pointer{}, false
+	}
+	lines := strings.Split(string(b), "\n")
+	if lines[0] != pointerVersion {
+		return Pointer{}, false
+	}
+	var p Pointer
+	var haveOID, haveSize bool
+	for _, line := range lines[1:] {
+		switch {
+		case strings.HasPrefix(line, oidPrefix):
+			oid := strings.TrimPrefix(line, oidPrefix)
+			if !isLowerHex64(oid) {
+				return Pointer{}, false
+			}
+			p.OID, haveOID = oid, true
+		case strings.HasPrefix(line, sizePrefix):
+			n, err := strconv.ParseInt(strings.TrimPrefix(line, sizePrefix), 10, 64)
+			if err != nil || n < 0 {
+				return Pointer{}, false
+			}
+			p.Size, haveSize = n, true
+		}
+	}
+	return p, haveOID && haveSize
+}
+
+func isLowerHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// State is where a frame's blob stands in the checkout.
+type State string
+
+const (
+	// Pulled means the file is the real blob.
+	Pulled State = "pulled"
+	// NotPulled means the file is a Git LFS pointer.
+	NotPulled State = "pointer"
+	// Missing means there is no file.
+	Missing State = "missing"
+)
+
+// Inspect classifies the file at name by reading at most HeadSize bytes. A
+// missing file is Missing; one that parses as a pointer is NotPulled, with
+// the pointer; any other file is Pulled. Other I/O errors are returned.
+func Inspect(fsys fs.FS, name string) (State, Pointer, error) {
+	f, err := fsys.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Missing, Pointer{}, nil
+	}
+	if err != nil {
+		return "", Pointer{}, err
+	}
+	defer func() { _ = f.Close() }()
+	head, err := io.ReadAll(io.LimitReader(f, HeadSize))
+	if err != nil {
+		return "", Pointer{}, err
+	}
+	if p, ok := ParsePointer(head); ok {
+		return NotPulled, p, nil
+	}
+	return Pulled, Pointer{}, nil
+}
+
+// Hash returns the hex SHA-256 of r and the number of bytes read.
+func Hash(r io.Reader) (sha string, n int64, err error) {
+	h := sha256.New()
+	n, err = io.Copy(h, r)
+	if err != nil {
+		return "", n, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
