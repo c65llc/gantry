@@ -75,7 +75,8 @@ project-relative path to file contents (UTF-8 text).
 A host does not read a whole folder. It reads only what the project uses:
 
 1. **List** the folder: every file path, each with `""` as its contents,
-   except `gantry.yaml` and, when present, `starboard.yaml`, which it reads.
+   except `gantry.yaml` and, when present, `starboard.yaml` and `airframe.yaml`,
+   which it reads: scope needs the content directory each names.
 2. **Scope**: call `scope` on that listing. Its `content` is the content
    directory and its `read` every file the project uses.
 3. **Scope again for evidence**: if `<content>/evidence/manifest.yaml` is
@@ -149,7 +150,9 @@ Which of a folder's files the project uses.
   not parse). `read` is sorted: `gantry.yaml`, the lint baseline,
   `.gitattributes`, every file under the content directory but its evidence
   blobs, every file a test glob matches, `starboard.yaml` and its screens
-  registry, and `airframe.yaml`, each when present. It never holds a blob.
+  registry, and `airframe.yaml` with the `<content>/**/*.tokens.json` and
+  `<content>/components/*.yaml` files under its content directory
+  (`design-system` unless it names one), each when present. It never holds a blob.
   `heads` is the blob path of every manifest frame whose blob is in the
   listing, sorted, each once. A blob may be passed truncated to its first
   1024 bytes; core reads only LFS pointers from it.

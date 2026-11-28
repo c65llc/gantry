@@ -16,6 +16,17 @@ export const CONFIG_FILE = "gantry.yaml";
 /** Read in full in the first listing, beside CONFIG_FILE, when present: core.scope reads its screens registry from it. */
 export const STARBOARD_FILE = "starboard.yaml";
 
+/** Read in full in the first listing, beside CONFIG_FILE, when present: core.scope reads its content directory from it. */
+export const AIRFRAME_FILE = "airframe.yaml";
+
+/** The largest Airframe token or component file read; core.Load leaves a larger one out as unreadable. */
+export const AIRFRAME_MAX_BYTES = 8 * 1024 * 1024;
+
+/** airframeShaped reports whether path looks like a file the Airframe reader reads: a *.tokens.json, or a components/*.yaml. */
+export function airframeShaped(path: string): boolean {
+  return path.endsWith(".tokens.json") || /(^|\/)components\/[^/]+\.yaml$/.test(path);
+}
+
 /** How much of each evidence blob is read: enough to tell a Git LFS pointer from the image. */
 export const HEAD_BYTES = 1024;
 
@@ -32,6 +43,12 @@ export interface Tree {
   read(path: string): Promise<string>;
   /** The first n bytes of a file list found, as text. */
   readHead(path: string, n: number): Promise<string>;
+  /**
+   * The first n bytes of a file as a host reads it in full, for a host that
+   * lays unsaved text over the disk: that text first, the disk only when
+   * there is none. Without it, selectFiles caps Airframe's files with readHead.
+   */
+  readCapped?(path: string, n: number): Promise<string>;
 }
 
 /**
@@ -58,7 +75,7 @@ export interface Selection {
 /**
  * selectFiles reads the project out of a folder in the steps
  * docs/reference/core.md gives. It lists the folder, every file as "" but
- * gantry.yaml and starboard.yaml, which it reads, and asks core.scope. When
+ * gantry.yaml, starboard.yaml and airframe.yaml, which it reads, and asks core.scope. When
  * the listing holds <content>/evidence/manifest.yaml it reads that in and
  * asks again, so heads names the evidence blobs. Then it reads each of
  * read in full and the first HEAD_BYTES of each of heads, and only those.
@@ -74,7 +91,7 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
     listing[path] = text;
   };
   await readIn(CONFIG_FILE);
-  if (Object.hasOwn(listing, STARBOARD_FILE)) await readIn(STARBOARD_FILE);
+  for (const name of [STARBOARD_FILE, AIRFRAME_FILE]) if (Object.hasOwn(listing, name)) await readIn(name);
 
   let scoped = await scope(listing);
   const manifest = manifestPath(scoped.content);
@@ -85,7 +102,7 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
 
   const files: Files = {};
   const [full, heads] = await Promise.all([
-    Promise.all(scoped.read.map((p) => known.get(p) ?? tree.read(p))),
+    Promise.all(scoped.read.map((p) => known.get(p) ?? (airframeShaped(p) ? readCapped(tree, p) : tree.read(p)))),
     Promise.all(scoped.heads.map((p) => tree.readHead(p, HEAD_BYTES))),
   ]);
   scoped.read.forEach((p, i) => {
@@ -95,4 +112,13 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
     files[p] = heads[i] ?? "";
   });
   return { files, content: scoped.content, heads: new Set(scoped.heads) };
+}
+
+/**
+ * readCapped reads an Airframe file, but never more than AIRFRAME_MAX_BYTES + 1
+ * bytes: a larger file comes back as that many bytes, which core reports as
+ * unreadable (larger than 8 MiB) without the host loading it whole.
+ */
+async function readCapped(tree: Tree, path: string): Promise<string> {
+  return (tree.readCapped ?? tree.readHead).call(tree, path, AIRFRAME_MAX_BYTES + 1);
 }

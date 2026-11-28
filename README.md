@@ -32,9 +32,10 @@ getting started, the concepts, the guides and the reference. Its source is
 
 > **Status:** pre-release. The design is in
 > [`docs/specs/2026-11-27-gantry-design.md`](docs/specs/2026-11-27-gantry-design.md).
-> Evidence (screenshots in Git LFS), agent skills, the MCP server and the web
-> app are built; the VS Code extension and the desktop app arrive in later
-> releases.
+> Evidence (screenshots in Git LFS), agent skills, the MCP server, the web app
+> and the VS Code extension are built, and `@component` and `@token` refs
+> resolve against Airframe's tokens and components; the desktop app arrives in
+> a later release.
 
 ## Install
 

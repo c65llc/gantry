@@ -11,7 +11,7 @@ import type { FromWorker, InitMessage } from "./protocol.ts";
 export { createClient, DEFAULT_TIMEOUT_MS, GantryCrashError, GantryError } from "./client.ts";
 export type { ClientOptions, GantryCore, Transport, TransportEvents, TransportFactory } from "./client.ts";
 export type * from "./types.ts";
-export { CONFIG_FILE, HEAD_BYTES, manifestPath, selectFiles, SKIPPED_DIRS, skipped, STARBOARD_FILE } from "./select.ts";
+export { AIRFRAME_FILE, AIRFRAME_MAX_BYTES, airframeShaped, CONFIG_FILE, HEAD_BYTES, manifestPath, selectFiles, SKIPPED_DIRS, skipped, STARBOARD_FILE } from "./select.ts";
 export type { ScopeFn, Selection, Tree } from "./select.ts";
 
 export interface CoreOptions extends ClientOptions {

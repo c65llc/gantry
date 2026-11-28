@@ -75,7 +75,7 @@ const decoder = new TextDecoder();
 /**
  * scopedByHand reads the folder all as docs/reference/core.md says a host
  * does, written out step by step: list it with only gantry.yaml (and
- * starboard.yaml) read, scope, read the manifest in when it is listed and
+ * starboard.yaml, airframe.yaml) read, scope, read the manifest in when it is listed and
  * scope again, then read each of read in full and each of heads to
  * HEAD_BYTES.
  */
@@ -83,7 +83,7 @@ export async function scopedByHand(core: GantryCore, all: ReadonlyMap<string, Ui
   const text = (name: string) => decoder.decode(all.get(name) ?? new Uint8Array());
   const listing: Files = {};
   for (const name of all.keys()) listing[name] = "";
-  for (const name of ["gantry.yaml", "starboard.yaml"]) if (all.has(name)) listing[name] = text(name);
+  for (const name of ["gantry.yaml", "starboard.yaml", "airframe.yaml"]) if (all.has(name)) listing[name] = text(name);
   let scope = await core.scope(listing);
   const manifest = `${scope.content}/evidence/manifest.yaml`;
   if (manifest in listing) {

@@ -4,8 +4,11 @@
 package project
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 	"strings"
@@ -19,25 +22,59 @@ import (
 // repository. Screens maps each Starboard screen ID to the names of its
 // regions; it is nil when there is no starboard.yaml, no screens.yaml, or the
 // registry could not be read. Airframe is true when airframe.yaml exists.
+// Tokens holds Airframe's token names and Components its component IDs; each
+// is nil when there is no airframe.yaml or it could not be read, and non-nil,
+// perhaps empty, once the reader ran: a project with airframe.yaml and no
+// content directory has no tokens, which is not the same as not knowing.
 type Siblings struct {
-	Screens  map[string]map[string]bool
-	Airframe bool
+	Screens    map[string]map[string]bool
+	Airframe   bool
+	Tokens     map[string]bool
+	Components map[string]bool
+	// AirframeDir is Airframe's content directory once airframe.yaml was
+	// read; AirframeWhy is what is wrong with airframe.yaml when it could
+	// not be.
+	AirframeDir string
+	AirframeWhy string
+	// AirframeUnreadable is how many Airframe files were left out because
+	// they could not be read.
+	AirframeUnreadable int
 }
+
+// airframeContent is where Airframe keeps its design system when its
+// airframe.yaml names no content directory.
+const airframeContent = "design-system"
+
+const (
+	// maxTokenDepth is how deeply nested a token file may be: a file past it
+	// is sibling-unreadable, so a hostile file cannot cost more than a bounded
+	// walk.
+	maxTokenDepth = 64
+	// maxAirframeFile is the largest token or component file read.
+	maxAirframeFile = 8 << 20
+)
 
 // starboardContent is where Starboard keeps screens.yaml when its
 // starboard.yaml names no content directory.
 const starboardContent = "docs/flows"
 
-// loadSiblings detects the siblings. Starboard's registry is decoded
-// leniently, reading only the region names: a registry that cannot be read
-// is one sibling-unreadable info and no screens, never a failure.
+// loadSiblings detects the siblings. Starboard's registry and Airframe's
+// names are decoded leniently, reading only names: a file that cannot be
+// read is one sibling-unreadable info and no names from it, never a failure.
 func (p *Project) loadSiblings() ([]diag.Diagnostic, error) {
-	exists, err := p.exists("airframe.yaml")
+	ds, err := p.loadStarboard()
 	if err != nil {
 		return nil, err
 	}
-	p.Siblings.Airframe = exists
+	more, err := p.loadAirframe()
+	if err != nil {
+		return nil, err
+	}
+	return append(ds, more...), nil
+}
 
+// loadStarboard reads Starboard's screens registry, when there is one.
+func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 	cfg, err := fs.ReadFile(p.FS, "starboard.yaml")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -47,7 +84,7 @@ func (p *Project) loadSiblings() ([]diag.Diagnostic, error) {
 	}
 	name, why := StarboardRegistry(cfg)
 	if why != "" {
-		return unreadable("starboard.yaml", why), nil
+		return unreadable("starboard.yaml", "the Starboard registry", why), nil
 	}
 	data, err := fs.ReadFile(p.FS, name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -59,10 +96,252 @@ func (p *Project) loadSiblings() ([]diag.Diagnostic, error) {
 	p.Sources[name] = data
 	screens, err := parseScreens(data)
 	if err != nil {
-		return unreadable(name, err.Error()), nil
+		return unreadable(name, "the Starboard registry", err.Error()), nil
 	}
 	p.Siblings.Screens = screens
 	return nil, nil
+}
+
+// loadAirframe reads Airframe's token names and component IDs from the
+// content directory airframe.yaml names. Each token file that cannot be
+// read, and each component file, is one info naming it; its names are left
+// out and the rest still load.
+func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
+	cfg, err := fs.ReadFile(p.FS, "airframe.yaml")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	p.Siblings.Airframe = true
+	content, why := AirframeContent(cfg)
+	if why != "" {
+		p.Siblings.AirframeWhy = why
+		return unreadable("airframe.yaml", "airframe.yaml", why), nil
+	}
+	p.Siblings.AirframeDir = content
+	var ds []diag.Diagnostic
+	components, tokenSet := map[string]bool{}, map[string]bool{}
+	// A read error below airframe.yaml is the file's (or directory's) own
+	// sibling-unreadable, never a failed load.
+	leave := func(name, why string) {
+		ds = append(ds, unreadable(name, "the Airframe file", why)...)
+		p.Siblings.AirframeUnreadable++
+	}
+	_ = fs.WalkDir(p.FS, content, func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if name == content && errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll
+			}
+			leave(name, err.Error())
+			if d == nil || !d.IsDir() {
+				return fs.SkipAll // the root itself could not be read
+			}
+			return fs.SkipDir
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" || d.Name() == "node_modules" {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		isTokens, isComponent := airframeKind(content, name)
+		if !isTokens && !isComponent {
+			return nil
+		}
+		data, why := readAirframeFile(p.FS, name)
+		if why == "" && isTokens {
+			var names []string
+			names, why = tokenNames(data)
+			for _, n := range names {
+				tokenSet[n] = true
+			}
+		} else if why == "" {
+			var doc any
+			if err := yaml.Unmarshal(data, &doc); err != nil {
+				why = err.Error()
+			} else {
+				components[strings.TrimSuffix(path.Base(name), ".yaml")] = true
+			}
+		}
+		if why != "" {
+			leave(name, why)
+		}
+		return nil
+	})
+	p.Siblings.Tokens, p.Siblings.Components = tokenSet, components
+	return ds, nil
+}
+
+// readAirframeFile reads name unless it is over maxAirframeFile or cannot be
+// read; why says so, and the size is checked before the bytes are read.
+func readAirframeFile(fsys fs.FS, name string) (data []byte, why string) {
+	info, err := fs.Stat(fsys, name)
+	if err != nil {
+		return nil, err.Error()
+	}
+	if info.Size() > maxAirframeFile {
+		return nil, "larger than 8 MiB"
+	}
+	data, err = fs.ReadFile(fsys, name)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return data, ""
+}
+
+// AirframeContent is the content directory the airframe.yaml cfg names
+// (design-system when it names none), cleaned. why says what is wrong when
+// cfg cannot be read or names an invalid directory; dir is then "".
+func AirframeContent(cfg []byte) (dir, why string) {
+	var af struct{ Content string }
+	if err := yaml.Unmarshal(cfg, &af); err != nil {
+		return "", err.Error()
+	}
+	content := airframeContent
+	if af.Content != "" {
+		content = path.Clean(af.Content)
+	}
+	if strings.Contains(content, `\`) || !fs.ValidPath(content) {
+		return "", fmt.Sprintf("content %s must be a relative path inside the project", af.Content)
+	}
+	return content, ""
+}
+
+// IsAirframeSource reports whether name, a slash path, is a file the Airframe
+// reader reads under the content directory content (as AirframeContent
+// returns it): <content>/**/*.tokens.json, or <content>/components/*.yaml.
+func IsAirframeSource(content, name string) bool {
+	tokens, component := airframeKind(content, name)
+	return tokens || component
+}
+
+// airframeKind says which kind of Airframe file name is under content, if
+// either: a token file, or a component whose ID is its file stem.
+func airframeKind(content, name string) (tokens, component bool) {
+	if content != "." && !strings.HasPrefix(name, content+"/") {
+		return false, false
+	}
+	// Like every host's listing, skip what a checkout holds but never reads.
+	for _, seg := range strings.Split(path.Dir(name), "/") {
+		if seg == ".git" || seg == "node_modules" {
+			return false, false
+		}
+	}
+	tokens = strings.HasSuffix(name, ".tokens.json")
+	component = path.Dir(name) == path.Join(content, "components") &&
+		strings.HasSuffix(name, ".yaml") && path.Base(name) != ".yaml"
+	return tokens, component
+}
+
+// tokenNames is the name of every token in the DTCG tokens file data: the
+// path of group keys down to each object with a $value, joined with "-" as
+// Airframe names it (gray.50 in a file is the token gray-50). It does not
+// enforce Airframe's name pattern: a name Airframe would reject is kept. Keys that
+// start with $ are properties, not path segments, and a token's own contents
+// are not searched. why is set, and names nil, when data is not a JSON
+// object or nests deeper than maxTokenDepth.
+func tokenNames(data []byte) (names []string, why string) {
+	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))))
+	if t, err := dec.Token(); err != nil {
+		return nil, err.Error()
+	} else if t != json.Delim('{') {
+		return nil, "a tokens file must be a JSON object"
+	}
+	if err := readGroup(dec, nil, 1, &names); err != nil {
+		return nil, err.Error()
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, "unexpected data after the JSON object"
+	}
+	return names, ""
+}
+
+// errTooDeep is a token file nested past maxTokenDepth.
+var errTooDeep = fmt.Errorf("nested deeper than %d levels", maxTokenDepth)
+
+// readGroup reads the members of the object at depth whose { is consumed,
+// appending to names the tokens under it; at is the object's own names.
+func readGroup(dec *json.Decoder, at []string, depth int, names *[]string) error {
+	mark := len(*names)
+	token := false
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, _ := t.(string)
+		if strings.HasPrefix(key, "$") {
+			token = token || key == "$value"
+			if err := skipValue(dec, depth); err != nil {
+				return err
+			}
+			continue
+		}
+		next, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		switch next {
+		case json.Delim('{'):
+			if depth+1 > maxTokenDepth {
+				return errTooDeep
+			}
+			if err := readGroup(dec, append(at[:len(at):len(at)], key), depth+1, names); err != nil {
+				return err
+			}
+		case json.Delim('['):
+			if err := skipOpened(dec, depth+1); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := dec.Token(); err != nil { // the closing }
+		return err
+	}
+	if token && len(at) > 0 {
+		*names = append((*names)[:mark], strings.Join(at, "-"))
+	}
+	return nil
+}
+
+// skipValue consumes the next value, which sits inside a container at depth.
+func skipValue(dec *json.Decoder, depth int) error {
+	t, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if d, ok := t.(json.Delim); ok && (d == '{' || d == '[') {
+		return skipOpened(dec, depth+1)
+	}
+	return nil
+}
+
+// skipOpened consumes the rest of a container, whose opening delimiter is
+// consumed and sits at depth.
+func skipOpened(dec *json.Decoder, depth int) error {
+	if depth > maxTokenDepth {
+		return errTooDeep
+	}
+	open := 1
+	for open > 0 {
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		if d, ok := t.(json.Delim); ok {
+			if d == '{' || d == '[' {
+				open++
+				if depth+open-1 > maxTokenDepth {
+					return errTooDeep
+				}
+			} else {
+				open--
+			}
+		}
+	}
+	return nil
 }
 
 // StarboardRegistry is the path of the screens.yaml the starboard.yaml cfg
@@ -84,18 +363,10 @@ func StarboardRegistry(cfg []byte) (name, why string) {
 	return path.Join(content, "screens.yaml"), ""
 }
 
-// exists reports whether name is a file in the project.
-func (p *Project) exists(name string) (bool, error) {
-	_, err := fs.Stat(p.FS, name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
-// unreadable is the info that a sibling's file could not be read.
-func unreadable(file, why string) []diag.Diagnostic {
-	d := problem("sibling-unreadable", file, "", "ignoring the Starboard registry: "+why)
+// unreadable is the info that a sibling's file could not be read, and what
+// is ignored because of it.
+func unreadable(file, ignoring, why string) []diag.Diagnostic {
+	d := problem("sibling-unreadable", file, "", "ignoring "+ignoring+": "+why)
 	d.Severity = diag.Info
 	return []diag.Diagnostic{d}
 }
