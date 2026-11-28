@@ -437,13 +437,7 @@ func showRecord(fsys fs.FS, ref string, asJSON bool, stdout, stderr io.Writer) i
 		_, _ = stdout.Write(r.Source)
 		return ExitOK
 	}
-	writeJSON(stdout, struct {
-		Kind  string         `json:"kind"`
-		ID    string         `json:"id"`
-		File  string         `json:"file"`
-		Front map[string]any `json:"front"`
-		Body  string         `json:"body"`
-	}{r.Kind, r.ID, r.File, r.Front, string(r.Body)})
+	writeJSON(stdout, r.Shown())
 	return ExitOK
 }
 

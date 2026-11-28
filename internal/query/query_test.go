@@ -233,3 +233,13 @@ func TestCitedByIndexMatchesCitedBy(t *testing.T) {
 		assert.Equal(t, len(got), len(CitedBy(p, r)), key)
 	}
 }
+
+func TestShown(t *testing.T) {
+	r, ok := Find(fixture(t), "tab-bar")
+	require.True(t, ok)
+	got := r.Shown()
+	assert.Equal(t, Shown{Kind: Ruling, ID: "tab-bar", File: r.File, Front: r.Front, Body: "See D-1 and @pass:001.\n"}, got)
+	data, err := json.Marshal(got)
+	require.NoError(t, err)
+	assert.Regexp(t, `^\{"kind":"ruling","id":"tab-bar","file":"[^"]+","front":\{.*\},"body":"See D-1`, string(data))
+}

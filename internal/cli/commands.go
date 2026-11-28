@@ -4,7 +4,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -20,6 +19,7 @@ import (
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/lintrun"
+	"github.com/c65llc/gantry/internal/mcp"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/schema"
@@ -164,8 +164,13 @@ var Commands = []Command{
 		Summary: "Check the environment: git, the work tree, gantry.yaml, .gitattributes and git-lfs.",
 	},
 	{
+		Name:    "mcp",
+		Summary: "Serve the project to coding agents over MCP on stdin and stdout.",
+		Flags:   []Flag{{Name: "read-only", Summary: "leave out the tools that write files"}},
+	},
+	{
 		Name:    "skills",
-		Summary: "Install Gantry's agent skills and print hook configuration.",
+		Summary: "Install Gantry's agent skills and print hook and MCP configuration.",
 		Subcommands: []Command{
 			{
 				Name:    "install",
@@ -183,6 +188,12 @@ var Commands = []Command{
 				Name:    "hooks",
 				Args:    "<agent|pre-commit>",
 				Summary: "Print configuration that runs fmt and lint after edits; edits nothing.",
+			},
+			{
+				Name:    "mcp",
+				Args:    "<agent>",
+				Summary: "Print MCP client configuration that starts gantry mcp; edits nothing.",
+				Flags:   []Flag{{Name: "read-only", Summary: "start the server with --read-only"}},
 			},
 		},
 	},
@@ -227,7 +238,36 @@ var handlers = map[string]func(*invocation) int{
 	"skills install":   runSkillsInstall,
 	"skills list":      runSkillsList,
 	"skills hooks":     runSkillsHooks,
+	"skills mcp":       runSkillsMCP,
+	"mcp":              runMCP,
 	"hook claude-code": runHookClaudeCode,
+}
+
+// runMCP serves the project over MCP until stdin ends. The protocol owns
+// stdout; stderr gets one line naming the project, then one per tool call.
+func runMCP(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	readOnly := *inv.bools["read-only"]
+	mode := ""
+	if readOnly {
+		mode = " (read-only)"
+	}
+	_, _ = fmt.Fprintf(inv.stderr, "gantry mcp: serving %s%s\n", root, mode)
+	if err := mcp.Serve(inv.stdin, inv.stdout, inv.stderr, dir, mcp.Options{ReadOnly: readOnly, Version: version.String()}); err != nil {
+		return inv.fail(err)
+	}
+	return ExitOK
 }
 
 // runDoctor prints one line per environment check, "ok   <name>  <detail>" or
@@ -544,41 +584,17 @@ func plural(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// ruleEntry is one rule in `gantry rules --json`.
-type ruleEntry struct {
-	ID      string        `json:"id"`
-	Rung    diag.Rung     `json:"rung"`
-	Kind    string        `json:"kind"`
-	Default diag.Severity `json:"default"`
-	Summary string        `json:"summary"`
-	Docs    string        `json:"docs"`
-	Skip    string        `json:"skip,omitempty"`
-}
-
 // runRules lists every lint rule, by rung then ID, as a table or, with
 // --json, as {"version":1,"rules":[…]}. It needs no project.
 func runRules(inv *invocation) int {
 	if !inv.noArgs() {
 		return ExitUsage
 	}
-	rules := lint.Rules()
 	if *inv.bools["json"] {
-		report := struct {
-			Version int         `json:"version"`
-			Rules   []ruleEntry `json:"rules"`
-		}{Version: 1, Rules: make([]ruleEntry, len(rules))}
-		for i, r := range rules {
-			report.Rules[i] = ruleEntry{
-				ID: r.ID, Rung: r.Rung, Kind: r.Kind(), Default: r.Default,
-				Summary: r.Summary, Docs: diag.DocsURL(r.ID), Skip: r.Skip,
-			}
-		}
-		enc := json.NewEncoder(inv.stdout)
-		enc.SetIndent("", "  ")
-		enc.SetEscapeHTML(false)
-		_ = enc.Encode(report) // a write error is Run's to report
+		_ = lint.WriteRulesJSON(inv.stdout) // a write error is Run's to report
 		return ExitOK
 	}
+	rules := lint.Rules()
 	tw := tabwriter.NewWriter(inv.stdout, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "RULE\tRUNG\tKIND\tDEFAULT\tSUMMARY")
 	for _, r := range rules {

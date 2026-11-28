@@ -41,6 +41,20 @@ func runSkillsHooks(inv *invocation) int {
 	return ExitOK
 }
 
+// runSkillsMCP prints the MCP client configuration for an agent.
+func runSkillsMCP(inv *invocation) int {
+	if len(inv.args) != 1 {
+		return inv.usageError("skills mcp takes one argument")
+	}
+	text, err := skills.MCPConfig(inv.args[0], *inv.bools["read-only"])
+	if err != nil {
+		return inv.usageError("%v", err)
+	}
+	_, _ = io.WriteString(inv.stdout, text)
+	_, _ = fmt.Fprintln(inv.stderr, skills.MCPNote(inv.args[0]))
+	return ExitOK
+}
+
 // runSkillsInstall installs the skills for each --agent, or each agent the
 // project appears to use, and reports what it wrote, staged or removed.
 func runSkillsInstall(inv *invocation) int {
