@@ -158,12 +158,12 @@ func TestAirframeReaderAbsent(t *testing.T) {
 func TestAirframeAndStarboardTogether(t *testing.T) {
 	m := airframeProject("content: [\n", MemFS{
 		"starboard.yaml":          []byte("version: 1\n"),
-		"docs/flows/screens.yaml": []byte("screens:\n  a.b:\n    layout: [{name: x}]\n"),
+		"docs/flows/screens.yaml": []byte("screens:\n  a.b:\n    layout: [{region: navigation, children: [{name: legacy}]}]\n"),
 	})
 	p, ds, err := Load(m)
 	require.NoError(t, err)
 	require.Len(t, ds, 1, "Airframe's trouble does not hide Starboard's registry")
-	assert.True(t, p.Siblings.Screens["a.b"]["x"])
+	assert.Equal(t, map[string]bool{"navigation": true, "legacy": true}, p.Siblings.Screens["a.b"])
 	assert.Nil(t, p.Siblings.Tokens)
 }
 

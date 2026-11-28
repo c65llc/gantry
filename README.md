@@ -269,6 +269,34 @@ make site-test # build the website into website/dist, then its checks and Playwr
 
 `make help` lists every target.
 
+## Working on Gantry’s design and website
+
+The repository uses all three tools for its own website design. The
+[Starboard registry](docs/flows/screens.yaml) maps the homepage, web app and
+404 page. [Airframe](airframe.yaml) generates the homepage button tokens.
+The [Gantry ruling](docs/design/rulings/site-entry.md) links those records and
+the Playwright tests that check the navigation.
+
+Install Airframe and Starboard at the versions used by CI, then run the
+design checks from the repository root.
+
+```sh
+go install github.com/c65llc/airframe/cmd/airframe@v0.13.0
+go install github.com/c65llc/starboard/cmd/starboard@v0.3.2
+make design-check
+```
+
+After a design change, run `airframe fmt && airframe build`,
+`starboard fmt && starboard generate`, or `bin/gantry fmt && bin/gantry generate`
+for the records you edited. Commit the generated files with their sources.
+
+Edit the homepage copy in [website/content/site/landing/index.md](website/content/site/landing/index.md).
+The website's [Sagegrouse config](website/sagegrouse.config.ts) validates the
+homepage and synced documentation before Astro starts or builds. Edit
+documentation in `docs/`; the build prepares the published files for
+Sagegrouse and Starlight. Run `make site-test` with Node 24 and Corepack
+enabled to build and check the website.
+
 ## License
 
 [AGPL-3.0-only](LICENSE). Copyright 2026 C65 LLC.

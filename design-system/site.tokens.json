@@ -1,0 +1,33 @@
+{
+  "site": {
+    "button": {
+      "$type": "dimension",
+      "height": {
+        "$value": {
+          "value": 3.25,
+          "unit": "rem"
+        },
+        "$description": "Minimum height of a landing-page button.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "component",
+            "component": "site-button"
+          }
+        }
+      },
+      "compact-height": {
+        "$value": {
+          "value": 2.75,
+          "unit": "rem"
+        },
+        "$description": "Minimum height of the header's Get started button.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "component",
+            "component": "site-button"
+          }
+        }
+      }
+    }
+  }
+}

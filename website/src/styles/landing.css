@@ -11,6 +11,8 @@
  * and install line need no style of their own.
  */
 
+@import "./generated/tokens.css";
+
 @font-face {
   font-family: Inter;
   src: url("../assets/inter.woff2") format("woff2");
@@ -86,7 +88,7 @@ nav a:hover, .parent:hover { text-decoration: underline; text-underline-offset: 
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 3.25rem;
+  min-height: var(--site-button-height);
   padding: .6rem 1.45rem;
   border: 1px solid transparent;
   border-radius: .48rem;
@@ -96,7 +98,7 @@ nav a:hover, .parent:hover { text-decoration: underline; text-underline-offset: 
   text-decoration: none;
 }
 .button:hover { background: var(--accent-hover); }
-.button-small { min-height: 2.75rem; padding-inline: 1.1rem; }
+.button-small { min-height: var(--site-button-compact-height); padding-inline: 1.1rem; }
 .outline { border-color: var(--soft); background: transparent; color: var(--mist); }
 .outline:hover { background: var(--surface); }
 

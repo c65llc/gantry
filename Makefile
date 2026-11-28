@@ -10,7 +10,7 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check site site-test
+.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check design-check site site-test
 
 help: ## Show this help message
 	@echo "Available targets:"
@@ -87,6 +87,11 @@ examples-check: build ## Lint --strict and generate --check every project under 
 		./bin/gantry --dir "$$d" lint --strict > /dev/null || { ./bin/gantry --dir "$$d" lint --strict; exit 1; }; \
 		./bin/gantry --dir "$$d" generate --check; \
 	done
+
+design-check: build ## Check the design system, screen registry and rulings in this repository
+	airframe lint --strict
+	starboard lint --strict
+	./bin/gantry lint --strict
 
 WASM_DIST := web/core/dist
 

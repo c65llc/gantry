@@ -12,6 +12,8 @@
 // third-party font or script; the brand's assets come from docs/brand/
 // (sync-content.sh).
 
+import { getEntry } from "astro:content";
+
 import '../styles/landing.css';
 // Written by scripts/version.mjs (sync-content.sh): the release the site was built for, or "dev".
 import built from '../generated/version.json';
@@ -23,9 +25,9 @@ const released = version !== 'dev';
 const goRef = released ? version : 'latest';
 const install = `go install github.com/c65llc/gantry/cmd/gantry@${goRef}`;
 const download = released ? `${github}/releases/tag/${version}` : `${github}/releases/latest`;
-const title = 'Gantry — Design decisions that hold';
-const description =
-  'Keep design rulings and defects in Git and enforce your cross-platform design process in CI with Gantry.';
+const landing = await getEntry("site", "landing");
+if (!landing) throw new Error("Missing Sagegrouse homepage at content/site/landing/index.md");
+const { title, description, hero, features, workflow } = landing.data;
 const docs = '/getting-started/install/';
 
 const nav = [
@@ -68,8 +70,8 @@ const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gant
       <section class="hero wrap corners" aria-labelledby="headline">
         <div class="hero-grid">
           <div class="hero-copy">
-            <h1 id="headline">Design<br class="desktop-break" /> decisions<br /><em>that hold.</em></h1>
-            <p>Gantry keeps design rulings and defects in Git, and checks that every platform follows the same process.</p>
+            <h1 id="headline">{hero.firstLine}<br class="desktop-break" /> {hero.secondLine}<br /><em>{hero.emphasis}</em></h1>
+            <p>{hero.summary}</p>
             <div class="actions">
               <a class="button" href="#workflow">Get started</a>
               <a class="button outline" href={github}>View on GitHub</a>
@@ -80,7 +82,7 @@ const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gant
             src="/gantry-diagram.svg"
             width="540"
             height="420"
-            alt="Diagram of an overhead gantry labeled Ruling, Defect, and Check."
+            alt={hero.diagramAlt}
           />
         </div>
         <div class="terminal lint-example" aria-label="Summary from a clean lint run">
@@ -90,37 +92,27 @@ const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gant
       </section>
       <section class="features" id="features" aria-labelledby="features-title">
         <div class="wrap corners">
-          <h2 id="features-title">One record of what was decided.</h2>
+          <h2 id="features-title">{features.title}</h2>
           <div class="feature-grid">
             <article>
-              <h3>Keep decisions in Git</h3>
-              <p>
-                Record platform rulings, defects, primers, and design passes in Markdown. Gantry checks that their
-                references resolve.
-              </p>
+              <h3>{features.records.title}</h3>
+              <p>{features.records.summary}</p>
             </article>
             <article>
-              <h3>Make fixes stick</h3>
-              <p>
-                Closing a defect requires a follow-up that can prevent it from recurring, such as a check or an update to
-                a platform primer.
-              </p>
+              <h3>{features.defects.title}</h3>
+              <p>{features.defects.summary}</p>
             </article>
             <article>
-              <h3>Run checks in CI</h3>
-              <p>
-                Lint the records, check that generated pages are current, and run your configured project checks with <code
-                  >gantry sweep</code
-                >.
-              </p>
+              <h3>{features.checks.title}</h3>
+              <p>{features.checks.beforeCommand} <code>gantry sweep</code>.</p>
             </article>
           </div>
         </div>
       </section>
       <section class="workflow wrap corners" id="workflow" aria-labelledby="workflow-title">
         <div class="workflow-copy">
-          <h2 id="workflow-title">From ruling <em>to check.</em></h2>
-          <p>Set up a project, lint the records, and generate the ledger, defect index, and platform pages.</p>
+          <h2 id="workflow-title">{workflow.title} <em>{workflow.emphasis}</em></h2>
+          <p>{workflow.summary}</p>
           <a class="text-link" href={download}>Download Gantry</a>
         </div>
         <div class="terminal quickstart">

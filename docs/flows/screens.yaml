@@ -1,0 +1,36 @@
+screens:
+  site.app:
+    title: Gantry web app
+    area: site
+    purpose: Open a project or try the example to browse its rulings and defects.
+    presentation: route
+    files:
+      web: [web/app/src/App.tsx]
+    layout:
+      - {region: open-project, kind: primary-action, label: Open folder…}
+      - {region: example, kind: action, label: Try the example}
+  site.home:
+    title: Gantry homepage
+    area: site
+    purpose: Explain Gantry and send visitors to the install guide, quick start, or web app.
+    presentation: root
+    files:
+      web: [website/src/pages/index.astro]
+    layout:
+      - region: navigation
+        kind: nav
+        items:
+          - {label: Docs}
+          - {label: App, to: site.app}
+      - {region: intro, kind: header, label: Design decisions that hold}
+      - {region: quick-start, kind: primary-action, label: Get started}
+  site.not-found:
+    title: Page not found
+    area: site
+    purpose: Help visitors recover from an unknown site URL.
+    presentation: route
+    files:
+      web: [website/src/pages/404.astro]
+    layout:
+      - {region: message, kind: text, label: Page not found}
+      - {region: home, kind: action, label: Home, to: site.home}
