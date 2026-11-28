@@ -8,3 +8,9 @@ web/**/node_modules/
 web/app/dev-dist/
 web/app/test-results/
 web/app/playwright-report/
+# web/vscode: the bundle, the bundled integration tests, VS Code downloaded
+# to run them, and packaged extensions
+web/vscode/dist/
+web/vscode/dist-test/
+web/vscode/.vscode-test/
+web/vscode/*.vsix

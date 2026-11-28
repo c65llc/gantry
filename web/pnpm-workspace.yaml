@@ -2,15 +2,23 @@
 # Copyright 2026 C65 LLC
 #
 # The web workspace: core (@c65llc/gantry-core, the WebAssembly bundle and
-# its TypeScript client) and app (the PWA, @c65llc/gantry-app). pnpm -r
-# runs them in dependency order: core, then app.
+# its TypeScript client), app (the PWA, @c65llc/gantry-app) and vscode (the
+# VS Code extension, gantry-vscode). pnpm -r runs them in dependency order:
+# core, then app and vscode.
 packages:
   - core
   - app
+  - vscode
 
 # The dependency age rule: pnpm resolves no version, direct or transitive,
 # published less than 3 days (4320 minutes) ago.
 minimumReleaseAge: 4320
+
+# Install scripts: esbuild's checks its platform binary; vsce-sign's
+# installs a signing binary that packaging a .vsix does not use.
+allowBuilds:
+  '@vscode/vsce-sign': false
+  esbuild: true
 
 # workbox-build (through vite-plugin-pwa) still asks for glob@11, which npm
 # marks deprecated. It calls only globSync(pattern, {cwd, follow, ignore}),

@@ -10,7 +10,7 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run fmt-check tidy-check spdx build examples-check
+.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test fmt-check tidy-check spdx build examples-check
 
 help: ## Show this help message
 	@echo "Available targets:"
@@ -107,10 +107,10 @@ web-install: ## Install web/ dependencies from the committed lockfile
 
 # The core tests compare the bundle against the CLI, so they need
 # bin/gantry as well as the bundle. pnpm runs from inside web/: corepack
-# picks the pnpm version from web/package.json there. The app's unit tests
-# drive the built core, so build comes before test. This, with web-e2e, is
-# what the CI job `web` runs.
-web-test: build wasm web-install ## Lint, build and test the web/ workspace, then web/app's Playwright e2e
+# picks the pnpm version from web/package.json there. The app's and the
+# VS Code extension's unit tests drive the built core, so build comes
+# before test. This, with web-e2e, is what the CI job `web` runs.
+web-test: build wasm web-install ## Lint, build and test the web/ workspace (with web/vscode's unit tests), then web/app's Playwright e2e
 	cd web && pnpm lint
 	cd web && pnpm build
 	cd web && pnpm test
@@ -125,3 +125,9 @@ web-e2e: build wasm web-install ## Build web/ and run only web/app's Playwright 
 web-e2e-run:
 	cd web/app && pnpm exec playwright install chromium webkit firefox
 	cd web/app && pnpm e2e
+
+# The extension's integration tests, in VS Code 1.105.0 (engines.vscode's
+# floor), which @vscode/test-electron downloads to web/vscode/.vscode-test/
+# on the first run. VS Code needs a display: CI runs this under xvfb-run.
+vscode-test: build wasm web-install ## Build web/vscode and run its integration tests in VS Code 1.105.0
+	cd web/vscode && pnpm run test:integration
