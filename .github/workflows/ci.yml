@@ -11,11 +11,14 @@
 # under xvfb-run for a display, then `make vscode-package` and
 # scripts/check-vsix.sh: the .vsix the release attaches. The desktop job is
 # `make desktop-test` (cargo test of web/desktop's Rust and the tauri
-# host's Vitest) and a cargo build of the app, on all three platforms. The
-# desktop-bundle job builds the macOS .dmg the way the release does (make
-# desktop-bundle) and runs scripts/check-desktop-bundles.sh, so the release
-# path is proven before a tag; the Windows and Linux bundles are built only
-# by the release.
+# host's Vitest), clippy with warnings as errors, and a cargo build of the
+# app, on all three platforms. The desktop-bundle job builds every bundle the
+# release attaches (the macOS .dmg, the Windows installer, the Linux
+# AppImage), each on its own OS the way the release does (make
+# desktop-bundle), and runs scripts/check-desktop-bundles.sh on it, so every
+# release leg is proven before a tag. It runs when a pull request touches
+# web/desktop, web/app, the release or CI workflow or the Makefile (the
+# changes job says which), and on every push to main.
 # Actions are pinned to a full commit SHA.
 # `CI Gate` is the one job to mark as a required status check: it passes only
 # when every other job passed, so adding a matrix entry never means editing
@@ -35,6 +38,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which slow lanes a pull request needs: the desktop bundles, when it
+  # touches what they are built from. A plain git diff against the base, so
+  # no third-party action sees the checkout. Pushes to main build them all.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Does this change touch the desktop bundles' inputs?
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          if printf '%s\n' "$changed" | grep -Eq '^(web/desktop/|web/app/|\.github/workflows/(release|ci)\.yml$|Makefile$)'; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desktop=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -204,9 +240,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-      - name: Rust 1.99.0
+      - name: Rust 1.99.0, with clippy
         run: |
-          rustup toolchain install 1.99.0 --profile minimal
+          rustup toolchain install 1.99.0 --profile minimal --component clippy
           rustup default 1.99.0
       - name: The week, for the cache key
         id: week
@@ -224,17 +260,43 @@ jobs:
             desktop-${{ runner.os }}-rust-1.99.0-${{ hashFiles('web/desktop/src-tauri/Cargo.lock') }}-
       - name: Test (cargo test and the tauri host's Vitest)
         run: make desktop-test
+      - name: Clippy, warnings as errors
+        run: cargo clippy --locked --all-targets --manifest-path web/desktop/src-tauri/Cargo.toml -- -D warnings
       - name: Build the app
         run: cargo build --locked --manifest-path web/desktop/src-tauri/Cargo.toml
 
-  # The release's bundle path on pull requests: the same make target and
-  # check as release.yml's desktop-bundle job, on macOS only (one OS keeps CI
-  # time sensible), at a placeholder version. The .dmg is kept for a week so a
-  # reviewer can open the unsigned build.
+  # The release's bundle path on pull requests: every bundle the release
+  # attaches, each on its own OS, with the same make target, staging names
+  # and check as release.yml's desktop-bundle job, at a placeholder version.
+  # Each is kept for a week so a reviewer can open the unsigned build.
   desktop-bundle:
-    name: desktop-bundle (macos-latest)
-    runs-on: macos-latest
+    name: desktop-bundle (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            bundles: dmg
+            kind: dmg
+            made: dmg/*.dmg
+            name: Gantry_0.0.0_aarch64.dmg
+          - os: windows-latest
+            bundles: nsis
+            kind: exe
+            made: nsis/*-setup.exe
+            name: Gantry_0.0.0_x64-setup.exe
+          - os: ubuntu-latest
+            bundles: appimage
+            kind: appimage
+            made: appimage/*.AppImage
+            name: Gantry_0.0.0_amd64.AppImage
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -247,6 +309,11 @@ jobs:
           node-version-file: web/.nvmrc
       - name: Enable corepack
         run: corepack enable
+      - name: Install Tauri's Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Rust 1.99.0
         run: |
           rustup toolchain install 1.99.0 --profile minimal
@@ -265,23 +332,47 @@ jobs:
           key: desktop-bundle-${{ runner.os }}-rust-1.99.0-${{ hashFiles('web/desktop/src-tauri/Cargo.lock') }}-${{ steps.week.outputs.week }}
           restore-keys: |
             desktop-bundle-${{ runner.os }}-rust-1.99.0-${{ hashFiles('web/desktop/src-tauri/Cargo.lock') }}-
-      - name: Build the .dmg
-        run: make desktop-bundle BUNDLES=dmg VERSION=0.0.0
-      - name: Stage it under its release name and check it
+      - name: Build the bundle
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+          # linuxdeploy is an AppImage itself; runners have no FUSE.
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: make desktop-bundle BUNDLES="$BUNDLES" VERSION=0.0.0
+      - name: Stage it under its release name, check it and hash it
+        env:
+          MADE: ${{ matrix.made }}
+          NAME: ${{ matrix.name }}
+          KIND: ${{ matrix.kind }}
         run: |
           set -euo pipefail
           mkdir -p web/desktop/bundles
-          set -- web/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          # shellcheck disable=SC2086 # MADE is a glob, on purpose
+          set -- web/desktop/src-tauri/target/release/bundle/$MADE
           if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
-            echo "::error::expected one .dmg, found: $*"
+            echo "::error::expected one $MADE, found: $*"
             exit 1
           fi
-          cp "$1" web/desktop/bundles/Gantry_0.0.0_aarch64.dmg
-          sh scripts/check-desktop-bundles.sh 0.0.0 web/desktop/bundles dmg
+          cp "$1" "web/desktop/bundles/$NAME"
+          sh scripts/check-desktop-bundles.sh 0.0.0 web/desktop/bundles "$KIND"
+          cd web/desktop/bundles
+          (sha256sum "$NAME" 2>/dev/null || shasum -a 256 "$NAME") > "leg-$KIND.sha256"
+          cat "leg-$KIND.sha256"
+      - name: What the AppImage carries of WebKitGTK and AppIndicator
+        if: runner.os == 'Linux'
+        working-directory: web/desktop/bundles
+        run: |
+          set -euo pipefail
+          chmod +x Gantry_0.0.0_amd64.AppImage
+          ./Gantry_0.0.0_amd64.AppImage --appimage-extract > /dev/null
+          echo "WebKitGTK:"; find squashfs-root -name 'libwebkit2gtk-4.1.so*' | sed 's/^/  /'
+          echo "AppIndicator:"; find squashfs-root -name 'libayatana-appindicator3.so*' | sed 's/^/  /'
+          rm -rf squashfs-root
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-dmg
-          path: web/desktop/bundles/Gantry_*
+          name: desktop-${{ matrix.kind }}
+          path: |
+            web/desktop/bundles/Gantry_*
+            web/desktop/bundles/leg-*.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -290,20 +381,26 @@ jobs:
   # matrix changes.
   ci-gate:
     name: CI Gate
-    needs: [test, lint, web, vscode, desktop, desktop-bundle]
+    needs: [changes, test, lint, web, vscode, desktop, desktop-bundle]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every job succeeded
         env:
-          LANE_RESULTS: ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }} ${{ needs.vscode.result }} ${{ needs.desktop.result }} ${{ needs.desktop-bundle.result }}
+          LANE_RESULTS: ${{ needs.changes.result }} ${{ needs.test.result }} ${{ needs.lint.result }} ${{ needs.web.result }} ${{ needs.vscode.result }} ${{ needs.desktop.result }}
+          BUNDLE_RESULT: ${{ needs.desktop-bundle.result }}
+          BUNDLES_NEEDED: ${{ needs.changes.outputs.desktop }}
         run: |
           set -euo pipefail
-          echo "Job results: $LANE_RESULTS"
-          for r in $LANE_RESULTS; do
+          echo "Job results: $LANE_RESULTS; desktop-bundle: $BUNDLE_RESULT (needed: $BUNDLES_NEEDED)"
+          # desktop-bundle may be skipped only when the change does not touch its inputs.
+          if [ "$BUNDLES_NEEDED" = false ] && [ "$BUNDLE_RESULT" = skipped ]; then
+            BUNDLE_RESULT=success
+          fi
+          for r in $LANE_RESULTS $BUNDLE_RESULT; do
             if [ "$r" != success ]; then
-              echo "::error::A CI job did not succeed: $LANE_RESULTS"
+              echo "::error::A CI job did not succeed: $LANE_RESULTS $BUNDLE_RESULT"
               exit 1
             fi
           done
