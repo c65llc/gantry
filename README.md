@@ -111,14 +111,24 @@ const core = createCore({ wasmUrl: new URL("/gantry.wasm", location.href) });
 // listing: every path in the folder, contents "" except gantry.yaml.
 const listing = Object.fromEntries(paths.map((p) => [p, ""]));
 listing["gantry.yaml"] = await readText("gantry.yaml");
-const { read } = await core.scope(listing); // which files the project uses
+let scope = await core.scope(listing); // which files the project uses
+// The evidence manifest lives under the content directory scope names:
+// read it, then scope again so heads lists the frames' blobs.
+const manifest = `${scope.content}/evidence/manifest.yaml`;
+if (manifest in listing) {
+  listing[manifest] = await readText(manifest);
+  scope = await core.scope(listing);
+}
 
-// files: just those, read in full.
-const files = Object.fromEntries(await Promise.all(read.map(async (p) => [p, await readText(p)])));
+// files: read in full, plus the first 1024 bytes of each evidence blob.
+const files = Object.fromEntries([
+  ...(await Promise.all(scope.read.map(async (p) => [p, await readText(p)]))),
+  ...(await Promise.all(scope.heads.map(async (p) => [p, await readHead(p, 1024)]))),
+]);
 const result = await core.lint(files, { strict: true }); // as gantry lint --json
 ```
 
-`paths` and `readText` are the host's: how it lists and reads the folder.
+`paths`, `readText` and `readHead` are the host's: how it lists and reads the folder.
 [Reading a project](docs/reference/core.md#reading-a-project-list-scope-read-call)
 walks through the list → scope → read steps.
 

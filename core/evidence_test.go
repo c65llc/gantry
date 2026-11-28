@@ -211,3 +211,44 @@ func TestEvidenceMatchesCLI(t *testing.T) {
 		"f-big": "pulled", "f-tiny": "pulled", "f-pointer": "pointer", "f-swapped": "pointer", "f-tagged": "pointer", "f-missing": "missing",
 	}, states)
 }
+
+// TestEvidenceTwoStepScopeOtherContent follows the documented two-step
+// scope on a project whose content directory is not docs/design: the host
+// learns where the manifest is from the first call, so core still finds
+// what the CLI finds.
+func TestEvidenceTwoStepScopeOtherContent(t *testing.T) {
+	ptr := pointerBlob("f-pointer", 0, 99)
+	gone := pointerBlob("f-gone", 1, 99)
+	kb := func(b evBlob) string {
+		return evidence.BlobPath("kb", records.Frame{SHA256: b.sha, MIME: "image/png"})
+	}
+	f := Files{
+		"gantry.yaml":    "version: 1\ncontent: kb\nplatforms:\n  web: {}\n",
+		".gitattributes": "kb/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text\n",
+		"kb/evidence/manifest.yaml": fmt.Sprintf("frames:\n  - {id: f-gone, sha256: %q, bytes: 99, mime: image/png}\n"+
+			"  - {id: f-pointer, sha256: %q, bytes: 99, mime: image/png}\n", gone.sha, ptr.sha),
+		kb(ptr): ptr.file,
+	}
+	dir := writeTree(t, f)
+	_, out := gantry(t, "--dir", dir, "lint", "--json")
+	var want cliReport
+	require.NoError(t, json.Unmarshal([]byte(out), &want), out)
+
+	in := scoped(t, dir)
+	assert.Contains(t, in, kb(ptr), "the second scope named the pointer's blob")
+	got, err := Lint(in, LintOptions{})
+	require.NoError(t, err)
+	var wantRules, gotRules []string
+	for _, d := range append(append(want.Errors, want.Warnings...), want.Infos...) {
+		if strings.HasPrefix(d.Rule, "evidence-") {
+			wantRules = append(wantRules, d.Rule+" "+d.Message)
+		}
+	}
+	for _, d := range got.Diagnostics {
+		if strings.HasPrefix(d.Rule, "evidence-") {
+			gotRules = append(gotRules, d.Rule+" "+d.Message)
+		}
+	}
+	assert.ElementsMatch(t, wantRules, gotRules)
+	assert.Len(t, gotRules, 4, "blob-missing, not-pulled and two unreferenced")
+}

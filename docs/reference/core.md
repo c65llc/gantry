@@ -70,26 +70,33 @@ project-relative path to file contents (UTF-8 text).
 
 ## Reading a project: list, scope, read, call
 
-A host does not read a whole folder. It reads only what the project uses, in
-two steps:
+A host does not read a whole folder. It reads only what the project uses:
 
 1. **List** the folder: every file path, each with `""` as its contents,
-   except `gantry.yaml` and, when present, `starboard.yaml` and the evidence
-   manifest (`<content>/evidence/manifest.yaml`), which it reads.
-2. **Scope**: call `scope` on that listing. Its `read` is every file the
-   project uses, and its `heads` the evidence blobs present.
-3. **Read** those files, and only those: each of `read` in full, and the
+   except `gantry.yaml` and, when present, `starboard.yaml`, which it reads.
+2. **Scope**: call `scope` on that listing. Its `content` is the content
+   directory and its `read` every file the project uses.
+3. **Scope again for evidence**: if `<content>/evidence/manifest.yaml` is
+   in the listing, read its contents into the listing and call `scope`
+   again. Only then does `heads`, the evidence blobs the manifest names,
+   list them: a host learns `<content>` from the first call, so it cannot
+   read the manifest before it.
+4. **Read** those files, and only those: each of `read` in full, and the
    first 1024 bytes of each of `heads`.
-4. **Call** `lint`, `model` or any other function with the files read.
+5. **Call** `lint`, `model` or any other function with the files read.
 
 ```ts
 const listing = Object.fromEntries(paths.map((p) => [p, ""]));
 listing["gantry.yaml"] = await readText("gantry.yaml");
-listing["docs/design/evidence/manifest.yaml"] = await readText("docs/design/evidence/manifest.yaml"); // when present
-const { read, heads } = await core.scope(listing);
+let scope = await core.scope(listing);
+const manifest = `${scope.content}/evidence/manifest.yaml`;
+if (manifest in listing) {
+  listing[manifest] = await readText(manifest);
+  scope = await core.scope(listing);
+}
 const files = Object.fromEntries([
-  ...(await Promise.all(read.map(async (p) => [p, await readText(p)]))),
-  ...(await Promise.all(heads.map(async (p) => [p, await readHead(p, 1024)]))),
+  ...(await Promise.all(scope.read.map(async (p) => [p, await readText(p)]))),
+  ...(await Promise.all(scope.heads.map(async (p) => [p, await readHead(p, 1024)]))),
 ]);
 const result = await core.lint(files);
 ```
@@ -98,7 +105,8 @@ A blob may be passed truncated to its first 1024 bytes; core reads only LFS
 pointers from it. That is enough to tell a Git LFS pointer from the real
 file, which is all the evidence rules and a frame's `state` need. A host
 that leaves a blob out gets that frame reported as missing. Without the
-manifest's contents in the listing, `heads` is empty.
+manifest's contents in the listing, `heads` is empty: skipping step 3 on a
+project with frames reports every frame `evidence-blob-missing`.
 
 ## History needs base files
 
