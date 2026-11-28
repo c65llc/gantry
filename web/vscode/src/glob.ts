@@ -8,6 +8,9 @@
 // malformed glob matches nothing, as core has it. test/fixtures/glob-golden.json,
 // which Go generates from doublestar itself, holds this to its answers.
 
+// Any number of directories, none included: what a "**" followed by "/" matches.
+const DIRS = "(?:[^/]*/)*";
+
 const cache = new Map<string, RegExp | null>();
 
 /** globMatch reports whether the slash path name matches glob. */
@@ -25,8 +28,14 @@ export function matchesAny(globs: readonly string[], name: string): boolean {
   return globs.some((g) => globMatch(g, name));
 }
 
+/** literal is c as itself in a regular expression: only the syntax characters are escaped, the one escape the `u` flag allows. */
 function literal(c: string): string {
-  return c.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+  return c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** classLiteral is c as itself inside a regular-expression class. */
+function classLiteral(c: string): string {
+  return c.replace(/[\\\]^-]/g, "\\$&");
 }
 
 /** compile is glob as a regular expression, or null when it is malformed. */
@@ -46,17 +55,23 @@ function compile(glob: string): RegExp | null {
         while (glob.charAt(j + 1) === "*") j++;
         const starts = i === 0 || glob.charAt(i - 1) === "/";
         const ends = j + 1 === n || glob.charAt(j + 1) === "/";
-        if (j > i && starts && ends) {
+        if (j === i + 1 && starts && ends) {
           if (j + 1 === n) {
-            // "**" alone, or "/**" at the end: everything below, and the directory itself.
-            out = i === 0 ? ".*" : `${out.slice(0, -2)}(?:/.*)?`;
+            if (i === 0 || out.endsWith(DIRS)) {
+              // "**" alone, or after another "**/": anything.
+              out += ".*";
+            } else {
+              // "/**" at the end: everything below, and the directory itself.
+              out = `${out.slice(0, -1)}(?:/.*)?`;
+            }
           } else {
             // "**/": any number of directories, none included.
-            out += "(?:[^/]*/)*";
+            out += DIRS;
             j++;
           }
         } else {
-          out += "[^/]*";
+          // Three or more stars, ending the glob, need a character (doublestar's own reading).
+          out += j >= i + 2 && j + 1 === n ? "[^/]+" : "[^/]*";
         }
         i = j;
         break;
@@ -123,9 +138,9 @@ function classOf(body: string): string {
   let out = "";
   for (; i < body.length; i++) {
     const c = body.charAt(i);
-    if (c === "\\" && i + 1 < body.length) out += literal(body.charAt(++i));
+    if (c === "\\" && i + 1 < body.length) out += classLiteral(body.charAt(++i));
     else if (c === "-" && out !== "" && i + 1 < body.length) out += "-";
-    else out += literal(c);
+    else out += classLiteral(c);
   }
   return `[${negate ? "^" : ""}${out}]`;
 }

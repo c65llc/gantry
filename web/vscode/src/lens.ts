@@ -33,16 +33,9 @@ export interface LensSpec {
   parts: LensPart[];
 }
 
-/** lastSegment is the bare test name of a scoped symbol: after the last scope separator. */
-export function lastSegment(name: string): string {
-  const sep = name.includes(" › ") ? " › " : name.includes("::") ? "::" : ".";
-  const at = name.lastIndexOf(sep);
-  return at < 0 ? name : name.slice(at + sep.length);
-}
-
-/** names reports whether an assertion ref names the declaration called symbol: its full scoped name, or its bare name. */
-export function names(ref: string, symbol: string): boolean {
-  return ref === symbol || ref === lastSegment(symbol);
+/** names reports whether an assertion ref names the declaration s: its full scoped name, or its bare name. */
+export function names(ref: string, s: TestSymbol): boolean {
+  return ref === s.name || ref === s.bare;
 }
 
 interface Named {
@@ -79,7 +72,7 @@ export function lensSpecs(model: Model, platforms: readonly string[], symbols: r
   for (const s of symbols) {
     const parts: LensPart[] = [];
     for (const n of [...rulings, ...defects]) {
-      if (!platforms.includes(n.platform) || !names(n.ref, s.name)) continue;
+      if (!platforms.includes(n.platform) || !names(n.ref, s)) continue;
       if (!parts.some((p) => p.title === n.part.title)) parts.push(n.part);
     }
     if (parts.length > 0) out.push({ line: s.line, parts });
@@ -92,6 +85,8 @@ class LensProvider implements vscode.CodeLensProvider, vscode.Disposable {
   readonly onDidChangeCodeLenses = this.changed.event;
   private readonly projects: Projects;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The declarations of each document version: core is asked once per version, not once per request. */
+  private readonly symbolsOf = new Map<string, { version: number; platform: string; symbols: Promise<TestSymbol[]> }>();
   private readonly debounceMs: () => number;
 
   constructor(projects: Projects, debounceMs: () => number) {
@@ -126,13 +121,30 @@ class LensProvider implements vscode.CodeLensProvider, vscode.Disposable {
     return [];
   }
 
+  private symbols(project: Project, doc: vscode.TextDocument, platform: string): Promise<TestSymbol[]> {
+    const id = doc.uri.toString();
+    const hit = this.symbolsOf.get(id);
+    if (hit && hit.version === doc.version && hit.platform === platform) return hit.symbols;
+    const symbols = project.core.symbols(this.projects.relativePath(project, doc.uri), doc.getText(), platform);
+    this.symbolsOf.set(id, { version: doc.version, platform, symbols });
+    // A failed call is not kept.
+    symbols.catch(() => {
+      if (this.symbolsOf.get(id)?.symbols === symbols) this.symbolsOf.delete(id);
+    });
+    return symbols;
+  }
+
+  forget(doc: vscode.TextDocument): void {
+    this.symbolsOf.delete(doc.uri.toString());
+  }
+
   /** lensesIn is doc's lenses as project reads it, or undefined when no platform of the project's claims the file. */
   private async lensesIn(project: Project, doc: vscode.TextDocument): Promise<vscode.CodeLens[] | undefined> {
     const model = await this.projects.model(project);
     const platforms = platformsFor(model.config, this.projects.relativePath(project, doc.uri));
     const first = platforms[0];
     if (first === undefined) return undefined;
-    const symbols = await project.core.symbols(this.projects.relativePath(project, doc.uri), doc.getText(), first);
+    const symbols = await this.symbols(project, doc, first);
     const out: vscode.CodeLens[] = [];
     for (const spec of lensSpecs(model, platforms, symbols)) {
       const range = new vscode.Range(spec.line, 0, spec.line, 0);
@@ -161,6 +173,10 @@ export function registerLens(projects: Projects, debounceMs: () => number): vsco
     vscode.languages.registerCodeLensProvider(SELECTOR, provider),
     projects.onDidInvalidate(refresh),
     projects.onDidChange(refresh),
-    vscode.workspace.onDidChangeTextDocument(refresh),
+    // Only documents the editor shows as files or buffers: not the output panel's or the settings'.
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.document.uri.scheme === "file" || e.document.uri.scheme === "untitled") refresh();
+    }),
+    vscode.workspace.onDidCloseTextDocument((doc) => provider.forget(doc)),
   );
 }

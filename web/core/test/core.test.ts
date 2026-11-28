@@ -250,7 +250,7 @@ describe("gantry.wasm", () => {
     expect(got.map((s) => s.name)).toContain("TabBarIOSTests.testFiveDestinationsInOrder");
     const ts = "minimal/tests/web/tabs.test.ts";
     expect(await core.symbols(ts, readFileSync(join(examples, ts), "utf8"), "web")).toEqual([
-      { name: "tabs › shows the selected tab", line: 4 },
+      { name: "tabs › shows the selected tab", bare: "shows the selected tab", line: 4 },
     ]);
     expect(await core.symbols(swift, text, "")).toEqual([]);
     expect(await core.symbols("README.md", text, "ios")).toEqual([]);

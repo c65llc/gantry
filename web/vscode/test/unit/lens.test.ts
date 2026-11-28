@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { Model } from "@c65llc/gantry-core";
 
 import { platformsFor } from "../../src/glob.ts";
-import { lastSegment, lensSpecs, names } from "../../src/lens.ts";
+import { lensSpecs, names } from "../../src/lens.ts";
 
 const assertion = (ref: string, platform = "ios", kind = "ui-test") => ({ kind, ref, platform });
 
@@ -34,31 +34,31 @@ function model(): Model {
   } as unknown as Model;
 }
 
-describe("lastSegment", () => {
-  it("is the name after the last scope separator of the language", () => {
-    expect(lastSegment("Suite.testA")).toBe("testA");
-    expect(lastSegment("suite › nested › it does a.b")).toBe("it does a.b");
-    expect(lastSegment("mod::tests::case")).toBe("case");
-    expect(lastSegment("testA")).toBe("testA");
-  });
-});
-
 describe("names", () => {
+  const sym = { name: "Suite.testA", bare: "testA", line: 0 };
   it("accepts the full scoped name and the bare name, and nothing else", () => {
-    expect(names("Suite.testA", "Suite.testA")).toBe(true);
-    expect(names("testA", "Suite.testA")).toBe(true);
-    expect(names("Other.testA", "Suite.testA")).toBe(false);
-    expect(names("test", "Suite.testA")).toBe(false);
+    expect(names("Suite.testA", sym)).toBe(true);
+    expect(names("testA", sym)).toBe(true);
+    expect(names("Other.testA", sym)).toBe(false);
+    expect(names("test", sym)).toBe(false);
+  });
+  it("takes the bare name from core, so a dot in a Kotlin name and a separator in a title are not split", () => {
+    const kotlin = { name: "TabsTest.does a.b", bare: "does a.b", line: 0 };
+    expect(names("does a.b", kotlin)).toBe(true);
+    expect(names("b", kotlin)).toBe(false);
+    const title = { name: "tabs › a › b", bare: "a › b", line: 0 };
+    expect(names("a › b", title)).toBe(true);
+    expect(names("b", title)).toBe(false);
   });
 });
 
 describe("lensSpecs", () => {
   const symbols = [
-    { name: "Suite.testA", line: 3 },
-    { name: "Suite.testB", line: 6 },
-    { name: "Suite.testC", line: 9 },
-    { name: "Suite.testWeb", line: 12 },
-    { name: "Suite.testNone", line: 15 },
+    { name: "Suite.testA", bare: "testA", line: 3 },
+    { name: "Suite.testB", bare: "testB", line: 6 },
+    { name: "Suite.testC", bare: "testC", line: 9 },
+    { name: "Suite.testWeb", bare: "testWeb", line: 12 },
+    { name: "Suite.testNone", bare: "testNone", line: 15 },
   ];
 
   it("puts each record that names a declaration on its line, rulings before defects, once each", () => {

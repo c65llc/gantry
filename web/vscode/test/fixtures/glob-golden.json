@@ -385,6 +385,96 @@
       "glob": "a\\",
       "name": "a",
       "match": false
+    },
+    {
+      "glob": "tests/my-app/**/*.swift",
+      "name": "tests/my-app/CardTests.swift",
+      "match": true
+    },
+    {
+      "glob": "tests/my-app/**/*.swift",
+      "name": "tests/my-app/a/b.swift",
+      "match": true
+    },
+    {
+      "glob": "tests/my-app/**/*.swift",
+      "name": "tests/myapp/b.swift",
+      "match": false
+    },
+    {
+      "glob": "*-tests.ts",
+      "name": "card-tests.ts",
+      "match": true
+    },
+    {
+      "glob": "*-tests.ts",
+      "name": "cardtests.ts",
+      "match": false
+    },
+    {
+      "glob": "a-b",
+      "name": "a-b",
+      "match": true
+    },
+    {
+      "glob": "[a-c]-x",
+      "name": "b-x",
+      "match": true
+    },
+    {
+      "glob": "[a\\-c]",
+      "name": "-",
+      "match": true
+    },
+    {
+      "glob": "[a-]",
+      "name": "-",
+      "match": true
+    },
+    {
+      "glob": "[-a]",
+      "name": "-",
+      "match": true
+    },
+    {
+      "glob": "{a-b,c-d}/x",
+      "name": "c-d/x",
+      "match": true
+    },
+    {
+      "glob": "**/**",
+      "name": "a",
+      "match": true
+    },
+    {
+      "glob": "**/**",
+      "name": "a/b",
+      "match": true
+    },
+    {
+      "glob": "a/***",
+      "name": "a/b",
+      "match": true
+    },
+    {
+      "glob": "a/***",
+      "name": "a",
+      "match": false
+    },
+    {
+      "glob": "***",
+      "name": "a/b",
+      "match": false
+    },
+    {
+      "glob": "a/**/**/b",
+      "name": "a/b",
+      "match": true
+    },
+    {
+      "glob": "a/**/**/b",
+      "name": "a/x/y/b",
+      "match": true
     }
   ]
 }

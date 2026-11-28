@@ -153,14 +153,14 @@ func TestDeclarationsAgreeWithBuild(t *testing.T) {
 			assert.True(t, found, "%s: Build indexes %s, which no declaration names or ends", name, sym)
 		}
 	}
-	assert.Equal(t, []Decl{{Name: "a::b::c", Line: 3}}, Declarations("t.rs", "mod a {\n    mod b {\n        #[test]\n        fn c() {}\n    }\n}\n"))
+	assert.Equal(t, []Decl{{Name: "a::b::c", Bare: "c", Line: 3}}, Declarations("t.rs", "mod a {\n    mod b {\n        #[test]\n        fn c() {}\n    }\n}\n"))
 }
 
 func TestDeclarationsSkipWhatBuildSkips(t *testing.T) {
 	assert.Nil(t, Declarations("T.m", "func testA() {}"))
 	assert.Nil(t, Declarations("T.swift", "func testA() {}\xff"))
 	assert.Nil(t, Declarations("T.swift", "func testA() {}"+strings.Repeat(" ", maxFileBytes)))
-	assert.Equal(t, []Decl{{Name: "testA", Line: 0}}, Declarations("T.swift", "func testA() {}"))
+	assert.Equal(t, []Decl{{Name: "testA", Bare: "testA", Line: 0}}, Declarations("T.swift", "func testA() {}"))
 }
 
 // bare is a declaration's test name without its scopes.

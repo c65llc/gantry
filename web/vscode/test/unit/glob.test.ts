@@ -14,6 +14,23 @@ const golden = JSON.parse(readFileSync(new URL("../fixtures/glob-golden.json", i
   cases: { glob: string; name: string; match: boolean }[];
 };
 
+const fuzz = JSON.parse(readFileSync(new URL("../fixtures/glob-fuzz-golden.json", import.meta.url), "utf8")) as {
+  cases: [string, string, boolean, boolean][];
+};
+
+describe("globMatch against a seeded differential table", () => {
+  it("has thousands of pairs, matching, not matching and malformed", () => {
+    expect(fuzz.cases.length).toBeGreaterThanOrEqual(2000);
+    expect(fuzz.cases.filter((c) => c[2]).length).toBeGreaterThan(100);
+    expect(fuzz.cases.filter((c) => c[3]).length).toBeGreaterThan(100);
+  });
+
+  it("agrees with doublestar on every pair", () => {
+    const wrong = fuzz.cases.filter(([glob, name, match]) => globMatch(glob, name) !== match);
+    expect(wrong.slice(0, 20).map(([g, n, m]) => `${g} ~ ${n}: want ${String(m)}`)).toEqual([]);
+  });
+});
+
 describe("globMatch", () => {
   it("has a table to check", () => {
     expect(golden.cases.length).toBeGreaterThan(50);

@@ -112,7 +112,7 @@ func TestCallMatchesCore(t *testing.T) {
 
 	ok, v, _ = call(t, "symbols", map[string]any{"path": "T.swift", "text": "class T { func testA() {} }", "platform": "ios"})
 	require.True(t, ok)
-	assert.JSONEq(t, `[{"name":"T.testA","line":0}]`, string(v))
+	assert.JSONEq(t, `[{"name":"T.testA","bare":"testA","line":0}]`, string(v))
 
 	q, err := core.Query(f, "rulings")
 	ok, v, _ = call(t, "query", map[string]any{"files": f, "expr": "rulings"})

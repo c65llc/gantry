@@ -392,5 +392,7 @@ export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "co
  */
 export interface TestSymbol {
   name: string;
+  /** The test's own name, without its scope: exact where name cannot be split. */
+  bare: string;
   line: number;
 }

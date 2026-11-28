@@ -313,10 +313,12 @@ what a ruling's assertion or a defect's owe names.
   (`.swift`, `.kt`, `.ts`, `.tsx`, `.js`, `.cs` or `.rs`), and `text` is its
   contents. `platform` is the platform whose test globs matched `path`; `""`,
   a file no platform's globs claim, gives `[]`.
-- Result: `[{"name", "line"}]` (`TestSymbol` in `types.ts`, as `Symbol` is
+- Result: `[{"name", "bare", "line"}]` (`TestSymbol` in `types.ts`, as `Symbol` is
   JavaScript's own), in the order the language's patterns find them. `name` is the symbol fully scoped, as an assertion names it:
   `TabsUITests.testSelected` for a test in a Swift class, `tabs › shows the
-  selected tab` for a test in a `describe` block. `line` is 0-based. The
+  selected tab` for a test in a `describe` block. `bare` is the test's own name without its scope (`testSelected`, `shows the selected
+  tab`), exact where `name` cannot be split, such as a Kotlin name with a dot in
+  backticks. `line` is 0-based. The
   declarations are the ones lint's symbol index holds for the same file,
   found with the same patterns, so a name here resolves for an assertion on
   that platform. An unknown extension, a text over 2 MiB, or one that is not

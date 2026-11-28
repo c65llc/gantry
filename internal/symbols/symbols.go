@@ -145,6 +145,9 @@ func scannable(src []byte) bool {
 // its name is on.
 type Decl struct {
 	Name string
+	// Bare is the test's own name, without its scope: the last segment of
+	// Name, as Build indexes it, whatever the name itself contains.
+	Bare string
 	Line int
 }
 
@@ -165,7 +168,7 @@ func Declarations(file, text string) []Decl {
 		if d.scoped != "" {
 			name = d.scoped
 		}
-		out = append(out, Decl{Name: name, Line: strings.Count(text[:d.off], "\n")})
+		out = append(out, Decl{Name: name, Bare: d.name, Line: strings.Count(text[:d.off], "\n")})
 	}
 	return out
 }

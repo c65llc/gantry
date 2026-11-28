@@ -26,22 +26,22 @@ var symbolFixtures = []struct {
 	{
 		path: "tests/ios/TabsUITests.swift",
 		text: "import XCTest\n\nfinal class TabsUITests: XCTestCase {\n    func testSelected() throws {}\n\n    @Test(\"named\")\n    func marked() {}\n}\nfunc testTop() {}\n",
-		want: []Symbol{{"TabsUITests.testSelected", 3}, {"testTop", 8}, {"TabsUITests.marked", 6}},
+		want: []Symbol{{"TabsUITests.testSelected", "testSelected", 3}, {"testTop", "testTop", 8}, {"TabsUITests.marked", "marked", 6}},
 	},
 	{
 		path: "tests/android/TabsTest.kt",
-		text: "package example\n\nclass TabsTest {\n    @Test\n    fun selectedTabIsMarked() {}\n\n    @Test fun `drops below the fold`() {}\n}\n",
-		want: []Symbol{{"TabsTest.selectedTabIsMarked", 4}, {"TabsTest.drops below the fold", 6}},
+		text: "package example\n\nclass TabsTest {\n    @Test\n    fun selectedTabIsMarked() {}\n\n    @Test fun `drops below the fold`() {}\n\n    @Test fun `does a.b`() {}\n}\n",
+		want: []Symbol{{"TabsTest.selectedTabIsMarked", "selectedTabIsMarked", 4}, {"TabsTest.drops below the fold", "drops below the fold", 6}, {"TabsTest.does a.b", "does a.b", 8}},
 	},
 	{
 		path: "tests/web/tabs.test.ts",
-		text: "describe('tabs', () => {\n  it('shows the selected tab', () => {});\n});\ntest(\"top level\", () => {});\n",
-		want: []Symbol{{"tabs › shows the selected tab", 1}, {"top level", 3}},
+		text: "describe('tabs', () => {\n  it('shows the selected tab', () => {});\n});\ntest(\"top level\", () => {});\n\ndescribe('tabs', () => {\n  it('a › b', () => {});\n});\n",
+		want: []Symbol{{"tabs › shows the selected tab", "shows the selected tab", 1}, {"top level", "top level", 3}, {"tabs › a › b", "a › b", 6}},
 	},
 	{
 		path: "tests/windows/TabsTests.cs",
 		text: "public class TabsTests\n{\n    [Fact]\n    public void SelectedTabIsMarked() {}\n\n    [TestMethod] public void Old() {}\n}\n",
-		want: []Symbol{{"TabsTests.SelectedTabIsMarked", 3}, {"TabsTests.Old", 5}},
+		want: []Symbol{{"TabsTests.SelectedTabIsMarked", "SelectedTabIsMarked", 3}, {"TabsTests.Old", "Old", 5}},
 	},
 }
 
@@ -51,18 +51,17 @@ func TestSymbolsLines(t *testing.T) {
 			got := Symbols(fx.path, fx.text, "p")
 			assert.Equal(t, fx.want, got)
 			lines := strings.Split(fx.text, "\n")
+			idx, err := symbols.Build(project.MemFS{fx.path: []byte(fx.text)}, map[string][]string{"p": {"**/*"}})
+			require.NoError(t, err)
+			idx0 := idx["p"]
 			for _, s := range got {
-				bare := s.Name[strings.LastIndex(s.Name, ".")+1:]
-				if i := strings.LastIndex(bare, " › "); i >= 0 {
-					bare = bare[i+len(" › "):]
-				}
-				assert.Contains(t, lines[s.Line], bare, s.Name)
+				assert.Contains(t, lines[s.Line], s.Bare, s.Name)
+				assert.True(t, strings.HasSuffix(s.Name, s.Bare), s.Name)
+				assert.True(t, idx0[s.Bare], "Build indexes the bare name %q", s.Bare)
 			}
 
 			// Agreement: what Build indexes for the same file is exactly the
 			// names Symbols gives and the bare test names that end them.
-			idx, err := symbols.Build(project.MemFS{fx.path: []byte(fx.text)}, map[string][]string{"p": {"**/*"}})
-			require.NoError(t, err)
 			named := map[string]bool{}
 			for _, s := range got {
 				named[s.Name] = true
@@ -98,5 +97,5 @@ func TestSymbolsNoneFor(t *testing.T) {
 	}
 	b, err := json.Marshal(Symbols("a.ts", "it('x', f)", "web"))
 	require.NoError(t, err)
-	assert.JSONEq(t, `[{"name":"x","line":0}]`, string(b))
+	assert.JSONEq(t, `[{"name":"x","bare":"x","line":0}]`, string(b))
 }

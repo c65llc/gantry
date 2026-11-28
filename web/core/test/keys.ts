@@ -220,7 +220,7 @@ export const RULE_INFO: Fields<RuleInfo> = {
 
 export const REF: Fields<Ref> = { kind: true, id: true, fragment: true, offset: true, length: true };
 
-export const TEST_SYMBOL: Fields<TestSymbol> = { name: true, line: true };
+export const TEST_SYMBOL: Fields<TestSymbol> = { name: true, bare: true, line: true };
 
 /**
  * keysMatch reports how value's keys differ from fields: the keys Go sent

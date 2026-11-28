@@ -11,6 +11,10 @@ import "github.com/c65llc/gantry/internal/symbols"
 // is the 0-based line its name is on.
 type Symbol struct {
 	Name string `json:"name"`
+	// Bare is the test's own name, without its scope: what an assertion may
+	// name it by when it names no scope. It is exact where Name cannot be
+	// split (a Kotlin name with a dot in backticks, a title with " › ").
+	Bare string `json:"bare"`
 	Line int    `json:"line"`
 }
 
@@ -29,7 +33,7 @@ func Symbols(path, text, platform string) []Symbol {
 		return out
 	}
 	for _, d := range symbols.Declarations(path, text) {
-		out = append(out, Symbol{Name: d.Name, Line: d.Line})
+		out = append(out, Symbol{Name: d.Name, Bare: d.Bare, Line: d.Line})
 	}
 	return out
 }

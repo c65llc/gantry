@@ -28,7 +28,8 @@ A file that matches a platform's test globs in `gantry.yaml` gets a CodeLens
 over each test that a record names: `guards @ruling:<id>` over a test a
 ruling asserts, and `closes <D-id>` over a test a defect owes. Each is its
 own lens, and clicking it opens that record. An assertion names a test by
-its full scoped name or its bare name, on the file's platform. The lenses
+its full scoped name or its bare name, on the file's platform. A bare ref
+lenses every test of that name on the platform, as lint resolves it. The lenses
 follow the buffer, so renaming a test removes its lens.
 
 ## Settings
