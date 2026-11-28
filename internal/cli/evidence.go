@@ -31,6 +31,7 @@ import (
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/hostexec"
+	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
@@ -207,8 +208,21 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 	for _, f := range added {
 		_, _ = fmt.Fprintf(stdout, "added %s (%s, %dx%d)\n", f.ID, f.SHA256[:12], f.Width, f.Height)
 	}
-	_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s; Git LFS stores the blobs\n",
-		manifestFile, path.Join(content, "evidence", "blobs"))
+	blobDir := path.Join(content, "evidence", "blobs")
+	attrs, _ := fs.ReadFile(fsys, ".gitattributes") // absent is empty
+	var untracked []string
+	for _, name := range slices.Sorted(mapKeys(blobs)) {
+		if !evidence.LFSTracked(string(attrs), name) {
+			untracked = append(untracked, name)
+		}
+	}
+	if len(untracked) == 0 {
+		_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s; Git LFS stores the blobs\n", manifestFile, blobDir)
+		return ExitOK
+	}
+	_, _ = fmt.Fprintf(stdout, "git add %s and the new blobs under %s\n", manifestFile, blobDir)
+	_, _ = fmt.Fprintf(stderr, "gantry: warning: the project's .gitattributes does not store %s through Git LFS, so git would commit it as a regular object; run `git lfs track \"%s/**\"` from the project directory before git add\n",
+		untracked[0], blobDir)
 	return ExitOK
 }
 
@@ -491,6 +505,14 @@ func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int
 			Message: fmt.Sprintf("frame %s: %s", x.f.ID, msg), Docs: diag.DocsURL(rule),
 		})
 	}
+	// A blob-missing finding reads as lint's does.
+	missing := func(x indexed, blob string) {
+		at := fmt.Sprintf("frames[%d]", x.i)
+		found = append(found, diag.Diagnostic{
+			Rule: "evidence-blob-missing", Severity: diag.Error, File: p.Manifest.File, Path: at, Line: lines[at],
+			Message: evidence.BlobMissingMessage(x.f.ID, blob), Docs: diag.DocsURL("evidence-blob-missing"),
+		})
+	}
 	pulled := 0
 	var notPulled []string
 	for _, x := range sel {
@@ -502,7 +524,7 @@ func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int
 		}
 		switch state {
 		case evidence.Missing:
-			report(x, "evidence-blob-missing", fmt.Sprintf("no file, real or LFS pointer, at %s", blob))
+			missing(x, blob)
 		case evidence.NotPulled:
 			notPulled = append(notPulled, x.f.ID)
 			if why := ptr.Mismatches(x.f.SHA256, x.f.Bytes); len(why) > 0 {
@@ -513,7 +535,7 @@ func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int
 			sha, n, err := hashFile(p.FS, blob)
 			switch {
 			case errors.Is(err, fs.ErrNotExist):
-				report(x, "evidence-blob-missing", fmt.Sprintf("no file, real or LFS pointer, at %s", blob))
+				missing(x, blob)
 			case err != nil:
 				_, _ = fmt.Fprintf(stderr, "gantry: frame %s: cannot read %s: %v\n", x.f.ID, blob, err)
 				return ExitUsage
@@ -523,18 +545,25 @@ func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int
 		}
 	}
 	errs := len(found)
-	infos := 0
-	if len(notPulled) > 0 {
+	infos, warns := 0, 0
+	// lint.rules sets this rule's severity here as it does in lint; off
+	// drops the finding, and the summary line still counts the frames.
+	if sev := lint.RuleSeverity(p, "evidence-not-pulled"); len(notPulled) > 0 && sev != diag.Off {
 		// A frame verify could not hash is never reported clean.
 		found = append(found, diag.Diagnostic{
-			Rule: "evidence-not-pulled", Severity: diag.Info, File: p.Manifest.File, Path: "frames", Line: lines["frames"],
+			Rule: "evidence-not-pulled", Severity: sev, File: p.Manifest.File, Path: "frames", Line: lines["frames"],
 			Message: evidence.NotPulledMessage(notPulled), Docs: diag.DocsURL("evidence-not-pulled"),
 		})
-		infos = 1
+		switch sev {
+		case diag.Warn:
+			warns = 1
+		case diag.Info:
+			infos = 1
+		}
 	}
 	diag.Sort(found)
 	tally := []diag.TallyRow{{Rung: diag.RungEvidence, Rule: "verify", Examined: len(sel), Findings: errs}}
-	writeReport(stdout, form, found, tally, errs, 0, infos)
+	writeReport(stdout, form, found, tally, errs, warns, infos)
 	if form == "text" {
 		_, _ = fmt.Fprintf(stdout, "verified %d pulled, %d not pulled\n", pulled, len(notPulled))
 	}
@@ -634,6 +663,6 @@ func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull p
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	_, _ = fmt.Fprintf(stdout, "pulled %d frames\n", frames)
+	_, _ = fmt.Fprintf(stdout, "pulled %s\n", plural(frames, "frame"))
 	return ExitOK
 }

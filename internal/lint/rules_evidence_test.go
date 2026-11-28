@@ -53,13 +53,21 @@ func pointerFor(oid string, size int64) []byte {
 // writes none.
 type evFrame struct {
 	id, sha, pass string
+	mime          string // "" is image/png
 	bytes         int64
 	blob          []byte
 }
 
 // blobPath is where f's blob lives in the docs/design content directory.
 func (f evFrame) blobPath() string {
-	return evidence.BlobPath("docs/design", records.Frame{SHA256: f.sha, MIME: "image/png"})
+	return evidence.BlobPath("docs/design", records.Frame{SHA256: f.sha, MIME: f.mimeOrPNG()})
+}
+
+func (f evFrame) mimeOrPNG() string {
+	if f.mime == "" {
+		return "image/png"
+	}
+	return f.mime
 }
 
 // evFS is the clean project with a manifest of frames, each frame's blob,
@@ -71,7 +79,7 @@ func evFS(attrs string, frames ...evFrame) project.MemFS {
 	manifest.WriteString("frames:\n")
 	var cited []string
 	for _, f := range frames {
-		fmt.Fprintf(&manifest, "  - {id: %s, sha256: \"%s\", bytes: %d, mime: image/png", f.id, f.sha, f.bytes)
+		fmt.Fprintf(&manifest, "  - {id: %s, sha256: \"%s\", bytes: %d, mime: %s", f.id, f.sha, f.bytes, f.mimeOrPNG())
 		if f.pass != "" {
 			fmt.Fprintf(&manifest, ", pass: %q", f.pass)
 		}
@@ -186,7 +194,8 @@ func TestEvidenceNotLFSWithoutGitattributes(t *testing.T) {
 	assert.Empty(t, got[0].Path, "the finding is about the project, not one frame")
 	assert.Equal(t, diag.Error, got[0].Severity)
 	assert.Contains(t, got[0].Message, ".gitattributes")
-	assert.Contains(t, got[0].Message, "docs/design/evidence/blobs/** filter=lfs")
+	assert.Contains(t, got[0].Message, "git lfs track \"docs/design/evidence/blobs/**\"")
+	assert.Contains(t, got[0].Message, "from the project directory")
 }
 
 func TestEvidenceNotLFSLineDoesNotMatch(t *testing.T) {
@@ -196,6 +205,9 @@ func TestEvidenceNotLFSLineDoesNotMatch(t *testing.T) {
 		"another filter":   "docs/design/evidence/blobs/** filter=crypt\n",
 		"unset afterwards": lfsLine + "docs/design/evidence/** -filter\n",
 		"comment":          "# " + lfsLine,
+		"bare filter":      lfsLine + "docs/design/evidence/blobs/** filter\n",
+		"reset":            lfsLine + "docs/design/evidence/blobs/** !filter\n",
+		"macro use":        "[attr]lfs filter=lfs diff=lfs merge=lfs -text\ndocs/design/evidence/blobs/** lfs\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := only(lintFS(t, evFS(attrs, pointer("f-1", 0), pointer("f-2", 1))), "evidence-not-lfs")
@@ -205,6 +217,28 @@ func TestEvidenceNotLFSLineDoesNotMatch(t *testing.T) {
 			assert.Contains(t, got[0].Message, "docs/design/evidence/blobs")
 		})
 	}
+}
+
+func TestEvidenceNotLFSNamesTheFirstUntrackedBlob(t *testing.T) {
+	png, jpg, mp4 := pointer("f-1", 0), pointer("f-2", 1), pointer("f-3", 2)
+	jpg.mime, mp4.mime = "image/jpeg", "video/mp4"
+	got := only(lintFS(t, evFS("*.png filter=lfs diff=lfs merge=lfs -text\n", png, jpg, mp4)), "evidence-not-lfs")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, jpg.blobPath(), "the first untracked blob, by name")
+	assert.Contains(t, got[0].Message, "and 1 more")
+	assert.NotContains(t, got[0].Message, png.blobPath())
+
+	got = only(lintFS(t, evFS("*.png filter=lfs\n", png, jpg)), "evidence-not-lfs")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, jpg.blobPath())
+	assert.NotContains(t, got[0].Message, "more")
+}
+
+func TestEvidenceNotLFSHexPatternPasses(t *testing.T) {
+	jpg := pointer("f-1", 0)
+	jpg.mime = "image/jpeg"
+	attrs := "docs/design/evidence/blobs/[0-9a-f][0-9a-f]/** filter=lfs diff=lfs merge=lfs -text\n"
+	assert.Empty(t, only(lintFS(t, evFS(attrs, jpg, pointer("f-2", 1))), "evidence-not-lfs"))
 }
 
 func TestEvidenceNotLFSLineMatches(t *testing.T) {

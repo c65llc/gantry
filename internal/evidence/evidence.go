@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
+
 	"github.com/c65llc/gantry/internal/records"
 )
 
@@ -195,4 +197,43 @@ func Hash(r io.Reader) (sha string, n int64, err error) {
 		return "", n, err
 	}
 	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+// BlobMissingMessage is the text of the evidence-blob-missing finding for
+// the frame id whose blob should be at blob.
+func BlobMissingMessage(id, blob string) string {
+	return fmt.Sprintf("frame %s has no file, real or LFS pointer, at %s", id, blob)
+}
+
+// LFSTracked reports whether the .gitattributes text attrs gives name the
+// filter=lfs attribute. As in git, a pattern with no slash matches the
+// file's base name at any depth, a leading slash anchors at the root, and
+// the last line that matches and sets, unsets or resets filter wins. A bare
+// filter (set with no value) names no filter, so it does not store through
+// LFS. [attr] macro definitions are not expanded: a line that uses a macro
+// does not count as LFS.
+func LFSTracked(attrs, name string) bool {
+	lfs := false
+	for line := range strings.Lines(attrs) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") || strings.HasPrefix(fields[0], "[attr]") {
+			continue
+		}
+		pattern, subject := fields[0], name
+		if !strings.Contains(pattern, "/") {
+			subject = path.Base(name)
+		}
+		if ok, _ := doublestar.Match(strings.TrimPrefix(pattern, "/"), subject); !ok {
+			continue
+		}
+		for _, attr := range fields[1:] {
+			switch {
+			case attr == "filter=lfs":
+				lfs = true
+			case strings.HasPrefix(attr, "filter=") || attr == "filter" || attr == "-filter" || attr == "!filter":
+				lfs = false
+			}
+		}
+	}
+	return lfs
 }

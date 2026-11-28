@@ -328,6 +328,18 @@ func noSymbols(o Options) string {
 	return ""
 }
 
+// RuleSeverity is the effective severity of the rule id in p, as lint
+// would report it: a correctness rule is always an error, and a quality
+// rule takes lint.rules, then its default. An unknown id is Error.
+func RuleSeverity(p *project.Project, id string) diag.Severity {
+	for _, r := range allRules {
+		if r.ID == id {
+			return severity(p, r)
+		}
+	}
+	return diag.Error
+}
+
 // severity is r's effective severity in p.
 func severity(p *project.Project, r Rule) diag.Severity {
 	if r.Correctness {

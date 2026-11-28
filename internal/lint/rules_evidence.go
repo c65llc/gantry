@@ -10,8 +10,6 @@ import (
 	"path"
 	"strings"
 
-	"github.com/bmatcuk/doublestar/v4"
-
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/project"
@@ -91,7 +89,7 @@ func ruleBlobMissing(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) 
 		case fb.err != nil:
 			msg = fmt.Sprintf("frame %s: its blob %s cannot be read: %v", fb.id, fb.blob, fb.err)
 		case fb.state == evidence.Missing:
-			msg = fmt.Sprintf("frame %s has no file, real or LFS pointer, at %s", fb.id, fb.blob)
+			msg = evidence.BlobMissingMessage(fb.id, fb.blob)
 		default:
 			continue
 		}
@@ -120,14 +118,16 @@ func ruleHashMismatch(p *project.Project, ctx *Context) ([]diag.Diagnostic, int)
 	return out, examined
 }
 
-// ruleNotLFS checks, once per project with frames, that .gitattributes
-// stores the blob directory through Git LFS.
-func ruleNotLFS(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+// ruleNotLFS checks, once per project with frames, that the project's own
+// .gitattributes stores every frame's blob through Git LFS. It tests each
+// frame's real blob path, so a pattern that covers only some extensions
+// fails for the first frame it misses.
+func ruleNotLFS(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	if len(p.Manifest.Frames) == 0 {
 		return nil, 0
 	}
 	dir := path.Join(p.Config.Content, "evidence/blobs")
-	want := fmt.Sprintf("add `%s/** filter=lfs diff=lfs merge=lfs -text` (git lfs track writes it)", dir)
+	want := fmt.Sprintf("run `git lfs track \"%s/**\"` from the project directory, which writes the project's own %s", dir, gitAttributes)
 	data, err := fs.ReadFile(p.FS, gitAttributes)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -136,41 +136,26 @@ func ruleNotLFS(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	case err != nil:
 		return []diag.Diagnostic{finding("evidence-not-lfs", gitAttributes, "", 0,
 			fmt.Sprintf("%s cannot be read: %v", gitAttributes, err))}, 1
-	case !lfsTracked(string(data), path.Join(dir, "x/y.png")):
-		return []diag.Diagnostic{finding("evidence-not-lfs", gitAttributes, "", 0,
-			fmt.Sprintf("no line stores %s through Git LFS (filter=lfs); %s", dir, want))}, 1
 	}
-	return nil, 1
-}
-
-// lfsTracked reports whether the .gitattributes text attrs gives name the
-// filter=lfs attribute. As in git, a pattern with no slash matches the
-// file's base name at any depth, a leading slash anchors at the root, and
-// the last line that matches and sets or unsets filter wins.
-func lfsTracked(attrs, name string) bool {
-	lfs := false
-	for line := range strings.Lines(attrs) {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
-			continue
-		}
-		pattern, subject := fields[0], name
-		if !strings.Contains(pattern, "/") {
-			subject = path.Base(name)
-		}
-		if ok, _ := doublestar.Match(strings.TrimPrefix(pattern, "/"), subject); !ok {
-			continue
-		}
-		for _, attr := range fields[1:] {
-			switch {
-			case attr == "filter=lfs":
-				lfs = true
-			case strings.HasPrefix(attr, "filter=") || attr == "-filter" || attr == "!filter":
-				lfs = false
+	var first string
+	n := 0
+	for _, fb := range scanEvidence(p, ctx).frames {
+		if !evidence.LFSTracked(string(data), fb.blob) {
+			if n == 0 {
+				first = fb.blob
 			}
+			n++
 		}
 	}
-	return lfs
+	if n == 0 {
+		return nil, 1
+	}
+	what := fmt.Sprintf("the blob %s", first)
+	if n > 1 {
+		what = fmt.Sprintf("the blob %s and %d more", first, n-1)
+	}
+	return []diag.Diagnostic{finding("evidence-not-lfs", gitAttributes, "", 0,
+		fmt.Sprintf("no line stores %s through Git LFS (filter=lfs); %s", what, want))}, 1
 }
 
 // ruleUnreferenced reports each frame that no defect's frames, amendment's

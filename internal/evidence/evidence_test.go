@@ -214,3 +214,37 @@ func TestNotPulledMessage(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestLFSTracked(t *testing.T) {
+	const blob = "docs/design/evidence/blobs/ab/abcd.jpg"
+	lfs := "docs/design/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text\n"
+	for name, tc := range map[string]struct {
+		attrs string
+		want  bool
+	}{
+		"directory":      {lfs, true},
+		"base name":      {"*.jpg filter=lfs\n", true},
+		"wrong ext":      {"*.png filter=lfs\n", false},
+		"hex":            {"docs/design/evidence/blobs/[0-9a-f][0-9a-f]/** filter=lfs\n", true},
+		"anchored":       {"/docs/design/evidence/blobs/** filter=lfs\n", true},
+		"unset":          {lfs + "*.jpg -filter\n", false},
+		"reset":          {lfs + "*.jpg !filter\n", false},
+		"bare filter":    {lfs + "*.jpg filter\n", false},
+		"other filter":   {lfs + "*.jpg filter=crypt\n", false},
+		"set again":      {lfs + "*.jpg filter\n*.jpg filter=lfs\n", true},
+		"macro use":      {"[attr]lfs filter=lfs\n" + "docs/** lfs\n", false},
+		"comment, blank": {"# x\n\n" + lfs, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := LFSTracked(tc.attrs, blob); got != tc.want {
+				t.Errorf("LFSTracked = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBlobMissingMessage(t *testing.T) {
+	if got, want := BlobMissingMessage("a", "p/x.png"), "frame a has no file, real or LFS pointer, at p/x.png"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

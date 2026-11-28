@@ -32,6 +32,8 @@ import (
 
 const evidenceConfig = "version: 1\nplatforms:\n  ios: {}\n  web: {}\nappearances: [light, dark]\napps: [tasks]\nevidence:\n  store: { backend: lfs }\n"
 
+const lfsAttrs = "docs/design/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text\n"
+
 const manifestPath = "docs/design/evidence/manifest.yaml"
 
 // tinyPNG is a 2x3 PNG, built by the encoder so that no binary is checked in.
@@ -50,7 +52,7 @@ const sha1 = "0123456789abcdef0123456789abcdef01234567"
 
 func evidenceFS(t *testing.T) project.MemFS {
 	t.Helper()
-	fsys := project.MemFS{"gantry.yaml": []byte(evidenceConfig)}
+	fsys := project.MemFS{"gantry.yaml": []byte(evidenceConfig), ".gitattributes": []byte(lfsAttrs)}
 	var out, errb bytes.Buffer
 	require.Equal(t, ExitOK, newPass(fsys, "first", "First", "2026-01-02", &out, &errb), errb.String())
 	return fsys
@@ -60,6 +62,18 @@ func add(fsys project.WriteFS, head headFunc, inputs []addInput, bad []string, o
 	var out, errb bytes.Buffer
 	code := addEvidence(fsys, head, inputs, bad, o, &out, &errb)
 	return code, out.String(), errb.String()
+}
+
+func TestAddWarnsWhenBlobsAreNotLFSTracked(t *testing.T) {
+	fsys := evidenceFS(t)
+	delete(fsys, ".gitattributes")
+	code, out, errs := add(fsys, atHead(sha1, false), []addInput{{"a.png", tinyPNG(t)}}, nil,
+		addOpts{platform: "ios", appearance: "dark", pass: "001", device: "d", app: "tasks"})
+	require.Equal(t, ExitOK, code, errs)
+	assert.NotContains(t, out, "Git LFS stores the blobs")
+	assert.Contains(t, errs, "warning")
+	assert.Contains(t, errs, `git lfs track "docs/design/evidence/blobs/**"`)
+	assert.Contains(t, errs, "from the project directory")
 }
 
 func TestAddRecordsAFrame(t *testing.T) {
@@ -475,6 +489,28 @@ func TestVerifyCountsPointers(t *testing.T) {
 	assert.Contains(t, out, "oid")
 }
 
+func TestVerifyHonoursTheNotPulledSeverity(t *testing.T) {
+	fsys, blob := framesFS(t)
+	m, _ := records.ParseManifest(manifestPath, fsys[manifestPath])
+	fsys[blob] = pointerFor(m.Frames[0].SHA256, int(m.Frames[0].Bytes))
+	code, out, errs := verify(fsys, "", "text")
+	require.Equal(t, ExitOK, code, errs+out)
+	assert.Contains(t, out, "evidence-not-pulled")
+
+	cfg := string(fsys["gantry.yaml"])
+	fsys["gantry.yaml"] = []byte(cfg + "lint:\n  rules:\n    evidence-not-pulled: off\n")
+	code, out, errs = verify(fsys, "", "text")
+	require.Equal(t, ExitOK, code, errs+out)
+	assert.NotContains(t, out, "evidence-not-pulled")
+	assert.Contains(t, out, "verified 0 pulled, 1 not pulled\n")
+
+	fsys["gantry.yaml"] = []byte(cfg + "lint:\n  rules:\n    evidence-not-pulled: warn\n")
+	code, out, errs = verify(fsys, "", "text")
+	require.Equal(t, ExitOK, code, errs+out)
+	assert.Contains(t, out, "warning")
+	assert.Contains(t, out, "evidence-not-pulled")
+}
+
 func TestVerifyMissingJSONAndPass(t *testing.T) {
 	fsys, blob := framesFS(t)
 	delete(fsys, blob)
@@ -482,6 +518,7 @@ func TestVerifyMissingJSONAndPass(t *testing.T) {
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, out, `"evidence-blob-missing"`)
 	assert.Contains(t, out, `"verify"`)
+	assert.Contains(t, out, "frame a has no file, real or LFS pointer, at docs/design/evidence/blobs/", "the message lint gives")
 
 	code, out, _ = verify(fsys, "", "github")
 	assert.Equal(t, ExitFindings, code)
@@ -558,7 +595,7 @@ func TestPullPassesIncludes(t *testing.T) {
 	pull := func(inc []string) error { got = inc; return nil }
 	require.Equal(t, ExitOK, pullEvidence(fsys, "001", func() (string, error) { return "", nil }, pull, &out, &errb), errb.String())
 	assert.Equal(t, []string{want}, got)
-	assert.Equal(t, "pulled 1 frames\n", out.String())
+	assert.Equal(t, "pulled 1 frame\n", out.String())
 
 	// A project in a subdirectory of its repository is named from the root.
 	got = nil
