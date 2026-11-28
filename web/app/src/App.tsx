@@ -6,7 +6,7 @@
 // its view in views.
 
 import type { ComponentType } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { OpenHeader, ProjectHeader } from "./components/AppHeader.tsx";
 import { Toasts } from "./components/Toasts.tsx";
@@ -60,12 +60,18 @@ function viewKey(r: Route): string {
  * when the route changes to another view. Not on the first render, and not
  * when only the query changes (filters and compare pickers keep their own
  * focus), nor when the query asks for a focus of its own (?focus=).
+ *
+ * A layout effect, so focus moves in the same task that renders the new
+ * view, before the browser paints or handles another event. A passive
+ * effect ran a frame later: a control of the new view focused in between
+ * (by a keyboard user, assistive technology or a test) lost its focus to
+ * the h1, and a key pressed then went to the heading.
  */
 function useFocusOnNavigate(r: Route): void {
   const seen = useRef<string | null>(null);
   const key = viewKey(r);
   const own = "query" in r && r.query?.["focus"] !== undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = seen.current;
     seen.current = key;
     if (before === null || before === key || own) return;
