@@ -3,7 +3,7 @@
 
 // The Midnight header bar: the brand, and inside a project its name, the
 // view tabs, the lint summary, and (on a view-only host) the changes not
-// saved to disk, with Download changes.
+// saved to disk, with "Download N changed files".
 
 import type { LintResult } from "@c65llc/gantry-core";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -74,7 +74,7 @@ function restoreFocus(toggle: HTMLButtonElement | null): void {
 /**
  * Pending is a view-only host's changes not saved to disk: a button with
  * their count that opens a panel listing the files changed and the files to
- * delete, and Download changes. One changed file downloads by its base
+ * delete, and "Download N changed files". One changed file downloads by its base
  * name, so the panel shows the path to save it at. Once downloaded, the
  * button stays as "Downloaded — download again" until the next edit, so a
  * download the browser blocked or lost can be had again.
@@ -177,7 +177,7 @@ function Pending({ host }: { host: ReadonlyHost }) {
                 restoreFocus(toggle.current);
               }}
             >
-              {again ? "Download again" : "Download changes"}
+              {again ? "Download again" : `Download ${count} changed file${count === 1 ? "" : "s"}`}
             </button>
             <p class="pending__where">
               {only !== null ? (

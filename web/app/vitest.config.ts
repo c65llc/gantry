@@ -5,7 +5,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["test/unit/**/*.test.{ts,tsx}"],
+    // test/budget.test.ts measures dist/ (it skips without a build).
+    include: ["test/unit/**/*.test.{ts,tsx}", "test/budget.test.ts"],
     // The tests that drive the real gantry.wasm instantiate a 9 MB module.
     testTimeout: 30_000,
   },

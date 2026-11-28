@@ -5,9 +5,11 @@
 // `pnpm build` first), served under /app/ as it will be deployed, with the
 // build's Content-Security-Policy in force. Chromium edits in place; WebKit
 // and Firefox are the view-only path. WebKit runs every spec; Firefox runs
-// the specs of what it is supported for (read-only viewing): opening,
-// offline, and the spec pinning e2e/test.ts's workaround for a Gecko crash
-// under Playwright (e2e/firefox-aria-reflection.spec.ts).
+// the specs of what it is supported for (view-only use): opening, the
+// view-only download, offline, axe on every route, and the spec pinning
+// e2e/test.ts's workaround for a Gecko crash under Playwright
+// (e2e/firefox-aria-reflection.spec.ts). The perf spec, Chromium's, runs
+// last and alone, in its own project.
 
 import { defineConfig, devices } from "@playwright/test";
 
@@ -22,12 +24,21 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: ["perf.spec.ts"] },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: ["perf.spec.ts"] },
     {
       name: "firefox",
       use: { ...devices["Desktop Firefox"] },
-      testMatch: ["open.spec.ts", "offline.spec.ts", "firefox-aria-reflection.spec.ts"],
+      testMatch: ["open.spec.ts", "readonly-download.spec.ts", "offline.spec.ts", "a11y.spec.ts", "firefox-aria-reflection.spec.ts"],
+    },
+    // The perf spec times the app by the wall clock, so it runs alone, once
+    // every other project is done: run beside them, the machine's load is
+    // in its number.
+    {
+      name: "perf",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: ["perf.spec.ts"],
+      dependencies: ["chromium", "webkit", "firefox"],
     },
   ],
   webServer: {

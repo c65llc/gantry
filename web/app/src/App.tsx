@@ -2,8 +2,8 @@
 // Copyright 2026 C65 LLC
 
 // The shell: header, the current route's view, footer and toasts. Without
-// an open project every route shows Open. Each view registers in views;
-// a route whose view is not built yet shows Coming.
+// an open project every route shows Open. Each route inside a project has
+// its view in views.
 
 import type { ComponentType } from "preact";
 
@@ -24,7 +24,7 @@ import { RulingView } from "./views/Ruling.tsx";
 type ProjectRoute = Exclude<RouteName, "open">;
 
 /** The view for each route inside a project. */
-const views: Partial<Record<ProjectRoute, ComponentType<{ route: Route }>>> = {
+const views: Record<ProjectRoute, ComponentType<{ route: Route }>> = {
   compare: CompareView,
   defects: DefectsView,
   ledger: LedgerView,
@@ -33,28 +33,6 @@ const views: Partial<Record<ProjectRoute, ComponentType<{ route: Route }>>> = {
   pass: PassView,
   ruling: RulingView,
 };
-
-/** What each route is called, for its heading. */
-function title(r: Route): string {
-  switch (r.name) {
-    case "ruling":
-      return `Ruling ${r.id}`;
-    case "pass":
-      return `Pass ${r.id}`;
-    default:
-      return r.name.charAt(0).toUpperCase() + r.name.slice(1);
-  }
-}
-
-/** Coming stands in for a view not built yet. */
-function Coming({ route: r }: { route: Route }) {
-  return (
-    <main id="main" class="view">
-      <h1>{title(r)}</h1>
-      <p class="view__note">This view is coming in this release.</p>
-    </main>
-  );
-}
 
 function Footer() {
   return (
@@ -69,7 +47,7 @@ function Footer() {
 export function App() {
   const r = route.value;
   const inProject = app.host.value !== null && r.name !== "open";
-  const View = inProject ? (views[r.name as ProjectRoute] ?? Coming) : undefined;
+  const View = inProject ? views[r.name as ProjectRoute] : undefined;
   return (
     <>
       <a class="skip-link" href="#main">
