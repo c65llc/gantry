@@ -12,7 +12,9 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -225,4 +227,149 @@ func TestGenerateMatchesCLI(t *testing.T) {
 			assert.Equal(t, want, got)
 		})
 	}
+}
+
+// TestLoadErrorsMatchCLI: with a ruling that does not parse, `gantry
+// generate` refuses and changes nothing, core.Generate refuses, and lint in
+// both skips generated-stale for that reason.
+func TestLoadErrorsMatchCLI(t *testing.T) {
+	f := readTree(t, filepath.Join("..", "examples", "minimal"))
+	f["docs/design/generated/x.md"] = "orphan\n"
+	f["docs/design/rulings/broken.md"] = "---\nid: [\n---\n"
+	dir := writeTree(t, f)
+	in := scoped(t, dir)
+
+	var stdout, stderr bytes.Buffer
+	code := cli.Run([]string{"--dir", dir, "generate"}, strings.NewReader(""), &stdout, &stderr)
+	assert.Equal(t, cli.ExitFindings, code)
+	assert.Equal(t, "gantry: the project has load errors; run gantry lint, fix them, then generate\n", stderr.String())
+	assert.Empty(t, stdout.String())
+	assert.Equal(t, f, readTree(t, dir), "nothing is written or removed")
+
+	_, err := Generate(in)
+	require.ErrorIs(t, err, ErrNotLoaded)
+
+	_, out := gantry(t, "--dir", dir, "lint", "--json")
+	var want cliReport
+	require.NoError(t, json.Unmarshal([]byte(out), &want), out)
+	got, err := Lint(in, LintOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, want.Tally, got.Tally)
+	assert.Equal(t, want.Errors, bySeverity(got.Diagnostics, diag.Error))
+	for _, tally := range [][]diag.TallyRow{want.Tally, got.Tally} {
+		assert.Contains(t, tally, diag.TallyRow{Rung: diag.RungSchema, Rule: "generated-stale", Skipped: "the project has load errors; fix them first"})
+	}
+}
+
+// siblings is examples/minimal with the files Scope reads outside the
+// content directory: a Starboard registry that an @screen ref resolves
+// against, airframe.yaml, and a lint baseline, written by the CLI, that
+// suppresses a real cell-unasserted warning.
+func siblings(t *testing.T) Files {
+	t.Helper()
+	f := readTree(t, filepath.Join("..", "examples", "minimal"))
+	tabs := "docs/design/rulings/tabs.md"
+	f[tabs] = strings.Replace(f[tabs], "  - {kind: unit-test, ref: \"tabs › shows the selected tab\", platform: web}\n", "", 1)
+	f[tabs] += "On @screen:home#tabs the bar sits at the bottom; see @component:tab-bar.\n"
+	f["starboard.yaml"] = "version: 1\ncontent: ui/flows\n"
+	f["ui/flows/screens.yaml"] = "screens:\n  home:\n    layout:\n      - {name: tabs, kind: tabs}\n"
+	f["airframe.yaml"] = "version: 1\n"
+	dir := writeTree(t, f)
+	gantry(t, "--dir", dir, "generate")
+	gantry(t, "--dir", dir, "lint", "--update-baseline")
+	return readTree(t, dir)
+}
+
+func TestSiblingsMatchCLI(t *testing.T) {
+	f := siblings(t)
+	require.Contains(t, f, ".gantry/lint.baseline.json")
+	dir := writeTree(t, f)
+	in := scoped(t, dir)
+	for _, name := range []string{".gantry/lint.baseline.json", ".gitattributes", "starboard.yaml", "ui/flows/screens.yaml", "airframe.yaml"} {
+		assert.Contains(t, in, name)
+	}
+	_, out := gantry(t, "--dir", dir, "lint", "--json")
+	var want cliReport
+	require.NoError(t, json.Unmarshal([]byte(out), &want), out)
+	got, err := Lint(in, LintOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, want.Tally, got.Tally)
+	assert.Equal(t, want.Errors, bySeverity(got.Diagnostics, diag.Error))
+	assert.Equal(t, want.Warnings, bySeverity(got.Diagnostics, diag.Warn))
+	assert.Equal(t, want.Infos, bySeverity(got.Diagnostics, diag.Info))
+	assert.True(t, got.Passed)
+
+	row := func(rule string) diag.TallyRow {
+		for _, r := range got.Tally {
+			if r.Rule == rule {
+				return r
+			}
+		}
+		t.Fatalf("no tally row for %s", rule)
+		return diag.TallyRow{}
+	}
+	assert.Equal(t, 1, row("cell-unasserted").Baselined, "the baseline suppresses the warning")
+	assert.Zero(t, row("cell-unasserted").Findings)
+	// The @screen ref resolved against the registry: the one unchecked
+	// sibling ref is Airframe's, and its finding, which names airframe.yaml
+	// as present, matches the baseline's entry, so both read airframe.yaml.
+	assert.Equal(t, diag.TallyRow{Rung: diag.RungRefs, Rule: "sibling-unchecked", Examined: 1, Baselined: 1}, row("sibling-unchecked"))
+	assert.Contains(t, f[".gantry/lint.baseline.json"], "1 @component/@token refs unchecked (airframe reader not available)")
+	assert.NotContains(t, f[".gantry/lint.baseline.json"], "@screen")
+	assert.Equal(t, 2, row("ref-unresolved").Examined)
+	assert.Zero(t, row("ref-unresolved").Findings)
+}
+
+// git runs git in dir, isolated from the user's configuration.
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...) //nolint:gosec // the test's own git arguments
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "git %v: %s", args, out)
+}
+
+// TestHistoryMatchesCLI commits examples/minimal, retitles a defect and
+// edits a ruling's cell with no amendment, and compares `gantry lint --base
+// HEAD` with core.Lint given the committed files. The CLI's merge-base of
+// HEAD and HEAD is HEAD, so the ancestor is the committed files too.
+func TestHistoryMatchesCLI(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	base := readTree(t, filepath.Join("..", "examples", "minimal"))
+	dir := writeTree(t, base)
+	git(t, dir, "init", "-q", "-b", "main")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "base")
+
+	head := maps.Clone(base)
+	d1, safe := "docs/design/defects/D-0001.md", "docs/design/rulings/safe-area.md"
+	head[d1] = strings.Replace(head[d1], "title: The tab bar clips under the home indicator", "title: The tab bar is clipped", 1)
+	head[safe] = strings.Replace(head[safe], "never to the screen edge.", "never to the edge.", 1)
+	require.NotEqual(t, base[d1], head[d1])
+	require.NotEqual(t, base[safe], head[safe])
+	for _, name := range []string{d1, safe} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(head[name]), 0o600))
+	}
+	gantry(t, "--dir", dir, "generate")
+	in := scoped(t, dir)
+
+	_, out := gantry(t, "--dir", dir, "lint", "--json", "--base", "HEAD")
+	var want cliReport
+	require.NoError(t, json.Unmarshal([]byte(out), &want), out)
+	got, err := Lint(in, LintOptions{Base: base, Ancestor: base})
+	require.NoError(t, err)
+	assert.Equal(t, want.Tally, got.Tally)
+	assert.Equal(t, want.Errors, bySeverity(got.Diagnostics, diag.Error))
+	assert.Equal(t, want.Warnings, bySeverity(got.Diagnostics, diag.Warn))
+	assert.Equal(t, want.Infos, bySeverity(got.Diagnostics, diag.Info))
+	assert.True(t, slices.ContainsFunc(got.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Rule == "ruling-edited-without-amendment"
+	}), "the history rules found the edit: %v", got.Diagnostics)
+	assert.False(t, got.Passed)
 }
