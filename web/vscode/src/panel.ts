@@ -235,8 +235,17 @@ class Panel {
     );
   }
 
+  /**
+   * post sends msg to the page. A panel closed meanwhile (a reply to a
+   * request still in flight, a reload timer) has no page to tell: its
+   * webview throws, or its postMessage rejects, and either is dropped.
+   */
   private post(msg: FromExtension): void {
-    void this.panel.webview.postMessage(msg);
+    try {
+      this.panel.webview.postMessage(msg).then(undefined, () => undefined);
+    } catch {
+      // Disposed: nobody is listening.
+    }
   }
 
   private reloadSoon(): void {
@@ -246,17 +255,22 @@ class Panel {
 
   /** testApply has the page apply ops through the app's state, and resolves with the outcome. */
   testApply(ops: Record<string, unknown>[]): Promise<string> {
+    return this.testAsk({ type: "test-apply", ops });
+  }
+
+  /** testAsk posts a test-only message and resolves with the page's applied answer. */
+  private testAsk(msg: FromExtension): Promise<string> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.applied = this.applied.filter((r) => r !== settle);
-        reject(new Error(`the panel did not apply the ops in ${TEST_APPLY_TIMEOUT_MS} ms`));
+        reject(new Error(`the panel did not answer ${msg.type} in ${TEST_APPLY_TIMEOUT_MS} ms`));
       }, TEST_APPLY_TIMEOUT_MS);
       const settle = (outcome: string) => {
         clearTimeout(timer);
         resolve(outcome);
       };
       this.applied.push(settle);
-      this.post({ type: "test-apply", ops });
+      this.post(msg);
     });
   }
 
