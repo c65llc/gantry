@@ -8,10 +8,27 @@
 // build that the collection is missing or empty.
 
 import { defineCollection } from "astro:content";
+import { glob } from "astro/loaders";
+import { z } from "astro/zod";
 import { docsLoader, i18nLoader } from "@astrojs/starlight/loaders";
 import { docsSchema, i18nSchema } from "@astrojs/starlight/schema";
 
+import { landingLocation, landingSchema } from "../sagegrouse.config";
+
 export const collections = {
+  site: defineCollection({
+    loader: glob({ base: landingLocation, pattern: "*/index.md" }),
+    // Astro 7 uses Zod 4. Validate against Sagegrouse 0.1's Zod 3 schema
+    // through a transform so both read paths share the same contract.
+    schema: z.unknown().transform((data, context) => {
+      const parsed = landingSchema.safeParse(data);
+      if (parsed.success) return parsed.data;
+      for (const issue of parsed.error.issues) {
+        context.addIssue({ code: "custom", path: issue.path, message: issue.message });
+      }
+      return z.NEVER;
+    }),
+  }),
   docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
   i18n: defineCollection({ loader: i18nLoader(), schema: i18nSchema() }),
 };

@@ -59,6 +59,7 @@ echo "[sync-content] syncing docs, rules, examples, schemas, the app, the commun
 VERSION="$(node "$SCRIPT_DIR/version.mjs" --write)"
 echo "[sync-content] version: $VERSION"
 
+rm -rf "${CONTENT_DIR:?}"
 mkdir -p "$CONTENT_DIR"
 
 # Every page this script publishes from the repository, as "<content page>
@@ -68,7 +69,6 @@ trap 'rm -f "$PAGES"' EXIT
 
 # Docs sections: only their Markdown pages.
 for section in "${SECTIONS[@]}"; do
-	rm -rf "${CONTENT_DIR:?}/$section"
 	mkdir -p "$CONTENT_DIR/$section"
 	for src in "$REPO_ROOT/docs/$section"/*.md; do
 		name="$(basename "$src")"
@@ -90,7 +90,6 @@ done
 # /examples/<name>/<page>/. They are generated output, so they have no "Edit
 # page" link, and a page's title names its project ("reference-slice:
 # Ledger") while its sidebar label is the page's own heading.
-rm -rf "${CONTENT_DIR:?}/examples"
 for dir in "$REPO_ROOT"/examples/*/; do
 	name="$(basename "$dir")"
 	[ -f "$dir/gantry.yaml" ] || continue
@@ -216,7 +215,6 @@ fi
 # the sidebar too).
 community() {
 	local file="$1" slug="$2" description="$3" title
-	rm -f "$CONTENT_DIR/$slug.md"
 	[ -f "$REPO_ROOT/$file" ] || return 0
 	# The first line less "# " and any CR (a CRLF checkout), written as a
 	# YAML double-quoted string with backslashes and quotes escaped.
@@ -256,5 +254,14 @@ community CODE_OF_CONDUCT.md code-of-conduct "The code of conduct for everyone t
 	cat "$REPO_ROOT/LICENSE"
 	echo '```'
 } > "$CONTENT_DIR/agpl.md"
+
+# Sagegrouse checks the published front matter in <slug>/index.md files.
+# Starlight derives the same route from an index file as from <slug>.md.
+find "$CONTENT_DIR" -type f -name '*.md' -print0 > "$PAGES"
+while IFS= read -r -d '' page; do
+	slug="${page%.md}"
+	mkdir -p "$slug"
+	mv "$page" "$slug/index.md"
+done < "$PAGES"
 
 echo "[sync-content] done"

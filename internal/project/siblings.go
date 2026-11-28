@@ -5,6 +5,7 @@ package project
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -373,7 +374,8 @@ func unreadable(file, ignoring, why string) []diag.Diagnostic {
 
 // region is the part of a Starboard layout region Gantry reads.
 type region struct {
-	Name     string
+	Region   string
+	Name     string // legacy spelling
 	Children []region
 	Item     *region
 }
@@ -406,8 +408,8 @@ func parseScreens(data []byte) (map[string]map[string]bool, error) {
 // collect adds the named regions of rs, and of their children and items.
 func collect(names map[string]bool, rs []region) {
 	for _, r := range rs {
-		if r.Name != "" {
-			names[r.Name] = true
+		if name := cmp.Or(r.Region, r.Name); name != "" {
+			names[name] = true
 		}
 		collect(names, r.Children)
 		if r.Item != nil {

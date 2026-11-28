@@ -132,6 +132,12 @@ jobs:
         run: make lint wasm-vet fmt-check spdx cover
       - name: Every example project lints clean with --strict
         run: make examples-check
+      - name: Check Gantry's design system, screens and rulings
+        run: |
+          export GOBIN="$RUNNER_TEMP/design-bin"
+          go install github.com/c65llc/airframe/cmd/airframe@v0.13.0
+          go install github.com/c65llc/starboard/cmd/starboard@v0.3.2
+          PATH="$GOBIN:$PATH" make design-check
       - name: go.mod and go.sum are tidy and committed
         run: make tidy-check
 

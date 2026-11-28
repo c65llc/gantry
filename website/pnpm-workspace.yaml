@@ -8,3 +8,7 @@
 # The dependency age rule: pnpm resolves no version, direct or transitive,
 # published less than 3 days (4320 minutes) ago.
 minimumReleaseAge: 4320
+
+# The Sagegrouse CLI loads its TypeScript config through tsx and esbuild.
+allowBuilds:
+  'esbuild@0.28.2': true
