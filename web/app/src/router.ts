@@ -8,7 +8,9 @@
 //   #/defects          The defects board; its filters ride in the query,
 //                      as #/defects?platform=ios&class=unread
 //   #/pass/<id>        One design pass
-//   #/compare          Two frames side by side
+//   #/compare          Two frames, side by side or as an onion skin; they ride
+//                      in the query, as #/compare?a=<frame>&b=<frame> or
+//                      #/compare?label=<frame-id-stem>&passes=<p1>,<p2>
 //   #/lint             The lint panel
 
 import { signal } from "@preact/signals";
@@ -19,13 +21,13 @@ export type Route =
   | { name: "ruling"; id: string }
   | { name: "defects"; query?: Query }
   | { name: "pass"; id: string }
-  | { name: "compare" }
+  | { name: "compare"; query?: Query }
   | { name: "lint" }
   | { name: "notFound" };
 
 export type RouteName = Route["name"];
 
-/** A route's query: names to values, none empty. Only #/defects takes one. */
+/** A route's query: names to values, none empty. Only #/defects and #/compare take one. */
 export type Query = Readonly<Record<string, string>>;
 
 /** parseQuery reads "a=1&b=2", dropping empty values; undefined when nothing is left. */
@@ -38,15 +40,16 @@ function parseQuery(text: string): Query | undefined {
 /** The routes that take no ID. */
 const PLAIN = new Set<RouteName>(["open", "ledger", "defects", "compare", "lint"]);
 
+
 /** parseRoute reads a location hash such as "#/ruling/mobile-tab-bar" or "#/defects?platform=ios". */
 export function parseRoute(hash: string): Route {
   const raw = hash.replace(/^#/, "");
   const at = raw.indexOf("?");
   const path = (at < 0 ? raw : raw.slice(0, at)).replace(/^\/+|\/+$/g, "");
   if (at >= 0) {
-    if (path !== "defects") return { name: "notFound" };
+    if (path !== "defects" && path !== "compare") return { name: "notFound" };
     const query = parseQuery(raw.slice(at + 1));
-    return query ? { name: "defects", query } : { name: "defects" };
+    return query ? { name: path, query } : { name: path };
   }
   let parts: string[];
   try {
@@ -71,9 +74,10 @@ export function hrefFor(route: Route): string {
     case "ruling":
     case "pass":
       return `#/${route.name}/${encodeURIComponent(route.id)}`;
-    case "defects": {
+    case "defects":
+    case "compare": {
       const query = new URLSearchParams(Object.entries(route.query ?? {}).filter(([k, v]) => k !== "" && v !== "")).toString();
-      return query === "" ? "#/defects" : `#/defects?${query}`;
+      return query === "" ? `#/${route.name}` : `#/${route.name}?${query}`;
     }
     default:
       return `#/${route.name}`;

@@ -371,6 +371,16 @@
   overflow-wrap: anywhere;
 }
 
+.strip__compare {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.frame-dialog__actions {
+  margin: var(--space-3) 0 0;
+}
+
 /* --- amend --------------------------------------------------------------- */
 
 .amend__status:empty {

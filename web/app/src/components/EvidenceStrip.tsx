@@ -12,6 +12,7 @@ import { useId, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model, Pass, Ruling } from "@c65llc/gantry-core";
 
 import { evidencePasses, framesIn } from "../model/evidence.ts";
+import { compareWith } from "../model/compare.ts";
 import { hrefFor } from "../router.ts";
 import { Frame } from "./Frame.tsx";
 
@@ -61,6 +62,7 @@ export function EvidenceStrip({ model, ruling }: Props) {
         <PassGrid
           model={model}
           pass={pass}
+          previous={passes[index - 1]}
           slider={
             passes.length > 1 ? (
               <div class="strip__slider">
@@ -88,7 +90,7 @@ export function EvidenceStrip({ model, ruling }: Props) {
   );
 }
 
-function PassGrid({ model, pass, slider }: { model: Model; pass: Pass; slider: ComponentChildren }) {
+function PassGrid({ model, pass, previous, slider }: { model: Model; pass: Pass; previous: Pass | undefined; slider: ComponentChildren }) {
   const frames = framesIn(model, pass.id);
   const { platforms, appearances } = axes(model, pass, frames);
   const missing = appearances.filter((a) => !frames.some((f) => f.appearance === a));
@@ -126,7 +128,19 @@ function PassGrid({ model, pass, slider }: { model: Model; pass: Pass; slider: C
                           <span class="visually-hidden">No capture</span>
                         </span>
                       ) : (
-                        here.map((f) => <Frame key={f.id} frame={f} model={model} />)
+                        here.map((f) => {
+                          const query = previous ? compareWith(model, f, previous.id) : null;
+                          return (
+                            <div key={f.id}>
+                              <Frame frame={f} model={model} />
+                              {query ? (
+                                <a class="strip__compare" href={hrefFor({ name: "compare", query })}>
+                                  Compare <span class="visually-hidden">{f.id} </span>with the previous pass
+                                </a>
+                              ) : null}
+                            </div>
+                          );
+                        })
                       )}
                     </td>
                   );

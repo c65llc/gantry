@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
 
 import { blobPath, formatBytes, pullHint } from "../model/evidence.ts";
+import { hrefFor } from "../router.ts";
 import { app } from "../store.ts";
 import { RefText } from "./RefText.tsx";
 
@@ -27,13 +28,13 @@ export function where(f: FrameRecord): string {
 }
 
 /** size is a frame's size in words: bytes, and pixels when known. */
-function size(f: FrameRecord): string {
+export function size(f: FrameRecord): string {
   const px = f.width > 0 && f.height > 0 ? `, ${f.width} × ${f.height}` : "";
   return `${formatBytes(f.bytes)}${px}`;
 }
 
 /** What a frame's blob is, for the view: an image URL, or why there is none. */
-type Shown =
+export type Shown =
   | { url: string }
   | { reason: "loading" | "pointer" | "missing" | "unreadable" | "not-image" | "bad-sha" };
 
@@ -55,7 +56,7 @@ function pathOf(content: string, f: FrameRecord): string | null {
  * well as the path: every fresh read revokes the URLs handed out before
  * it, so a frame still on screen asks again rather than keep a dead one.
  */
-function useShown(f: FrameRecord, model: Model): Shown {
+export function useShown(f: FrameRecord, model: Model): Shown {
   const isImage = SHOWN_TYPES.has(f.mime);
   const path = pathOf(model.config.content, f);
   const reads = app.reads.value;
@@ -87,7 +88,7 @@ const STATE: Record<Exclude<Shown, { url: string }>["reason"], string> = {
   "bad-sha": "The manifest's sha256 is not a SHA-256 hash, so Gantry does not look for the file",
 };
 
-function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown, { url: string }> }) {
+export function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown, { url: string }> }) {
   const needsPull = shown.reason === "pointer" || shown.reason === "missing";
   return (
     <div class={`frame__placeholder frame__placeholder--${shown.reason}`}>
@@ -192,6 +193,11 @@ function FullSize({ f, model, shown, onClose }: { f: FrameRecord; model: Model; 
           <code class="frame-dialog__sha">{f.sha256}</code>
         </dd>
       </dl>
+      <p class="frame-dialog__actions">
+        <a class="button button--small" href={hrefFor({ name: "compare", query: { a: f.id } })}>
+          Compare
+        </a>
+      </p>
     </dialog>
   );
 }

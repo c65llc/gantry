@@ -22,6 +22,8 @@ describe("parseRoute", () => {
     ["#/defects?", { name: "defects" }],
     ["#/pass/037-editor-iphone", { name: "pass", id: "037-editor-iphone" }],
     ["#/compare", { name: "compare" }],
+    ["#/compare?a=x&b=y", { name: "compare", query: { a: "x", b: "y" } }],
+    ["#/compare?label=ios-light-home&passes=001,002", { name: "compare", query: { label: "ios-light-home", passes: "001,002" } }],
     ["#/lint", { name: "lint" }],
     ["#/ruling/a%20b", { name: "ruling", id: "a b" }],
   ])("%s", (hash, route) => {
@@ -57,6 +59,8 @@ describe("hrefFor", () => {
       { name: "defects", query: { platform: "ios", class: "unread", severity: "polish" } },
       { name: "pass", id: "037-editor-iphone" },
       { name: "compare" },
+      { name: "compare", query: { a: "x y", b: "<img src=x onerror=alert(1)>" } },
+      { name: "compare", query: { label: "a&b=c #d", passes: "001,002" } },
       { name: "lint" },
     ];
     for (const r of routes) expect(parseRoute(hrefFor(r))).toEqual(r);
