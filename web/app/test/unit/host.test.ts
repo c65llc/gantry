@@ -106,6 +106,30 @@ describe("selectFiles", () => {
     expect(calls[0]?.["starboard.yaml"]).toBe("version: 1\n");
   });
 
+  it("reads an Airframe file by head, never more than 8 MiB + 1 byte of it", async () => {
+    const t = tree({ ...kb, "kb/a.tokens.json": '{"a":{"$value":1}}', "kb/components/c.yaml": "id: c\n" });
+    const { files } = await selectFiles(t, kbScope([]));
+    expect(files["kb/a.tokens.json"]).toBe('{"a":{"$value":1}}');
+    expect(files["kb/components/c.yaml"]).toBe("id: c\n");
+    expect(t.reads).not.toContain("kb/a.tokens.json");
+    expect(t.reads).not.toContain("kb/components/c.yaml");
+    expect(t.heads).toContain("kb/a.tokens.json:8388609");
+    expect(t.heads).toContain("kb/components/c.yaml:8388609");
+  });
+
+  it("prefers a tree's readCapped (unsaved text over disk) for an Airframe file", async () => {
+    const t = { ...tree({ ...kb, "kb/a.tokens.json": "on disk" }), readCapped: (path: string, n: number) => Promise.resolve(`unsaved ${path} ${n}`) };
+    const { files } = await selectFiles(t, kbScope([]));
+    expect(files["kb/a.tokens.json"]).toBe("unsaved kb/a.tokens.json 8388609");
+    expect(t.heads).not.toContain("kb/a.tokens.json:8388609");
+  });
+
+  it("reads airframe.yaml in the first listing, when the folder holds one", async () => {
+    const calls: Record<string, string>[] = [];
+    await selectFiles(tree({ ...kb, "airframe.yaml": "content: ds\n" }), kbScope(calls));
+    expect(calls[0]?.["airframe.yaml"]).toBe("content: ds\n");
+  });
+
   it("never lists anything under .git or node_modules, at any depth", async () => {
     const calls: Record<string, string>[] = [];
     await selectFiles(

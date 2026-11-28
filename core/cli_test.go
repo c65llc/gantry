@@ -62,8 +62,8 @@ func writeTree(t *testing.T, f Files) string {
 }
 
 // scoped reads dir as a host would, in the two steps docs/reference/core.md
-// gives: it lists every file with only gantry.yaml and starboard.yaml read
-// and asks Scope; when <content>/evidence/manifest.yaml is listed it reads
+// gives: it lists every file with only gantry.yaml, starboard.yaml and
+// airframe.yaml read and asks Scope; when <content>/evidence/manifest.yaml is listed it reads
 // that into the listing and asks again. It reads Read in full and each of
 // Heads only as far as evidence.HeadSize bytes.
 func scoped(t *testing.T, dir string) Files {
@@ -73,7 +73,7 @@ func scoped(t *testing.T, dir string) Files {
 	for name := range all {
 		listing[name] = ""
 	}
-	for _, name := range []string{"gantry.yaml", "starboard.yaml"} {
+	for _, name := range []string{"gantry.yaml", "starboard.yaml", "airframe.yaml"} {
 		if data, ok := all[name]; ok {
 			listing[name] = data
 		}
@@ -291,11 +291,51 @@ func siblings(t *testing.T) Files {
 	f[tabs] += "On @screen:home#tabs the bar sits at the bottom; see @component:tab-bar.\n"
 	f["starboard.yaml"] = "version: 1\ncontent: ui/flows\n"
 	f["ui/flows/screens.yaml"] = "screens:\n  home:\n    layout:\n      - {name: tabs, kind: tabs}\n"
-	f["airframe.yaml"] = "version: 1\n"
+	f["airframe.yaml"] = "content: ../x\n" // unreadable: the @component ref stays unchecked
 	dir := writeTree(t, f)
 	gantry(t, "--dir", dir, "generate")
 	gantry(t, "--dir", dir, "lint", "--update-baseline")
 	return readTree(t, dir)
+}
+
+// TestAirframeMatchesCLI: with Airframe's files in the tree, core.Lint on
+// the scoped files gives what `gantry lint --json` gives on the tree. The
+// unreadable token file is an info only if scope listed it, so a host that
+// read less than the CLI would differ.
+func TestAirframeMatchesCLI(t *testing.T) {
+	f := siblings(t)
+	f["airframe.yaml"] = "version: 1\ncontent: ui/ds\n"
+	f["ui/ds/base.tokens.json"] = `{"gray": {"$type": "color", "50": {"$value": "#fafafa"}}}`
+	f["ui/ds/themes/dark.tokens.json"] = `{"gray": {"50": {"$value": "#111"}}}`
+	f["ui/ds/broken.tokens.json"] = `{"half": {"$value": `
+	f["ui/ds/components/tab-bar.yaml"] = "id: tab-bar\n"
+	f["ui/ds/components/broken.yaml"] = "id: [\n"
+	f["ui/ds/notes/nested.tokens.json"] = `{"x": {"$value": 1}`
+	f["elsewhere/other.tokens.json"] = `not read`
+	dir := writeTree(t, f)
+	in := scoped(t, dir)
+	for _, name := range []string{"airframe.yaml", "ui/ds/base.tokens.json", "ui/ds/themes/dark.tokens.json", "ui/ds/components/tab-bar.yaml"} {
+		assert.Contains(t, in, name)
+	}
+	assert.NotContains(t, in, "elsewhere/other.tokens.json")
+
+	_, out := gantry(t, "--dir", dir, "lint", "--json")
+	var want cliReport
+	require.NoError(t, json.Unmarshal([]byte(out), &want), out)
+	got, err := Lint(in, LintOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, want.Tally, got.Tally)
+	assert.Equal(t, want.Errors, bySeverity(got.Diagnostics, diag.Error))
+	assert.Equal(t, want.Warnings, bySeverity(got.Diagnostics, diag.Warn))
+	assert.Equal(t, want.Infos, bySeverity(got.Diagnostics, diag.Info))
+
+	var unreadable []string
+	for _, d := range got.Diagnostics {
+		if d.Rule == "sibling-unreadable" {
+			unreadable = append(unreadable, d.File)
+		}
+	}
+	assert.ElementsMatch(t, []string{"ui/ds/broken.tokens.json", "ui/ds/components/broken.yaml", "ui/ds/notes/nested.tokens.json"}, unreadable)
 }
 
 func TestSiblingsMatchCLI(t *testing.T) {
@@ -329,10 +369,10 @@ func TestSiblingsMatchCLI(t *testing.T) {
 	assert.Equal(t, 1, row("cell-unasserted").Baselined, "the baseline suppresses the warning")
 	assert.Zero(t, row("cell-unasserted").Findings)
 	// The @screen ref resolved against the registry: the one unchecked
-	// sibling ref is Airframe's, and its finding, which names airframe.yaml
-	// as present, matches the baseline's entry, so both read airframe.yaml.
+	// sibling ref is Airframe's, left unchecked because airframe.yaml cannot
+	// be read, and its finding matches the baseline's entry.
 	assert.Equal(t, diag.TallyRow{Rung: diag.RungRefs, Rule: "sibling-unchecked", Examined: 1, Baselined: 1}, row("sibling-unchecked"))
-	assert.Contains(t, f[".gantry/lint.baseline.json"], "1 @component/@token refs unchecked (airframe reader not available)")
+	assert.Contains(t, f[".gantry/lint.baseline.json"], "1 @component/@token refs unchecked (airframe.yaml could not be read: content ../x must be a relative path inside the project)")
 	assert.NotContains(t, f[".gantry/lint.baseline.json"], "@screen")
 	assert.Equal(t, 2, row("ref-unresolved").Examined)
 	assert.Zero(t, row("ref-unresolved").Findings)
@@ -390,4 +430,20 @@ func TestHistoryMatchesCLI(t *testing.T) {
 		return d.Rule == "ruling-edited-without-amendment"
 	}), "the history rules found the edit: %v", got.Diagnostics)
 	assert.False(t, got.Passed)
+}
+
+// TestReferenceSliceResolvesAirframe: the reference example cites an
+// Airframe component and two tokens, which resolve, so nothing is unchecked.
+func TestReferenceSliceResolvesAirframe(t *testing.T) {
+	in := scoped(t, filepath.Join("..", "examples", "reference-slice"))
+	for _, name := range []string{"airframe.yaml", "design-system/base.tokens.json", "design-system/components/tab-bar.yaml"} {
+		require.Contains(t, in, name)
+	}
+	res, err := Lint(in, LintOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Passed)
+	for _, d := range res.Diagnostics {
+		assert.NotEqual(t, "sibling-unchecked", d.Rule)
+		assert.NotEqual(t, "ref-unresolved", d.Rule)
+	}
 }

@@ -110,4 +110,47 @@ describe("WorkspaceHost", () => {
     h.overlay("gantry.yaml", null);
     expect((await h.readAll()).files["ledger/rulings/new.md"]).toBe("---\nid: new\n---\n");
   });
+
+  describe("Airframe files", () => {
+    const AIRFRAME_RULING = `---
+id: tabs
+noun: Tabs
+status: ruled
+apps: all
+owner: system
+cells:
+  ios: "A bar, see @token:bar-h."
+assertions:
+  - {kind: ui-test, ref: TabsTests.testA, platform: ios}
+---
+Body.
+`;
+    const token = "design-system/base.tokens.json";
+    const refFindings = async (files: Record<string, string>) =>
+      (await core.lint(files)).diagnostics.filter((d) => d.rule === "ref-unresolved").map((d) => d.message);
+
+    beforeEach(() => {
+      disk.set("/p/ledger/rulings/tabs.md", encoder.encode(AIRFRAME_RULING));
+      disk.set("/p/airframe.yaml", encoder.encode("version: 1\n"));
+      disk.set(`/p/${token}`, encoder.encode('{"bar": {"w": {"$value": 1}}}'));
+    });
+
+    it("an unsaved token rename resolves a ref before saving", async () => {
+      const h = host();
+      expect(await refFindings((await h.readAll()).files)).toHaveLength(1);
+      h.overlay(token, '{"bar": {"h": {"$value": 1}}}');
+      expect(await refFindings((await h.readAll()).files)).toEqual([]);
+      h.overlay(token, null);
+      expect(await refFindings((await h.readAll()).files)).toHaveLength(1);
+    });
+
+    it("a token file that exists only as a buffer does not fail the read", async () => {
+      disk.delete(`/p/${token}`);
+      const h = host();
+      h.overlay(token, '{"bar": {"h": {"$value": 1}}}');
+      const sel = await h.readAll();
+      expect(sel.files[token]).toBe('{"bar": {"h": {"$value": 1}}}');
+      expect(await refFindings(sel.files)).toEqual([]);
+    });
+  });
 });

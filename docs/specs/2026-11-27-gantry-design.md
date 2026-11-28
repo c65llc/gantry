@@ -1,6 +1,6 @@
 # Gantry — design
 
-- **Status:** v1 design; steps 1 to 7 (core, CLI, lint, Action; the public core; evidence; skills, hooks and MCP; the PWA; the VS Code extension; the desktop app) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
+- **Status:** v1 design; steps 1 to 8 (core, CLI, lint, Action; the public core; evidence; skills, hooks and MCP; the PWA; the VS Code extension; the desktop app; the Airframe reader) built, the rest roadmap. License AGPL-3.0-only, © 2026 C65 LLC.
 - **Family:** [Starboard](https://github.com/c65llc/starboard) (screens and flows) · [Airframe](https://github.com/c65llc/airframe) (design systems) · **Gantry** (decisions, defects, evidence)
 
 Where this document describes something not yet built, it says so: the editing surfaces of §6.8, the PWA, the VS Code extension and the desktop app, are all built.
@@ -66,7 +66,7 @@ The aim is a *simple* tool that supports cross-platform app development and desi
 | `@screen:trip.timeline`, `@screen:trip.timeline#add` | Starboard, when `starboard.yaml` is present |
 | `@component:tab-bar`, `@token:tabbar-h` | Airframe, when `airframe.yaml` is present |
 
-A sibling's references are checked only when that sibling's config is in the repo. Otherwise they are kept verbatim and reported once, at info level, as `sibling-unchecked` with a count and a reason ("no starboard.yaml"). They are never silently clean. As built, `@screen` refs resolve against Starboard's `screens.yaml`, including the `#region` part; `@component` and `@token` are always reported unchecked, because the Airframe reader is roadmap. A sibling config that exists but cannot be read is `sibling-unreadable`.
+A sibling's references are checked only when that sibling's config is in the repo. Otherwise they are kept verbatim and reported once, at info level, as `sibling-unchecked` with a count and a reason ("no starboard.yaml"). They are never silently clean. As built, `@screen` refs resolve against Starboard's `screens.yaml`, including the `#region` part; `@component` and `@token` refs resolve against Airframe's tokens and components (token names as Airframe prints them, hyphenated, from `<content>/**/*.tokens.json`, component IDs from `<content>/components/*.yaml`), and are unchecked only when `airframe.yaml` cannot be read. A sibling config that exists but cannot be read is `sibling-unreadable`.
 
 Shared family conventions (Gantry follows Starboard's choices; Airframe does the same):
 
@@ -485,7 +485,7 @@ Writes go through `edit` → `fmt` and return the lint result for the touched re
 5. **The PWA, built** (`web/app`), with the evidence views from the start: Ledger, Ruling, Defects, Pass and Compare, editing in place on Chromium and view only with downloads on Safari and Firefox, offline, and the app guide `docs/guides/app.md`.
 6. **The VS Code extension, built** (`web/vscode`): diagnostics as you type, hovers, go-to-definition and completion for refs, CodeLens over named tests, New defect, Amend ruling, Close defect and Add evidence, and the Ruling and Pass views in a panel. It ships as a `.vsix` attached to each release, not yet on the Marketplace; the guide is `docs/guides/vscode.md`.
 7. **The Tauri desktop app, built** (`web/desktop`): the PWA in a Tauri v2 window with native file access confined to the opened project, drop or watch-folder ingestion through the Ingest prompt, recent projects and a tray badge for blocking defects. It ships as unsigned bundles attached to each release (macOS on Apple silicon only); the guide is `docs/guides/desktop.md`.
-8. **An Airframe reader,** so `@component` and `@token` refs resolve.
+8. **An Airframe reader, built:** `@component` and `@token` refs resolve against Airframe's token files and component files, and `core.scope` lists those files so every host reads them.
 
 Each step is its own reviewed pull request and minor release. All of them are in scope for 1.0. The core comes first because MCP and every UI are built on it. Evidence comes before the PWA so the screenshot views ship with it.
 

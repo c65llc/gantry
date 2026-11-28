@@ -23,4 +23,14 @@ Add the sibling tool's configuration to the project, or accept the notice. It is
 
 ```text
 info sibling-unchecked: 3 @screen refs unchecked (no starboard.yaml)
+info sibling-unchecked: 2 @component/@token refs unchecked (no airframe.yaml)
 ```
+
+With `airframe.yaml` present, both kinds resolve (`content` defaults to `design-system`):
+
+- `@token:<name>` against the token names in `<content>/**/*.tokens.json`, as Airframe names them: the path of group keys joined with `-`. `{"tabbar": {"h": {"$value": …}}}` is `tabbar-h`, so the ref is `@token:tabbar-h`. A dotted `@token:tabbar.h` is a finding that suggests the hyphenated name. Names are case-sensitive.
+- `@component:<id>` against the file stems in `<content>/components/*.yaml`.
+
+An unknown one is a `ref-unresolved` finding, as for `@screen`; when some Airframe files could not be read, the finding says how many, since a name may be missing for that reason. Only an `airframe.yaml` that cannot be read leaves refs unchecked (`airframe.yaml could not be read: <why>`).
+
+Gantry is lenient about names: it keeps a token name Airframe would reject (one that does not match `^[a-z0-9]+(-[a-z0-9]+)*$`). Airframe's own linter reports those.
