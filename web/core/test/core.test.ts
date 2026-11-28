@@ -20,17 +20,24 @@ import type { GantryCore } from "../src/client.ts";
 import type { Diagnostic, Files, RuleInfo, TallyRow } from "../src/types.ts";
 import {
   AMENDMENT,
+  ASSERTION,
+  CELL,
   DEFECT,
   DIAGNOSTIC,
   EDIT,
+  FIX,
   GENERATE,
   keysMatch,
   LINT,
   MODEL,
   MODEL_CONFIG,
+  OWE,
   PASS,
   PRIMER,
   PRIMER_LINE,
+  PRIMER_REF,
+  REPLACEMENT,
+  REPLACES,
   RULE_INFO,
   RULING,
   SCOPE,
@@ -209,10 +216,28 @@ describe("gantry.wasm", () => {
     expect(model.rulings.length).toBeGreaterThan(0); // not vacuous
     for (const r of model.rulings) {
       expect(keysMatch(r, RULING)).toEqual(none);
-      for (const a of r.amendments) expect(keysMatch(a, AMENDMENT)).toEqual(none);
+      for (const a of r.assertions) expect(keysMatch(a, ASSERTION)).toEqual(none);
+      for (const c of Object.values(r.cells)) expect(keysMatch(c, CELL)).toEqual(none);
+      for (const a of r.amendments) {
+        expect(keysMatch(a, AMENDMENT)).toEqual(none);
+        expect(keysMatch(a.replaces, REPLACES)).toEqual(none);
+        for (const as of a.assertions) expect(keysMatch(as, ASSERTION)).toEqual(none);
+      }
     }
+    // not vacuous: the example has each nested type at least once
+    expect(model.rulings.flatMap((r) => r.assertions).length).toBeGreaterThan(0);
+    expect(model.rulings.flatMap((r) => Object.values(r.cells)).length).toBeGreaterThan(0);
+    expect(model.rulings.flatMap((r) => r.amendments).length).toBeGreaterThan(0);
     expect(model.defects.length).toBeGreaterThan(0);
+    const owes = model.defects.flatMap((d) => d.owes);
     for (const d of model.defects) expect(keysMatch(d, DEFECT)).toEqual(none);
+    for (const o of owes) {
+      expect(keysMatch(o, OWE)).toEqual(none);
+      if (o.assertion) expect(keysMatch(o.assertion, ASSERTION)).toEqual(none);
+      if (o.primer) expect(keysMatch(o.primer, PRIMER_REF)).toEqual(none);
+    }
+    expect(owes.some((o) => o.assertion)).toBe(true);
+    expect(owes.some((o) => o.primer)).toBe(true);
     expect(model.passes.length).toBeGreaterThan(0);
     for (const p of model.passes) expect(keysMatch(p, PASS)).toEqual(none);
     expect(model.primers.length).toBeGreaterThan(0);
@@ -236,6 +261,22 @@ describe("gantry.wasm", () => {
     const findings = (await core.lint(await scoped(core, brokenDir))).diagnostics;
     expect(findings.length).toBeGreaterThan(0); // not vacuous
     for (const d of findings) expect(keysMatch(d, DIAGNOSTIC)).toEqual(none);
+
+    // A Fix with a Replacement: defect-id-collision, against a base whose
+    // D-0001 has another title and an empty merge-base (the parallel-branch
+    // race; with no ancestor the base is the fork point and a retitle is an
+    // edit).
+    const head = readAll(join(examples, "minimal"));
+    const defect = "docs/design/defects/D-0001.md";
+    const base = { ...head, [defect]: (head[defect] ?? "").replace(/^title: .*$/m, "title: Another branch's defect") };
+    expect(base[defect]).not.toEqual(head[defect]); // the title changed
+    const fixed = [...findings, ...(await core.lint(head, { base, ancestor: {} })).diagnostics].filter((d) => d.fix);
+    expect(fixed.some((d) => d.fix?.replace)).toBe(true); // not vacuous
+    for (const d of fixed) {
+      expect(keysMatch(d, DIAGNOSTIC)).toEqual(none);
+      if (d.fix) expect(keysMatch(d.fix, FIX)).toEqual(none);
+      if (d.fix?.replace) expect(keysMatch(d.fix.replace, REPLACEMENT)).toEqual(none);
+    }
 
     expect(keysMatch(await core.scope(files), SCOPE)).toEqual(none);
     expect(keysMatch(await core.generate(files), GENERATE)).toEqual(none);
@@ -294,7 +335,7 @@ describe("size budget", () => {
   // is 10 MB; brotli, the size users download, is the gate that matters.
   it("gantry.wasm is at most 10 MB raw and 2 MB with brotli", () => {
     const bytes = readFileSync(wasm);
-    expect(bytes.length).toBeLessThanOrEqual(10 * 1024 * 1024);
+    expect(bytes.length).toBeLessThanOrEqual(10_000_000);
     expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_000_000);
   });
 });

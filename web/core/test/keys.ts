@@ -8,17 +8,24 @@
 
 import type {
   Amendment,
+  Assertion,
+  Cell,
   Defect,
   Diagnostic,
   EditResult,
+  Fix,
   Frame,
   GenerateResult,
   LintResult,
   Model,
   ModelConfig,
+  Owe,
   Pass,
   Primer,
   PrimerLine,
+  PrimerRef,
+  Replacement,
+  Replaces,
   RuleInfo,
   Ruling,
   ScopeResult,
@@ -68,6 +75,12 @@ export const RULING: Fields<Ruling> = {
   file: true,
 };
 
+export const ASSERTION: Fields<Assertion> = { kind: true, ref: true, platform: true };
+
+export const CELL: Fields<Cell> = { default: true, apps: true };
+
+export const REPLACES: Fields<Replaces> = { ruling: true, pass: true, section: true, none: true };
+
 export const AMENDMENT: Fields<Amendment> = {
   date: true,
   pass: true,
@@ -77,6 +90,16 @@ export const AMENDMENT: Fields<Amendment> = {
   replaces: true,
   assertions: true,
   evidence: true,
+};
+
+export const PRIMER_REF: Fields<PrimerRef> = { platform: true, line: true };
+
+export const OWE: Fields<Owe> = {
+  kind: true,
+  assertion: false,
+  primer: false,
+  gate: false,
+  amendment: false,
 };
 
 export const DEFECT: Fields<Defect> = {
@@ -122,6 +145,8 @@ export const PRIMER_LINE: Fields<PrimerLine> = {
   defect: true,
 };
 
+// FRAME is checked by tsc alone: no example has an evidence manifest yet,
+// so no frame reaches the drift test until evidence lands (step 3).
 export const FRAME: Fields<Frame> = {
   id: true,
   sha256: true,
@@ -158,6 +183,10 @@ export const DIAGNOSTIC: Fields<Diagnostic> = {
   fix: false,
   docs: true,
 };
+
+export const FIX: Fields<Fix> = { description: true, replace: false };
+
+export const REPLACEMENT: Fields<Replacement> = { file: true, path: true, value: true };
 
 export const TALLY_ROW: Fields<TallyRow> = {
   rung: true,
