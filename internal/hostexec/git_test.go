@@ -195,11 +195,42 @@ func TestFiltersOffFailure(t *testing.T) {
 	_, err := filtersOff("x", fail)
 	require.Error(t, err)
 	odd := func(string, ...string) ([]byte, error) {
-		return []byte("filter.\nfilter.x.clean\nfilter.x.smudge\n"), nil
+		return []byte("filter.\x00other.key\x00filter.x.clean\x00filter.x.smudge\x00"), nil
 	}
 	got, err := filtersOff("x", odd)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"-c", "filter.x.clean=", "-c", "filter.x.smudge=", "-c", "filter.x.process=", "-c", "filter.x.required=false"}, got)
+}
+
+func TestHeadRefusesAFilterItCannotTurnOff(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, ".gitattributes", "*.txt filter=a=b\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "attrs")
+	pwned := hostile(t, dir, "filter.a=b.clean")
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, "a.txt"), later, later))
+	_, _, err := Head(dir)
+	require.ErrorIs(t, err, ErrUnsafeFilter)
+	assert.Contains(t, err.Error(), `"a=b"`)
+	assert.NoFileExists(t, pwned, "-c filter.a=b.clean= would set filter.a, not turn a=b off")
+}
+
+func TestHeadIgnoresSubmodules(t *testing.T) {
+	sub := repo(t)
+	write(t, sub, ".gitattributes", "*.txt filter=evil\n")
+	git(t, sub, "add", ".")
+	git(t, sub, "commit", "-q", "-m", "attrs")
+	dir := repo(t)
+	git(t, dir, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", sub, "s")
+	git(t, dir, "commit", "-q", "-m", "submodule")
+	pwned := hostile(t, filepath.Join(dir, ".git", "modules", "s"), "filter.evil.clean")
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, "s", "a.txt"), later, later))
+	_, dirty, err := Head(dir)
+	require.NoError(t, err)
+	assert.False(t, dirty)
+	assert.NoFileExists(t, pwned, "the submodule's own filter")
 }
 
 // promisor makes dir a partial clone of an ssh remote whose core.sshCommand

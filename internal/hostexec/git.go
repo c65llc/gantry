@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,18 +182,29 @@ func head(dir string, run gitRunner) (sha string, dirty bool, err error) {
 	if err != nil {
 		return "", false, err
 	}
-	status, err := run(dir, append(off, "status", "--porcelain", "--untracked-files=no")...)
+	// A submodule has a config of its own, filters included: status does
+	// not look inside one.
+	status, err := run(dir, append(off, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all")...)
 	if err != nil {
 		return "", false, err
 	}
 	return sha, len(bytes.TrimSpace(status)) > 0, nil
 }
 
+// ErrUnsafeFilter is returned by Head when the checkout's config names a
+// filter driver whose name cannot be passed to -c exactly: Gantry would not
+// be able to turn it off, so it does not run git status at all.
+var ErrUnsafeFilter = errors.New("the repository's git config names a filter driver gantry cannot turn off")
+
+// driverName is the filter driver names filtersOff can pass to -c exactly.
+var driverName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
 // filtersOff is the -c options that empty every filter driver dir's config
 // names (filter.<driver>.clean, .smudge and .process, and .required off),
-// so no command of the checkout's runs. Reading config runs nothing.
+// so no command of the checkout's runs. Reading config runs nothing. A
+// driver name -c could misread (one holding "=", say) is ErrUnsafeFilter.
 func filtersOff(dir string, run gitRunner) ([]string, error) {
-	out, err := run(dir, "config", "--name-only", "--get-regexp", `^filter\.`)
+	out, err := run(dir, "config", "--name-only", "-z", "--get-regexp", `^filter\.`)
 	var ge *gitError
 	if errors.As(err, &ge) && strings.TrimSpace(ge.stderr) == "" {
 		return nil, nil // exit 1 and no message: no filter is configured
@@ -202,12 +214,15 @@ func filtersOff(dir string, run gitRunner) ([]string, error) {
 	}
 	var args []string
 	seen := map[string]bool{}
-	for _, key := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, key := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		at := strings.LastIndexByte(key, '.')
-		if at <= len("filter.") {
+		if !strings.HasPrefix(key, "filter.") || at <= len("filter.") {
 			continue
 		}
 		driver := key[len("filter."):at]
+		if !driverName.MatchString(driver) {
+			return nil, fmt.Errorf("%w: %q", ErrUnsafeFilter, driver)
+		}
 		if seen[driver] {
 			continue
 		}
