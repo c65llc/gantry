@@ -75,13 +75,13 @@ describe("refs in a .ts test file", () => {
     const card = await gantryHover(ts, inside(doc, "@ruling:hostile.", 12));
     assert.ok(card);
     assert.equal(card.supportHtml, false);
-    assert.deepEqual(card.isTrusted, { enabledCommands: ["gantry.open", "gantry.openFile"] });
+    assert.deepEqual(card.isTrusted, { enabledCommands: ["gantry.open", "gantry.openFile", "gantry.amendRuling"] });
     // The noun's brackets and parentheses are escaped, so it is no link; its tag is escaped.
     assert.ok(card.value.includes("\\[x\\]\\(command:workbench.action.closeWindow\\)"), card.value);
     assert.ok(!/(^|[^\\])\[x\]\(/.test(card.value), card.value);
     assert.ok(!card.value.includes("<b>"), card.value);
     const links = [...card.value.matchAll(/(?<!\\)\]\(command:([a-zA-Z.]+)/g)].map((m) => m[1]);
-    assert.deepEqual(links, ["gantry.open", "gantry.openFile"]);
+    assert.deepEqual(links, ["gantry.open", "gantry.openFile", "gantry.amendRuling"]);
   });
 
   it("go to definition on a ruling opens its file at the front matter's first line", async () => {

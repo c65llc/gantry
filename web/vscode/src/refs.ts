@@ -27,6 +27,9 @@ type Kind = "ruling" | "defect" | "pass" | "evidence";
 export const OPEN_COMMAND = "gantry.open";
 /** Opens a record's file. */
 export const OPEN_FILE_COMMAND = "gantry.openFile";
+/** commands.ts's amend and close, which a ruling's and an open defect's cards link. */
+const AMEND_COMMAND = "gantry.amendRuling";
+const CLOSE_COMMAND = "gantry.closeDefect";
 
 /** A defect with one of these statuses is done with: the rest are open. */
 const DONE = new Set(["closed", "wontfix"]);
@@ -164,7 +167,7 @@ export function resolve(model: Model, kind: string, id: string): Resolved | unde
               md.appendText(`and ${open.length - MAX_LISTED} more`);
             }
           }
-          return finish(md, root, r.file);
+          return finish(md, root, r.file, { label: "Amend", command: AMEND_COMMAND });
         },
       };
     }
@@ -183,7 +186,7 @@ export function resolve(model: Model, kind: string, id: string): Resolved | unde
             md.appendMarkdown("\n\n");
             md.appendText(`rulings: ${d.rulings.join(", ")}`);
           }
-          return finish(md, root, d.file);
+          return finish(md, root, d.file, DONE.has(d.status) ? undefined : { label: "Close", command: CLOSE_COMMAND });
         },
       };
     }
@@ -223,7 +226,7 @@ function frameName(f: Frame): string {
   return [f.platform, f.appearance].filter((x) => x !== "").join("/") || f.id;
 }
 
-/** newCard is an empty card: never trusted beyond the two commands it links, never HTML. */
+/** newCard is an empty card: never trusted beyond the commands finish links, never HTML. */
 function newCard(): vscode.MarkdownString {
   const md = new vscode.MarkdownString();
   md.isTrusted = { enabledCommands: [OPEN_COMMAND, OPEN_FILE_COMMAND] };
@@ -244,15 +247,24 @@ function line(md: vscode.MarkdownString, label: string, id: string, rest: string
   md.appendText(label + id + rest);
 }
 
+/** A card's action on its record beyond opening it: amend a ruling, close an open defect. */
+interface Action {
+  label: string;
+  command: string;
+}
+
 /**
- * finish ends md with its two links. A link's target is a command URI the
- * extension builds from the record's file, JSON in a percent-encoded
- * argument, so no model text can add a link of its own: every other
- * model string went in through appendText.
+ * finish ends md with its links: open, open the file, and the record's
+ * action, if it has one; md trusts only those commands. A link's target is
+ * a command URI the extension builds from the record's file, JSON in a
+ * percent-encoded argument, so no model text can add a link of its own:
+ * every other model string went in through appendText.
  */
-function finish(md: vscode.MarkdownString, root: vscode.Uri, file: string): vscode.MarkdownString {
+function finish(md: vscode.MarkdownString, root: vscode.Uri, file: string, action?: Action): vscode.MarkdownString {
   const arg = encodeURIComponent(JSON.stringify([vscode.Uri.joinPath(root, ...file.split("/")).toString()]));
   md.appendMarkdown(`\n\n---\n\n[Open in Gantry](command:${OPEN_COMMAND}?${arg}) · [Open file](command:${OPEN_FILE_COMMAND}?${arg})`);
+  if (action) md.appendMarkdown(` · [${action.label}](command:${action.command}?${arg})`);
+  md.isTrusted = { enabledCommands: [OPEN_COMMAND, OPEN_FILE_COMMAND, ...(action ? [action.command] : [])] };
   return md;
 }
 

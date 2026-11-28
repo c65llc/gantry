@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { Model } from "@c65llc/gantry-core";
 
 import { platformsFor } from "../../src/glob.ts";
-import { lensSpecs, names } from "../../src/lens.ts";
+import { lensSpecs, names, recordLens } from "../../src/lens.ts";
 
 const assertion = (ref: string, platform = "ios", kind = "ui-test") => ({ kind, ref, platform });
 
@@ -82,5 +82,24 @@ describe("platformsFor", () => {
     expect(platformsFor(config, "tests/ios/CoreTests.swift")).toEqual(["ios", "core"]);
     expect(platformsFor(config, "tests/ios/A.swift")).toEqual(["ios"]);
     expect(platformsFor(config, "src/a.ts")).toEqual([]);
+  });
+});
+
+describe("recordLens", () => {
+  const m = {
+    rulings: [{ id: "tabs", file: "r/tabs.md" }],
+    defects: [
+      { id: "D-001", file: "d/D-001.md", status: "open" },
+      { id: "D-002", file: "d/D-002.md", status: "closed" },
+      { id: "D-003", file: "d/D-003.md", status: "wontfix" },
+    ],
+  } as unknown as Model;
+
+  it("is Amend over a ruling's file, Close over an open defect's, and none over a done defect's or any other file", () => {
+    expect(recordLens(m, "r/tabs.md")).toEqual({ title: "Amend ruling", command: "gantry.amendRuling" });
+    expect(recordLens(m, "d/D-001.md")).toEqual({ title: "Close defect", command: "gantry.closeDefect" });
+    expect(recordLens(m, "d/D-002.md")).toBeUndefined();
+    expect(recordLens(m, "d/D-003.md")).toBeUndefined();
+    expect(recordLens(m, "tests/ios/A.swift")).toBeUndefined();
   });
 });

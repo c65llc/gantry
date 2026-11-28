@@ -6,7 +6,9 @@
 // declarations (core.symbols); a lens goes over each one that a ruling's
 // assertion names ("guards @ruling:<id>") or that a defect's assertion owe
 // names ("closes <D-id>"). Each record is a lens of its own, so clicking
-// it opens that record; nothing here reads a test file itself.
+// it opens that record; nothing here reads a test file itself. A record's
+// own file gets one lens over its first line: Amend ruling, or Close
+// defect while the defect is open.
 
 import * as vscode from "vscode";
 
@@ -15,6 +17,24 @@ import type { Model, TestSymbol } from "@c65llc/gantry-core";
 import { platformsFor } from "./glob.ts";
 import { OPEN_COMMAND } from "./refs.ts";
 import type { Project, Projects } from "./projects.ts";
+
+/** commands.ts's amend and close, which a record file's own lens runs. */
+const AMEND_COMMAND = "gantry.amendRuling";
+const CLOSE_COMMAND = "gantry.closeDefect";
+/** A defect with one of these statuses is done with: it has no close lens. */
+const DONE = new Set(["closed", "wontfix"]);
+
+/**
+ * recordLens is the lens a record's own file gets, over its first line:
+ * "Amend ruling" on a ruling, "Close defect" on an open defect, or
+ * undefined for any other file.
+ */
+export function recordLens(model: Model, rel: string): { title: string; command: string } | undefined {
+  if (model.rulings.some((r) => r.file === rel)) return { title: "Amend ruling", command: AMEND_COMMAND };
+  const d = model.defects.find((x) => x.file === rel);
+  if (d && !DONE.has(d.status)) return { title: "Close defect", command: CLOSE_COMMAND };
+  return undefined;
+}
 
 /** The assertion kinds that name a test declaration; a gate check names a gate's check. */
 const TEST_KINDS = new Set(["ui-test", "unit-test", "geometry-fn"]);
@@ -141,7 +161,12 @@ class LensProvider implements vscode.CodeLensProvider, vscode.Disposable {
   /** lensesIn is doc's lenses as project reads it, or undefined when no platform of the project's claims the file. */
   private async lensesIn(project: Project, doc: vscode.TextDocument): Promise<vscode.CodeLens[] | undefined> {
     const model = await this.projects.model(project);
-    const platforms = platformsFor(model.config, this.projects.relativePath(project, doc.uri));
+    const rel = this.projects.relativePath(project, doc.uri);
+    const record = recordLens(model, rel);
+    if (record) {
+      return [new vscode.CodeLens(new vscode.Range(0, 0, 0, 0), { ...record, arguments: [doc.uri.toString()] })];
+    }
+    const platforms = platformsFor(model.config, rel);
     const first = platforms[0];
     if (first === undefined) return undefined;
     const symbols = await this.symbols(project, doc, first);

@@ -64,6 +64,29 @@ export interface Fixtures {
   multiroot: string;
   /** A copy of examples/reference-slice, plus TS_FILE, SWIFT_FILE and a ruling with a hostile noun, HOSTILE_RULING. */
   refs: string;
+  /**
+   * The project web/app/test/fixtures/defect-new-golden.json files its
+   * defect in: examples/reference-slice plus the golden's manifest.
+   */
+  edits: string;
+  /** A copy of examples/reference-slice, plus an image to add as evidence, SHOT. */
+  evidence: string;
+}
+
+/** The image the evidence workspace holds, project-relative. */
+export const SHOT = "shots/tab-bar.png";
+
+/** The Go-generated golden of a new defect, which the app's form and the extension's command must both write. */
+export interface NewDefectGolden {
+  manifest: Record<string, string>;
+  op: Record<string, unknown>;
+  file: string;
+  want: string;
+}
+
+/** goldenPath is where the new-defect golden is, from the repository's examples/. */
+export function goldenPath(examples: string): string {
+  return join(examples, "..", "web", "app", "test", "fixtures", "defect-new-golden.json");
 }
 
 /** buildFixtures copies the examples under out and returns the paths to open. */
@@ -96,5 +119,16 @@ export function buildFixtures(examples: string, out: string): Fixtures {
     mkdirSync(join(refs, file, ".."), { recursive: true });
     writeFileSync(join(refs, file), text);
   }
-  return { single, multiroot, refs };
+  const edits = join(out, "edits");
+  cpSync(join(examples, "reference-slice"), edits, { recursive: true });
+  const golden = JSON.parse(readFileSync(goldenPath(examples), "utf8")) as NewDefectGolden;
+  for (const [file, text] of Object.entries(golden.manifest)) writeFileSync(join(edits, file), text);
+
+  const evidence = join(out, "evidence");
+  cpSync(join(examples, "reference-slice"), evidence, { recursive: true });
+  mkdirSync(join(evidence, SHOT, ".."), { recursive: true });
+  // A PNG's signature is enough: the tests stand in for the CLI that would read it.
+  writeFileSync(join(evidence, SHOT), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+
+  return { single, multiroot, refs, edits, evidence };
 }

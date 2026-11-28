@@ -119,22 +119,33 @@ describe("hover cards", () => {
     expect(plain(md?.value ?? "")).toContain("ios rule");
   });
 
-  it("is untrusted but for its two commands, and never HTML", () => {
+  it("is untrusted but for the commands it links, and never HTML", () => {
     const md = resolve(model(), "ruling", "bar")?.card("ios", root) as unknown as MarkdownString;
-    expect(md.isTrusted).toEqual({ enabledCommands: ["gantry.open", "gantry.openFile"] });
+    expect(md.isTrusted).toEqual({ enabledCommands: ["gantry.open", "gantry.openFile", "gantry.amendRuling"] });
     expect(md.supportHtml).toBe(false);
   });
 
-  it("keeps a hostile noun, title and cell inert: no link, no tag, only the card's own two", () => {
+  it("a ruling's card links Amend, an open defect's Close, and a closed defect's neither", () => {
+    const links = (kind: string, id: string) =>
+      [...(resolve(model(), kind, id)?.card(undefined, root).value ?? "").matchAll(/(?<!\\)\]\(command:([a-zA-Z.]+)/g)].map((m) => m[1]);
+    expect(links("ruling", "bar")).toEqual(["gantry.open", "gantry.openFile", "gantry.amendRuling"]);
+    const defects = model().defects;
+    for (const d of defects) {
+      const want = ["closed", "wontfix"].includes(d.status) ? [] : ["gantry.closeDefect"];
+      expect(links("defect", d.id)).toEqual(["gantry.open", "gantry.openFile", ...want]);
+    }
+  });
+
+  it("keeps a hostile noun, title and cell inert: no link, no tag, only the card's own", () => {
     const md = resolve(model(), "ruling", "bar")?.card("ios", root)?.value ?? "";
     // The specials are escaped, so the Markdown parser sees no link.
     expect(md).toContain("\\[x\\]\\(command:");
     expect(md).toContain("\\[y\\]\\(command:evil\\)");
     expect(md).not.toMatch(/(^|[^\\])\[x\]\(/);
     expect(md).not.toMatch(/(^|[^\\])\[y\]\(/);
-    // The only live links are the two the extension builds.
+    // The only live links are the ones the extension builds.
     const links = [...md.matchAll(/(?<!\\)\]\(command:([a-zA-Z.]+)/g)].map((m) => m[1]);
-    expect(links).toEqual(["gantry.open", "gantry.openFile"]);
+    expect(links).toEqual(["gantry.open", "gantry.openFile", "gantry.amendRuling"]);
   });
 
   it("a defect's card has title, status, severity, class and rulings; a pass's, title and date; a frame's, platform/appearance and state", () => {

@@ -3,13 +3,15 @@
 
 // The extension's entry point. It activates in a workspace holding a
 // gantry.yaml, finds every project, and lints each as you type,
-// answers its references in any file, and marks the tests that rulings
-// and defects name.
+// answers its references in any file, marks the tests that rulings
+// and defects name, and files, amends and closes records from the editor.
 
 import * as vscode from "vscode";
 
+import { Commands, windowUi } from "./commands.ts";
 import { createCore } from "./core.ts";
 import { Diagnostics } from "./diagnostics.ts";
+import { Evidence } from "./evidence.ts";
 import { CONFIG_GLOB, Projects } from "./projects.ts";
 import { registerLens } from "./lens.ts";
 import { registerRefs } from "./refs.ts";
@@ -18,6 +20,8 @@ import { registerRefs } from "./refs.ts";
 export interface GantryApi {
   projects: Projects;
   diagnostics: Diagnostics;
+  commands: Commands;
+  evidence: Evidence;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<GantryApi> {
@@ -29,6 +33,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Gantry
     log: (message) => output.appendLine(message),
   });
 
+  const commands = new Commands(projects, windowUi());
+  const evidence = new Evidence(projects, diagnostics, windowUi());
+
   // A gantry.yaml created or deleted, or a folder added to the workspace,
   // can add or remove a project.
   const configs = vscode.workspace.createFileSystemWatcher(CONFIG_GLOB);
@@ -39,13 +46,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Gantry
     projects,
     registerRefs(projects),
     registerLens(projects, () => vscode.workspace.getConfiguration("gantry").get<number>("lint.debounceMs", 300)),
+    commands,
+    evidence,
     configs,
     configs.onDidCreate(refresh),
     configs.onDidDelete(refresh),
     vscode.workspace.onDidChangeWorkspaceFolders(refresh),
   );
   await projects.refresh();
-  return { projects, diagnostics };
+  return { projects, diagnostics, commands, evidence };
 }
 
 export function deactivate(): void {

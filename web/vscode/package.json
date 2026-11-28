@@ -19,6 +19,15 @@
   "activationEvents": [
     "workspaceContains:**/gantry.yaml"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode Gantry lints, hovers and edits records, but Add Evidence, which runs the gantry CLI, is off, and gantry.cliPath is read only from your user settings.",
+      "restrictedConfigurations": [
+        "gantry.cliPath"
+      ]
+    }
+  },
   "main": "./dist/extension.js",
   "contributes": {
     "configuration": {
@@ -29,6 +38,11 @@
           "default": 300,
           "minimum": 0,
           "description": "How long, in milliseconds, Gantry waits after the last keystroke before it lints the project again."
+        },
+        "gantry.cliPath": {
+          "type": "string",
+          "default": "gantry",
+          "description": "The gantry CLI that Add evidence runs: a name on your PATH, or the full path to the program. Run with no shell, in the project's root."
         }
       }
     },
@@ -40,6 +54,27 @@
       {
         "command": "gantry.openFile",
         "title": "Gantry: Open Record File"
+      },
+      {
+        "command": "gantry.newDefect",
+        "title": "New Defect",
+        "category": "Gantry"
+      },
+      {
+        "command": "gantry.amendRuling",
+        "title": "Amend Ruling",
+        "category": "Gantry"
+      },
+      {
+        "command": "gantry.closeDefect",
+        "title": "Close Defect",
+        "category": "Gantry"
+      },
+      {
+        "command": "gantry.addEvidence",
+        "title": "Add Evidence",
+        "category": "Gantry",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "menus": {
@@ -51,6 +86,39 @@
         {
           "command": "gantry.openFile",
           "when": "false"
+        },
+        {
+          "command": "gantry.addEvidence",
+          "when": "isWorkspaceTrusted"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gantry.amendRuling",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]rulings[\\\\/][^\\\\/]+$/",
+          "group": "gantry@1"
+        },
+        {
+          "command": "gantry.closeDefect",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]defects[\\\\/][^\\\\/]+$/",
+          "group": "gantry@2"
+        },
+        {
+          "command": "gantry.addEvidence",
+          "when": "isWorkspaceTrusted && resourceExtname =~ /^\\.(png|jpe?g|webp|gif)$/i",
+          "group": "gantry@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "gantry.amendRuling",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]rulings[\\\\/][^\\\\/]+$/",
+          "group": "gantry@1"
+        },
+        {
+          "command": "gantry.closeDefect",
+          "when": "resourceExtname == .md && resourcePath =~ /[\\\\/]defects[\\\\/][^\\\\/]+$/",
+          "group": "gantry@2"
         }
       ]
     }

@@ -114,6 +114,11 @@ export class Diagnostics implements vscode.Disposable {
     }
   }
 
+  /** relint lints p again now: something outside the editor (the gantry CLI) changed its files. */
+  relint(p: Project): void {
+    this.lintSoon(p, 0);
+  }
+
   dispose(): void {
     this.disposed = true;
     for (const s of this.state.values()) clearTimeout(s.timer);

@@ -33,7 +33,12 @@ async function main(): Promise<void> {
       ["refs", fixtures.refs],
       ["refs-anylang", fixtures.refs],
       ["lens", fixtures.single],
+      ["commands", fixtures.edits],
+      ["evidence", fixtures.evidence],
     ] as const) {
+      // GANTRY_SUITES=a,b runs only those suites, for a quick loop on one.
+      const only = process.env["GANTRY_SUITES"]?.split(",");
+      if (only && !only.includes(suite)) continue;
       console.log(`suite ${suite}: ${workspace}`);
       await runTests({
         version: VERSION,

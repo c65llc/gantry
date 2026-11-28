@@ -32,11 +32,46 @@ its full scoped name or its bare name, on the file's platform. A bare ref
 lenses every test of that name on the platform, as lint resolves it. The lenses
 follow the buffer, so renaming a test removes its lens.
 
+## Filing, amending and closing
+
+Three commands, in the **Gantry** category of the Command Palette, change
+records the way `gantry new defect`, `gantry amend` and `gantry close` do:
+
+- **New Defect** asks for the title, class, severity, rulings, platforms,
+  apps and evidence frames.
+- **Amend Ruling** asks for the summary, what it replaces, the kind of
+  change, who ruled, the pass, the assertions that now hold it and the
+  evidence frames. It is dated today, by your clock.
+- **Close Defect** starts from the owes the defect has and asks for more.
+  It refuses while the owes do not pay what the defect's class owes, and
+  says what is still owed.
+
+Amend and Close are also on a record file's context menu, as a lens over
+its first line, and in a reference's hover card. Before anything is
+written, each command shows the change as a diff, with lint's findings in
+the changed files, and asks to apply it. Applying edits the open buffers,
+then saves them: an unsaved change of yours is kept, never overwritten,
+and nothing is written behind it.
+
+## Adding evidence
+
+**Add Evidence**, on an image's context menu in the explorer or from the
+Command Palette, records an image inside the project as an evidence frame,
+by running `gantry evidence add` in the project's root. It asks for the
+platform, the appearance and, optionally, the pass. It needs the
+[gantry CLI](https://gantry.c65llc.com/): set `gantry.cliPath` if it is
+not on your `PATH`. The CLI is run directly, never through a shell.
+
+In a workspace you have not trusted (Restricted Mode), Add Evidence is off,
+and `gantry.cliPath` is read only from your user settings. Lint, hover and
+the other commands still work.
+
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `gantry.lint.debounceMs` | `300` | How long to wait after the last keystroke before linting again, and before the test lenses refresh. |
+| `gantry.cliPath` | `gantry` | The gantry CLI that Add Evidence runs: a name on your `PATH`, or the program's full path. |
 
 ## Developing
 
@@ -48,6 +83,9 @@ cd web/vscode && pnpm build      # bundle into dist/
 pnpm test                        # the unit tests (Vitest)
 make vscode-test                 # the integration tests, in VS Code 1.105.0
 ```
+
+`GANTRY_SUITES=commands,evidence pnpm run test:integration` runs only the
+suites named.
 
 `make vscode-test` downloads VS Code 1.105.0 into `.vscode-test/` the first
 time. On Linux without a display, run it under `xvfb-run -a`. The suites'
