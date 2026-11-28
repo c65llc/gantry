@@ -8,7 +8,9 @@
 # The web job is `make web-test`: the web/ workspace linted, built and
 # tested against gantry.wasm and the CLI. The vscode job is
 # `make vscode-test`: the extension's integration tests in VS Code 1.105.0,
-# under xvfb-run for a display. Actions are pinned to a full commit SHA.
+# under xvfb-run for a display, then `make vscode-package` and
+# scripts/check-vsix.sh: the .vsix the release attaches. Actions are pinned
+# to a full commit SHA.
 # `CI Gate` is the one job to mark as a required status check: it passes only
 # when every other job passed, so adding a matrix entry never means editing
 # the ruleset.
@@ -144,6 +146,13 @@ jobs:
           key: vscode-test-1.105.0-${{ runner.os }}
       - name: Integration tests (web/vscode)
         run: xvfb-run -a make vscode-test
+      # The release path on every PR: the same package the release job
+      # builds, and the check that it holds the bundle and the panel's page
+      # and nothing else.
+      - name: Package the extension
+        run: make vscode-package
+      - name: Check the .vsix
+        run: sh scripts/check-vsix.sh
       - name: Upload the VS Code logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

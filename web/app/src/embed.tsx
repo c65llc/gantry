@@ -9,6 +9,7 @@
 // a link to another record asks the extension to open it in a panel of
 // its own: the webview never navigates.
 
+import { effect } from "@preact/signals";
 import { render } from "preact";
 import type { EditOp } from "@c65llc/gantry-core";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -18,12 +19,12 @@ import "./app.css";
 import { lintSummary } from "./components/AppHeader.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { getChannel } from "./embed/channel.ts";
-import { VscodeHost } from "./host/vscode.ts";
+import { EDITOR_RELOADED_NOTICE, VscodeHost } from "./host/vscode.ts";
 import type { Channel } from "./host/vscode.ts";
 import type { EmbedConfig } from "./host/vscode-messages.ts";
 import { parseRoute } from "./router.ts";
 import type { Route } from "./router.ts";
-import { checkFailedNotice } from "./state.ts";
+import { checkFailedNotice, RELOADED_NOTICE } from "./state.ts";
 import { app } from "./store.ts";
 import { PassView } from "./views/Pass.tsx";
 import { RulingView } from "./views/Ruling.tsx";
@@ -143,6 +144,10 @@ function start(): void {
   if (!root || !config) return;
   const channel = getChannel();
   keepPlace(channel);
+  // The state says "changed on disk"; here it may as well be a buffer.
+  effect(() => {
+    if (app.notices.value === RELOADED_NOTICE) app.notices.value = EDITOR_RELOADED_NOTICE;
+  });
   channel.on((msg) => {
     switch (msg.type) {
       case "reload":

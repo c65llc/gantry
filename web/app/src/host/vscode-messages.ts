@@ -24,6 +24,12 @@ export type CoreFn = (typeof CORE_FNS)[number];
 
 /** The most bytes of text one write may carry, all its files together. */
 export const MAX_WRITE_BYTES = 4 * 1024 * 1024;
+/**
+ * The most text, in UTF-16 code units (so at most 192 MiB of UTF-8), a
+ * core call's files may hold together: far past any real project, and
+ * counted without encoding it.
+ */
+export const MAX_CORE_CHARS = 64 * 1024 * 1024;
 /** The most bytes readHead may ask for. */
 export const MAX_HEAD_BYTES = 64 * HEAD_BYTES;
 
@@ -132,8 +138,19 @@ function isRef(v: unknown): v is { kind: EmbedView; id: string } {
   return isObject(v) && (v["kind"] === "ruling" || v["kind"] === "pass") && typeof v["id"] === "string" && v["id"] !== "";
 }
 
+/** coreFilesTooBig reports whether a core call's files hold more than MAX_CORE_CHARS of text together. */
+function coreFilesTooBig(files: Record<string, string>): boolean {
+  let n = 0;
+  for (const [k, t] of Object.entries(files)) {
+    n += k.length + t.length;
+    if (n > MAX_CORE_CHARS) return true;
+  }
+  return false;
+}
+
 /** checkCoreArgs checks a core call's arguments: files for every call but rules, then edit's ops or lint's options. */
 function checkCoreArgs(fn: CoreFn, args: unknown[]): string | undefined {
+  if (fn !== "rules" && isFiles(args[0]) && coreFilesTooBig(args[0])) return `the files are over ${MAX_CORE_CHARS} characters`;
   switch (fn) {
     case "rules":
       return args.length === 0 ? undefined : "rules takes no arguments";

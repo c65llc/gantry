@@ -15,6 +15,12 @@ import type { Host, Stamp } from "./host.ts";
 import { checkFromExtension, checkValue } from "./vscode-messages.ts";
 import type { CoreFn, FromExtension, ReadAllResult, Request, RequestType, ToExtension, WriteResult } from "./vscode-messages.ts";
 
+/**
+ * The notice when the panel reads the project again: in VS Code the
+ * change is as often a buffer typed in as a file on disk.
+ */
+export const EDITOR_RELOADED_NOTICE = "Reloaded: changed in the editor or on disk";
+
 /** Distributes Omit over a union, so each request keeps its own fields. */
 type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
 

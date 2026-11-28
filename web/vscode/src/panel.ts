@@ -12,11 +12,14 @@
 // PWA does on focus. Any other record (a defect, a frame) opens its file.
 
 import { randomBytes } from "node:crypto";
+import { realpath } from "node:fs/promises";
+import { dirname, isAbsolute, relative, sep } from "node:path";
 
 import * as vscode from "vscode";
 
+import { checkChanges, CONFIG_FILE, SKIPPED_DIRS } from "../../app/src/host/host.ts";
 import { checkToExtension } from "../../app/src/host/vscode-messages.ts";
-import type { EmbedConfig, EmbedView, FromExtension, ReadAllResult, Request, ToExtension } from "../../app/src/host/vscode-messages.ts";
+import type { EmbedConfig, EmbedView, FromExtension, ReadAllResult, Reply, Request, ToExtension } from "../../app/src/host/vscode-messages.ts";
 
 import { walk } from "./host.ts";
 import type { Project, Projects } from "./projects.ts";
@@ -30,6 +33,93 @@ export const PANEL_TEST_ENV = "GANTRY_PANEL_TEST";
 const RELOAD_DELAY_MS = 300;
 /** The largest evidence blob a panel is sent. */
 export const MAX_BLOB_BYTES = 64 * 1024 * 1024;
+/** How many of core.edit's results a panel keeps, the newest, for a write to match. */
+export const MAX_EDITS = 8;
+/** How long testApply waits for the page's answer. */
+const TEST_APPLY_TIMEOUT_MS = 30_000;
+
+/** The page asked for a write the extension will not make. */
+export class PanelRefusal extends Error {
+  override name = "PanelRefusal";
+}
+
+/**
+ * EditLog is the files of the core.edit results the extension gave one
+ * panel's page, the newest MAX_EDITS of them. The page is not trusted: it
+ * may write only a change core made, exactly, and each once.
+ */
+export class EditLog {
+  private results: Record<string, string>[] = [];
+
+  add(files: Record<string, string>): void {
+    this.results.push({ ...files });
+    if (this.results.length > MAX_EDITS) this.results.shift();
+  }
+
+  clear(): void {
+    this.results = [];
+  }
+
+  private find(changes: Readonly<Record<string, string>>): number {
+    const paths = Object.keys(changes);
+    return this.results.findIndex(
+      (r) => Object.keys(r).length === paths.length && paths.every((p) => Object.hasOwn(r, p) && r[p] === changes[p]),
+    );
+  }
+
+  /** has reports whether a result's files equal changes exactly: the same paths, the same text. */
+  has(changes: Readonly<Record<string, string>>): boolean {
+    return this.find(changes) >= 0;
+  }
+
+  /** take forgets that result, once written, so it is written once; a write that failed keeps it for Save again. */
+  take(changes: Readonly<Record<string, string>>): void {
+    const at = this.find(changes);
+    if (at >= 0) this.results.splice(at, 1);
+  }
+}
+
+/**
+ * outsideRecords says why path is not a file core.edit writes, or
+ * undefined when it is: under the content directory (or gantry.yaml),
+ * with no segment that is hidden (.git, .vscode) or skipped.
+ */
+export function outsideRecords(path: string, content: string): string | undefined {
+  const under = content === "." || path === CONFIG_FILE || path.startsWith(`${content}/`);
+  if (!under) return `${path} is not under the content directory ${content}`;
+  if (path.split("/").some((seg) => seg.startsWith(".") || SKIPPED_DIRS.has(seg))) return `${path} is in a hidden or skipped folder`;
+  return undefined;
+}
+
+/** within reports whether real is root or under it, compared segment by segment. */
+function within(root: string, real: string): boolean {
+  const rel = relative(root, real);
+  return rel === "" || (!isAbsolute(rel) && rel.split(sep).every((s) => s !== ".."));
+}
+
+/**
+ * resolvesUnder reports whether file, once every symbolic link on its
+ * path is resolved, lies under root's real path; for a file not yet made,
+ * its nearest existing folder does. Anything that cannot be resolved is not.
+ */
+export async function resolvesUnder(root: string, file: string): Promise<boolean> {
+  let realRoot: string;
+  try {
+    realRoot = await realpath(root);
+  } catch {
+    return false;
+  }
+  for (let at = file; ; ) {
+    try {
+      return within(realRoot, await realpath(at));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") return false;
+      const up = dirname(at);
+      if (up === at) return false;
+      at = up;
+    }
+  }
+}
 
 const decoder = new TextDecoder();
 
@@ -95,8 +185,10 @@ export interface PanelReport {
 async function stampOf(uri: vscode.Uri): Promise<{ mtime: number; size: number } | null> {
   const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
   if (doc?.isDirty) {
-    // A buffer has no mtime; its version, negated so it is never a time, moves with every keystroke.
-    return { mtime: -doc.version, size: new TextEncoder().encode(doc.getText()).length };
+    // A buffer has no mtime; its version, negated so it is never a time,
+    // moves with every keystroke, so it alone is the stamp (size 0: the
+    // buffer is not encoded for every stat).
+    return { mtime: -doc.version, size: 0 };
   }
   try {
     const s = await vscode.workspace.fs.stat(uri);
@@ -126,6 +218,8 @@ class Panel {
   private reloadTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly subscriptions: vscode.Disposable[] = [];
   private applied: ((outcome: string) => void)[] = [];
+  /** The core.edit results given to this page, which alone it may write. */
+  private readonly edits = new EditLog();
 
   constructor(owner: Panels, project: Project, view: EmbedView, id: string, panel: vscode.WebviewPanel) {
     this.owner = owner;
@@ -152,20 +246,33 @@ class Panel {
 
   /** testApply has the page apply ops through the app's state, and resolves with the outcome. */
   testApply(ops: Record<string, unknown>[]): Promise<string> {
-    return new Promise((resolve) => {
-      this.applied.push(resolve);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.applied = this.applied.filter((r) => r !== settle);
+        reject(new Error(`the panel did not apply the ops in ${TEST_APPLY_TIMEOUT_MS} ms`));
+      }, TEST_APPLY_TIMEOUT_MS);
+      const settle = (outcome: string) => {
+        clearTimeout(timer);
+        resolve(outcome);
+      };
+      this.applied.push(settle);
       this.post({ type: "test-apply", ops });
     });
   }
 
-  private async receive(raw: unknown): Promise<void> {
+  /** testRequest answers raw as if the page had sent it, and resolves with the reply: the tests' forged page. */
+  testRequest(raw: unknown): Promise<Reply> {
+    return new Promise((resolve) => void this.receive(raw, (m) => m.type === "reply" && resolve(m)));
+  }
+
+  private async receive(raw: unknown, reply: (msg: FromExtension) => void = (m) => this.post(m)): Promise<void> {
     const checked = checkToExtension(raw);
     if (!checked.ok) {
       this.owner.log(`Gantry's panel for ${this.id} refused a message: ${checked.error}`);
       // A request that carried an id is answered, so the page does not wait on it.
       const id = (raw as { id?: unknown } | null)?.id;
       if (typeof id === "number" && Number.isSafeInteger(id)) {
-        this.post({ type: "reply", id, ok: false, error: `Refused: ${checked.error}.`, name: "PanelError" });
+        reply({ type: "reply", id, ok: false, error: `Refused: ${checked.error}.`, name: "PanelError" });
       }
       return;
     }
@@ -181,16 +288,17 @@ class Panel {
         if (this.owner.testing) this.applied.shift()?.(msg.outcome);
         return;
       default:
-        await this.answer(msg);
+        await this.answer(msg, reply);
     }
   }
 
-  private async answer(req: Request): Promise<void> {
+  private async answer(req: Request, reply: (msg: FromExtension) => void): Promise<void> {
     try {
-      this.post({ type: "reply", id: req.id, ok: true, value: await this.run(req) });
+      reply({ type: "reply", id: req.id, ok: true, value: await this.run(req) });
     } catch (err) {
       const e = err instanceof Error ? err : new Error(String(err));
-      this.post({ type: "reply", id: req.id, ok: false, error: e.message || String(err), name: e.name });
+      if (e instanceof PanelRefusal) this.owner.log(`Gantry's panel for ${this.id} refused a write: ${e.message}`);
+      reply({ type: "reply", id: req.id, ok: false, error: e.message || String(err), name: e.name });
     }
   }
 
@@ -201,6 +309,8 @@ class Panel {
   private async run(req: Request): Promise<unknown> {
     switch (req.type) {
       case "readAll": {
+        // A fresh read: the edits worked out from the old one are stale.
+        this.edits.clear();
         const sel = await this.project.host.readAll();
         const out: ReadAllResult = { files: sel.files, content: sel.content, heads: [...sel.heads] };
         return out;
@@ -216,8 +326,11 @@ class Panel {
         if (stamp === null) return null;
         if (stamp.size > MAX_BLOB_BYTES) throw new Error(`${req.path} is over ${MAX_BLOB_BYTES} bytes, more than the panel shows.`);
         const bytes = await bytesOf(this.uri(req.path));
+        if (bytes === null) return null;
+        // The file may have grown since its stat.
+        if (bytes.length > MAX_BLOB_BYTES) throw new Error(`${req.path} is over ${MAX_BLOB_BYTES} bytes, more than the panel shows.`);
         // A copy of its own, so only these bytes cross to the page.
-        return bytes === null ? null : new Uint8Array(bytes);
+        return new Uint8Array(bytes);
       }
       case "stat":
         return stampOf(this.uri(req.path));
@@ -232,17 +345,50 @@ class Panel {
         return [...out].sort();
       }
       case "write": {
+        await this.checkWrite(req.changes);
         const before = new Map(Object.entries(req.base).map(([p, t]) => [p, t ?? undefined]));
         await writeFiles(this.project.root, req.changes, before, (path) => `${path} changed in the editor since the panel read it, so nothing was written.`);
+        this.edits.take(req.changes);
         const now: Record<string, string> = {};
         for (const path of Object.keys(req.changes)) now[path] = (await currentText(this.uri(path))) ?? "";
         return now;
       }
       case "core": {
         const fn = this.project.core[req.fn] as (...args: unknown[]) => Promise<unknown>;
-        return fn.apply(this.project.core, req.args);
+        const value = await fn.apply(this.project.core, req.args);
+        if (req.fn === "edit") this.edits.add((value as { files: Record<string, string> }).files);
+        return value;
       }
     }
+  }
+
+  /**
+   * checkWrite refuses, with PanelRefusal, a write the page asks for that
+   * the extension would not make itself: one that checkChanges refuses on
+   * the project as the extension reads it now (an evidence file read only
+   * in part); a file outside the records core.edit writes; a file whose
+   * real path, symbolic links resolved, is outside the project; or any
+   * change but, exactly, one of the core.edit results this page was given.
+   */
+  private async checkWrite(changes: Readonly<Record<string, string>>): Promise<void> {
+    const sel = await this.project.host.readAll();
+    try {
+      checkChanges(changes, sel.content, sel.heads);
+    } catch (err) {
+      throw new PanelRefusal(err instanceof Error ? err.message : String(err));
+    }
+    for (const path of Object.keys(changes)) {
+      const why = outsideRecords(path, sel.content);
+      if (why !== undefined) throw new PanelRefusal(`${why}, so the panel does not write it.`);
+    }
+    if (this.project.root.scheme === "file") {
+      for (const path of Object.keys(changes)) {
+        if (!(await resolvesUnder(this.project.root.fsPath, this.uri(path).fsPath))) {
+          throw new PanelRefusal(`${path} leads outside the project through a symbolic link, so the panel does not write it.`);
+        }
+      }
+    }
+    if (!this.edits.has(changes)) throw new PanelRefusal("the write is not a change core worked out for this panel, so nothing was written.");
   }
 
   dispose(): void {
@@ -319,6 +465,13 @@ export class Panels implements vscode.Disposable {
     const p = [...this.open.values()].find((x) => x.view === view && x.id === id);
     if (!this.testing || !p) return Promise.reject(new Error(`no panel of ${view} ${id} to apply to`));
     return p.testApply(ops);
+  }
+
+  /** testRequest has the open panel of a record answer raw as if its page sent it, under the integration tests alone. */
+  testRequest(view: EmbedView, id: string, raw: unknown): Promise<Reply> {
+    const p = [...this.open.values()].find((x) => x.view === view && x.id === id);
+    if (!this.testing || !p) return Promise.reject(new Error(`no panel of ${view} ${id} to ask`));
+    return p.testRequest(raw);
   }
 
   /** show reveals the panel of view id in project, opening one if there is none; an ID the model lacks is refused. */

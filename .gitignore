@@ -18,3 +18,4 @@ web/vscode/dist-test/
 web/vscode/.vscode-test/
 web/vscode/test-results/
 web/vscode/*.vsix
+web/vscode/gantry-vscode.sha256

@@ -3,9 +3,11 @@
 #
 # Release — on a vX.Y.Z tag push. Job `verify` (read-only token, no
 # persisted credentials) checks the tag is on main and runs `make ci`. Job
-# `release` (contents: write, runs no tests) has GoReleaser v2.20.3 build the
-# six archives and checksums.txt, adopt the release-drafter draft named after
-# the tag (its notes are kept) and publish it; then the floating tags
+# `release` (contents: write, runs no tests) builds the VS Code extension's
+# .vsix (make vscode-package), then has GoReleaser v2.20.3 build the six
+# archives and checksums.txt, attach the .vsix and its SHA-256, adopt the
+# release-drafter draft named after the tag (its notes are kept) and publish
+# it; then the floating tags
 # v<major> and v<major>.<minor> move to the tag's commit, unless the version
 # is a pre-release (contains `-`) or a higher stable release exists in that
 # series (floating tags never move backward).
@@ -66,9 +68,9 @@ jobs:
       - name: make ci
         run: make ci
 
-  # Holds the write token, and runs no tests: GoReleaser builds and publishes,
-  # then the floating tags move. The checkout persists no credentials; the
-  # token reaches GoReleaser through env and git only in the final push.
+  # Holds the write token, and runs no tests: the extension is packaged,
+  # GoReleaser builds and publishes, then the floating tags move. The checkout
+  # persists no credentials; the token reaches GoReleaser through env and git only in the final push.
   release:
     needs: verify
     runs-on: ubuntu-latest
@@ -85,6 +87,25 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false # a release builds from scratch, never from a cache another run could have written
+
+      # The extension is built here, before GoReleaser, because a published
+      # release is immutable: GoReleaser attaches the .vsix and its SHA-256
+      # (release.extra_files in .goreleaser.yaml) in the same publish. verify
+      # has already run make ci and the extension's tests; this builds and
+      # packages only. The GitHub token is not in this step's environment.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Package the VS Code extension
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          make vscode-package VERSION="${TAG#v}"
+          sh scripts/check-vsix.sh
 
       - name: GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

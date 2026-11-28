@@ -9,6 +9,31 @@ It follows the editor, not the disk. An unsaved change is linted as soon as
 you pause typing, and closing a file without saving puts the findings back
 to what is on disk.
 
+It also gives hover, go-to-definition and completion for `@ruling:`,
+`@defect:`, `@pass:` and `@evidence:` references in any file, and a
+Ruling and Pass panel. The [guide](https://github.com/c65llc/gantry/blob/main/docs/guides/vscode.md)
+covers every feature.
+
+## Install
+
+The extension is not on the Marketplace yet. Download
+`gantry-vscode-<version>.vsix` from the
+[latest release](https://github.com/c65llc/gantry/releases/latest), check it
+against `gantry-vscode.sha256`, and install it:
+
+```bash
+code --install-extension gantry-vscode-<version>.vsix
+```
+
+It needs VS Code 1.105 or newer, and activates in a workspace that holds a
+`gantry.yaml`.
+
+## Trust
+
+In a workspace you have not trusted (Restricted Mode), lint, hovers and the
+record commands work, but **Add Evidence**, which runs the `gantry` CLI, is
+off, and `gantry.cliPath` is read only from your user settings.
+
 ## Projects
 
 Every `gantry.yaml` in the workspace (outside `node_modules`) is a project,
