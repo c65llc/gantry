@@ -54,3 +54,18 @@ func (o overlay) ReadDir(name string) ([]fs.DirEntry, error) {
 	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	return entries, nil
 }
+
+// WriteFile records a write in the overlay, leaving base alone, so a
+// preview can run the same code a write does.
+func (o overlay) WriteFile(name string, data []byte) error { return o.files.WriteFile(name, data) }
+
+// errPreviewRemove is what a preview returns for a removal, which no write
+// tool makes.
+var errPreviewRemove = errors.New("a preview cannot remove files")
+
+// Remove and RemoveEmptyDir are refused: no write tool removes a file.
+func (o overlay) Remove(string) error { return errPreviewRemove }
+
+func (o overlay) RemoveEmptyDir(string) error { return errPreviewRemove }
+
+var _ project.WriteFS = overlay{}

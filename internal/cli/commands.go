@@ -264,7 +264,10 @@ func runMCP(inv *invocation) int {
 		mode = " (read-only)"
 	}
 	_, _ = fmt.Fprintf(inv.stderr, "gantry mcp: serving %s%s\n", root, mode)
-	if err := mcp.Serve(inv.stdin, inv.stdout, inv.stderr, dir, mcp.Options{ReadOnly: readOnly, Version: version.String()}); err != nil {
+	if err := mcp.Serve(inv.stdin, inv.stdout, inv.stderr, dir, mcp.Options{
+		ReadOnly: readOnly, Version: version.String(),
+		Head: func() (string, bool, error) { return hostexec.Head(root) }, Now: now,
+	}); err != nil {
 		return inv.fail(err)
 	}
 	return ExitOK

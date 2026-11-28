@@ -152,6 +152,9 @@ var readTools = []string{
 	"gantry_rules", "gantry_evidence_list", "gantry_evidence_get",
 }
 
+// writeTools are the tools a read-only session leaves out, in order.
+var writeTools = []string{"gantry_defect_new", "gantry_defect_close", "gantry_ruling_amend", "gantry_evidence_add"}
+
 // --- protocol ---------------------------------------------------------------
 
 func TestInitialize(t *testing.T) {
@@ -324,15 +327,16 @@ func listed(t *testing.T, opts Options) []string {
 }
 
 func TestToolsList(t *testing.T) {
-	assert.Equal(t, readTools, listed(t, Options{}))
+	all := append(append([]string{}, readTools...), writeTools...)
+	assert.Equal(t, all, listed(t, Options{}))
 	assert.Equal(t, readTools, listed(t, Options{ReadOnly: true}))
 
 	specs := Tools()
-	require.Len(t, specs, len(readTools))
+	require.Len(t, specs, len(all))
 	for i, sp := range specs {
-		assert.Equal(t, readTools[i], sp.Name)
+		assert.Equal(t, all[i], sp.Name)
 		assert.NotEmpty(t, sp.Title, sp.Name)
-		assert.False(t, sp.Write, "no write tools until they land: %s", sp.Name)
+		assert.Equal(t, i >= len(readTools), sp.Write, sp.Name)
 	}
 }
 
@@ -351,12 +355,12 @@ func TestReadOnlyHidesWrites(t *testing.T) {
 		},
 	})
 
-	assert.Equal(t, append(append([]string{}, readTools...), "gantry_test_write"), listed(t, Options{}))
+	assert.Equal(t, append(append(append([]string{}, readTools...), writeTools...), "gantry_test_write"), listed(t, Options{}))
 	assert.Equal(t, readTools, listed(t, Options{ReadOnly: true}))
 	assert.Contains(t, Tools(), ToolSpec{Name: "gantry_test_write", Title: "A test write", Write: true})
 
 	msgs, _ := serve(t, project.MemFS{}, Options{}, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	assert.Contains(t, string(msgs[0].Result), `"annotations":{"destructiveHint":true,"idempotentHint":true,"openWorldHint":false,"readOnlyHint":false,"title":"A test write"}`)
+	assert.Contains(t, string(msgs[0].Result), `"annotations":{"destructiveHint":true,"idempotentHint":false,"openWorldHint":false,"readOnlyHint":false,"title":"A test write"}`)
 	assert.Contains(t, string(msgs[0].Result), `"annotations":{"openWorldHint":false,"readOnlyHint":true,"title":"Show a record"}`)
 
 	fsys := minimal(t)

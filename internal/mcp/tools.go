@@ -11,26 +11,34 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/c65llc/gantry/core"
+	"github.com/c65llc/gantry/internal/capture"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/evidence"
+	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/query"
 	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/scaffold"
+	"github.com/c65llc/gantry/internal/textdiff"
 )
 
-// tool is one MCP tool. A write tool is left out in read-only mode.
+// tool is one MCP tool. A write tool is left out in read-only mode; an
+// idempotent one leaves the project as it was when called again with the
+// same arguments.
 type tool struct {
 	name, title, description string
 	input                    map[string]any // the JSON Schema of the arguments
-	write                    bool
+	write, idempotent        bool
 	run                      func(s *server, args json.RawMessage) (toolResult, error)
 }
 
@@ -55,6 +63,23 @@ func object(required []string, props map[string]any) map[string]any {
 func str(description string) map[string]any {
 	return map[string]any{"type": "string", "description": description}
 }
+
+func strList(description string) map[string]any {
+	return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": description}
+}
+
+// writeProps are the arguments every write tool takes, with props added.
+func writeProps(props map[string]any) map[string]any {
+	props["preview"] = map[string]any{"type": "boolean", "description": "Write nothing; return what the call would write and the lint it would leave. Default false."}
+	props["format"] = formatProperty
+	return props
+}
+
+// baseVersionProperty is a write tool's baseVersion argument.
+var baseVersionProperty = str("The recordVersion gantry_show or gantry_ruling_for_platform returned for the record. When it no longer matches, the call is a conflict and writes nothing. Default: no check.")
+
+// writeResultDoc is the result every write tool describes.
+const writeResultDoc = " Returns {version, preview, files, created, recordVersion, warnings, lint}: the files written (or a preview's that would be), the IDs created, the record's new recordVersion, and the lint report for those files. A preview also returns contents (each text file whole) or, with format \"diff\", diffs."
 
 // tools is every tool, in the order tools/list gives them.
 var tools = []tool{
@@ -115,6 +140,60 @@ var tools = []tool{
 		}),
 		run: evidenceGet,
 	},
+	{
+		name: "gantry_defect_new", title: "File a defect", write: true,
+		description: "File an open defect under the next ID, as gantry new defect does." + writeResultDoc,
+		input: object([]string{"title"}, writeProps(map[string]any{
+			"title":     str("What is wrong, in one line."),
+			"class":     str("The root-cause class, one of gantry.yaml's defects.classes, such as unread."),
+			"severity":  str("One of gantry.yaml's defects.severities, such as polish."),
+			"rulings":   strList("The rulings it breaks, by ID."),
+			"platforms": strList("The platforms it affects."),
+			"apps":      strList("The apps it affects."),
+			"frames":    strList("The evidence frames that show it, by ID (gantry_evidence_add records one)."),
+		})),
+		run: defectNew,
+	},
+	{
+		name: "gantry_defect_close", title: "Close a defect", write: true, idempotent: true,
+		description: "Close a defect, as gantry close does: set its status to closed and, when owes is given, replace what it owes. A defect that does not owe what its class needs is still closed, and lint reports defect-closed-owing." + writeResultDoc,
+		input: object([]string{"defect"}, writeProps(map[string]any{
+			"defect":      str("The defect ID, such as D-0001."),
+			"owes":        strList("What the fix discharges, each one of assertion:<kind>:<platform>:<symbol>, primer:<platform>:<line-id>, gate:<gate>#<check> or amendment:<ruling>@<date>. Default: keep the defect's owes."),
+			"baseVersion": baseVersionProperty,
+		})),
+		run: defectClose,
+	},
+	{
+		name: "gantry_ruling_amend", title: "Amend a ruling", write: true,
+		description: "Append an amendment to a ruling, dated today, as gantry amend does." + writeResultDoc,
+		input: object([]string{"ruling", "summary", "replaces"}, writeProps(map[string]any{
+			"ruling":      str("The ruling ID, such as safe-area."),
+			"summary":     str("What the amendment changes."),
+			"replaces":    str("The <ruling:pass:section> it replaces, or none."),
+			"change":      map[string]any{"type": "string", "enum": []string{"answer", "none", "scope"}, "description": "What kind of change it is."},
+			"by":          str("Who ruled."),
+			"pass":        str("The design pass it came from."),
+			"assertions":  strList("Assertions that hold the new answer, each <kind>:<platform>:<symbol>."),
+			"baseVersion": baseVersionProperty,
+		})),
+		run: rulingAmend,
+	},
+	{
+		name: "gantry_evidence_add", title: "Record a screenshot", write: true,
+		description: "Record a file in the project as an evidence frame, as gantry evidence add does: its blob is stored under the content directory and a frame is appended to the manifest, stamped with the commit. Then cite the frame in a defect's frames." + writeResultDoc,
+		input: object([]string{"path", "platform", "appearance"}, writeProps(map[string]any{
+			"path":       str("The file, relative to the project directory and inside it, such as shots/home.png."),
+			"platform":   str("The platform it was captured on, one gantry.yaml lists."),
+			"appearance": str("The appearance, one of gantry.yaml's appearances, such as dark."),
+			"pass":       str("The design pass it belongs to."),
+			"device":     str("The device it was captured on."),
+			"app":        str("The app, one gantry.yaml lists."),
+			"label":      str("The frame ID, kebab-case. Default: <pass>-<platform>-<appearance>-<file name>."),
+			"note":       str("A note on the frame."),
+		})),
+		run: evidenceAdd,
+	},
 }
 
 // ToolSpec is a tool's wire name, its title and whether it writes, for the
@@ -143,7 +222,7 @@ func (s *server) listTools() []toolInfo {
 		ann := map[string]any{"title": t.title, "readOnlyHint": !t.write, "openWorldHint": false}
 		if t.write {
 			ann["destructiveHint"] = true
-			ann["idempotentHint"] = true
+			ann["idempotentHint"] = t.idempotent
 		}
 		out = append(out, toolInfo{Name: t.name, Title: t.title, Description: t.description, InputSchema: t.input, Annotations: ann})
 	}
@@ -586,4 +665,400 @@ func evidenceGet(s *server, raw json.RawMessage) (toolResult, error) {
 	// instructions; the metadata before it is fenced.
 	out.Content = append(out.Content, content{Type: "image", Data: base64.StdEncoding.EncodeToString(data), MimeType: meta.MIME})
 	return out, nil
+}
+
+// ---- writes ----
+
+// A preview's format: the files whole (the default) or as unified diffs.
+const (
+	formatFull = "full"
+	formatDiff = "diff"
+)
+
+// formatProperty is the write tools' format argument.
+var formatProperty = map[string]any{
+	"type": "string", "enum": []string{formatFull, formatDiff},
+	"description": "With preview: \"full\" (the default) returns each text file whole; \"diff\" returns a unified diff of each against the file as it is now (a new file against /dev/null).",
+}
+
+// checkFormat validates format: it is "full", "diff" or absent, and only
+// with preview, which it shapes.
+func checkFormat(preview bool, format string) error {
+	switch {
+	case format != "" && format != formatFull && format != formatDiff:
+		return failf("format must be %q or %q, not %q", formatFull, formatDiff, format)
+	case format != "" && !preview:
+		return failf("format shapes a preview: pass preview: true with it, or leave format out")
+	}
+	return nil
+}
+
+// checkBase refuses an edit when the caller read the record at a version
+// other than now. An empty base skips the check.
+func checkBase(base, now, what string) error {
+	if base == "" || base == now {
+		return nil
+	}
+	if now == "" {
+		return failf("conflict: %s no longer exists; read the project again before you edit it", what)
+	}
+	return failf("conflict: %s changed since you read it (baseVersion %q, now %s); read it again and redo your edit on what is there now", what, base, now)
+}
+
+// previewDiffs is a diff preview's diffs: for each text file the write
+// would make, the unified diff (3 lines of context) from its current
+// content, or from /dev/null for a new file, to the content it would have.
+func previewDiffs(current core.Files, files map[string]string) map[string]string {
+	diffs := map[string]string{}
+	for name, next := range files {
+		oldName, old := "a/"+name, current[name]
+		if _, exists := current[name]; !exists {
+			oldName = "/dev/null"
+		}
+		diffs[name] = textdiff.Unified(oldName, "b/"+name, old, next, 3)
+	}
+	return diffs
+}
+
+// sources is the project's record files, as core reads them.
+func sources(p *project.Project) core.Files {
+	files := core.Files{}
+	for name, data := range p.Sources {
+		files[name] = string(data)
+	}
+	return files
+}
+
+// writeResult is every write tool's result.
+type writeResult struct {
+	Version       int               `json:"version"`
+	Preview       bool              `json:"preview"`
+	Files         []string          `json:"files"`
+	Created       []string          `json:"created"`
+	RecordVersion string            `json:"recordVersion"`
+	Warnings      []string          `json:"warnings"`
+	Contents      map[string]string `json:"contents,omitempty"` // a full preview's text files
+	Diffs         map[string]string `json:"diffs,omitempty"`    // a diff preview's changes
+	Lint          json.RawMessage   `json:"lint"`
+}
+
+// change is what a write made, or a preview would: the files, sorted; the
+// text ones' new contents; the IDs created; the record file whose version
+// the result reports; and the warnings to pass on.
+type change struct {
+	files    []string
+	text     map[string]string
+	created  []string
+	record   string
+	warnings []string
+}
+
+// report is the result for c: after is the project as the write leaves
+// it, current the record files before it.
+func (s *server) report(c change, after fs.FS, current core.Files, preview bool, format string) (toolResult, error) {
+	done := audit{preview: preview}
+	if !preview {
+		done.written = c.files
+	}
+	lint, err := lintReport(after, c.files)
+	if err != nil {
+		return toolResult{audit: done}, err // the files may be written: the audit line says so
+	}
+	out := writeResult{
+		Version: 1, Preview: preview, Files: c.files, Created: c.created,
+		RecordVersion: hash([]byte(c.text[c.record])), Warnings: c.warnings, Lint: lint,
+	}
+	switch {
+	case preview && format == formatDiff:
+		out.Diffs = previewDiffs(current, c.text)
+	case preview:
+		out.Contents = c.text
+	}
+	res := fencedJSON(encodeJSON(out))
+	res.audit = done
+	return res, nil
+}
+
+// edit applies op to the project with core.Edit, which formats what it
+// writes as gantry fmt does. With preview it writes nothing and reports
+// the files as they would be; otherwise it writes them, sorted by name.
+// what names the record for an error.
+func (s *server) edit(p *project.Project, op core.EditOp, preview bool, format, what string) (toolResult, error) {
+	current := sources(p)
+	res, err := core.Edit(current, []core.EditOp{op})
+	if err != nil {
+		return toolResult{audit: audit{preview: preview}}, editError(err, what)
+	}
+	c := change{files: slices.Sorted(maps.Keys(res.Files)), text: res.Files, created: res.Created, warnings: []string{}}
+	c.record = c.files[0] // every op writes exactly one file
+	after := fs.FS(s.fsys)
+	if preview {
+		over := project.MemFS{}
+		for name, data := range res.Files {
+			over[name] = []byte(data)
+		}
+		after = overlay{base: s.fsys, files: over}
+	} else {
+		for _, name := range c.files {
+			if err := s.fsys.WriteFile(name, []byte(res.Files[name])); err != nil {
+				return toolResult{audit: audit{preview: preview}}, err
+			}
+		}
+	}
+	return s.report(c, after, current, preview, format)
+}
+
+// editError is the text for an error core.Edit returned, rebuilt from
+// trusted parts: its own message is "op 0 (<op>): " and the cause, which
+// can quote a record (a YAML parser's line, a file name under gantry.yaml's
+// content directory).
+func editError(err error, what string) error {
+	switch {
+	case errors.Is(err, core.ErrUnknownRecord):
+		return failf("unknown %s; gantry_query lists the records", what)
+	case errors.Is(err, core.ErrInvalidPath):
+		return failf("gantry.yaml's content directory is not inside the project, so nothing can be written there; fix content, then retry")
+	case errors.Is(err, core.ErrNotLoaded):
+		return toolError(core.ErrNotLoaded.Error())
+	}
+	return failf("%s could not be edited; gantry_lint reports what is wrong with it: fix that, then retry", what)
+}
+
+// The scaffold parsers' errors quote only the caller's argument and the
+// grammar, so they reach the model as they are.
+
+func defectNew(s *server, raw json.RawMessage) (toolResult, error) {
+	var a struct {
+		Title     string   `json:"title"`
+		Class     string   `json:"class"`
+		Severity  string   `json:"severity"`
+		Rulings   []string `json:"rulings"`
+		Platforms []string `json:"platforms"`
+		Apps      []string `json:"apps"`
+		Frames    []string `json:"frames"`
+		Preview   bool     `json:"preview"`
+		Format    string   `json:"format"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return toolResult{}, err
+	}
+	if err := checkFormat(a.Preview, a.Format); err != nil {
+		return toolResult{}, err
+	}
+	if strings.TrimSpace(a.Title) == "" {
+		return toolResult{}, required("title", "what is wrong, in one line")
+	}
+	p, err := s.load()
+	if err != nil {
+		return toolResult{}, err
+	}
+	return s.edit(p, core.EditOp{
+		Op: "new-defect", Title: a.Title, Class: a.Class, Severity: a.Severity,
+		Rulings: a.Rulings, Platforms: a.Platforms, Apps: a.Apps, Frames: a.Frames,
+	}, a.Preview, a.Format, "the new defect")
+}
+
+func defectClose(s *server, raw json.RawMessage) (toolResult, error) {
+	var a struct {
+		Defect      string   `json:"defect"`
+		Owes        []string `json:"owes"`
+		BaseVersion string   `json:"baseVersion"`
+		Preview     bool     `json:"preview"`
+		Format      string   `json:"format"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return toolResult{}, err
+	}
+	if err := checkFormat(a.Preview, a.Format); err != nil {
+		return toolResult{}, err
+	}
+	if a.Defect == "" {
+		return toolResult{}, required("defect", "the defect ID, such as D-0001")
+	}
+	for _, o := range a.Owes {
+		if _, err := scaffold.ParseOwe(o); err != nil {
+			return toolResult{}, failf("owes: %v", err)
+		}
+	}
+	p, err := s.load()
+	if err != nil {
+		return toolResult{}, err
+	}
+	what := fmt.Sprintf("defect %q", a.Defect)
+	if err := checkBase(a.BaseVersion, defectVersion(p, a.Defect), what); err != nil {
+		return toolResult{}, err
+	}
+	return s.edit(p, core.EditOp{Op: "close", Defect: a.Defect, Owes: a.Owes}, a.Preview, a.Format, what)
+}
+
+// defectVersion is the version of the defect's file, or "" when there is
+// no such defect.
+func defectVersion(p *project.Project, id string) string {
+	if d, ok := p.Defects[id]; ok {
+		return recordVersion(p, d.File)
+	}
+	return ""
+}
+
+// amendChanges are the values an amendment's change may take.
+var amendChanges = []string{"answer", "none", "scope"}
+
+func rulingAmend(s *server, raw json.RawMessage) (toolResult, error) {
+	var a struct {
+		Ruling      string   `json:"ruling"`
+		Summary     string   `json:"summary"`
+		Replaces    string   `json:"replaces"`
+		Change      string   `json:"change"`
+		By          string   `json:"by"`
+		Pass        string   `json:"pass"`
+		Assertions  []string `json:"assertions"`
+		BaseVersion string   `json:"baseVersion"`
+		Preview     bool     `json:"preview"`
+		Format      string   `json:"format"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return toolResult{}, err
+	}
+	if err := checkFormat(a.Preview, a.Format); err != nil {
+		return toolResult{}, err
+	}
+	switch {
+	case a.Ruling == "":
+		return toolResult{}, required("ruling", "the ruling ID, such as safe-area")
+	case a.Summary == "":
+		return toolResult{}, required("summary", "what the amendment changes")
+	case a.Replaces == "":
+		return toolResult{}, required("replaces", "the <ruling:pass:section> it replaces, or none")
+	case a.Change != "" && !slices.Contains(amendChanges, a.Change):
+		return toolResult{}, failf("change must be answer, none or scope, not %q", a.Change)
+	}
+	if _, err := scaffold.ParseReplaces(a.Replaces); err != nil {
+		return toolResult{}, failf("%v", err)
+	}
+	for _, as := range a.Assertions {
+		if _, err := scaffold.ParseAssertion(as); err != nil {
+			return toolResult{}, failf("assertion %q: %v", as, err)
+		}
+	}
+	p, err := s.load()
+	if err != nil {
+		return toolResult{}, err
+	}
+	what := fmt.Sprintf("ruling %q", a.Ruling)
+	version := ""
+	if r, ok := p.Rulings[a.Ruling]; ok {
+		version = recordVersion(p, r.File)
+	}
+	if err := checkBase(a.BaseVersion, version, what); err != nil {
+		return toolResult{}, err
+	}
+	return s.edit(p, core.EditOp{
+		Op: "amend", Ruling: a.Ruling, Summary: a.Summary, Replaces: a.Replaces, Change: a.Change,
+		By: a.By, Pass: a.Pass, Assertions: a.Assertions, Date: s.now().Format(time.DateOnly),
+	}, a.Preview, a.Format, what)
+}
+
+// head is the commit a new frame is stamped with: Options.Head, or none.
+func (s *server) head() (string, bool, error) {
+	if s.opts.Head == nil {
+		return "", false, hostexec.ErrNotWorkTree
+	}
+	return s.opts.Head()
+}
+
+func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
+	var a struct {
+		Path       string `json:"path"`
+		Platform   string `json:"platform"`
+		Appearance string `json:"appearance"`
+		Pass       string `json:"pass"`
+		Device     string `json:"device"`
+		App        string `json:"app"`
+		Label      string `json:"label"`
+		Note       string `json:"note"`
+		Preview    bool   `json:"preview"`
+		Format     string `json:"format"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return toolResult{}, err
+	}
+	if err := checkFormat(a.Preview, a.Format); err != nil {
+		return toolResult{}, err
+	}
+	switch {
+	case a.Path == "":
+		return toolResult{}, required("path", "the file, relative to the project directory, such as shots/home.png")
+	case a.Platform == "":
+		return toolResult{}, required("platform", "the platform it was captured on")
+	case a.Appearance == "":
+		return toolResult{}, required("appearance", "one of gantry.yaml's appearances, such as dark")
+	case !fs.ValidPath(a.Path) || a.Path == ".":
+		return toolResult{}, failf("path %q is not a file inside the project: give it relative to the project directory, written with /, without .. or a leading /", a.Path)
+	}
+	p, err := s.load()
+	if err != nil {
+		return toolResult{}, err
+	}
+	// The project file system refuses a symlink that leaves the project.
+	data, err := fs.ReadFile(s.fsys, a.Path)
+	if err != nil {
+		return toolResult{}, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", a.Path)
+	}
+	target := project.WriteFS(s.fsys)
+	if a.Preview { // the same code runs, writing into an overlay
+		target = overlay{base: s.fsys, files: project.MemFS{}}
+	}
+	res, err := capture.Add(target, s.head, []capture.Input{{Name: a.Path, Data: data}}, capture.Options{
+		Platform: a.Platform, Appearance: a.Appearance, Pass: a.Pass,
+		Device: a.Device, App: a.App, Label: a.Label, Note: a.Note,
+	})
+	if err != nil {
+		return toolResult{audit: audit{preview: a.Preview}}, captureError(err)
+	}
+	after := fs.FS(target)
+	manifest, err := fs.ReadFile(after, res.Manifest)
+	if err != nil {
+		return toolResult{audit: audit{preview: a.Preview, written: res.Written}}, err
+	}
+	c := change{
+		files: slices.Sorted(slices.Values(res.Written)), text: map[string]string{res.Manifest: string(manifest)},
+		record: res.Manifest, warnings: res.Warnings, created: []string{},
+	}
+	for _, f := range res.Frames {
+		c.created = append(c.created, f.ID)
+	}
+	return s.report(c, after, sources(p), a.Preview, a.Format)
+}
+
+// captureError is the text for an error capture.Add returned, rebuilt from
+// the caller's arguments: its own messages quote gantry.yaml's lists and a
+// YAML parser's reading of the manifest.
+func captureError(err error) error {
+	var invalid *capture.InvalidError
+	switch {
+	case errors.Is(err, capture.ErrNotLoaded):
+		return failf("gantry.yaml does not parse; gantry_lint reports why: fix that, then retry")
+	case !errors.As(err, &invalid):
+		return err
+	}
+	msgs := make([]string, 0, len(invalid.Problems))
+	for _, pr := range invalid.Problems {
+		switch pr.Kind {
+		case capture.ManifestInvalid:
+			msgs = append(msgs, "the evidence manifest does not load; gantry_lint reports why: fix that, then retry")
+		case capture.UnknownPlatform:
+			msgs = append(msgs, fmt.Sprintf("unknown platform %q; gantry.yaml lists the platforms", pr.Value))
+		case capture.UnknownAppearance:
+			msgs = append(msgs, fmt.Sprintf("unknown appearance %q; gantry.yaml lists the appearances", pr.Value))
+		case capture.UnknownPass:
+			msgs = append(msgs, fmt.Sprintf("unknown pass %q; gantry_query passes lists them", pr.Value))
+		case capture.UnknownApp:
+			msgs = append(msgs, fmt.Sprintf("unknown app %q; gantry.yaml lists the apps", pr.Value))
+		case capture.LabelNotKebab:
+			msgs = append(msgs, fmt.Sprintf("label %q is not kebab-case (lower-case words joined by -); pass label", pr.Value))
+		default: // LabelTaken; LabelRepeated needs two files, and the tool takes one
+			msgs = append(msgs, fmt.Sprintf("label %q is already a frame; pass another label", pr.Value))
+		}
+	}
+	return toolError(strings.Join(msgs, "; "))
 }

@@ -4,13 +4,20 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/c65llc/gantry/internal/mcp"
+	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/scaffold"
 )
 
 func TestSkillsMCP(t *testing.T) {
@@ -64,4 +71,64 @@ func TestMCP(t *testing.T) {
 
 	code, _, _ = runIn("", "--dir", dir, "mcp", "extra")
 	assert.Equal(t, 2, code)
+}
+
+// callMCP runs one tools/call against fsys and fails unless it succeeds.
+func callMCP(t *testing.T, fsys project.WriteFS, opts mcp.Options, tool string, args map[string]any) {
+	t.Helper()
+	params, err := json.Marshal(map[string]any{"name": tool, "arguments": args})
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, mcp.Serve(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":`+string(params)+`}`), &out, &bytes.Buffer{}, fsys, opts))
+	assert.NotContains(t, out.String(), `"isError":true`, out.String())
+}
+
+// The MCP write tools write byte for byte what gantry new defect, amend,
+// close and evidence add write for the same inputs.
+func TestMCPWritesMatchTheCLI(t *testing.T) {
+	old := now
+	t.Cleanup(func() { now = old })
+	now = func() time.Time { return time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC) }
+	opts := mcp.Options{Now: now, Head: atHead(sha1, true)}
+	var out, errb bytes.Buffer
+
+	cli, srv := authorFS(), authorFS()
+	require.Equal(t, ExitOK, newDefect(cli, scaffold.DefectOpts{
+		Title: "Two", Class: "unseen", Severity: "polish", Rulings: []string{"x"}, Platforms: []string{"ios"}, Apps: []string{"a"}, Frames: []string{"f"},
+	}, &out, &errb), errb.String())
+	callMCP(t, srv, opts, "gantry_defect_new", map[string]any{
+		"title": "Two", "class": "unseen", "severity": "polish", "rulings": []string{"x"}, "platforms": []string{"ios"}, "apps": []string{"a"}, "frames": []string{"f"},
+	})
+	assert.Equal(t, cli, srv, "new defect")
+	assert.Contains(t, cli, "docs/design/defects/D-0002.md", "new defect wrote the defect")
+
+	replaces, err := scaffold.ParseReplaces("none")
+	require.NoError(t, err)
+	as, err := scaffold.ParseAssertion("ui-test:ios:Suite.testIt")
+	require.NoError(t, err)
+	require.Equal(t, ExitOK, amendRuling(cli, "x", records.Amendment{
+		Date: today(), Pass: "001", By: "design", Summary: "Narrower.", Change: "scope", Replaces: replaces, Assertions: []records.Assertion{as},
+	}, &out, &errb), errb.String())
+	callMCP(t, srv, opts, "gantry_ruling_amend", map[string]any{
+		"ruling": "x", "summary": "Narrower.", "replaces": "none", "change": "scope", "by": "design", "pass": "001", "assertions": []string{"ui-test:ios:Suite.testIt"},
+	})
+	assert.Equal(t, cli, srv, "amend")
+
+	o, err := scaffold.ParseOwe("amendment:x@2027-01-02")
+	require.NoError(t, err)
+	closeDefect(cli, "D-1", []records.Owe{o}, &out, &errb)
+	callMCP(t, srv, opts, "gantry_defect_close", map[string]any{"defect": "D-1", "owes": []string{"amendment:x@2027-01-02"}})
+	assert.Equal(t, cli, srv, "close")
+
+	ev, evSrv := evidenceFS(t), evidenceFS(t)
+	data := tinyPNG(t)
+	evSrv["shots/Home Screen.png"] = data
+	require.Equal(t, ExitOK, addEvidence(ev, atHead(sha1, true), []addInput{{"shots/Home Screen.png", data}}, nil,
+		addOpts{platform: "ios", appearance: "dark", pass: "001", device: "d", app: "tasks", note: "n"}, &out, &errb), errb.String())
+	callMCP(t, evSrv, opts, "gantry_evidence_add", map[string]any{
+		"path": "shots/Home Screen.png", "platform": "ios", "appearance": "dark", "pass": "001", "device": "d", "app": "tasks", "note": "n",
+	})
+	delete(evSrv, "shots/Home Screen.png")
+	assert.Equal(t, ev, evSrv, "evidence add")
+	assert.Contains(t, ev, manifestPath, "evidence add wrote the manifest")
 }
