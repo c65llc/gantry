@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package core_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	. "github.com/c65llc/gantry/core" //nolint:revive // the tests read as core's own
+)
+
+func referenceSlice(t *testing.T) Files {
+	t.Helper()
+	return readTree(t, filepath.Join("..", "examples", "reference-slice"))
+}
+
+func TestModelReferenceSlice(t *testing.T) {
+	m, err := Model(referenceSlice(t))
+	require.NoError(t, err)
+	assert.Zero(t, m.LoadErrors)
+
+	var nouns, ids []string
+	for _, r := range m.Rulings {
+		nouns = append(nouns, r.Noun)
+		ids = append(ids, r.ID)
+	}
+	assert.Len(t, m.Rulings, 3)
+	assert.True(t, slices.IsSorted(nouns), nouns)
+	assert.Contains(t, ids, "mobile-tab-bar")
+
+	i := slices.Index(ids, "mobile-tab-bar")
+	cells := m.Rulings[i].Cells
+	assert.Len(t, cells, 5)
+	for _, pl := range m.Config.Platforms {
+		assert.Contains(t, cells, pl)
+	}
+	assert.Equal(t, []string{"web", "macos", "ios", "android", "windows"}, m.Config.Platforms)
+	assert.NotEmpty(t, m.Rulings[i].Cells["ios"].Default)
+	assert.NotNil(t, m.Rulings[i].Cells["ios"].Apps)
+
+	require.Len(t, m.Defects, 1)
+	d := m.Defects[0]
+	assert.Equal(t, "D-042", d.ID)
+	assert.Equal(t, "closed", d.Status)
+	require.Len(t, d.Owes, 2)
+	assert.Equal(t, "assertion", d.Owes[0].Kind)
+	assert.Equal(t, "TabBarIOSTests.testBarClearsTheHomeIndicator", d.Owes[0].Assertion.Ref)
+	assert.Equal(t, "ios", d.Owes[1].Primer.Platform)
+	assert.Equal(t, "tab-bar-safe-area", d.Owes[1].Primer.Line)
+	assert.Contains(t, m.CitedBy["defect:D-042"], "primer:ios")
+
+	assert.Len(t, m.Primers, 1)
+	assert.NotEmpty(t, m.Primers[0].Lines)
+	assert.NotEmpty(t, m.Passes)
+	assert.Equal(t, "D-", m.Config.DefectPrefix)
+}
+
+func TestModelJSONHasNoNulls(t *testing.T) {
+	for name, f := range projects(t) {
+		m, err := Model(f)
+		require.NoError(t, err, name)
+		data, err := json.Marshal(m)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "null", name)
+	}
+}
+
+func TestModelEmptyProject(t *testing.T) {
+	m, err := Model(Files{"gantry.yaml": "version: 1\ncontent: docs\nplatforms:\n  web:\n    label: Web\n"})
+	require.NoError(t, err)
+	assert.Empty(t, m.Rulings)
+	assert.Empty(t, m.Defects)
+	assert.Empty(t, m.Passes)
+	assert.Empty(t, m.Primers)
+	assert.Empty(t, m.Frames)
+	assert.Empty(t, m.CitedBy)
+	assert.Equal(t, []string{"web"}, m.Config.Platforms)
+	data, err := json.Marshal(m)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "null")
+	assert.Contains(t, string(data), `"rulings":[]`)
+	assert.Contains(t, string(data), `"citedBy":{}`)
+}
+
+func TestModelPartialLoad(t *testing.T) {
+	f := referenceSlice(t)
+	f["docs/design/rulings/mobile-tab-bar.md"] = "---\nid: [oops\n---\n"
+	m, err := Model(f)
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, m.LoadErrors, 1)
+	assert.Len(t, m.Rulings, 2)
+	for _, r := range m.Rulings {
+		assert.NotEqual(t, "mobile-tab-bar", r.ID)
+	}
+	assert.Len(t, m.Defects, 1)
+}
+
+func TestModelUnparseableConfig(t *testing.T) {
+	m, err := Model(Files{"gantry.yaml": "version: [\n"})
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, m.LoadErrors, 1)
+	assert.Empty(t, m.Rulings)
+	data, err := json.Marshal(m)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "null")
+}
+
+func TestModelErrors(t *testing.T) {
+	_, err := Model(Files{"a/../b": "x"})
+	assert.ErrorIs(t, err, ErrInvalidPath)
+	_, err = Model(Files{})
+	assert.ErrorIs(t, err, ErrNoProject)
+}
+
+func TestModelAmendmentsAndLists(t *testing.T) {
+	m, err := Model(referenceSlice(t))
+	require.NoError(t, err)
+	var withAmendments int
+	for _, r := range m.Rulings {
+		assert.NotNil(t, r.Fields)
+		assert.NotNil(t, r.Assertions)
+		assert.NotNil(t, r.Refs)
+		assert.NotNil(t, r.Apps)
+		for _, a := range r.Amendments {
+			withAmendments++
+			assert.NotNil(t, a.Assertions)
+			assert.NotNil(t, a.Evidence)
+		}
+	}
+	assert.Positive(t, withAmendments)
+}
+
+func TestModelFieldsDatesAndFrames(t *testing.T) {
+	f := referenceSlice(t)
+	f["gantry.yaml"] = strings.Replace(f["gantry.yaml"], "required: [", "required: [reviewed, ", 1)
+	for _, name := range []string{"editability", "mobile-tab-bar", "naming-labels"} {
+		file := "docs/design/rulings/" + name + ".md"
+		f[file] = strings.Replace(f[file], "---\n", "---\nreviewed: 2026-09-15\n", 1)
+	}
+	sha := strings.Repeat("ab", 32)
+	f["docs/design/evidence/manifest.yaml"] = "frames:\n  - {id: f1, sha256: " + sha + ", bytes: 3, mime: image/png, platform: ios}\n"
+	m, err := Model(f)
+	require.NoError(t, err)
+	require.Zero(t, m.LoadErrors)
+	require.Len(t, m.Frames, 1)
+	assert.Equal(t, "f1", m.Frames[0].ID)
+	assert.Equal(t, int64(3), m.Frames[0].Bytes)
+	for _, r := range m.Rulings {
+		assert.Equal(t, "2026-09-15", r.Fields["reviewed"], r.ID)
+	}
+}
+
+func TestModelPlainValues(t *testing.T) {
+	tm := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t, map[string]any{"a": []any{"2026-09-15", int64(1)}, "b": map[string]any{"1": "2026-09-15"}},
+		PlainForTest(map[string]any{"a": []any{tm, int64(1)}, "b": map[any]any{1: tm}}))
+}
+
+func TestQueryMatchesCLI(t *testing.T) {
+	dir := writeTree(t, referenceSlice(t))
+	_, out := gantry(t, "--dir", dir, "query", "defects", "status=closed")
+	got, err := Query(referenceSlice(t), "defects status=closed")
+	require.NoError(t, err)
+	var ids []string
+	for _, r := range got {
+		ids = append(ids, r.(map[string]any)["id"].(string))
+	}
+	assert.Equal(t, strings.Fields(out), ids)
+	assert.NotEmpty(t, ids)
+}
+
+func TestQueryErrors(t *testing.T) {
+	_, err := Query(referenceSlice(t), "nonsense")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "query")
+	_, err = Query(Files{"gantry.yaml": "version: [\n"}, "defects")
+	assert.ErrorIs(t, err, ErrNotLoaded)
+	_, err = Query(Files{}, "defects")
+	assert.ErrorIs(t, err, ErrNoProject)
+	_, err = Query(Files{"/x": ""}, "defects")
+	assert.ErrorIs(t, err, ErrInvalidPath)
+}
+
+func TestRulesMatchesCLI(t *testing.T) {
+	_, out := gantry(t, "rules", "--json")
+	var report struct {
+		Rules []struct{ ID, Rung, Kind, Default, Summary, Docs string }
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &report))
+	got := Rules()
+	require.Len(t, got, len(report.Rules))
+	for i, r := range report.Rules {
+		assert.Equal(t, r.ID, got[i].ID)
+		assert.Equal(t, r.Rung, got[i].Rung)
+		assert.Equal(t, r.Kind, got[i].Kind)
+		assert.Equal(t, r.Default, got[i].Default)
+		assert.Equal(t, r.Summary, got[i].Summary)
+		assert.Equal(t, r.Docs, got[i].Docs)
+	}
+	data, err := json.Marshal(got[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"id"`)
+	assert.Contains(t, string(data), `"docs"`)
+}
