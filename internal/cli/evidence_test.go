@@ -5,20 +5,24 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/c65llc/gantry/core"
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/project"
@@ -335,4 +339,276 @@ func TestEvidenceAddCommand(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(manifestPath))) //nolint:gosec // G304: a test reads its own temp directory
 	require.NoError(t, err)
 	assert.Contains(t, string(got), "id: home\n")
+}
+
+// framesFS is evidenceFS with one pulled PNG frame "a" (pass 001, ios/dark)
+// and returns the frame's blob path.
+func framesFS(t *testing.T) (project.MemFS, string) {
+	t.Helper()
+	fsys := evidenceFS(t)
+	code, _, errs := add(fsys, atHead(sha1, false), []addInput{{"a.png", tinyPNG(t)}}, nil,
+		addOpts{platform: "ios", appearance: "dark", pass: "001", label: "a"})
+	require.Equal(t, ExitOK, code, errs)
+	m, _ := records.ParseManifest(manifestPath, fsys[manifestPath])
+	return fsys, evidence.BlobPath("docs/design", m.Frames[0])
+}
+
+func pointerFor(oid string, size int) []byte {
+	return []byte("version https://git-lfs.github.com/spec/v1\noid sha256:" + oid + "\nsize " + strconv.Itoa(size) + "\n")
+}
+
+func TestLsTextAndJSON(t *testing.T) {
+	fsys, blob := framesFS(t)
+	var out, errb bytes.Buffer
+	require.Equal(t, ExitOK, listEvidence(fsys, "", false, &out, &errb), errb.String())
+	assert.Equal(t, "a  pulled  ios/dark  001  2x3\n", out.String())
+
+	fsys[blob] = pointerFor(strings.Repeat("a", 64), 5)
+	out.Reset()
+	require.Equal(t, ExitOK, listEvidence(fsys, "001", true, &out, &errb))
+	var got []core.Frame
+	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+	require.Len(t, got, 1)
+	assert.Equal(t, "pointer", got[0].State)
+	assert.Equal(t, "a", got[0].ID)
+	assert.Contains(t, out.String(), `"sha256"`)
+
+	delete(fsys, blob)
+	out.Reset()
+	require.Equal(t, ExitOK, listEvidence(fsys, "", false, &out, &errb))
+	assert.Contains(t, out.String(), "a  missing  ")
+}
+
+func TestLsEmptyAndErrors(t *testing.T) {
+	fsys := evidenceFS(t)
+	var out, errb bytes.Buffer
+	require.Equal(t, ExitOK, listEvidence(fsys, "", false, &out, &errb))
+	assert.Empty(t, out.String())
+	require.Equal(t, ExitOK, listEvidence(fsys, "", true, &out, &errb))
+	assert.Equal(t, "[]\n", out.String())
+
+	assert.Equal(t, ExitFindings, listEvidence(fsys, "nope", false, &out, &errb))
+	assert.Contains(t, errb.String(), "no pass nope")
+
+	errb.Reset()
+	assert.Equal(t, ExitFindings, listEvidence(project.MemFS{"gantry.yaml": []byte(":\n- [")}, "", false, &out, &errb))
+	assert.Contains(t, errb.String(), "does not load")
+	assert.Equal(t, ExitUsage, listEvidence(project.MemFS{}, "", false, &out, &errb))
+}
+
+// failingBlobs fails to open anything under blobs/.
+type failingBlobs struct{ project.MemFS }
+
+func (f failingBlobs) Open(name string) (fs.File, error) {
+	if strings.Contains(name, "/blobs/") {
+		return nil, errors.New("disk on fire")
+	}
+	return f.MemFS.Open(name)
+}
+
+func TestLsUnreadableBlob(t *testing.T) {
+	fsys, _ := framesFS(t)
+	var out, errb bytes.Buffer
+	assert.Equal(t, ExitUsage, listEvidence(failingBlobs{fsys}, "", false, &out, &errb))
+	assert.Contains(t, errb.String(), "frame a")
+	errb.Reset()
+	assert.Equal(t, ExitUsage, pullEvidence(failingBlobs{fsys}, "", nil, nil, &out, &errb))
+	assert.Contains(t, errb.String(), "frame a")
+}
+
+func verify(fsys fs.FS, pass, form string) (int, string, string) {
+	var out, errb bytes.Buffer
+	code := verifyEvidence(fsys, pass, form, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestVerifyCleanPulled(t *testing.T) {
+	fsys, _ := framesFS(t)
+	code, out, errs := verify(fsys, "", "text")
+	require.Equal(t, ExitOK, code, errs+out)
+	assert.Contains(t, out, "verify")
+	assert.Contains(t, out, "verified 1 pulled, 0 not pulled\n")
+}
+
+func TestVerifyDetectsATamperedPulledFile(t *testing.T) {
+	fsys, blob := framesFS(t)
+	fsys[blob] = []byte("other bytes")
+	code, out, _ := verify(fsys, "", "text")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "evidence-hash-mismatch")
+	assert.Contains(t, out, "frame a")
+	assert.Contains(t, out, "verified 1 pulled, 0 not pulled")
+}
+
+func TestVerifyCountsPointers(t *testing.T) {
+	fsys, blob := framesFS(t)
+	m, _ := records.ParseManifest(manifestPath, fsys[manifestPath])
+	fsys[blob] = pointerFor(m.Frames[0].SHA256, int(m.Frames[0].Bytes))
+	code, out, errs := verify(fsys, "", "text")
+	require.Equal(t, ExitOK, code, errs+out)
+	assert.Contains(t, out, "verified 0 pulled, 1 not pulled\n")
+
+	fsys[blob] = pointerFor(strings.Repeat("b", 64), 1)
+	code, out, _ = verify(fsys, "", "text")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "evidence-hash-mismatch")
+	assert.Contains(t, out, "oid")
+}
+
+func TestVerifyMissingJSONAndPass(t *testing.T) {
+	fsys, blob := framesFS(t)
+	delete(fsys, blob)
+	code, out, _ := verify(fsys, "001", "json")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, `"evidence-blob-missing"`)
+	assert.Contains(t, out, `"verify"`)
+
+	code, out, _ = verify(fsys, "", "github")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "evidence-blob-missing")
+
+	// A pass with no frames examines nothing and is clean.
+	var o, e bytes.Buffer
+	require.Equal(t, ExitOK, newPass(fsys, "second", "Second", "2026-01-03", &o, &e), e.String())
+	code, out, _ = verify(fsys, "002", "text")
+	assert.Equal(t, ExitOK, code, out)
+
+	code, _, errs := verify(fsys, "nope", "text")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, errs, "no pass nope")
+	code, _, _ = verify(project.MemFS{}, "", "text")
+	assert.Equal(t, ExitUsage, code)
+}
+
+func TestVerifyUnreadable(t *testing.T) {
+	fsys, _ := framesFS(t)
+	code, out, _ := verify(failingBlobs{fsys}, "", "text")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "cannot be read")
+}
+
+// openOnce lets Inspect succeed and fails the second open of a blob.
+type openOnce struct {
+	project.MemFS
+	opened map[string]int
+}
+
+func (o *openOnce) Open(name string) (fs.File, error) {
+	o.opened[name]++
+	if strings.Contains(name, "/blobs/") && o.opened[name] > 1 {
+		return nil, errors.New("gone")
+	}
+	return o.MemFS.Open(name)
+}
+
+func TestVerifyBlobVanishesBetweenChecks(t *testing.T) {
+	fsys, _ := framesFS(t)
+	code, out, _ := verify(&openOnce{fsys, map[string]int{}}, "", "text")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, out, "evidence-blob-missing")
+}
+
+func pointerFS(t *testing.T) project.MemFS {
+	t.Helper()
+	fsys, blob := framesFS(t)
+	m, _ := records.ParseManifest(manifestPath, fsys[manifestPath])
+	fsys[blob] = pointerFor(m.Frames[0].SHA256, int(m.Frames[0].Bytes))
+	return fsys
+}
+
+func TestPullNothingToPull(t *testing.T) {
+	fsys, _ := framesFS(t) // pulled already
+	var out, errb bytes.Buffer
+	pull := func([]string) error { t.Fatal("git must not be called"); return nil }
+	prefix := func() (string, error) { t.Fatal("git must not be called"); return "", nil }
+	require.Equal(t, ExitOK, pullEvidence(fsys, "", prefix, pull, &out, &errb))
+	assert.Equal(t, "nothing to pull\n", out.String())
+}
+
+func TestPullPassesIncludes(t *testing.T) {
+	fsys := pointerFS(t)
+	m, _ := records.ParseManifest(manifestPath, fsys[manifestPath])
+	sha := m.Frames[0].SHA256
+	want := "docs/design/evidence/blobs/" + sha[:2] + "/" + sha + ".png"
+
+	var got []string
+	var out, errb bytes.Buffer
+	pull := func(inc []string) error { got = inc; return nil }
+	require.Equal(t, ExitOK, pullEvidence(fsys, "001", func() (string, error) { return "", nil }, pull, &out, &errb), errb.String())
+	assert.Equal(t, []string{want}, got)
+	assert.Equal(t, "pulled 1 frames\n", out.String())
+
+	// A project in a subdirectory of its repository is named from the root.
+	got = nil
+	require.Equal(t, ExitOK, pullEvidence(fsys, "", func() (string, error) { return "sub/dir/", nil }, pull, &out, &errb))
+	assert.Equal(t, []string{"sub/dir/" + want}, got)
+}
+
+func TestPullFailures(t *testing.T) {
+	fsys := pointerFS(t)
+	var out, errb bytes.Buffer
+	noPrefix := func() (string, error) { return "", nil }
+
+	code := pullEvidence(fsys, "", noPrefix, func([]string) error { return hostexec.ErrNoLFS }, &out, &errb)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errb.String(), "git lfs install")
+
+	errb.Reset()
+	code = pullEvidence(fsys, "", noPrefix, func([]string) error { return errors.New("smudge failed") }, &out, &errb)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errb.String(), "smudge failed")
+
+	errb.Reset()
+	code = pullEvidence(fsys, "", func() (string, error) { return "", hostexec.ErrNotWorkTree }, nil, &out, &errb)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errb.String(), "not a git work tree")
+
+	errb.Reset()
+	code = pullEvidence(fsys, "", func() (string, error) { return "", errors.New("boom") }, nil, &out, &errb)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errb.String(), "boom")
+
+	errb.Reset()
+	assert.Equal(t, ExitFindings, pullEvidence(fsys, "nope", noPrefix, nil, &out, &errb))
+	assert.Equal(t, ExitFindings, pullEvidence(project.MemFS{"gantry.yaml": []byte(":\n- [")}, "", noPrefix, nil, &out, &errb))
+}
+
+func TestEvidenceCommandsOnDisk(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := Run(append([]string{"--dir", dir}, args...), strings.NewReader(""), &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	code, _, errs := run("init")
+	require.Equal(t, ExitOK, code, errs)
+	shot := filepath.Join(t.TempDir(), "shot.png")
+	require.NoError(t, os.WriteFile(shot, tinyPNG(t), 0o600))
+	code, _, errs = run("evidence", "add", shot, "--platform", "web", "--appearance", "light", "--label", "home")
+	require.Equal(t, ExitOK, code, errs)
+
+	code, out, _ := run("evidence", "ls")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "home  pulled  web/light    2x3")
+	code, out, _ = run("evidence", "verify")
+	assert.Equal(t, ExitOK, code)
+	assert.Contains(t, out, "verified 1 pulled, 0 not pulled")
+	code, out, _ = run("evidence", "pull")
+	assert.Equal(t, ExitOK, code)
+	assert.Equal(t, "nothing to pull\n", out)
+
+	for _, sub := range []string{"ls", "verify", "pull"} {
+		code, _, _ = run("evidence", sub, "extra")
+		assert.Equal(t, ExitUsage, code, sub)
+	}
+	code, _, _ = run("evidence", "verify", "--json", "--format", "github")
+	assert.Equal(t, ExitUsage, code)
+
+	// Outside a project every one of them fails to find it.
+	empty := t.TempDir()
+	for _, sub := range []string{"ls", "verify", "pull"} {
+		var out, errb bytes.Buffer
+		code := Run([]string{"--dir", empty, "evidence", sub}, strings.NewReader(""), &out, &errb)
+		assert.Equal(t, ExitUsage, code, sub)
+	}
 }

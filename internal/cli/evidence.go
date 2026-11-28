@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -23,13 +24,16 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/c65llc/gantry/core"
 	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/yamlschema"
 )
 
 var (
@@ -344,4 +348,272 @@ func appendFrames(file string, src []byte, frames []records.Frame, cfg *config.C
 		return nil, err
 	}
 	return format.File(file, raw, cfg)
+}
+
+// selected is p's frames that belong to pass, or all of them when pass is
+// empty, each with its index in the manifest. A pass that does not exist
+// is an error.
+func selected(p *project.Project, pass string) ([]indexed, error) {
+	if _, ok := p.Passes[pass]; pass != "" && !ok {
+		return nil, fmt.Errorf("no pass %s", pass)
+	}
+	var out []indexed
+	for i, f := range p.Manifest.Frames {
+		if pass == "" || f.Pass == pass {
+			out = append(out, indexed{i, f})
+		}
+	}
+	return out, nil
+}
+
+type indexed struct {
+	i int
+	f records.Frame
+}
+
+// loadForEvidence loads the project in fsys for a read-only evidence
+// command. A nil project has been reported, and its exit status is returned.
+func loadForEvidence(fsys fs.FS, stderr io.Writer) (*project.Project, int) {
+	p, _, err := project.Load(fsys)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return nil, ExitUsage
+	case p == nil:
+		_, _ = fmt.Fprintln(stderr, "gantry: gantry.yaml does not load; run gantry lint")
+		return nil, ExitFindings
+	}
+	return p, ExitOK
+}
+
+func runEvidenceLs(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return listEvidence(dir, inv.value("pass"), *inv.bools["json"], inv.stdout, inv.stderr)
+}
+
+// listEvidence prints one line per frame (of pass, if given): id, state,
+// platform/appearance, pass and size; or, with asJSON, an array of frames.
+func listEvidence(fsys fs.FS, pass string, asJSON bool, stdout, stderr io.Writer) int {
+	p, code := loadForEvidence(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	sel, err := selected(p, pass)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitFindings
+	}
+	frames := make([]core.Frame, 0, len(sel))
+	for _, x := range sel {
+		state, _, err := evidence.Inspect(p.FS, evidence.BlobPath(p.Config.Content, x.f))
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: frame %s: %v\n", x.f.ID, err)
+			return ExitUsage
+		}
+		f := x.f
+		frames = append(frames, core.Frame{
+			ID: f.ID, SHA256: f.SHA256, MIME: f.MIME, Platform: f.Platform, Device: f.Device,
+			Appearance: f.Appearance, App: f.App, Pass: f.Pass, Commit: f.Commit, Note: f.Note,
+			Bytes: f.Bytes, Width: f.Width, Height: f.Height, Dirty: f.Dirty, State: string(state),
+		})
+	}
+	if asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(frames); err != nil { //nolint:gosec // G117: "pass" is a design pass, not a secret
+			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+			return ExitUsage
+		}
+		return ExitOK
+	}
+	for _, f := range frames {
+		_, _ = fmt.Fprintf(stdout, "%s  %s  %s/%s  %s  %dx%d\n", f.ID, f.State, f.Platform, f.Appearance, f.Pass, f.Width, f.Height)
+	}
+	return ExitOK
+}
+
+func runEvidenceVerify(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	form, status := inv.reportForm()
+	if status != ExitOK {
+		return status
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return verifyEvidence(dir, inv.value("pass"), form, inv.stdout, inv.stderr)
+}
+
+// verifyEvidence re-hashes every pulled frame (of pass, if given) and
+// compares hash and size with the manifest; checks each pointer as lint
+// does, without hashing; and reports a missing blob. The report goes
+// through the lint reporters in form, with a tally row named verify. It
+// returns 1 on any finding.
+func verifyEvidence(fsys fs.FS, pass, form string, stdout, stderr io.Writer) int {
+	p, code := loadForEvidence(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	sel, err := selected(p, pass)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitFindings
+	}
+	lines := map[string]int{}
+	if root, _ := yamlschema.Decode(p.Manifest.File, p.Sources[p.Manifest.File]); root != nil {
+		lines = yamlschema.Lines(root)
+	}
+	var found []diag.Diagnostic
+	report := func(x indexed, rule, msg string) {
+		at := fmt.Sprintf("frames[%d]", x.i)
+		found = append(found, diag.Diagnostic{
+			Rule: rule, Severity: diag.Error, File: p.Manifest.File, Path: at, Line: lines[at],
+			Message: fmt.Sprintf("frame %s: %s", x.f.ID, msg), Docs: diag.DocsURL(rule),
+		})
+	}
+	pulled, pointers := 0, 0
+	for _, x := range sel {
+		blob := evidence.BlobPath(p.Config.Content, x.f)
+		state, ptr, err := evidence.Inspect(p.FS, blob)
+		if err != nil {
+			report(x, "evidence-blob-missing", fmt.Sprintf("its blob %s cannot be read: %v", blob, err))
+			continue
+		}
+		switch state {
+		case evidence.Missing:
+			report(x, "evidence-blob-missing", fmt.Sprintf("no file, real or LFS pointer, at %s", blob))
+		case evidence.NotPulled:
+			pointers++
+			if why := ptr.Mismatches(x.f.SHA256, x.f.Bytes); len(why) > 0 {
+				report(x, "evidence-hash-mismatch", strings.Join(why, "; "))
+			}
+		default:
+			pulled++
+			sha, n, err := hashFile(p.FS, blob)
+			switch {
+			case err != nil:
+				report(x, "evidence-blob-missing", fmt.Sprintf("its blob %s cannot be read: %v", blob, err))
+			case sha != x.f.SHA256 || n != x.f.Bytes:
+				report(x, "evidence-hash-mismatch", fmt.Sprintf("%s has sha256 %s and %d bytes, and the manifest says %s and %d", blob, sha, n, x.f.SHA256, x.f.Bytes))
+			}
+		}
+	}
+	diag.Sort(found)
+	tally := []diag.TallyRow{{Rung: diag.RungEvidence, Rule: "verify", Examined: len(sel), Findings: len(found)}}
+	writeReport(stdout, form, found, tally, len(found), 0, 0)
+	if form == "text" {
+		_, _ = fmt.Fprintf(stdout, "verified %d pulled, %d not pulled\n", pulled, pointers)
+	}
+	if len(found) > 0 {
+		return ExitFindings
+	}
+	return ExitOK
+}
+
+// hashFile returns the SHA-256 and size of the file name in fsys.
+func hashFile(fsys fs.FS, name string) (string, int64, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return "", 0, err
+	}
+	defer func() { _ = f.Close() }()
+	return evidence.Hash(f)
+}
+
+// pullFunc fetches the blobs at the repository-root-relative paths.
+type pullFunc func(include []string) error
+
+func runEvidencePull(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	prefix := func() (string, error) { return hostexec.Prefix(root) }
+	pull := func(include []string) error { return hostexec.LFSPull(root, include) }
+	return pullEvidence(dir, inv.value("pass"), prefix, pull, inv.stdout, inv.stderr)
+}
+
+// pullEvidence fetches the blobs of the frames (of pass, if given) that are
+// still LFS pointers, naming exactly their paths, relative to the
+// repository root (prefix is the project's path inside it). With none, it
+// says so and does not call pull. Git failing is 2; git-lfs missing is 2
+// and names git lfs install.
+func pullEvidence(fsys fs.FS, pass string, prefix func() (string, error), pull pullFunc, stdout, stderr io.Writer) int {
+	p, code := loadForEvidence(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	sel, err := selected(p, pass)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitFindings
+	}
+	var blobs []string
+	seen := map[string]bool{}
+	for _, x := range sel {
+		blob := evidence.BlobPath(p.Config.Content, x.f)
+		state, _, err := evidence.Inspect(p.FS, blob)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: frame %s: %v\n", x.f.ID, err)
+			return ExitUsage
+		}
+		if state == evidence.NotPulled && !seen[blob] {
+			seen[blob] = true
+			blobs = append(blobs, blob)
+		}
+	}
+	if len(blobs) == 0 {
+		_, _ = fmt.Fprintln(stdout, "nothing to pull")
+		return ExitOK
+	}
+	pre, err := prefix()
+	if err != nil && !errors.Is(err, hostexec.ErrNotWorkTree) {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "gantry: not a git work tree; there is nothing to pull from")
+		return ExitUsage
+	}
+	include := make([]string, len(blobs))
+	for i, b := range blobs {
+		include[i] = path.Join(pre, b)
+	}
+	switch err := pull(include); {
+	case errors.Is(err, hostexec.ErrNoLFS):
+		_, _ = fmt.Fprintln(stderr, "gantry: git-lfs is not installed; install it and run git lfs install")
+		return ExitUsage
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	_, _ = fmt.Fprintf(stdout, "pulled %d frames\n", len(blobs))
+	return ExitOK
 }

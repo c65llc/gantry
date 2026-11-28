@@ -114,13 +114,7 @@ func ruleHashMismatch(p *project.Project, ctx *Context) ([]diag.Diagnostic, int)
 			continue
 		}
 		examined++
-		var why []string
-		if fb.pointer.OID != fb.sha {
-			why = append(why, fmt.Sprintf("its LFS pointer has oid %s, and the manifest sha256 %s", fb.pointer.OID, fb.sha))
-		}
-		if fb.pointer.Size != fb.bytes {
-			why = append(why, fmt.Sprintf("its LFS pointer has size %d, and the manifest bytes %d", fb.pointer.Size, fb.bytes))
-		}
+		why := fb.pointer.Mismatches(fb.sha, fb.bytes)
 		if len(why) > 0 {
 			out = append(out, finding("evidence-hash-mismatch", p.Manifest.File, fb.at, fb.line,
 				fmt.Sprintf("frame %s: %s", fb.id, strings.Join(why, "; "))))

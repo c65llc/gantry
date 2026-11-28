@@ -174,3 +174,49 @@ func untar(data []byte, snap project.MemFS) error {
 		}
 	}
 }
+
+// ErrNoLFS is returned by LFSPull when git has no lfs command.
+var ErrNoLFS = errors.New("git-lfs is not installed; install it, then run git lfs install")
+
+// lfsBatch is the most paths one `git lfs pull` is given, to stay under
+// the host's command-line limit.
+const lfsBatch = 100
+
+// LFSPull runs `git lfs pull --include=<paths>` in dir. include holds
+// slash paths relative to the root of dir's repository, which is how git-lfs
+// reads them. Git's stderr is wrapped in the error; a git without lfs is
+// ErrNoLFS.
+func LFSPull(dir string, include []string) error { return lfsPull(dir, include, runGit) }
+
+func lfsPull(dir string, include []string, run gitRunner) error {
+	for len(include) > 0 {
+		n := min(lfsBatch, len(include))
+		_, err := run(dir, "lfs", "pull", "--include="+strings.Join(include[:n], ","))
+		var ge *gitError
+		switch {
+		case errors.As(err, &ge) && strings.Contains(ge.stderr, "is not a git command"):
+			return ErrNoLFS
+		case err != nil:
+			return fmt.Errorf("git lfs pull: %w", err)
+		}
+		include = include[n:]
+	}
+	return nil
+}
+
+// Prefix returns the slash path of dir inside its git work tree, with a
+// trailing slash, or "" when dir is the root. Outside a work tree it
+// returns ErrNotWorkTree.
+func Prefix(dir string) (string, error) { return prefix(dir, runGit) }
+
+func prefix(dir string, run gitRunner) (string, error) {
+	out, err := run(dir, "rev-parse", "--show-prefix")
+	var ge *gitError
+	switch {
+	case errors.As(err, &ge) && strings.Contains(ge.stderr, "not a git repository"):
+		return "", ErrNotWorkTree
+	case err != nil:
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}

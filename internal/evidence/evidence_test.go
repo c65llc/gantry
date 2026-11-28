@@ -184,3 +184,19 @@ func TestHashError(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestPointerMismatches(t *testing.T) {
+	p := Pointer{OID: "aa", Size: 3}
+	if got := p.Mismatches("aa", 3); len(got) != 0 {
+		t.Errorf("agreeing pointer: %v", got)
+	}
+	if got := p.Mismatches("bb", 4); len(got) != 2 {
+		t.Errorf("both differ: %v", got)
+	}
+	if got := p.Mismatches("bb", 3); len(got) != 1 || !strings.Contains(got[0], "oid aa") {
+		t.Errorf("oid differs: %v", got)
+	}
+	if got := p.Mismatches("aa", 4); len(got) != 1 || !strings.Contains(got[0], "size 3") {
+		t.Errorf("size differs: %v", got)
+	}
+}

@@ -119,7 +119,7 @@ var Commands = []Command{
 	},
 	{
 		Name:    "evidence",
-		Summary: "Record evidence frames.",
+		Summary: "Record, list, pull and verify evidence frames.",
 		Subcommands: []Command{
 			{
 				Name:    "add",
@@ -133,6 +133,28 @@ var Commands = []Command{
 					{Name: "app", Arg: "APP", Summary: "the app it shows"},
 					{Name: "label", Arg: "L", Summary: "the frame's id, for a single file (default: <pass>-<platform>-<appearance>-<file name>)"},
 					{Name: "note", Arg: "N", Summary: "a note on the frame"},
+				},
+			},
+			{
+				Name:    "ls",
+				Summary: "List the frames: id, state, platform/appearance, pass and size.",
+				Flags: []Flag{
+					{Name: "pass", Arg: "ID", Summary: "only the frames of this pass"},
+					{Name: "json", Summary: "print an array of frames, with their state"},
+				},
+			},
+			{
+				Name:    "pull",
+				Summary: "Fetch the blobs of frames that are still Git LFS pointers.",
+				Flags:   []Flag{{Name: "pass", Arg: "ID", Summary: "only the frames of this pass"}},
+			},
+			{
+				Name:    "verify",
+				Summary: "Re-hash the pulled frames against the manifest and check the pointers; exit 1 on any mismatch.",
+				Flags: []Flag{
+					{Name: "pass", Arg: "ID", Summary: "only the frames of this pass"},
+					{Name: "json", Summary: "print the report as JSON"},
+					{Name: "format", Arg: "text|json|github", Summary: "print the report as text (the default), json, or github annotations and a summary table"},
 				},
 			},
 		},
@@ -150,24 +172,27 @@ var Commands = []Command{
 
 // handlers run each command by name.
 var handlers = map[string]func(*invocation) int{
-	"version":      runVersion,
-	"fmt":          runFmt,
-	"lint":         runLint,
-	"sweep":        runSweep,
-	"generate":     runGenerate,
-	"rules":        runRules,
-	"init":         runInit,
-	"new ruling":   runNewRuling,
-	"new defect":   runNewDefect,
-	"new pass":     runNewPass,
-	"amend":        runAmend,
-	"close":        runClose,
-	"show":         runShow,
-	"query":        runQuery,
-	"explain":      runExplain,
-	"schema":       runSchema,
-	"doctor":       runDoctor,
-	"evidence add": runEvidenceAdd,
+	"version":         runVersion,
+	"fmt":             runFmt,
+	"lint":            runLint,
+	"sweep":           runSweep,
+	"generate":        runGenerate,
+	"rules":           runRules,
+	"init":            runInit,
+	"new ruling":      runNewRuling,
+	"new defect":      runNewDefect,
+	"new pass":        runNewPass,
+	"amend":           runAmend,
+	"close":           runClose,
+	"show":            runShow,
+	"query":           runQuery,
+	"explain":         runExplain,
+	"schema":          runSchema,
+	"doctor":          runDoctor,
+	"evidence add":    runEvidenceAdd,
+	"evidence ls":     runEvidenceLs,
+	"evidence verify": runEvidenceVerify,
+	"evidence pull":   runEvidencePull,
 }
 
 // runDoctor prints one line per environment check, "ok   <name>  <detail>" or

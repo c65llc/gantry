@@ -1,0 +1,42 @@
+# evidence pull asks git lfs for exactly the pointer frames' blobs, named from
+# the repository root. git is a fake that logs what it is asked.
+[windows] skip
+exec gantry init
+exec gantry evidence add Shot.txt --platform web --appearance light --label home
+
+chmod 755 bin/git
+env PATH=$WORK/bin:$PATH
+
+# Nothing is a pointer yet: git is not called.
+exec gantry evidence pull
+stdout '^nothing to pull$'
+! exists lfs.log
+
+cp pointer.txt docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin
+exec gantry evidence pull
+stdout '^pulled 1 frames$'
+grep '^--include=sub/docs/design/evidence/blobs/b4/b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e.bin$' lfs.log
+
+# git-lfs missing: exit 2, and the message names git lfs install.
+env FAKE_NO_LFS=1
+exits 2 gantry evidence pull
+stderr 'git lfs install'
+
+exits 1 gantry evidence pull --pass nope
+
+-- bin/git --
+#!/bin/sh
+[ "$1" = -C ] && shift 2
+case "$1 $2" in
+  "rev-parse --show-prefix") echo sub/ ;;
+  "lfs pull")
+    if [ -n "$FAKE_NO_LFS" ]; then echo "git: 'lfs' is not a git command." >&2; exit 1; fi
+    echo "$3" >> "$WORK/lfs.log" ;;
+  *) exit 1 ;;
+esac
+-- Shot.txt --
+shot one
+-- pointer.txt --
+version https://git-lfs.github.com/spec/v1
+oid sha256:b44556892ffddbba499c640a582bb5989e0548a47cd94795694f8dd1eec2465e
+size 9

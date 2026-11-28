@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -243,4 +244,43 @@ func TestHeadBeforeTheFirstCommit(t *testing.T) {
 	_, _, err := Head(dir)
 	require.ErrorIs(t, err, ErrNoCommits)
 	assert.NotErrorIs(t, err, ErrNotWorkTree)
+}
+
+func TestLFSPullBatchesAndMapsErrors(t *testing.T) {
+	var calls [][]string
+	run := func(_ string, args ...string) ([]byte, error) { calls = append(calls, args); return nil, nil }
+	var inc []string
+	for i := 0; i < 250; i++ {
+		inc = append(inc, "p/"+strconv.Itoa(i))
+	}
+	require.NoError(t, lfsPull("d", inc, run))
+	require.Len(t, calls, 3)
+	assert.Equal(t, []string{"lfs", "pull", "--include=p/0,p/1"}, []string{calls[0][0], calls[0][1], calls[0][2][:17]})
+	require.NoError(t, lfsPull("d", nil, run))
+	assert.Len(t, calls, 3)
+
+	nolfs := func(string, ...string) ([]byte, error) {
+		return nil, &gitError{args: "lfs", stderr: "git: 'lfs' is not a git command.\n"}
+	}
+	assert.ErrorIs(t, lfsPull("d", []string{"a"}, nolfs), ErrNoLFS)
+	bad := func(string, ...string) ([]byte, error) { return nil, &gitError{args: "lfs", stderr: "smudge error\n"} }
+	assert.ErrorContains(t, lfsPull("d", []string{"a"}, bad), "smudge error")
+}
+
+func TestPrefix(t *testing.T) {
+	ok := func(string, ...string) ([]byte, error) { return []byte("sub/dir/\n"), nil }
+	got, err := prefix("d", ok)
+	require.NoError(t, err)
+	assert.Equal(t, "sub/dir/", got)
+	no := func(string, ...string) ([]byte, error) {
+		return nil, &gitError{args: "rev-parse", stderr: "fatal: not a git repository\n"}
+	}
+	_, err = prefix("d", no)
+	assert.ErrorIs(t, err, ErrNotWorkTree)
+	other := func(string, ...string) ([]byte, error) { return nil, errors.New("x") }
+	_, err = prefix("d", other)
+	assert.EqualError(t, err, "x")
+	root, err := Prefix(t.TempDir())
+	assert.Equal(t, "", root)
+	assert.Error(t, err) // not a work tree, or no git
 }
