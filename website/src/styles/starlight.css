@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright 2026 C65 LLC */
+
+/*
+ * The docs in Gantry's brand (docs/brand/README.md), the landing page's
+ * palette and type. Dark: Midnight ground, powder blue accent (#a9cbff),
+ * greys from the family's slate. Light: white ground, mist chrome, the
+ * brand's light-surface blue (#285e9c) as the accent. Inter and JetBrains
+ * Mono are self-hosted from docs/brand/ (sync-content.sh copies them into
+ * src/assets/). Every text pair meets WCAG AA: e2e/a11y.spec.ts runs axe in
+ * both schemes, and e2e/contrast.spec.ts checks the token pairs themselves.
+ */
+
+@font-face {
+  font-family: Inter;
+  src: url("../assets/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  --sl-font: Inter, system-ui, sans-serif;
+  --sl-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Dark (Starlight's default scheme) */
+  --sl-color-accent-low: #1c3556;
+  --sl-color-accent: #a9cbff;
+  --sl-color-accent-high: #dbe9ff;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #e9eef2;
+  --sl-color-gray-2: #c9d3dc;
+  --sl-color-gray-3: #93a5b5;
+  --sl-color-gray-4: #5d7a8e;
+  --sl-color-gray-5: #2c4258;
+  --sl-color-gray-6: #17283c;
+  --sl-color-black: #101e30;
+  --sl-color-text-accent: #a9cbff;
+  --sl-color-text-invert: #101e30;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #dce9fb;
+  --sl-color-accent: #285e9c;
+  --sl-color-accent-high: #1d4777;
+  --sl-color-white: #101e30;
+  --sl-color-gray-1: #17283c;
+  --sl-color-gray-2: #2c4258;
+  --sl-color-gray-3: #426479;
+  --sl-color-gray-4: #7d93a3;
+  --sl-color-gray-5: #c5d1da;
+  --sl-color-gray-6: #e6ecf0;
+  --sl-color-gray-7: #f5f7f8;
+  --sl-color-black: #ffffff;
+  --sl-color-text-accent: #285e9c;
+  --sl-color-text-invert: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

@@ -1,0 +1,407 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# Publish the website (gantry.c65llc.com): build it and move the `live`
+# branch, which Cloudflare Workers Builds deploys. Ported from Starboard's
+# publish.yml, guards in full.
+#
+# `live` holds ONE orphan commit whose tree is a deployable Wrangler project:
+# the BUILT site in public/, and at the root wrangler.jsonc, package.json,
+# pnpm-lock.yaml, pnpm-workspace.yaml (copied from website/deploy/) and .nvmrc
+# (from website/.nvmrc). The `gantry` Worker (static assets only) is
+# connected to this repository in Cloudflare with production branch `live`:
+# on every new `live` commit, Workers Builds installs wrangler from that
+# lockfile and runs `npx --no wrangler deploy`, with no build command. The
+# site cannot be built there (it needs the Go binary, the web app's build
+# and Playwright), so this workflow builds it; Cloudflare only deploys.
+# GitHub holds no Cloudflare token, and a green run here means `live` moved,
+# not that the deploy succeeded: that shows in Cloudflare (Workers & Pages >
+# gantry > Deployments). docs/releasing.md, "Publishing the website".
+#
+#   resolve  (read-only) decides whether to publish, which commit to build and
+#            which version the site shows; it skips, with a notice, a
+#            pre-release, a release that is not the highest stable one (so
+#            `live` never moves back to an older series), a run by hand
+#            (workflow_dispatch) from a branch other than main, with or
+#            without a tag, and anything before the first stable release;
+#   build    site.yml, the same build and checks as CI (site-check, links,
+#            CSP tests, Playwright and axe), which uploads website/dist as an
+#            artifact only when all of them pass; read-only token;
+#   publish  (the only job with contents: write, and it runs no project code)
+#            takes website/deploy/ and website/.nvmrc from the commit it
+#            publishes as data (a sparse checkout, no credentials persisted;
+#            nothing in it is executed) and the artifact into public/. It
+#            refuses a tree holding any `.git*` path (in any case); a
+#            website/deploy/ tracking anything but wrangler.jsonc,
+#            package.json, pnpm-lock.yaml and pnpm-workspace.yaml (each a
+#            regular file) or missing one of them, or a missing .nvmrc; and
+#            every deploy file is an ALLOW-list: a package.json with any key
+#            but its seven, a `scripts` key, or any dependency but the pinned
+#            wrangler; a pnpm-workspace.yaml or pnpm-lock.yaml that is not
+#            byte for byte the reviewed one (both pinned by SHA-256); a wrangler.jsonc with any key but name,
+#            compatibility_date, routes, workers_dev and assets (directory,
+#            not_found_handling, html_handling), each at its required value:
+#            the `gantry` Worker, the custom domain gantry.c65llc.com alone,
+#            workers.dev off, ./public; a live root holding anything but
+#            those files and public/; or a site missing a file it needs. Write access to `live` is
+#            deploy access (docs/releasing.md, "Who can deploy"): these
+#            guards cover only this workflow's path. Then it replaces `live`
+#            with ONE orphan commit holding exactly that tree (so `live`
+#            never accumulates history), pushed with --force-with-lease
+#            against the head it read: if `live` moved meanwhile, the push
+#            fails and the run fails. The git directory lives outside the
+#            tree. It refuses to replace a newer version than its own (each
+#            commit records `Gantry-Version:`) and to publish a version that
+#            is no longer the newest stable tag; it looks at the tags again
+#            after pushing and warns (green) if a newer one appeared
+#            meanwhile, whose own release run publishes it. An unchanged tree
+#            is not pushed (and so not deployed). The token reaches git only
+#            for the ls-remote, fetch and push.
+#
+# The two guard blocks (between `# >>> … guards` and `# <<< … guards`) run
+# as they stand in scripts/test-publish-guards.sh, against fixture trees.
+#
+# What moves `live` (and so deploys it), and nothing else does:
+#   - a stable release: release.yml calls this workflow (workflow_call, input
+#     `tag`) once the release is published, because a release published with
+#     the GITHUB_TOKEN raises no `release` event; `release: published` covers
+#     a release published any other way. Both build the TAGGED commit.
+#   - workflow_dispatch from main (from any other branch it is skipped):
+#     builds main, showing the newest stable release's version, or, given
+#     `tag`, that release's commit.
+# Actions are pinned to a full commit SHA; wrangler and its dependencies by
+# website/deploy/pnpm-lock.yaml.
+name: Publish site
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A stable release tag (vX.Y.Z) to publish; empty publishes main with the newest stable release's version.
+        type: string
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      tag:
+        description: The stable release tag (vX.Y.Z) to publish.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.r.outputs.publish }}
+      ref: ${{ steps.r.outputs.ref }}
+      version: ${{ steps.r.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # every tag, to find the newest stable release
+      - name: What to publish
+        id: r
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          # workflow_call and workflow_dispatch: inputs.tag; release: the
+          # release's tag. In a called workflow github.event_name is the
+          # caller's (push), so inputs.tag is checked first.
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          # >>> resolve guards
+          skip() { echo "::notice::Not publishing: $1"; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          stable='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          newest=$(git tag -l 'v*.*.*' | grep -E "$stable" | sort -V | tail -n 1 || true)
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ] && [ "$EVENT" = release ]; then
+            if [ "$PRERELEASE" = true ]; then skip "the release is a pre-release"; fi
+            tag="$RELEASE_TAG"
+          fi
+          # A run by hand publishes only from main, with or without a tag
+          # (the workflow, and so its guards, is main's). release.yml's call
+          # runs on the tag's ref, so the check is keyed on the event.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            skip "a run by hand publishes only from main ($REF is not)"
+          fi
+          if [ -n "$tag" ]; then
+            # Validated before it is ever echoed: a dispatch input is free text.
+            if [[ ! "$tag" =~ $stable ]]; then skip "the tag given is not a stable release tag (vX.Y.Z)"; fi
+            if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "::error::tag $tag does not exist"; exit 1
+            fi
+            # Never move backward: a patch to an older series (v0.1.5 after
+            # v0.2.0) leaves the site on the newest release.
+            if [ "$tag" != "$newest" ]; then skip "$tag is not the newest stable release ($newest is)"; fi
+            ref=$(git rev-parse "refs/tags/$tag^{commit}")
+            version="$tag"
+          else
+            if [ "$REF" != refs/heads/main ]; then skip "only main is published ($REF is not)"; fi
+            if [ -z "$newest" ]; then skip "there is no stable release yet"; fi
+            ref="$SHA"
+            version="$newest"
+          fi
+          # <<< resolve guards
+          echo "Publishing $ref as $version ($EVENT)"
+          {
+            echo "publish=true"
+            echo "ref=$ref"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.publish == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/site.yml
+    with:
+      ref: ${{ needs.resolve.outputs.ref }}
+      version: ${{ needs.resolve.outputs.version }}
+      artifact: site-dist
+
+  publish:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the `live` branch
+    # One publish at a time; a queued one waits rather than cancels. Builds
+    # can still finish out of order, so the step below also refuses to
+    # replace a newer version than its own.
+    concurrency:
+      group: publish-live
+      cancel-in-progress: false
+    steps:
+      # The deploy files, as data, from the commit being published (the
+      # tagged commit for a release, main otherwise). This job's
+      # contents: write token is present during this step (checkout uses it
+      # to fetch), but nothing from the checkout runs here or later: no
+      # hooks, no scripts, and persist-credentials: false leaves no token in
+      # src/.git/config. The next step only lists and copies files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          path: src
+          persist-credentials: false
+          sparse-checkout: |
+            website/deploy/
+            website/.nvmrc
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-dist
+          path: site/public
+      - name: Commit the deployable site to live
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SOURCE: ${{ needs.resolve.outputs.ref }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          # >>> tree guards
+          fail() { echo "::error::$1"; exit 1; }
+          stable='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          [[ "$VERSION" =~ $stable ]] || fail "the version to publish is not vX.Y.Z"
+
+          # The deploy files, by allow-list: website/deploy/ must track
+          # exactly these four, each a regular file (mode 100644 or 100755;
+          # a symlink could point anywhere on the runner), and nothing else.
+          # They become live's root, and Cloudflare runs what they say, so
+          # an unexpected file there fails the publish rather than reaching
+          # Cloudflare. git only lists the index here; it runs nothing from
+          # the checkout.
+          allowed=' wrangler.jsonc package.json pnpm-lock.yaml pnpm-workspace.yaml '
+          src=src/website/deploy
+          n=0
+          while IFS= read -r -d '' entry; do
+            mode=${entry%% *}
+            path=${entry#*$'\t'}
+            name=${path#website/deploy/}
+            [[ "$allowed" == *" $name "* ]] || fail "website/deploy/$name is not one of the deploy files (wrangler.jsonc, package.json, pnpm-lock.yaml, pnpm-workspace.yaml); refusing to publish"
+            [ "$mode" = 100644 ] || [ "$mode" = 100755 ] || fail "website/deploy/$name is not a regular file (mode $mode); refusing to publish"
+            cp "$src/$name" "site/$name"
+            n=$((n + 1))
+          done < <(git -C src ls-files -s -z -- website/deploy/)
+          [ "$n" -gt 0 ] || fail "the source commit has no website/deploy/; refusing to publish"
+          [ -f src/website/.nvmrc ] && [ ! -L src/website/.nvmrc ] || fail "the source commit has no website/.nvmrc; refusing to publish"
+          cp src/website/.nvmrc site/.nvmrc
+          for f in wrangler.jsonc package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc; do
+            [ -f "site/$f" ] || fail "the deploy files have no $f (website/deploy/); refusing to publish"
+          done
+          # Every deploy file is held to an ALLOW-list: Workers Builds runs or
+          # serves whatever they say (a `main` script, a `build` command, a
+          # lifecycle script, a dependency), so a key nobody expected fails
+          # the publish rather than reaching Cloudflare. jq only parses the
+          # files; it runs nothing from them. Raising wrangler (which changes
+          # package.json and pnpm-lock.yaml), or editing
+          # website/deploy/pnpm-workspace.yaml, changes the pins just below
+          # in the same pull request (scripts/test-publish-guards.sh checks
+          # the repository's own website/deploy/ passes them).
+          wrangler_version='4.167.0'
+          workspace_sha256='3926485bdced9b960a9aa75ca32b17641e11627be85194b197b771fc48a3664d'
+          lockfile_sha256='d8fa7056d9fbc3df22129275b300f0e1898742e85f36891214be2051024281a5'
+
+          # package.json: Cloudflare's install runs its lifecycle scripts with
+          # the Workers Builds token, and installs what it names. Exactly
+          # these keys, no `scripts`, and one dependency: the pinned wrangler.
+          jq -e 'has("scripts") | not' site/package.json >/dev/null \
+            || fail "website/deploy/package.json has a scripts key (or is not JSON); refusing to publish"
+          jq -e '(keys - ["name", "private", "license", "description", "packageManager", "engines", "devDependencies"]) == []
+                 and .private == true and ((.engines | objects | keys) // []) == ["node"]
+                 and (.packageManager | test("^pnpm@[0-9]+\\.[0-9]+\\.[0-9]+\\+sha512\\.[0-9a-f]{128}$"))' site/package.json >/dev/null \
+            || fail "website/deploy/package.json has a key outside its allow-list (name, private, license, description, packageManager, engines, devDependencies), or an unexpected value; refusing to publish"
+          jq -e --arg v "$wrangler_version" '.devDependencies == {"wrangler": $v}' site/package.json >/dev/null \
+            || fail "website/deploy/package.json's devDependencies are not exactly wrangler $wrangler_version; refusing to publish"
+          # pnpm-workspace.yaml: settings for the install (the age rule, no
+          # install scripts), byte for byte the reviewed file.
+          [ "$(sha256sum site/pnpm-workspace.yaml | cut -d' ' -f1)" = "$workspace_sha256" ] \
+            || fail "website/deploy/pnpm-workspace.yaml is not the reviewed file (sha256 $workspace_sha256); refusing to publish"
+          # pnpm-lock.yaml: every package Cloudflare installs, and its
+          # integrity hash, byte for byte the reviewed lockfile.
+          [ "$(sha256sum site/pnpm-lock.yaml | cut -d' ' -f1)" = "$lockfile_sha256" ] \
+            || fail "website/deploy/pnpm-lock.yaml is not the reviewed lockfile (sha256 $lockfile_sha256); refusing to publish"
+          # .nvmrc: a Node version, nothing else.
+          grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' site/.nvmrc \
+            || fail "website/.nvmrc is not a Node version (X.Y.Z); refusing to publish"
+
+          # wrangler.jsonc is JSON with comments, which jq cannot read, so
+          # its comment lines are dropped first; a value holding `//` (a URL)
+          # would break that, and none may appear (the route is a bare host).
+          config=$(grep -Ev '^[[:space:]]*//' site/wrangler.jsonc)
+          jq -e . >/dev/null <<< "$config" \
+            || fail "website/deploy/wrangler.jsonc is not JSON once its // comment lines are removed; refusing to publish"
+          # The Worker is `gantry`: Workers Builds deploys to whichever
+          # Worker the file names.
+          [ "$(jq -r '.name' <<< "$config")" = gantry ] \
+            || fail "website/deploy/wrangler.jsonc does not name the gantry Worker; refusing to publish"
+          # Workers Builds deploys whatever directory wrangler.jsonc names.
+          [ "$(jq -r '.assets.directory' <<< "$config")" = ./public ] \
+            || fail "website/deploy/wrangler.jsonc does not serve ./public; refusing to publish"
+          # The route is pinned: exactly one, the custom domain
+          # gantry.c65llc.com, and no other route, zone or workers.dev.
+          jq -e '.routes == [{"pattern": "gantry.c65llc.com", "custom_domain": true}]
+                 and (has("route") | not) and .workers_dev == false' >/dev/null <<< "$config" \
+            || fail "website/deploy/wrangler.jsonc routes somewhere other than the custom domain gantry.c65llc.com alone; refusing to publish"
+          # Nothing else: no `main` (a Worker script), no `build`, no
+          # bindings, and only these assets settings, at these values.
+          jq -e '(keys - ["name", "compatibility_date", "routes", "workers_dev", "assets"]) == []
+                 and (.compatibility_date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+                 and (((.assets | objects | keys) // ["(not an object)"]) - ["directory", "not_found_handling", "html_handling"]) == []
+                 and .assets.not_found_handling == "404-page"
+                 and .assets.html_handling == "auto-trailing-slash"' >/dev/null <<< "$config" \
+            || fail "website/deploy/wrangler.jsonc has a key outside its allow-list (name, compatibility_date, routes, workers_dev, assets: directory, not_found_handling, html_handling), or an unexpected value; refusing to publish"
+
+          # The tree is data, never git metadata: a .git directory or file
+          # would be git config (hooks, fsmonitor) in the one job that can
+          # write, and .gitignore/.gitattributes would change what is
+          # published. -iname: `.GIT` is `.git` on a case-insensitive file
+          # system (macOS, Windows), where a maintainer checks live out. It
+          # also refuses `.github/`, `.gitkeep` and the like, deliberately:
+          # nothing the site or website/deploy/ holds is such a dotfile, so
+          # any such path is a mistake upstream, and failing closed costs one
+          # fix there rather than a guess here about which .git* names are
+          # harmless.
+          n=$(find site -iname '.git*' | wc -l | tr -d ' ')
+          [ "$n" -eq 0 ] || fail "the tree holds $n .git* path(s); refusing to publish"
+          # live's root holds exactly the deploy files and public/, nothing
+          # else (a stray file there is in the Wrangler project Cloudflare
+          # runs).
+          while IFS= read -r -d '' entry; do
+            name=${entry#site/}
+            case "$name" in
+              public) [ -d "$entry" ] && [ ! -L "$entry" ] || fail "live's public is not a directory; refusing to publish" ;;
+              wrangler.jsonc | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | .nvmrc) ;;
+              *) fail "live's root would hold $name, which is neither a deploy file nor public/; refusing to publish" ;;
+            esac
+          done < <(find site -mindepth 1 -maxdepth 1 -print0)
+          for f in index.html 404.html _headers app/index.html app/sw.js app/core/gantry.wasm \
+                   rules/ruling-cell-blank/index.html \
+                   schema/v1/config.json schema/v1/defect.json schema/v1/manifest.json \
+                   schema/v1/pass.json schema/v1/primer.json schema/v1/ruling.json; do
+            [ -f "site/public/$f" ] || fail "the artifact has no $f"
+          done
+          # Only header lines count: the file's own comments name the placeholders.
+          if grep -v '^[[:space:]]*#' site/public/_headers | grep -q '__CSP_'; then
+            fail "_headers still holds a __CSP_ placeholder"
+          fi
+          # <<< tree guards
+
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          url="$SERVER/$REPO.git"
+          gd="$RUNNER_TEMP/live.git"
+          git init -q --bare "$gd"
+          g() {
+            git --git-dir="$gd" --work-tree=site -c core.autocrlf=false \
+              -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' "$@"
+          }
+          gauth() { g -c "http.$SERVER/.extraheader=AUTHORIZATION: basic $auth" "$@"; }
+
+          newest_tag() {
+            gauth ls-remote --tags --refs "$url" 'v*' | cut -f2 | sed 's#^refs/tags/##' \
+              | { grep -E "$stable" || true; } | sort -V | tail -n 1
+          }
+          # Out-of-order builds: only the newest stable release's version
+          # may be published.
+          newest=$(newest_tag) || fail "could not list the repository's tags; not publishing"
+          [ "$VERSION" = "$newest" ] || fail "$VERSION is no longer the newest stable release ($newest is); not publishing"
+
+          g add -A -f .
+          tree=$(g write-tree)
+          parent=$(gauth ls-remote "$url" refs/heads/live | cut -f1)
+          if [ -n "$parent" ]; then
+            gauth fetch -q --depth=1 "$url" "$parent"
+            if [ "$(g rev-parse "$parent^{tree}")" = "$tree" ]; then
+              echo "::notice::live ($parent) already holds this build; nothing to publish (and so nothing for Cloudflare to deploy)"
+              exit 0
+            fi
+            live_version=$(g show -s --format='%(trailers:key=Gantry-Version,valueonly)' "$parent" | head -n 1 | tr -d '[:space:]')
+            if [[ "$live_version" =~ $stable ]] && [ "$live_version" != "$VERSION" ] \
+               && [ "$(printf '%s\n%s\n' "$live_version" "$VERSION" | sort -V | tail -n 1)" = "$live_version" ]; then
+              fail "live holds $live_version, newer than $VERSION; not replacing it"
+            fi
+          fi
+          msg=$(printf 'publish: %s from %s\n\nBuilt from %s by %s\n\nGantry-Version: %s\n' \
+            "$VERSION" "${SOURCE:0:12}" "$SOURCE" "$RUN_URL" "$VERSION")
+          # Always an orphan: live holds exactly one commit, the current site.
+          commit=$(g commit-tree "$tree" -m "$msg")
+          # Lease on the head read above (empty: live must not exist yet). If
+          # live moved since, the push is rejected and the run fails.
+          gauth push --force-with-lease="refs/heads/live:$parent" "$url" "$commit:refs/heads/live"
+          echo "::notice::live -> $commit ($VERSION from $SOURCE). Cloudflare Workers Builds deploys it; its status shows in Cloudflare, not here."
+
+          # The tag check above and the push are not atomic, and git cannot
+          # make them so: --atomic and --force-with-lease cover only refs
+          # this push names, and no lease can say "no tag newer than
+          # $VERSION exists" because the new tag's name is unknown. So look
+          # again, after the push. A stable tag that appeared in between has
+          # its own release run, which calls this workflow; its publish job
+          # waits behind this one (concurrency group publish-live) and then
+          # replaces live, since its version is newer. This run stays green:
+          # what it pushed was the newest release when it checked, and no
+          # older than what live held. It only reports. (A tag whose release
+          # run fails never publishes; nor should it.) live has moved, so a
+          # failed lookup only warns too.
+          if ! after=$(newest_tag); then
+            echo "::warning::could not list the tags again after pushing $VERSION; check that no newer stable tag needs publishing"
+          elif [ "$after" != "$VERSION" ]; then
+            echo "::warning::$after was tagged while $VERSION was being published; live holds $VERSION until $after's release publishes it (or run Publish site with tag $after)"
+          fi

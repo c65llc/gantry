@@ -1,0 +1,180 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+//
+// The landing page: PR #1's design (site/index.html), its copy, sections and
+// layout unchanged; both "Get started" buttons open the quick start
+// (#workflow), as the design has them. The site adds what a page with docs
+// needs: the main navigation links into the docs and the web app at /app/,
+// and the quick start names the release the site was built for
+// (scripts/version.mjs) in its bar, its install command and its download
+// link. Its copy button is the design's copy.js, bundled by Astro. No
+// third-party font or script; the brand's assets come from docs/brand/
+// (sync-content.sh).
+
+import '../styles/landing.css';
+// Written by scripts/version.mjs (sync-content.sh): the release the site was built for, or "dev".
+import built from '../generated/version.json';
+
+const site = 'https://gantry.c65llc.com';
+const github = 'https://github.com/c65llc/gantry';
+const version: string = built.version;
+const released = version !== 'dev';
+const goRef = released ? version : 'latest';
+const install = `go install github.com/c65llc/gantry/cmd/gantry@${goRef}`;
+const download = released ? `${github}/releases/tag/${version}` : `${github}/releases/latest`;
+const title = 'Gantry — Design decisions that hold';
+const description =
+  'Keep design rulings and defects in Git and enforce your cross-platform design process in CI with Gantry.';
+const docs = '/getting-started/install/';
+
+const nav = [
+  { href: '#features', label: 'Features' },
+  { href: '#workflow', label: 'Workflow' },
+  { href: docs, label: 'Docs' },
+  { href: '/app/', label: 'App' },
+  { href: github, label: 'GitHub' },
+];
+
+const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gantry generate'];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#101e30" />
+    <title>{title}</title>
+    <link rel="canonical" href={`${site}/`} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/gantry-icon-180.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={`${site}/`} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap site-header">
+      <a class="brand" href="/"><img src="/gantry-logo.svg" width="201" height="61" alt="Gantry" /></a>
+      <nav aria-label="Main navigation">
+        {nav.map((item) => <a href={item.href}>{item.label}</a>)}
+      </nav>
+      <a class="button button-small" href="#workflow">Get started</a>
+    </header>
+    <main id="main">
+      <section class="hero wrap corners" aria-labelledby="headline">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <h1 id="headline">Design<br class="desktop-break" /> decisions<br /><em>that hold.</em></h1>
+            <p>Gantry keeps design rulings and defects in Git, and checks that every platform follows the same process.</p>
+            <div class="actions">
+              <a class="button" href="#workflow">Get started</a>
+              <a class="button outline" href={github}>View on GitHub</a>
+            </div>
+          </div>
+          <img
+            class="blueprint"
+            src="/gantry-diagram.svg"
+            width="540"
+            height="420"
+            alt="Diagram of an overhead gantry labeled Ruling, Defect, and Check."
+          />
+        </div>
+        <div class="terminal lint-example" aria-label="Summary from a clean lint run">
+          <div><span class="prompt" aria-hidden="true">$ </span><code>gantry lint --strict</code></div>
+          <code class="success">0 errors, 0 warnings, 0 infos</code>
+        </div>
+      </section>
+      <section class="features" id="features" aria-labelledby="features-title">
+        <div class="wrap corners">
+          <h2 id="features-title">One record of what was decided.</h2>
+          <div class="feature-grid">
+            <article>
+              <h3>Keep decisions in Git</h3>
+              <p>
+                Record platform rulings, defects, primers, and design passes in Markdown. Gantry checks that their
+                references resolve.
+              </p>
+            </article>
+            <article>
+              <h3>Make fixes stick</h3>
+              <p>
+                Closing a defect requires a follow-up that can prevent it from recurring, such as a check or an update to
+                a platform primer.
+              </p>
+            </article>
+            <article>
+              <h3>Run checks in CI</h3>
+              <p>
+                Lint the records, check that generated pages are current, and run your configured project checks with <code
+                  >gantry sweep</code
+                >.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="workflow wrap corners" id="workflow" aria-labelledby="workflow-title">
+        <div class="workflow-copy">
+          <h2 id="workflow-title">From ruling <em>to check.</em></h2>
+          <p>Set up a project, lint the records, and generate the ledger, defect index, and platform pages.</p>
+          <a class="text-link" href={download}>Download Gantry</a>
+        </div>
+        <div class="terminal quickstart">
+          <div class="terminal-bar">
+            <span>Quick start · <span data-site-version={version}>{version}</span></span>
+            <button type="button" class="copy" hidden>Copy commands</button>
+            <span class="visually-hidden" id="copy-status" role="status"></span>
+          </div>
+          <ol class="commands" aria-label="Quick start commands">
+            {
+              [install, ...commands].map((command) => (
+                <li><span class="prompt" aria-hidden="true">$ </span><code data-install={command === install ? '' : undefined}>{command}</code></li>
+              ))
+            }
+          </ol>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap site-footer">
+      <a class="brand" href="/"><img src="/gantry-logo.svg" width="153" height="47" alt="Gantry" /></a>
+      <a class="parent" href="https://www.c65llc.com/">A tool from C65 LLC</a>
+      <nav aria-label="Footer navigation">
+        <a href="https://starboard.c65llc.com/">Starboard</a>
+        <a href="https://github.com/c65llc/airframe">Airframe</a>
+        <a href={github}>GitHub</a>
+      </nav>
+    </footer>
+    <script>
+      // The design's copy.js: the quick start's Copy button, shown only where
+      // the clipboard can be written (HTTPS or loopback).
+      const copyButton = document.querySelector<HTMLButtonElement>('.copy');
+
+      if (copyButton && navigator.clipboard?.writeText) {
+        copyButton.hidden = false;
+        const copyStatus = document.querySelector('#copy-status');
+        const commands = [...document.querySelectorAll('.commands code')].map((command) => command.textContent).join('\n');
+        let resetLabel: number | undefined;
+
+        copyButton.addEventListener('click', async () => {
+          window.clearTimeout(resetLabel);
+          try {
+            await navigator.clipboard.writeText(commands);
+            copyButton.textContent = 'Copied';
+            if (copyStatus) copyStatus.textContent = 'Quick start commands copied.';
+          } catch {
+            copyButton.textContent = 'Copy failed';
+            if (copyStatus) copyStatus.textContent = 'Copy failed. Select the commands to copy them.';
+          }
+          resetLabel = window.setTimeout(() => {
+            copyButton.textContent = 'Copy commands';
+            if (copyStatus) copyStatus.textContent = '';
+          }, 2500);
+        });
+      }
+    </script>
+  </body>
+</html>

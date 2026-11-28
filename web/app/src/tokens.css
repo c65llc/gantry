@@ -3,9 +3,10 @@
 
 /*
  * Gantry's design tokens: Starboard's structure (surfaces, type, spacing,
- * the Midnight header), with Gantry's accent from site/style.css
- * (#a9cbff on Midnight). The light theme's accent is that hue darkened
- * until it reads on light surfaces; the dark theme uses the site's own.
+ * the Midnight header), with Gantry's accent from the landing page
+ * (website/src/styles/landing.css: #a9cbff on Midnight). The light
+ * theme's accent is that hue darkened until it reads on light surfaces;
+ * the dark theme uses the site's own.
  * Functional colours (accent, navigation highlight, error and warning) are
  * tuned for contrast; the dark theme redefines every colour at equal or
  * better contrast (test/unit/tokens-contrast.test.ts), so components use

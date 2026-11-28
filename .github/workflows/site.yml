@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# The website (gantry.c65llc.com): build it as it will be deployed and check
+# it against the binary and the repository it documents. Ported from
+# Starboard's site.yml; `make site-test` runs the same steps locally.
+#
+#   1. build bin/gantry, gantry.wasm and the web/ workspace, because the site
+#      publishes the web app at /app/ and takes its rule pages and schemas
+#      from the binary;
+#   2. cd website && pnpm build: sync-content.sh copies docs/, the rule pages
+#      (titled and described from `gantry rules --json`), the examples'
+#      generated pages, the schemas, the app, the brand and the licence in;
+#      Astro builds; csp-postbuild.mjs renders the hash-based CSP into
+#      _headers;
+#   3. scripts/test-publish-guards.sh (publish.yml's guards, cut from the
+#      workflow, against fixture trees), website/scripts/test-csp-postbuild.sh
+#      and test-check-links.sh, the post-build step's and the link checker's
+#      own tests, and pnpm test:unit
+#      (version.mjs and rule-pages.mjs);
+#   4. site-check.mjs: the version the site shows (inputs.version, else the
+#      newest stable tag merged into HEAD), the brand assets, the rule pages
+#      are exactly the binary's rule IDs, the schemas are byte-equal at their
+#      $id, /app/ is there with its own CSP, the examples, _headers;
+#   5. check-links.mjs: every internal link, image and anchor resolves, and
+#      every link into this repository on GitHub ("Edit page" included)
+#      names a file that exists;
+#   6. the Playwright site tests (Chromium) against the build served with its
+#      _headers: the landing page, the docs, the rule pages, the schemas,
+#      /app/ and its service worker's /app/ scope, no CSP violation, axe in
+#      both colour schemes, keyboard and responsive layout.
+#
+# It runs as the `site` job of ci.yml (workflow_call), which runs it only
+# when a pull request or push touches something the site is built from, and
+# whose `CI Gate` accepts it skipped. So `CI Gate` stays the one required
+# check: a workflow of its own with a paths filter would leave a required
+# check pending forever on a pull request that does not touch those paths.
+# workflow_dispatch runs it by hand. publish.yml calls it too, with `ref` (the
+# commit to build) and `artifact` (upload website/dist under that name once
+# every check above has passed), and pushes that artifact to the `live`
+# branch. Read-only token throughout. Actions are pinned to a full commit SHA.
+name: Site
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The release tag the site shows (vX.Y.Z); empty means the newest stable tag merged into the checkout.
+        type: string
+        required: false
+        default: ""
+      ref:
+        description: The commit, branch or tag to build; empty means the triggering commit.
+        type: string
+        required: false
+        default: ""
+      artifact:
+        description: When set, upload website/dist as an artifact of this name after every check passed (publish.yml).
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release tag the site shows (vX.Y.Z); empty means the newest stable tag merged into the checkout.
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Full history and tags: website/scripts/version.mjs takes the version
+      # the site shows from the newest stable tag unless inputs.version names one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: website/.nvmrc
+      - name: Enable corepack
+        run: corepack enable
+      - name: Build the CLI and gantry.wasm
+        run: make build wasm
+      # pnpm runs inside each package's directory: corepack takes its version
+      # from the packageManager field of the nearest package.json.
+      - name: Build the web app (web/)
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+        working-directory: web
+      - name: Install the website's dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: website
+      - name: Install Playwright's Chromium
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: website
+      - name: Build the site
+        run: pnpm build
+        working-directory: website
+        env:
+          GANTRY_VERSION: ${{ inputs.version }}
+      - name: Test publish.yml's guards against fixture trees
+        run: bash scripts/test-publish-guards.sh
+      - name: Test the CSP post-build step
+        run: bash website/scripts/test-csp-postbuild.sh
+      - name: Test the link checker
+        run: bash website/scripts/test-check-links.sh
+      - name: Unit tests (version.mjs, rule-pages.mjs)
+        run: pnpm test:unit
+        working-directory: website
+      - name: The site matches the binary and the repository
+        run: node website/scripts/site-check.mjs
+        env:
+          GANTRY_VERSION: ${{ inputs.version }}
+      - name: site-check fails, naming each problem, on a broken copy of the build
+        run: bash website/scripts/test-site-check.sh
+      - name: Every internal link and image resolves
+        run: node website/scripts/check-links.mjs
+      - name: Site end-to-end tests (Chromium)
+        run: pnpm e2e
+        working-directory: website
+      - name: Upload the Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-playwright-report
+          path: |
+            website/playwright-report/
+            website/test-results/
+          retention-days: 14
+      # Only for publish.yml, and only after every check above passed: the
+      # exact tree it pushes to `live`.
+      - name: Upload the built site
+        if: inputs.artifact != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact }}
+          path: website/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3

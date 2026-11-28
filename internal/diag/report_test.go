@@ -28,6 +28,24 @@ func TestWriteTextLines(t *testing.T) {
 	assert.Equal(t, want, buf.String())
 }
 
+func TestWriteTextFindingWithoutFile(t *testing.T) {
+	ds := []Diagnostic{
+		{Rule: "sibling-unchecked", Severity: Info, Message: "1 @screen refs unchecked (no starboard.yaml)"},
+		{Rule: "r1", Severity: Error, File: "a.md", Line: 3, Message: "bad"},
+	}
+	var buf bytes.Buffer
+	WriteText(&buf, ds, nil)
+	want := "info sibling-unchecked: 1 @screen refs unchecked (no starboard.yaml)\n" +
+		"a.md:3: error r1: bad\n"
+	assert.Equal(t, want, buf.String())
+}
+
+func TestGitHubAnnotationWithoutFile(t *testing.T) {
+	var buf bytes.Buffer
+	WriteGitHub(&buf, []Diagnostic{{Rule: "sibling-unchecked", Severity: Info, Line: 4, Message: "2 refs unchecked"}}, nil)
+	assert.Equal(t, "::notice title=sibling-unchecked::2 refs unchecked\n", buf.String())
+}
+
 func TestTextTallyNamesZeroExamined(t *testing.T) {
 	var buf bytes.Buffer
 	WriteText(&buf, nil, []TallyRow{
