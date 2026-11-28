@@ -16,7 +16,7 @@
     "preview": "node e2e/server.mjs",
     "test:csp": "bash scripts/test-csp-postbuild.sh",
     "test:links": "bash scripts/test-check-links.sh",
-    "test:unit": "node --test scripts/version.test.mjs",
+    "test:unit": "node --test scripts/version.test.mjs scripts/rule-pages.test.mjs",
     "check": "node scripts/site-check.mjs && node scripts/check-links.mjs",
     "e2e": "playwright test"
   },

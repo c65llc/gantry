@@ -83,8 +83,8 @@ docs/design/rulings/mobile-tab-bar.md:12: error assertion-unresolved: ui-test Ta
 6 errors, 0 warnings, 4 infos
 ```
 
-The four `generated-stale` errors go away in the next step; the two
-`assertion-unresolved` errors need the tests.
+The four [`generated-stale`](../rules/generated-stale.md) errors go away in the next step; the two
+[`assertion-unresolved`](../rules/assertion-unresolved.md) errors need the tests.
 
 In your app the tests already exist; here, write two that match the
 minimal profile's globs. `ios/TabBarUITests/TabBarUITests.swift`:

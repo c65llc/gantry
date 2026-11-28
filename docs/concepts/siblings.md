@@ -39,7 +39,7 @@ the repository:
   `components/tab-bar.yaml` is `@component:tab-bar`. Names are
   case-sensitive.
 
-A reference that does not resolve is `ref-unresolved`, the same as for a
+A reference that does not resolve is [`ref-unresolved`](../rules/ref-unresolved.md), the same as for a
 Gantry record, and a dotted token name gets the hyphenated suggestion. From
 `examples/reference-slice`, with two refs broken:
 
@@ -62,7 +62,7 @@ info sibling-unchecked: 1 @screen refs unchecked (no starboard.yaml)
 ```
 
 A sibling config that is present but cannot be read is
-`sibling-unreadable`, and its references stay unchecked. One Airframe
+[`sibling-unreadable`](../rules/sibling-unreadable.md), and its references stay unchecked. One Airframe
 token or component file that cannot be read is skipped on its own, also as
 `sibling-unreadable`: its names are left out, and the rest of Airframe still
 resolves.

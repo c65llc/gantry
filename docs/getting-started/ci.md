@@ -21,11 +21,11 @@ it. The recommended pull-request job:
   point it forked from: a ruling edited without an amendment, a defect ID
   removed or taken twice, a baseline that grew. Without `--base` they are
   listed as skipped. A base that cannot be read fails with
-  `base-unavailable`, which usually means a shallow checkout.
+  [`base-unavailable`](../rules/base-unavailable.md), which usually means a shallow checkout.
 - `version` pins the release. The Action's `@v0` tag moves with each 0.x
   release, but the binary changes only when you change `version`.
 
-Lint checks the generated pages too (`generated-stale`), so a pull request
+Lint checks the generated pages too ([`generated-stale`](../rules/generated-stale.md)), so a pull request
 that changes a record without running `gantry generate` fails.
 
 ## Gates
@@ -52,7 +52,7 @@ gantry lint --update-baseline
 ```
 
 That writes `.gantry/lint.baseline.json`. CI then fails only on new
-findings, and the baseline may only shrink (`baseline-grew`). History
+findings, and the baseline may only shrink ([`baseline-grew`](../rules/baseline-grew.md)). History
 findings, `generated-stale` and files that do not parse are never
 baselined.
 

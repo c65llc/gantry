@@ -26,10 +26,10 @@ owes:
 ```
 
 `gantry new defect` writes an open one under the next free ID. A defect
-cites the ruling it breaks (`defect-ruling-missing`), except a defect of
+cites the ruling it breaks ([`defect-ruling-missing`](../rules/defect-ruling-missing.md)), except a defect of
 class `unruled`, which must cite a `proposed` stub ruling made for it
-(`unruled-without-stub`). Its frames must be in the evidence manifest
-(`frame-unresolved`).
+([`unruled-without-stub`](../rules/unruled-without-stub.md)). Its frames must be in the evidence manifest
+([`frame-unresolved`](../rules/frame-unresolved.md)).
 
 ## Status
 
@@ -65,15 +65,15 @@ An owe is one of four kinds, written on the command line as:
 - `amendment:<ruling>@<date>`, an [amendment](rulings-and-cells.md#amendments).
 
 `gantry close --owes <owe>... <defect>` closes a defect and exits 1 when the
-owes do not satisfy its class (`defect-closed-owing`). Every owe must exist
-(`owes-unresolved`).
+owes do not satisfy its class ([`defect-closed-owing`](../rules/defect-closed-owing.md)). Every owe must exist
+([`owes-unresolved`](../rules/owes-unresolved.md)).
 
 ## IDs are addresses
 
 A defect ID is the configured prefix and a number, `D-0042`. Once published
 it is never renumbered or deleted: with `lint --base`, an ID that existed at
-the branch's fork point and is gone is `defect-id-removed`. Two branches that
-take the same new number are `defect-id-collision`, and the finding names the
+the branch's fork point and is gone is [`defect-id-removed`](../rules/defect-id-removed.md). Two branches that
+take the same new number are [`defect-id-collision`](../rules/defect-id-collision.md), and the finding names the
 next free ID. A project adopting Gantry with older IDs that were published
 twice keeps them with a letter suffix (`D-249b`, with `legacyDuplicateOf`);
-a new defect never takes one (`defect-id-suffix-new`).
+a new defect never takes one ([`defect-id-suffix-new`](../rules/defect-id-suffix-new.md)).

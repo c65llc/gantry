@@ -2,7 +2,7 @@
 // Copyright 2026 C65 LLC
 
 // The docs (Starlight, synced from docs/ by scripts/sync-content.sh): the
-// sidebar's groups in order, a synced page's title, "Edit page" link and
+// sidebar's top-level groups in order, a synced page's title, "Edit page" link and
 // rewritten links, the brand's logo in each scheme, and the theme switch
 // and sidebar working from the keyboard.
 
@@ -24,10 +24,10 @@ async function groupLinks(page: Page, label: string): Promise<string[]> {
   return group.getByRole("link").evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
 }
 
-test("the sidebar's groups: Getting Started, Concepts, Reference, Guides, then the community and licence pages", async ({ page }) => {
+test("the sidebar's groups: Getting Started, Concepts, Reference, Rules, Guides, Examples, then the community and licence pages", async ({ page }) => {
   await page.goto("/getting-started/install/");
   const community = ["contributing", "security", "code-of-conduct"].filter((_, i) => repo(["CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"][i]!));
-  expect(await groups(page)).toEqual(["Getting Started", "Concepts", "Reference", "Guides", ...(community.length > 0 ? ["Community"] : []), "More"]);
+  expect(await groups(page)).toEqual(["Getting Started", "Concepts", "Reference", "Rules", "Guides", "Examples", ...(community.length > 0 ? ["Community"] : []), "More"]);
   expect(await groupLinks(page, "Getting Started")).toEqual(["/getting-started/install/", "/getting-started/first-project/", "/getting-started/ci/"]);
   expect(await groupLinks(page, "Concepts")).toEqual([
     "/concepts/rulings-and-cells/",

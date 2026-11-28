@@ -2,7 +2,8 @@
 // Copyright 2026 C65 LLC
 
 // WCAG 2.2 AA: axe finds no violation on the landing page, one page of each
-// docs section, the licence page and the not-found page, in the light and the dark colour scheme
+// docs section (a rule page and an example's ledger among them), the licence
+// page and the not-found page, in the light and the dark colour scheme
 // (the docs follow the visitor's preference; the landing page is dark in
 // both).
 
@@ -15,6 +16,8 @@ const PAGES = [
   "/concepts/rulings-and-cells/",
   "/reference/github-action/",
   "/guides/agents/",
+  "/rules/ruling-cell-blank/",
+  "/examples/reference-slice/ledger/",
   "/agpl/",
   "/no-such-page/",
 ];

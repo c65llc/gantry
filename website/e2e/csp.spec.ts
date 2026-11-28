@@ -59,7 +59,7 @@ test("the CSP watcher sees a violation", async ({ page }) => {
   await expect.poll(async () => (await violations()).some((v) => v.startsWith("script-src"))).toBe(true);
 });
 
-for (const path of ["/", "/getting-started/install/", "/concepts/rulings-and-cells/", "/guides/agents/", "/agpl/"]) {
+for (const path of ["/", "/getting-started/install/", "/concepts/rulings-and-cells/", "/guides/agents/", "/rules/ruling-cell-blank/", "/examples/reference-slice/ledger/", "/agpl/"]) {
   test(`${path} runs under the CSP with no violation`, async ({ page }) => {
     const violations = await watchCsp(page);
     const response = await page.goto(path);

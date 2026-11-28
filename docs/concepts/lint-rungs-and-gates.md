@@ -8,8 +8,8 @@ sidebar:
 ## Rules and rungs
 
 Every rule a design loop states in prose and a machine can check is a lint
-rule with a stable, kebab-case ID: `ruling-cell-blank`,
-`defect-closed-owing`. `gantry rules` lists them all with their rung, kind
+rule with a stable, kebab-case ID: [`ruling-cell-blank`](../rules/ruling-cell-blank.md),
+[`defect-closed-owing`](../rules/defect-closed-owing.md). `gantry rules` lists them all with their rung, kind
 and default severity; `gantry explain <rule-id>` says what one catches, why
 and how to fix it. A **correctness** rule is always an error; a
 **quality** rule's severity can be set in `gantry.yaml` (`lint.rules`).
@@ -39,7 +39,7 @@ gates gate-failed: examined 0, findings 0 (skipped: run by gantry sweep)
 
 A clean result is believed by name, never by total. The same idea runs
 through the rest: a sibling reference Gantry cannot check is counted as
-`sibling-unchecked`, and an unpulled frame as `evidence-not-pulled`.
+[`sibling-unchecked`](../rules/sibling-unchecked.md), and an unpulled frame as [`evidence-not-pulled`](../rules/evidence-not-pulled.md).
 
 `--strict` fails on warnings too. `--format github` writes annotations,
 and `--json` the findings with a docs link each.
@@ -72,13 +72,13 @@ result of feeding itself known-bad input:
 
 `gantry sweep` runs every gate, or those named with `--gate`, and fails on:
 
-- any finding (`gate-failed`), and an exemption without a reason, a
+- any finding ([`gate-failed`](../rules/gate-failed.md)), and an exemption without a reason, a
   timeout (300s unless the gate sets `timeout`), a report that is not
   JSON, or checks other than those declared;
 - a gate or check that scanned nothing, or no gates configured at all
-  (`gate-empty-scan`);
+  ([`gate-empty-scan`](../rules/gate-empty-scan.md));
 - a missing or failed selftest, or one that flagged nothing
-  (`gate-selftest-missing`): a gate that cannot catch known-bad input
+  ([`gate-selftest-missing`](../rules/gate-selftest-missing.md)): a gate that cannot catch known-bad input
   cannot be trusted.
 
 ```console

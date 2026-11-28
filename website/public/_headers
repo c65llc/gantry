@@ -18,15 +18,21 @@
 # both policies, so only those exact attributes pass.
 #
 # 'wasm-unsafe-eval' on /* is required by Pagefind (the docs' search), which
-# compiles a WebAssembly module; it does not permit JavaScript eval().
+# compiles a WebAssembly module; it does not permit JavaScript eval(). Without
+# it the search finds nothing (e2e/csp.spec.ts's search test fails), so it is
+# the one directive the site and the app share; the app's other needs,
+# img-src blob: and worker-src, are on /app/* alone.
 #
-# /app/* is the web app, a PWA (web/app). Pages Cloudflare matches with both
-# rules get both Content-Security-Policy values, joined into one header: two
-# policies, and the browser enforces each. The /app/* line is the site's policy plus
-# what the PWA needs, 'wasm-unsafe-eval' for its WebAssembly core and
-# worker-src 'self' for the core's worker and its service worker, so it is
-# the same whether Cloudflare sends one policy or both. The PWA's own index.html
-# also carries its build's CSP (web/app/vite.config.ts) as a meta tag.
+# /app/* is the web app, a PWA (web/app). Its rule first detaches the site's
+# policy ("! Content-Security-Policy"), so /app/ is under one policy, the
+# app's own: the CSP its build writes into /app/index.html as a meta tag
+# (web/app/vite.config.ts), plus frame-ancestors, base-uri, object-src and
+# form-action, which only a header can carry. That keeps img-src blob: (the
+# app shows evidence through object URLs) and worker-src 'self' (the core's
+# worker and the service worker) under /app/ and nowhere else, which two
+# joined policies could not do: the browser enforces each, so the site's
+# img-src would refuse the app's blob: images. site-check holds the header
+# to the app's meta tag, directive by directive.
 #
 # Cloudflare Web Analytics: Cloudflare adds its beacon to the site's pages
 # at the edge (it is not in the build), so /* allows that one script,
@@ -35,8 +41,8 @@
 # app is kept out of it: an /app/ page's address can name the user's
 # records, and the app promises nothing leaves the device. So
 # /app/* sends Cache-Control: no-transform, which tells Cloudflare not to
-# add the beacon, and the /app/* policy, which the browser enforces as well
-# as /*'s, still allows no third-party script or connection.
+# add the beacon, and the app's policy, the only one on /app/, allows no
+# third-party script or connection.
 #
 # Nowhere else is the policy relaxed.
 /*
@@ -49,7 +55,8 @@
 
 /app/*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' __CSP_SCRIPT_HASHES__; style-src 'self' __CSP_STYLE_HASHES__; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' __CSP_SCRIPT_HASHES__; style-src 'self' __CSP_STYLE_HASHES__; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
 
 /*.wasm
   Content-Type: application/wasm

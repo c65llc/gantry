@@ -15,6 +15,15 @@
 #                          and its repository-relative links rewritten:
 #                          to the page's URL on the site when the target is
 #                          a published page, else to the file on GitHub
+#   docs/rules/<id>.md  -> src/content/docs/rules/<id>.md, by rule-pages.mjs:
+#                          titled <id>, described by the summary that the
+#                          built binary's `gantry rules --json` gives
+#   examples/<name>/<content>/generated/**/*.md
+#                       -> src/content/docs/examples/<name>/, the pages
+#                          `gantry generate` writes for each example
+#   internal/schema/<kind>.schema.json
+#                       -> public/schema/v1/<kind>.json, byte for byte (the
+#                          schemas' $id URLs point there)
 #   web/app/dist        -> public/app/, without dist/.vite (Vite's build
 #                          metadata) or source maps, when the app has been built
 #   CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, where they exist
@@ -38,11 +47,11 @@ ASSETS_DIR="$WEBSITE_DIR/src/assets"
 GITHUB="https://github.com/c65llc/gantry"
 
 # The docs sections the site publishes, each the directory of the same name
-# under docs/. A link to a page in any other part of the repository goes to
-# GitHub.
+# under docs/; docs/rules is published too, by rule-pages.mjs. A link to a
+# page in any other part of the repository goes to GitHub.
 SECTIONS=(getting-started concepts reference guides)
 
-echo "[sync-content] syncing docs, the app, the community pages, the license and the brand"
+echo "[sync-content] syncing docs, rules, examples, schemas, the app, the community pages, the license and the brand"
 
 # The one version the site shows (scripts/version.mjs): GANTRY_VERSION,
 # else the newest release tag, else "dev". It writes src/generated/version.json
@@ -52,30 +61,72 @@ echo "[sync-content] version: $VERSION"
 
 mkdir -p "$CONTENT_DIR"
 
+# Every page this script publishes from the repository, as "<content page>
+# TAB <its source in the repository> TAB <its editUrl>", for the pass below.
+PAGES="$(mktemp)"
+trap 'rm -f "$PAGES"' EXIT
+
 # Docs sections: only their Markdown pages.
 for section in "${SECTIONS[@]}"; do
 	rm -rf "${CONTENT_DIR:?}/$section"
 	mkdir -p "$CONTENT_DIR/$section"
-	find "$REPO_ROOT/docs/$section" -maxdepth 1 -name '*.md' -exec cp {} "$CONTENT_DIR/$section/" \;
+	for src in "$REPO_ROOT/docs/$section"/*.md; do
+		name="$(basename "$src")"
+		cp "$src" "$CONTENT_DIR/$section/$name"
+		printf '%s\t%s\t%s\n' "$CONTENT_DIR/$section/$name" "docs/$section/$name" "$GITHUB/edit/main/docs/$section/$name" >> "$PAGES"
+	done
 done
 
-# Each synced page, in place:
+# The rule pages, /rules/<id>/: titled by ID and described by the summary
+# `gantry rules --json` gives, from the built binary (rule-pages.mjs).
+node "$SCRIPT_DIR/rule-pages.mjs"
+for page in "$CONTENT_DIR"/rules/*.md; do
+	name="$(basename "$page")"
+	printf '%s\t%s\t%s\n' "$page" "docs/rules/$name" "" >> "$PAGES"
+done
+
+# The examples: each project under examples/ publishes the pages `gantry
+# generate` writes for it, its ledger, defect index and platform pages, at
+# /examples/<name>/<page>/. They are generated output, so they have no "Edit
+# page" link, and a page's title names its project ("reference-slice:
+# Ledger") while its sidebar label is the page's own heading.
+rm -rf "${CONTENT_DIR:?}/examples"
+for dir in "$REPO_ROOT"/examples/*/; do
+	name="$(basename "$dir")"
+	[ -f "$dir/gantry.yaml" ] || continue
+	content="$(sed -n 's/^content:[[:space:]]*//p' "$dir/gantry.yaml" | head -n 1 | tr -d "\"'\r")"
+	generated="$dir${content:-docs/design}/generated"
+	[ -d "$generated" ] || continue
+	while IFS= read -r -d '' src; do
+		rel="${src#"$generated"/}"
+		mkdir -p "$(dirname "$CONTENT_DIR/examples/$name/$rel")"
+		NAME="$name" perl -0pe '
+			s/\A(?:<!--.*?-->\s*)*# ([^\n]+)\n+//s or die "$ARGV: a generated page opens with its # heading\n";
+			my $h = $1; (my $q = $h) =~ s/(["\\])/\\$1/g;
+			$_ = "---\ntitle: \"$ENV{NAME}: $q\"\nsidebar:\n  label: \"$q\"\neditUrl: false\n---\n\n$_";
+		' "$src" > "$CONTENT_DIR/examples/$name/$rel"
+		printf '%s\t%s\t%s\n' "$CONTENT_DIR/examples/$name/$rel" "examples/$name/${content:-docs/design}/generated/$rel" "" >> "$PAGES"
+	done < <(find "$generated" -name '*.md' -print0)
+done
+
+# Each published page, in place:
 #   - a page with no front matter that opens with "# Title" gets that title
 #     as front matter (Starlight requires one, and shows it as the H1);
-#   - its "Edit page" link opens its source under docs/ (Starlight's
-#     editLink.baseUrl points into website/);
+#   - its "Edit page" link opens its source (Starlight's editLink.baseUrl
+#     points into website/), unless it already says where;
 #   - its links relative to its place in the repository become site URLs
-#     (docs/guides/app.md -> /guides/app/) when they name a published page,
-#     else GitHub URLs (blob for a file, tree for a directory), so docs/
-#     reads correctly both on GitHub and on the site;
+#     when they name a page the site publishes (docs/guides/app.md ->
+#     /guides/app/, docs/rules/<id>.md -> /rules/<id>/, an example's
+#     generated/ledger.md -> /examples/<name>/ledger/), else GitHub URLs
+#     (blob for a file, tree for a directory), so docs/ reads correctly both
+#     on GitHub and on the site;
 #   - every pinned release names the one the site was built for: the
 #     Action's `version: vX.Y.Z`, `cmd/gantry@vX.Y.Z`, `release download
 #     vX.Y.Z` and a download snippet's `v=X.Y.Z`. docs/ itself keeps its own
 #     pins.
-published="$(IFS='|'; echo "${SECTIONS[*]}")"
-while IFS= read -r -d '' page; do
-	rel="${page#"$CONTENT_DIR"/}"
-	SRC="docs/$rel" EDIT_URL="$GITHUB/edit/main/docs/$rel" REPO_ROOT="$REPO_ROOT" GITHUB="$GITHUB" PUBLISHED="$published" \
+published="$(IFS='|'; echo "${SECTIONS[*]}|rules")"
+while IFS=$'\t' read -r page src edit; do
+	SRC="$src" EDIT_URL="$edit" REPO_ROOT="$REPO_ROOT" CONTENT_DIR="$CONTENT_DIR" GITHUB="$GITHUB" PUBLISHED="$published" \
 		perl -0pi -e '
 			use strict; use warnings;
 			my $src = $ENV{SRC};
@@ -84,7 +135,7 @@ while IFS= read -r -d '' page; do
 				my $title = $1; $title =~ s/\\/\\\\/g; $title =~ s/"/\\"/g;
 				$_ = "---\ntitle: \"$title\"\n---\n\n$_";
 			}
-			s/\A---\n/---\neditUrl: $ENV{EDIT_URL}\n/ unless /\A---\n(?:(?!---\n).*\n)*?editUrl:/;
+			s/\A---\n/---\neditUrl: $ENV{EDIT_URL}\n/ if $ENV{EDIT_URL} ne "" && !/\A---\n(?:(?!---\n).*\n)*?editUrl:/;
 			(my $dir = $src) =~ s{/[^/]+$}{};
 			my $resolve = sub {
 				my ($target) = @_;
@@ -98,7 +149,14 @@ while IFS= read -r -d '' page; do
 					push @parts, $p;
 				}
 				my $repo = join "/", @parts;
-				return "/$1/$2/$frag" if $repo =~ m{^docs/($ENV{PUBLISHED})/([^/]+)\.md$};
+				if ($repo =~ m{^docs/($ENV{PUBLISHED})/([^/]+)\.md$}) {
+					my ($section, $name) = ($1, $2);
+					return "/$section/$name/$frag" if -e "$ENV{CONTENT_DIR}/$section/$name.md";
+				}
+				if ($repo =~ m{^examples/([^/]+)/.+?/generated/(.+)\.md$}) {
+					my ($example, $page) = ($1, $2);
+					return "/examples/$example/$page/$frag" if -e "$ENV{CONTENT_DIR}/examples/$example/$page.md";
+				}
 				die "$src: link $target names $repo, which is not in the repository\n" unless -e "$ENV{REPO_ROOT}/$repo";
 				my $kind = -d "$ENV{REPO_ROOT}/$repo" ? "tree" : "blob";
 				return "$ENV{GITHUB}/$kind/main/$repo$frag";
@@ -120,7 +178,16 @@ while IFS= read -r -d '' page; do
 			s/(\bv=)\d+\.\d+\.\d+\b/$1$bare/g;
 		' "$page"
 	fi
-done < <(for section in "${SECTIONS[@]}"; do find "$CONTENT_DIR/$section" -name '*.md' -print0; done)
+done < "$PAGES"
+
+# JSON Schemas, byte for byte: each internal/schema/<kind>.schema.json at
+# /schema/v1/<kind>.json, where its $id points.
+rm -rf "$PUBLIC_DIR/schema"
+mkdir -p "$PUBLIC_DIR/schema/v1"
+for f in "$REPO_ROOT"/internal/schema/*.schema.json; do
+	kind="$(basename "$f" .schema.json)"
+	cp "$f" "$PUBLIC_DIR/schema/v1/$kind.json"
+done
 
 # Brand assets (docs/brand/README.md).
 mkdir -p "$ASSETS_DIR" "$PUBLIC_DIR/fonts"

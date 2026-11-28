@@ -45,7 +45,7 @@ outside its directory.
 Then cite the frame: in a defect's `frames`, in an amendment's `evidence`
 (`gantry amend --evidence 001-ios-01-tab-bar …`), or as
 `@evidence:001-ios-01-tab-bar` in any record's body. A frame nothing cites,
-and that belongs to no pass, is `evidence-unreferenced`.
+and that belongs to no pass, is [`evidence-unreferenced`](../rules/evidence-unreferenced.md).
 
 ## List, pull and verify
 
@@ -70,6 +70,6 @@ gantry evidence verify --pass 001   # exit 1 on any mismatch
 
 Lint never needs the blobs: it checks each pointer's oid and size against
 the manifest and reports frames that were not pulled by name, as
-`evidence-not-pulled`. Check out without LFS for the lint job; run
+[`evidence-not-pulled`](../rules/evidence-not-pulled.md). Check out without LFS for the lint job; run
 `gantry evidence verify` in a job that pulls them, if you want the files
 themselves re-hashed.

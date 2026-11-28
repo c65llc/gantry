@@ -19,7 +19,7 @@ gantry new pass --title "Tab bar on iPhone" tab-bar-iphone
 
 writes `passes/001-tab-bar-iphone/pass.md` under the next number, `open`;
 it is `landed` when its work is done. The directory name must be the ID and
-a slug (`pass-dir-mismatch`). An amendment names its pass and a frame
+a slug ([`pass-dir-mismatch`](../rules/pass-dir-mismatch.md)). An amendment names its pass and a frame
 can be tagged with one, so a ruling's history reads back to the round that
 changed it.
 
@@ -43,7 +43,7 @@ can see the frames.
 
 Records cite frames by their label: a defect's `frames`, an amendment's
 `evidence`, or `@evidence:<id>` in any body. A frame nothing cites, and that
-belongs to no pass, is `evidence-unreferenced`.
+belongs to no pass, is [`evidence-unreferenced`](../rules/evidence-unreferenced.md).
 
 ## Checking without downloading
 
@@ -53,12 +53,12 @@ pulling anything:
 - **pulled**, the real file. Lint reads at most its first 1024 bytes and
   never hashes it; `gantry evidence verify` re-hashes it.
 - **pointer**, a Git LFS pointer not yet pulled. Lint compares the
-  pointer's oid and size with the manifest (`evidence-hash-mismatch`) and
-  reports the frame by name as `evidence-not-pulled`, an info: never
+  pointer's oid and size with the manifest ([`evidence-hash-mismatch`](../rules/evidence-hash-mismatch.md)) and
+  reports the frame by name as [`evidence-not-pulled`](../rules/evidence-not-pulled.md), an info: never
   silently clean, never corrupt.
-- **missing**: `evidence-blob-missing`.
+- **missing**: [`evidence-blob-missing`](../rules/evidence-blob-missing.md).
 
 So a CI job needs no LFS checkout to lint. `.gitattributes` must store the
-blob directory through Git LFS (`evidence-not-lfs`); `gantry init` writes
+blob directory through Git LFS ([`evidence-not-lfs`](../rules/evidence-not-lfs.md)); `gantry init` writes
 that line. The [evidence guide](../guides/evidence.md) has the day-to-day
 commands.

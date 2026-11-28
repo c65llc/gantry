@@ -29,7 +29,7 @@ to every ruling.
 ## The admission rule
 
 A line must cite a defect whose `owes` names that line
-(`primer-line-without-defect`). So a primer grows only from a real failure,
+([`primer-line-without-defect`](../rules/primer-line-without-defect.md)). So a primer grows only from a real failure,
 never from a guess about what might go wrong, and every line can be traced
 to the frame that showed it.
 
@@ -41,4 +41,4 @@ leaves the lesson where the next person on that platform will read it:
 gantry close --owes primer:ios:pin-to-safe-area D-0001
 ```
 
-The platform must be one `gantry.yaml` configures (`unknown-platform`).
+The platform must be one `gantry.yaml` configures ([`unknown-platform`](../rules/unknown-platform.md)).

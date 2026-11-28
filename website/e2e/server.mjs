@@ -15,8 +15,7 @@
 //
 // One addition for the tests only: GET /__test/bump-sw makes every later
 // response for /app/sw.js end with a fresh comment, so the browser sees a
-// new service worker, as after a deploy. Kept from Starboard's server for
-// the web app's update-prompt test.
+// new service worker, as after a deploy (e2e/site-app.spec.ts).
 //
 // Usage: node e2e/server.mjs [--port 4321] [--dist dist]
 

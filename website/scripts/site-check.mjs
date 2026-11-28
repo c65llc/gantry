@@ -25,26 +25,43 @@
 //      "Edit page" link to its file; the licence page /agpl/ always is;
 //   5. _headers is rendered (no placeholder left), /app/* allows what the
 //      web app needs ('wasm-unsafe-eval', worker-src 'self'), and *.wasm is
-//      served as application/wasm.
+//      served as application/wasm;
+//   6. the set of /rules/<id>/ pages is exactly the rules `gantry rules
+//      --json` lists plus the findings the CLI reports itself (CLI_FINDINGS),
+//      no more and no fewer; each page is titled by its ID and described by
+//      the rule's summary; every rule's docs URL is its page; and the base
+//      URL the binary links (internal/diag's docsBase, and the one
+//      docs/rules/pages.go names) is the site's /rules/;
+//   7. /schema/v1/<kind>.json is byte for byte internal/schema/<kind>.schema.json
+//      and what `gantry schema <kind>` prints, for every schema, and each
+//      one's $id is its own URL;
+//   8. the web app is at /app/ (index.html and its service worker), without
+//      Vite's build metadata or source maps, and /app/* sends the app's own
+//      CSP, only: the site's policy is detached, and every directive of the
+//      CSP meta tag in /app/index.html is in the header, with the same
+//      sources;
+//   9. every page `gantry generate` writes for an example project is
+//      published at /examples/<name>/<page>/.
 //
-// Usage, from the repository root after the site build:
+// Usage, from the repository root after `make build` and the site build:
 //   node website/scripts/site-check.mjs [--dist <dir>] [--bin <gantry>]
 
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { siteVersion } from './version.mjs';
 
+const SITE = 'https://gantry.c65llc.com';
 const GITHUB = 'https://github.com/c65llc/gantry';
 const websiteDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(websiteDir, '..');
 
 function parseArgs(argv) {
   let dist = join(websiteDir, 'dist');
-  // The gantry binary to compare the site with. No check uses it yet (the
-  // rule pages will), so it is optional: given, it must exist.
-  let bin = process.env.GANTRY_BIN;
+  // The gantry binary the site documents: its rules and its schemas.
+  let bin = process.env.GANTRY_BIN ?? join(repoRoot, 'bin', 'gantry');
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--dist' && argv[i + 1]) dist = resolve(argv[++i]);
     else if (argv[i] === '--bin' && argv[i + 1]) bin = resolve(argv[++i]);
@@ -171,8 +188,8 @@ const SECTION_PAGES = ['getting-started/install', 'concepts/rulings-and-cells', 
 
 function checkDocs(dist) {
   for (const page of SECTION_PAGES) if (!isFile(join(dist, page, 'index.html'))) fail(`/${page}/ is missing`);
-  for (const hidden of ['specs', 'superpowers', 'brand', 'rules', 'releasing']) {
-    if (existsSync(join(dist, hidden))) fail(`/${hidden}/ is published: the site publishes only docs/{getting-started,concepts,reference,guides}`);
+  for (const hidden of ['specs', 'superpowers', 'brand', 'releasing']) {
+    if (existsSync(join(dist, hidden))) fail(`/${hidden}/ is published: the site publishes only docs/{getting-started,concepts,reference,guides,rules}`);
   }
 }
 
@@ -205,18 +222,7 @@ function checkHeaders(dist) {
     fail('dist/_headers is missing');
     return;
   }
-  const text = readFileSync(path, 'utf8');
-  const rules = new Map();
-  let current;
-  for (const line of text.split('\n')) {
-    if (line.startsWith('#') || line.trim() === '') continue;
-    if (!/^\s/.test(line)) {
-      current = line.trim();
-      rules.set(current, []);
-    } else if (current) {
-      rules.get(current).push(line.trim());
-    }
-  }
+  const rules = headerRules(dist);
   for (const [pattern, lines] of rules) {
     for (const l of lines) if (l.includes('__CSP_')) fail(`_headers ${pattern}: placeholder left unrendered`);
   }
@@ -246,20 +252,167 @@ function checkHeaders(dist) {
   if (!wasm.includes('Content-Type: application/wasm')) fail('_headers does not serve *.wasm as application/wasm');
 }
 
+// Findings the CLI reports itself while reading --base, with no lint rule
+// behind them (internal/lint's CLIFindings): `gantry rules` does not list
+// them, but each finding links its page, so the site publishes one.
+const CLI_FINDINGS = ['base-empty', 'base-unavailable'];
+
+/** A page's <title> less " | Gantry", and its meta description, decoded. */
+function pageMeta(file) {
+  const html = readFileSync(file, 'utf8');
+  const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '';
+  const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? '';
+  // Attribute and title text: entities decoded, nothing stripped (a summary
+  // may hold "<id>", which Astro writes unescaped there).
+  const decode = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  return { title: decode(title).replace(/ \| Gantry$/, ''), description: decode(description) };
+}
+
+function checkRules(dist, bin) {
+  const out = JSON.parse(execFileSync(bin, ['rules', '--json'], { encoding: 'utf8' }));
+  const ids = new Set(out.rules.map((r) => r.id));
+  if (ids.size === 0) fail('`gantry rules --json` listed no rules');
+  for (const r of out.rules) {
+    if (r.docs !== `${SITE}/rules/${r.id}/`) fail(`rule ${r.id}: docs URL ${r.docs} is not ${SITE}/rules/${r.id}/`);
+  }
+  const want = new Set([...ids, ...CLI_FINDINGS]);
+  const rulesDir = join(dist, 'rules');
+  const pages = new Set(isDir(rulesDir) ? readdirSync(rulesDir).filter((d) => isFile(join(rulesDir, d, 'index.html'))) : []);
+  for (const id of want) if (!pages.has(id)) fail(`rule ${id} has no page at /rules/${id}/`);
+  for (const page of pages) if (!want.has(page)) fail(`/rules/${page}/ is not a rule \`gantry rules\` lists, nor a finding the CLI reports itself`);
+  for (const r of out.rules) {
+    const file = join(rulesDir, r.id, 'index.html');
+    if (!isFile(file)) continue;
+    const { title, description } = pageMeta(file);
+    if (title !== r.id) fail(`/rules/${r.id}/ is titled "${title}", not its ID`);
+    if (description !== r.summary) fail(`/rules/${r.id}/'s description is not the summary \`gantry rules\` gives: "${description}"`);
+  }
+  // The base URL the binary links every finding to, and the one the rule
+  // pages' package documents, is the site's /rules/.
+  const diag = readFileSync(join(repoRoot, 'internal', 'diag', 'diag.go'), 'utf8');
+  const docsBase = /docsBase\s*=\s*"([^"]+)"/.exec(diag)?.[1];
+  if (docsBase !== `${SITE}/rules/`) fail(`internal/diag's docsBase is ${docsBase}, not ${SITE}/rules/`);
+  const pagesGo = readFileSync(join(repoRoot, 'docs', 'rules', 'pages.go'), 'utf8');
+  const named = [...pagesGo.matchAll(/(?:https:\/\/)?([a-z0-9.-]+\.[a-z]+)(\/rules\/)<id>\//g)].map((m) => `https://${m[1]}${m[2]}`);
+  if (named.length === 0) fail('docs/rules/pages.go names no <host>/rules/<id>/ URL');
+  for (const url of named) if (url !== `${SITE}/rules/`) fail(`docs/rules/pages.go names ${url}<id>/, not ${SITE}/rules/<id>/`);
+}
+
+function checkSchemas(dist, bin) {
+  const src = join(repoRoot, 'internal', 'schema');
+  const kinds = readdirSync(src).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));
+  if (kinds.length === 0) fail('no schema under internal/schema/');
+  for (const kind of kinds) {
+    const served = join(dist, 'schema', 'v1', `${kind}.json`);
+    if (!isFile(served)) {
+      fail(`missing /schema/v1/${kind}.json: the schema's $id URL would not resolve`);
+      continue;
+    }
+    const got = readFileSync(served);
+    if (!got.equals(readFileSync(join(src, `${kind}.schema.json`)))) fail(`/schema/v1/${kind}.json differs from internal/schema/${kind}.schema.json`);
+    if (!execFileSync(bin, ['schema', kind]).equals(got)) fail(`/schema/v1/${kind}.json differs from \`gantry schema ${kind}\``);
+    let id;
+    try {
+      id = JSON.parse(got.toString('utf8')).$id;
+    } catch (error) {
+      fail(`/schema/v1/${kind}.json is not JSON: ${error.message}`);
+      continue;
+    }
+    if (id !== `${SITE}/schema/v1/${kind}.json`) fail(`/schema/v1/${kind}.json has $id ${id}, not its own URL`);
+  }
+  const published = isDir(join(dist, 'schema', 'v1')) ? readdirSync(join(dist, 'schema', 'v1')) : [];
+  for (const f of published) if (!kinds.includes(f.replace(/\.json$/, ''))) fail(`/schema/v1/${f} is published, with no internal/schema/ source`);
+}
+
+/** A CSP as a map of directive to its sources, hashes left out. */
+function directives(policy) {
+  const out = new Map();
+  for (const part of policy.split(';')) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name) out.set(name, sources.filter((s) => !/^'sha(256|384|512)-/.test(s)).sort().join(' '));
+  }
+  return out;
+}
+
+function checkApp(dist, rules) {
+  const app = join(dist, 'app');
+  if (!isFile(join(app, 'index.html'))) {
+    fail('the web app is missing: no /app/index.html');
+    return;
+  }
+  if (!isFile(join(app, 'sw.js'))) fail('the web app has no service worker at /app/sw.js');
+  if (existsSync(join(app, '.vite'))) fail('/app/.vite is published: sync-content must leave out web/app/dist/.vite');
+  for (const f of walkFiles(app)) if (f.endsWith('.map')) fail(`source map published: ${f.slice(dist.length)}`);
+  const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(readFileSync(join(app, 'index.html'), 'utf8'))?.[1];
+  if (!meta) {
+    fail("/app/index.html carries no CSP meta tag: the app's build writes one");
+    return;
+  }
+  const appRule = rules.get('/app/*') ?? [];
+  if (!appRule.includes('! Content-Security-Policy')) fail("/app/* does not detach the site's Content-Security-Policy: /app/ would be under both policies");
+  const header = appRule.find((l) => l.startsWith('Content-Security-Policy:'));
+  if (!header) return;
+  const have = directives(header.slice('Content-Security-Policy:'.length));
+  for (const [name, sources] of directives(meta)) {
+    if (have.get(name) !== sources) fail(`/app/* CSP ${name} is "${have.get(name) ?? '(absent)'}", not the app's "${sources}"`);
+  }
+  const site = (rules.get('/*') ?? []).find((l) => l.startsWith('Content-Security-Policy:')) ?? '';
+  if (/blob:/.test(site)) fail('the /* CSP allows blob:, which only the app needs');
+}
+
+function checkExamples(dist) {
+  let count = 0;
+  for (const name of readdirSync(join(repoRoot, 'examples'))) {
+    const config = join(repoRoot, 'examples', name, 'gantry.yaml');
+    if (!isFile(config)) continue;
+    const content = /^content:\s*["']?([^"'\s]+)/m.exec(readFileSync(config, 'utf8'))?.[1] ?? 'docs/design';
+    const generated = join(repoRoot, 'examples', name, content, 'generated');
+    if (!isDir(generated)) continue;
+    for (const f of walkFiles(generated).filter((x) => x.endsWith('.md'))) {
+      const page = f.slice(generated.length + 1, -'.md'.length);
+      count += 1;
+      if (!isFile(join(dist, 'examples', name, page, 'index.html'))) fail(`example ${name}: its generated ${page}.md has no page at /examples/${name}/${page}/`);
+    }
+  }
+  if (count === 0) fail('no example project has generated pages to publish');
+}
+
+/** dist/_headers as a map of URL pattern to its header lines. */
+function headerRules(dist) {
+  const rules = new Map();
+  const path = join(dist, '_headers');
+  if (!isFile(path)) return rules;
+  let current;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (line.startsWith('#') || line.trim() === '') continue;
+    if (!/^\s/.test(line)) {
+      current = line.trim();
+      rules.set(current, []);
+    } else if (current) {
+      rules.get(current).push(line.trim());
+    }
+  }
+  return rules;
+}
+
 function main() {
   const { dist, bin } = parseArgs(process.argv.slice(2));
   if (!isDir(dist)) throw new Error(`${dist} does not exist: build the site first (cd website && pnpm build)`);
-  if (bin !== undefined && !isFile(bin)) throw new Error(`${bin} does not exist: run make build first`);
+  if (!isFile(bin)) throw new Error(`${bin} does not exist: run make build first`);
   checkVersion(dist);
   checkBrand(dist);
   checkDocs(dist);
   checkCommunity(dist);
   checkHeaders(dist);
+  checkRules(dist, bin);
+  checkSchemas(dist, bin);
+  checkApp(dist, headerRules(dist));
+  checkExamples(dist);
   if (failures.length > 0) {
     console.error(`site-check: ${failures.length} problem(s):\n  ${failures.join('\n  ')}`);
     process.exit(1);
   }
-  console.log(`site-check: the version (${siteVersion().version}), the brand assets, the docs sections, the community and licence pages and _headers all match.`);
+  console.log(`site-check: the version (${siteVersion().version}), the brand assets, the docs sections, the rule pages, the schemas, /app/ and its CSP, the examples, the community and licence pages and _headers all match.`);
 }
 
 try {

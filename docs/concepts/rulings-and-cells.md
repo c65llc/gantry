@@ -7,7 +7,7 @@ sidebar:
 
 A **ruling** is the current answer for one pattern: the tab bar, the save
 indicator, how deletion works. There is one ruling per pattern
-(`ruling-duplicate-noun`), in `rulings/<id>.md` under the content directory.
+([`ruling-duplicate-noun`](../rules/ruling-duplicate-noun.md)), in `rulings/<id>.md` under the content directory.
 Its front matter is the answer; its body is the argument, briefly.
 
 ```yaml
@@ -36,13 +36,13 @@ Five destinations fit one thumb's reach; a sixth goes under More.
   `supersededBy`. A change to the same pattern is an amendment, never a
   supersession.
 - `retired`: no longer an answer. A live record that still cites it is
-  `ruling-retired-referenced`.
+  [`ruling-retired-referenced`](../rules/ruling-retired-referenced.md).
 
 ## Cells
 
 A ruling has one **cell** per platform that `gantry.yaml` configures. "n/a
 is legitimate; blank is not": a cell is an answer or `n/a: <reason>`, and a
-blank one is `ruling-cell-blank`. A cell that varies by app is
+blank one is [`ruling-cell-blank`](../rules/ruling-cell-blank.md). A cell that varies by app is
 `{default: "…", apps: {tasks: "…"}}`, naming apps from `gantry.yaml`.
 
 `gantry generate` turns the cells into the ledger, one row per pattern, and
@@ -51,13 +51,13 @@ a page per platform with that platform's answer to every ruling.
 ## Assertions
 
 A ruled ruling names at least one **assertion**, a check that holds it
-(`ruling-assertion-missing`), and each ruled cell that is not n/a needs one
-on its own platform (`cell-unasserted`). The kinds are `ui-test`,
+([`ruling-assertion-missing`](../rules/ruling-assertion-missing.md)), and each ruled cell that is not n/a needs one
+on its own platform ([`cell-unasserted`](../rules/cell-unasserted.md)). The kinds are `ui-test`,
 `unit-test`, `gate-check` (a check a [gate](lint-rungs-and-gates.md)
 declares) and `geometry-fn`. A manual checklist is not an assertion.
 
 Lint resolves each assertion by searching that platform's `tests` globs for
-the symbol (`assertion-unresolved`). It never runs the tests: that is your
+the symbol ([`assertion-unresolved`](../rules/assertion-unresolved.md)). It never runs the tests: that is your
 CI's job.
 
 ## Amendments
@@ -71,15 +71,15 @@ gantry amend --summary "New is a prominent control to the right of the bar." \
 ```
 
 Each amendment says what it replaces, as `<ruling>:<pass>:<section>`, or
-`none` (`amendment-replaces-missing`), and whether the answer changed
+`none` ([`amendment-replaces-missing`](../rules/amendment-replaces-missing.md)), and whether the answer changed
 (`change: answer`), was reviewed and upheld (`none`) or changed scope
 (`scope`). The pass and section are free text, since a project's older
 passes may predate Gantry. With `lint --base`, a ruling whose front matter
-changed with no new amendment is `ruling-edited-without-amendment`.
+changed with no new amendment is [`ruling-edited-without-amendment`](../rules/ruling-edited-without-amendment.md).
 
 ## References
 
 Any record can cite another as `@<kind>:<id>`: `@ruling:mobile-tab-bar`,
 `@defect:D-0042` (or a bare `D-0042` in prose), `@pass:037`,
-`@evidence:<id>`. Every reference must resolve (`ref-unresolved`).
+`@evidence:<id>`. Every reference must resolve ([`ref-unresolved`](../rules/ref-unresolved.md)).
 References into [Starboard and Airframe](siblings.md) work the same way.

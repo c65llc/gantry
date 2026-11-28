@@ -2,8 +2,9 @@
 // Copyright 2026 C65 LLC
 //
 // gantry.c65llc.com: the landing page (src/pages/index.astro), the docs
-// (Starlight, from the repository's docs/ by scripts/sync-content.sh), the
-// community and licence pages and, under /app/, the web app.
+// (Starlight, from the repository's docs/ by scripts/sync-content.sh), a page
+// per lint rule, the example projects' generated pages, the JSON Schemas,
+// the community and licence pages and, under /app/, the web app.
 
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +72,11 @@ export default defineConfig({
         },
         { label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },
         { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
+        // One page per lint rule, /rules/<id>/, where every finding's docs link points.
+        { label: 'Rules', collapsed: true, items: [{ autogenerate: { directory: 'rules' } }] },
         { label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
+        // The pages `gantry generate` writes for each project under examples/.
+        { label: 'Examples', collapsed: true, items: [{ autogenerate: { directory: 'examples', collapsed: true } }] },
         ...(community.length > 0 ? [{ label: 'Community', items: community }] : []),
         { label: 'More', items: [{ label: 'Web app', link: '/app/' }, 'agpl'] },
       ],
