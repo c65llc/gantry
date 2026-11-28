@@ -14,6 +14,7 @@ import (
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/lintrun"
+	"github.com/c65llc/gantry/internal/mcp"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 )
@@ -77,8 +78,11 @@ func runHookClaudeCode(inv *invocation) int {
 	if !lintrun.HasErrors(mine) {
 		return ExitOK
 	}
-	_, _ = fmt.Fprintf(inv.stderr, "gantry lint found problems in %s after this edit; fix them:\n", rel)
-	diag.WriteText(inv.stderr, mine, nil)
+	var found strings.Builder
+	_, _ = fmt.Fprintf(&found, "gantry lint found problems in %s after this edit; fix them:\n", rel)
+	diag.WriteText(&found, mine, nil)
+	// The findings quote the edited file, which is the project's text.
+	_, _ = io.WriteString(inv.stderr, mcp.FenceText(found.String()))
 	return ExitUsage
 }
 
@@ -88,5 +92,9 @@ func isGantryFile(rel string, p *project.Project) bool {
 	if rel == config.FileName {
 		return true
 	}
-	return p != nil && strings.HasPrefix(rel, path.Clean(p.Config.Content)+"/")
+	if p == nil {
+		return false
+	}
+	content := path.Clean(p.Config.Content)
+	return content == "." || strings.HasPrefix(rel, content+"/")
 }

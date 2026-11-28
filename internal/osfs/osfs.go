@@ -46,6 +46,11 @@ func (d *Dir) Close() error { return d.root.Close() }
 // that resolves outside the directory through a symbolic link, is refused.
 func (d *Dir) Open(name string) (fs.File, error) { return d.fsys.Open(name) }
 
+// Stat describes name without opening it, so a pipe or device can be told
+// from a file before anything blocks on it. A link out of the directory is
+// refused as Open refuses it.
+func (d *Dir) Stat(name string) (fs.FileInfo, error) { return fs.Stat(d.fsys, name) }
+
 // WriteFile writes data to name with mode 0644, creating parent directories.
 // The write is atomic: data goes to a temporary file in the same directory,
 // which is then renamed over name. A symbolic link at name is replaced, not

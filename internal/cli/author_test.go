@@ -231,6 +231,10 @@ func TestAmendAndClose(t *testing.T) {
 	assert.Contains(t, string(fsys["docs/design/rulings/x.md"]), "summary: ios is 49pt")
 	assert.Equal(t, ExitUsage, amendRuling(fsys, "missing", a, &out, &errb))
 	assert.Contains(t, errb.String(), "no ruling missing")
+	a.Evidence = []string{"nope"}
+	assert.Equal(t, ExitUsage, amendRuling(fsys, "x", a, &out, &errb))
+	assert.Contains(t, errb.String(), `unknown evidence frame "nope"`)
+	a.Evidence = nil
 
 	// Closing with an owe that discharges the class passes...
 	out.Reset()
@@ -378,6 +382,7 @@ func TestAuthoringUsageErrors(t *testing.T) {
 		"amend with a bad change":      {"amend", "x", "--summary", "s", "--replaces", "none", "--change", "huge"},
 		"amend with bad replaces":      {"amend", "x", "--summary", "s", "--replaces", "x"},
 		"amend with a bad assertion":   {"amend", "x", "--summary", "s", "--replaces", "none", "--assertion", "x"},
+		"amend with an unknown frame":  {"amend", "x", "--summary", "s", "--replaces", "none", "--evidence", "nope"},
 		"close without a defect":       {"close"},
 		"close with a bad owe":         {"close", "D-1", "--owes", "gate:chrome"},
 		"show without a ref":           {"show"},

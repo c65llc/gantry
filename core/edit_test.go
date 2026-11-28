@@ -115,6 +115,21 @@ func TestEditMatchesCLI(t *testing.T) {
 	assert.Equal(t, want[name], res.Files[name])
 }
 
+func TestEditAmendEvidence(t *testing.T) {
+	f := minimalFiles(t)
+	f["docs/design/evidence/manifest.yaml"] = "frames:\n  - id: f1\n    sha256: \"" + strings.Repeat("0", 64) + "\"\n    bytes: 1\n    mime: image/png\n"
+	op := EditOp{Op: "amend", Ruling: "safe-area", Summary: "s", Replaces: "none", Date: "2026-11-27", Evidence: []string{"f1"}}
+	res, err := Edit(f, []EditOp{op})
+	require.NoError(t, err)
+	assert.Contains(t, res.Files["docs/design/rulings/safe-area.md"], "evidence:")
+	assert.Contains(t, res.Files["docs/design/rulings/safe-area.md"], "f1")
+
+	op.Evidence = []string{"f1", "nope"}
+	_, err = Edit(f, []EditOp{op})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `op 0 (amend): unknown evidence frame "nope"`)
+}
+
 func TestEditReportsTouchedFindings(t *testing.T) {
 	f := noDefects(t)
 	res, err := Edit(f, []EditOp{

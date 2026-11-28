@@ -175,6 +175,7 @@ var tools = []tool{
 			"by":          str("Who ruled."),
 			"pass":        str("The design pass it came from."),
 			"assertions":  strList("Assertions that hold the new answer, each <kind>:<platform>:<symbol>."),
+			"evidence":    strList("Evidence frame IDs that show the new answer; gantry_evidence_list lists them."),
 			"baseVersion": baseVersionProperty,
 		})),
 		run: rulingAmend,
@@ -815,7 +816,7 @@ func (s *server) edit(p *project.Project, op core.EditOp, preview bool, format, 
 func editError(err error, what string) error {
 	switch {
 	case errors.Is(err, core.ErrUnknownRecord):
-		return failf("unknown %s; gantry_query lists the records", what)
+		return failf("%s does not exist; gantry_query lists the records", what)
 	case errors.Is(err, core.ErrInvalidPath):
 		return failf("gantry.yaml's content directory is not inside the project, so nothing can be written there; fix content, then retry")
 	case errors.Is(err, core.ErrNotLoaded):
@@ -912,6 +913,7 @@ func rulingAmend(s *server, raw json.RawMessage) (toolResult, error) {
 		By          string   `json:"by"`
 		Pass        string   `json:"pass"`
 		Assertions  []string `json:"assertions"`
+		Evidence    []string `json:"evidence"`
 		BaseVersion string   `json:"baseVersion"`
 		Preview     bool     `json:"preview"`
 		Format      string   `json:"format"`
@@ -944,6 +946,11 @@ func rulingAmend(s *server, raw json.RawMessage) (toolResult, error) {
 	if err != nil {
 		return toolResult{}, err
 	}
+	for _, id := range a.Evidence {
+		if !slices.ContainsFunc(p.Manifest.Frames, func(f records.Frame) bool { return f.ID == id }) {
+			return toolResult{}, failf("unknown evidence frame %q; gantry_evidence_list lists the frames", id)
+		}
+	}
 	what := fmt.Sprintf("ruling %q", a.Ruling)
 	version := ""
 	if r, ok := p.Rulings[a.Ruling]; ok {
@@ -954,7 +961,7 @@ func rulingAmend(s *server, raw json.RawMessage) (toolResult, error) {
 	}
 	return s.edit(p, core.EditOp{
 		Op: "amend", Ruling: a.Ruling, Summary: a.Summary, Replaces: a.Replaces, Change: a.Change,
-		By: a.By, Pass: a.Pass, Assertions: a.Assertions, Date: s.now().Format(time.DateOnly),
+		By: a.By, Pass: a.Pass, Assertions: a.Assertions, Evidence: a.Evidence, Date: s.now().Format(time.DateOnly),
 	}, a.Preview, a.Format, what)
 }
 
@@ -963,7 +970,37 @@ func (s *server) head() (string, bool, error) {
 	if s.opts.Head == nil {
 		return "", false, hostexec.ErrNotWorkTree
 	}
-	return s.opts.Head()
+	sha, dirty, err := s.opts.Head()
+	if err != nil && !errors.Is(err, hostexec.ErrNotWorkTree) && !errors.Is(err, hostexec.ErrNoCommits) {
+		err = headError{err}
+	}
+	return sha, dirty, err
+}
+
+// headError is a failure to read the commit a frame is stamped with. Its
+// text is git's, so it never reaches the model; public gives a fixed one.
+type headError struct{ err error }
+
+func (e headError) Error() string { return e.err.Error() }
+func (e headError) Unwrap() error { return e.err }
+
+// maxEvidenceBytes is the largest file gantry_evidence_add reads.
+const maxEvidenceBytes = 64 << 20
+
+// inGitDir reports whether any element of the slash path name is .git.
+func inGitDir(name string) bool {
+	return slices.ContainsFunc(strings.Split(name, "/"), func(e string) bool { return strings.EqualFold(e, ".git") })
+}
+
+// readLimited reads name, and at most limit+1 bytes of it, so a file that
+// grew after Stat is still caught by the caller's length check.
+func readLimited(fsys fs.FS, name string, limit int64) ([]byte, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, limit+1))
 }
 
 func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
@@ -994,15 +1031,31 @@ func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
 		return toolResult{}, required("appearance", "one of gantry.yaml's appearances, such as dark")
 	case !fs.ValidPath(a.Path) || a.Path == ".":
 		return toolResult{}, failf("path %q is not a file inside the project: give it relative to the project directory, written with /, without .. or a leading /", a.Path)
+	case inGitDir(a.Path):
+		return toolResult{}, failf("a file under .git cannot be recorded as evidence")
 	}
 	p, err := s.load()
 	if err != nil {
 		return toolResult{}, err
 	}
 	// The project file system refuses a symlink that leaves the project.
-	data, err := fs.ReadFile(s.fsys, a.Path)
+	// Stat comes first, without opening, so a pipe or device is refused
+	// before a read could block on it.
+	info, err := fs.Stat(s.fsys, a.Path)
+	switch {
+	case err != nil:
+		return toolResult{}, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", a.Path)
+	case !info.Mode().IsRegular():
+		return toolResult{}, failf("the path is not a regular file; give a file, not a directory, pipe or device")
+	case info.Size() > maxEvidenceBytes:
+		return toolResult{}, failf("the file is larger than 64 MiB, the most gantry_evidence_add records")
+	}
+	data, err := readLimited(s.fsys, a.Path, maxEvidenceBytes)
 	if err != nil {
 		return toolResult{}, failf("cannot read %q: it must be a file inside the project, not a directory or a link out of it", a.Path)
+	}
+	if len(data) > maxEvidenceBytes {
+		return toolResult{}, failf("the file is larger than 64 MiB, the most gantry_evidence_add records")
 	}
 	target := project.WriteFS(s.fsys)
 	if a.Preview { // the same code runs, writing into an overlay

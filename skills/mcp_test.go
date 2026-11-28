@@ -129,9 +129,8 @@ func specTable(t *testing.T) map[string]string {
 }
 
 // TestSpecSkillsAreShipped: each of the six skills in the spec's section 6.9
-// table is an embedded skill, and every one but the base skill carries the
-// table's text, verbatim, in its description. The base skill's description
-// leads with the same idea in its own words.
+// table is an embedded skill, and each carries the
+// table's text, verbatim, in its description.
 func TestSpecSkillsAreShipped(t *testing.T) {
 	table := specTable(t)
 	require.Len(t, table, 6, "the spec's table has six skills")
@@ -142,9 +141,7 @@ func TestSpecSkillsAreShipped(t *testing.T) {
 	for name, when := range table {
 		s, ok := byName[name]
 		require.True(t, ok, "%s is in the spec's table and is not an embedded skill", name)
-		if name != "gantry" {
-			assert.Contains(t, s.Description, when, name)
-		}
+		assert.Contains(t, s.Description, when, name)
 	}
 	assert.Len(t, byName, len(table), "a skill ships that the spec's table does not list")
 }

@@ -24,17 +24,17 @@ A ruling is the current answer for a UI pattern. When the answer changes, or a r
 
 4. **Make the assertions hold the new answer.** An assertion is the test, gate check or function that keeps the answer true, and `gantry` looks for the symbol in the platform's `tests` globs without running it. Write or update the test first, then name it. A platform with an answer (not `n/a`) and no assertion on that platform is `cell-unasserted`, and a symbol that is not found is `assertion-unresolved`.
 
-5. **Record the screenshots that justify it.** Add each with `gantry evidence add shot.png --platform ios --appearance dark --pass 037`, then list the frame IDs under the new amendment's `evidence` in the ruling file. `gantry amend` and `gantry_ruling_amend` have no argument for it, so this is an edit to the file; run `gantry fmt` after.
+5. **Record the screenshots that justify it.** Add each with `gantry evidence add shot.png --platform ios --appearance dark --pass 037`, which prints the frame IDs, then pass them to the amendment in step 6 with `--evidence` (or the `evidence` argument of `gantry_ruling_amend`). Every frame must already be in the manifest, so add the evidence first.
 
 6. **Write the amendment.**
 
    ```bash
-   gantry amend mobile-tab-bar --summary "New sits beside the capsule, not inside it" --replaces mobile-tab-bar:034:"Rule 4" --change answer --by design --pass 037 --assertion ui-test:ios:TabBarIOSTests.testFiveDestinationsInOrder
+   gantry amend mobile-tab-bar --summary "New sits beside the capsule, not inside it" --replaces mobile-tab-bar:034:"Rule 4" --change answer --by design --pass 037 --assertion ui-test:ios:TabBarIOSTests.testFiveDestinationsInOrder --evidence f-0042
    ```
 
-   `--summary` and `--replaces` are required. `--replaces` is `<ruling>:<pass>:<section>`, or `none` when nothing is replaced; omitting it is `amendment-replaces-missing`. `--assertion` is `kind:platform:symbol` and repeats. The date is today.
+   `--summary` and `--replaces` are required. `--replaces` is `<ruling>:<pass>:<section>`, or `none` when nothing is replaced; omitting it is `amendment-replaces-missing`. `--assertion` is `kind:platform:symbol` and `--evidence` is a frame ID; both repeat. The date is today.
 
-   With the MCP tools, `gantry_ruling_amend` takes `ruling`, `summary`, `replaces`, `change`, `by`, `pass` and `assertions`. Call it with `preview: true` first, read the diff (`format: "diff"`) and the lint, then call it again without, passing the `recordVersion` you read as `baseVersion`. A ruling that changed since is a conflict, and nothing is written.
+   With the MCP tools, `gantry_ruling_amend` takes `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `assertions` and `evidence` (an array of frame IDs). Call it with `preview: true` first, read the diff (`format: "diff"`) and the lint, then call it again without, passing the `recordVersion` you read as `baseVersion`. A ruling that changed since is a conflict, and nothing is written.
 
 7. **Format, generate, lint.**
 
@@ -42,6 +42,7 @@ A ruling is the current answer for a UI pattern. When the answer changes, or a r
    gantry fmt
    gantry generate
    gantry lint --json
+   gantry lint --base origin/main --json
    ```
 
    Act on each finding's `rule`:
@@ -53,7 +54,7 @@ A ruling is the current answer for a UI pattern. When the answer changes, or a r
    - `frame-unresolved`: an amendment's `evidence` names a frame that is not in the manifest.
    - `generated-stale`: run `gantry generate`.
 
-   `ruling-edited-without-amendment` is a history rule: it runs only with `gantry lint --base <ref>`, which compares with the branch's base. CI runs it that way.
+   `ruling-edited-without-amendment` is a history rule: it runs only with `gantry lint --base <ref>` (the second command above, with the branch's base ref), which compares with that base. CI runs it that way.
 
 ## Rules
 

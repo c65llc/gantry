@@ -31,7 +31,10 @@ func failf(format string, args ...any) error { return toolError(fmt.Sprintf(form
 // public is the text of err that may go to the model.
 func public(err error) string {
 	var te toolError
+	var he headError
 	switch {
+	case errors.As(err, &he):
+		return "could not read the git commit for the frame"
 	case errors.As(err, &te):
 		return te.Error()
 	case errors.Is(err, project.ErrNoProject):

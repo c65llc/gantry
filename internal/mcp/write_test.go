@@ -308,7 +308,7 @@ func TestEvidenceAddRefusesEscapingPath(t *testing.T) {
 	}
 	msg := refused(t, fsys, writeOpts, "gantry_evidence_add", args("shots/nope.png"))
 	assert.Equal(t, `cannot read "shots/nope.png": it must be a file inside the project, not a directory or a link out of it`, msg)
-	assert.Contains(t, refused(t, fsys, writeOpts, "gantry_evidence_add", args("shots")), "not a directory")
+	assert.Equal(t, "the path is not a regular file; give a file, not a directory, pipe or device", refused(t, fsys, writeOpts, "gantry_evidence_add", args("shots")))
 	assert.Equal(t, before, fsys)
 
 	if runtime.GOOS == "windows" {
@@ -381,15 +381,16 @@ func TestWriteRefusals(t *testing.T) {
 		{"gantry_defect_close", map[string]any{}, "defect is required"},
 		{"gantry_defect_close", map[string]any{"defect": "D-0002", "format": "x"}, "format must be"},
 		{"gantry_defect_close", map[string]any{"defect": "D-0002", "owes": []string{"primer:ios"}}, `owes: owe "primer:ios" is not primer:<platform>:<line-id>`},
-		{"gantry_defect_close", map[string]any{"defect": "D-0009"}, `unknown defect "D-0009"; gantry_query lists the records`},
+		{"gantry_defect_close", map[string]any{"defect": "D-0009"}, `defect "D-0009" does not exist; gantry_query lists the records`},
 		{"gantry_ruling_amend", map[string]any{}, "ruling is required"},
 		{"gantry_ruling_amend", map[string]any{"ruling": "safe-area"}, "summary is required"},
 		{"gantry_ruling_amend", map[string]any{"ruling": "safe-area", "summary": "S"}, "replaces is required"},
 		{"gantry_ruling_amend", map[string]any{"ruling": "safe-area", "summary": "S", "replaces": "none", "change": "all"}, `change must be answer, none or scope, not "all"`},
 		{"gantry_ruling_amend", map[string]any{"ruling": "safe-area", "summary": "S", "replaces": "x"}, `replaces "x" is not <ruling:pass:section> or none`},
 		{"gantry_ruling_amend", map[string]any{"ruling": "safe-area", "summary": "S", "replaces": "none", "assertions": []string{"x"}}, `assertion "x": an assertion is <kind>:<platform>:<symbol>`},
+		{"gantry_ruling_amend", map[string]any{"ruling": "safe-area", "summary": "S", "replaces": "none", "evidence": []string{"nope"}}, `unknown evidence frame "nope"; gantry_evidence_list lists the frames`},
 		{"gantry_ruling_amend", map[string]any{"ruling": "safe-area", "summary": "S", "replaces": "none", "format": "x"}, "format must be"},
-		{"gantry_ruling_amend", map[string]any{"ruling": "nope", "summary": "S", "replaces": "none"}, `unknown ruling "nope"; gantry_query lists the records`},
+		{"gantry_ruling_amend", map[string]any{"ruling": "nope", "summary": "S", "replaces": "none"}, `ruling "nope" does not exist; gantry_query lists the records`},
 		{"gantry_evidence_add", map[string]any{}, "path is required"},
 		{"gantry_evidence_add", map[string]any{"path": "a.png"}, "platform is required"},
 		{"gantry_evidence_add", map[string]any{"path": "a.png", "platform": "ios"}, "appearance is required"},
@@ -441,7 +442,7 @@ func TestWriteErrorsNeverQuoteTheProject(t *testing.T) {
 	assert.Equal(t, `label "a" is already a frame; pass another label`, captureError(&capture.InvalidError{Problems: []capture.Problem{{Kind: capture.LabelRepeated, Value: "a"}}}).Error())
 
 	for err, want := range map[error]string{
-		fmt.Errorf("op 0 (close): %w: defect %s", core.ErrUnknownRecord, hostile): "unknown the defect; gantry_query lists the records",
+		fmt.Errorf("op 0 (close): %w: defect %s", core.ErrUnknownRecord, hostile): "the defect does not exist; gantry_query lists the records",
 		fmt.Errorf("op 0 (close): %w: %q", core.ErrInvalidPath, hostile):          "gantry.yaml's content directory is not inside the project, so nothing can be written there; fix content, then retry",
 		fmt.Errorf("op 0 (close): %w", core.ErrNotLoaded):                         core.ErrNotLoaded.Error(),
 		fmt.Errorf("op 0 (close): x.md: %s", hostile):                             "the defect could not be edited; gantry_lint reports what is wrong with it: fix that, then retry",
@@ -490,7 +491,7 @@ func TestWriteFailures(t *testing.T) {
 
 	head := writeOpts
 	head.Head = func() (string, bool, error) { return "", false, errors.New("git broke") }
-	assert.Equal(t, sentence, refused(t, fsys, head, "gantry_evidence_add", map[string]any{"path": "shots/home.png", "platform": "ios", "appearance": "dark"}))
+	assert.Equal(t, "could not read the git commit for the frame", refused(t, fsys, head, "gantry_evidence_add", map[string]any{"path": "shots/home.png", "platform": "ios", "appearance": "dark"}))
 	unborn := writeOpts
 	unborn.Head = func() (string, bool, error) { return "", false, hostexec.ErrNoCommits }
 	w := write(t, fsys, unborn, "gantry_evidence_add", map[string]any{"path": "shots/home.png", "platform": "ios", "appearance": "dark"})

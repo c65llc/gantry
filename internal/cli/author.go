@@ -60,6 +60,7 @@ var (
 		{Name: "by", Arg: "B", Summary: "who ruled"},
 		{Name: "pass", Arg: "P", Summary: "the design pass it came from"},
 		{Name: "assertion", Arg: "kind:platform:symbol", Repeat: true, Summary: "an assertion that holds the new answer"},
+		{Name: "evidence", Arg: "frame", Repeat: true, Summary: "an evidence frame that shows the new answer"},
 	}
 )
 
@@ -340,7 +341,7 @@ func runAmend(inv *invocation) int {
 	}
 	a := records.Amendment{
 		Date: today(), Pass: inv.value("pass"), By: inv.value("by"), Summary: inv.value("summary"),
-		Change: inv.value("change"), Replaces: replaces,
+		Change: inv.value("change"), Replaces: replaces, Evidence: *inv.lists["evidence"],
 	}
 	for _, s := range *inv.lists["assertion"] {
 		as, err := scaffold.ParseAssertion(s)

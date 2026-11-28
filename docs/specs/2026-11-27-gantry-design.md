@@ -373,7 +373,7 @@ gantry sweep [--gate ID]... [--json] [--format text|json|github]
 gantry new ruling [--noun N] <id>           # a proposed stub
 gantry new defect [--title T] [--class C] [--severity S] [--ruling R]... [--platform P]... [--app A]... [--frame F]...
 gantry new pass [--title T] <slug>
-gantry amend [--summary S] [--replaces R|none] [--change C] [--by B] [--pass P] [--assertion kind:platform:symbol]... <ruling>
+gantry amend [--summary S] [--replaces R|none] [--change C] [--by B] [--pass P] [--assertion kind:platform:symbol]... [--evidence frame]... <ruling>
 gantry close [--owes OWE]... <defect>       # exit 1 when the owes do not satisfy the class
 gantry show [--json] <ref>
 gantry query [--json] '<rulings|defects|passes|frames> [field=value]...'

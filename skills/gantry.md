@@ -1,6 +1,6 @@
 ---
 name: gantry
-description: Use before changing or reviewing any UI in a project that has a gantry.yaml, so the change follows the ruled pattern, the platform primer and the open defects, and every edit to the design records stays formatted and lint-clean.
+description: "Use in a project that has a gantry.yaml, before any UI change: read the ruling for the pattern, its platform cell, the platform primer, and open defects. Then keep every edit to the design records formatted and lint-clean."
 ---
 
 # Gantry

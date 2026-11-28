@@ -79,6 +79,18 @@ func TestDirReads(t *testing.T) {
 	assert.Equal(t, "version: 1\n", string(got))
 }
 
+func TestDirStat(t *testing.T) {
+	root, _ := sandbox(t)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("abc"), 0o600))
+	d := open(t, root)
+	info, err := d.Stat("a.txt")
+	require.NoError(t, err)
+	assert.True(t, info.Mode().IsRegular())
+	assert.EqualValues(t, 3, info.Size())
+	_, err = d.Stat("../a.txt")
+	assert.Error(t, err)
+}
+
 func TestOpenRefusesSymlinkOutside(t *testing.T) {
 	root, outside := sandbox(t)
 	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret"), []byte("secret"), 0o600))

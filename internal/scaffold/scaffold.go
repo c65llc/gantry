@@ -137,6 +137,11 @@ func Amend(p *project.Project, rulingID string, a records.Amendment) (file strin
 	if !ok {
 		return "", nil, fmt.Errorf("no ruling %s", rulingID)
 	}
+	for _, id := range a.Evidence {
+		if !slices.ContainsFunc(p.Manifest.Frames, func(f records.Frame) bool { return f.ID == id }) {
+			return "", nil, fmt.Errorf("unknown evidence frame %q", id)
+		}
+	}
 	file = r.File
 	node := mapping("date", str(a.Date))
 	addIf(node, "pass", a.Pass)

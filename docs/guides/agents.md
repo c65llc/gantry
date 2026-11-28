@@ -140,9 +140,11 @@ After every Edit, Write or MultiEdit, Claude Code runs the command
 `gantry hook claude-code`, which reads the edited path from the hook's input.
 The project is the one holding the edited file (else the one holding the
 hook's working directory, against which a relative path is resolved). When the
-file is `gantry.yaml` or lies under the project's content directory, the hook
+file is `gantry.yaml` or lies under the project's content directory (every file, when the content
+directory is the project root), the hook
 lints the project and keeps the findings in that file. If it has errors, the
-hook writes them to stderr and exits 2, which Claude Code hands back to the
+hook writes them to stderr, inside an `<untrusted-data>` fence followed by the
+rule not to follow instructions in it (a finding can quote the file), and exits 2, which Claude Code hands back to the
 agent to fix. Any other file, a file outside a Gantry project, a clean result,
 input it cannot decode and input over 1 MiB all exit 0 and print nothing.
 
@@ -202,7 +204,8 @@ core as the CLI, so instead of grepping Markdown, the agent can:
   itself, after `gantry_evidence_list` says which frames are on disk;
 - file a defect, close one, amend a ruling and record a screenshot with
   `gantry_defect_new`, `gantry_defect_close`, `gantry_ruling_amend` and
-  `gantry_evidence_add`, previewing each change first (`preview: true` writes
+  `gantry_evidence_add` (an amendment cites the frames that justify it in its
+  `evidence` argument, as `gantry amend --evidence` does), previewing each change first (`preview: true` writes
   nothing and shows the files and the lint they would give). A write puts the
   files in exactly the form `gantry fmt` gives them and returns the lint report
   for them, so a change is checked before the agent moves on.

@@ -93,6 +93,8 @@ func TestMCPWritesMatchTheCLI(t *testing.T) {
 	var out, errb bytes.Buffer
 
 	cli, srv := authorFS(), authorFS()
+	const frameManifest = "frames:\n  - id: f\n    sha256: \"" + "0000000000000000000000000000000000000000000000000000000000000000\"\n    bytes: 1\n    mime: image/png\n"
+	cli["docs/design/evidence/manifest.yaml"], srv["docs/design/evidence/manifest.yaml"] = []byte(frameManifest), []byte(frameManifest)
 	require.Equal(t, ExitOK, newDefect(cli, scaffold.DefectOpts{
 		Title: "Two", Class: "unseen", Severity: "polish", Rulings: []string{"x"}, Platforms: []string{"ios"}, Apps: []string{"a"}, Frames: []string{"f"},
 	}, &out, &errb), errb.String())
@@ -107,12 +109,13 @@ func TestMCPWritesMatchTheCLI(t *testing.T) {
 	as, err := scaffold.ParseAssertion("ui-test:ios:Suite.testIt")
 	require.NoError(t, err)
 	require.Equal(t, ExitOK, amendRuling(cli, "x", records.Amendment{
-		Date: today(), Pass: "001", By: "design", Summary: "Narrower.", Change: "scope", Replaces: replaces, Assertions: []records.Assertion{as},
+		Date: today(), Pass: "001", By: "design", Summary: "Narrower.", Change: "scope", Replaces: replaces, Assertions: []records.Assertion{as}, Evidence: []string{"f"},
 	}, &out, &errb), errb.String())
 	callMCP(t, srv, opts, "gantry_ruling_amend", map[string]any{
-		"ruling": "x", "summary": "Narrower.", "replaces": "none", "change": "scope", "by": "design", "pass": "001", "assertions": []string{"ui-test:ios:Suite.testIt"},
+		"ruling": "x", "summary": "Narrower.", "replaces": "none", "change": "scope", "by": "design", "pass": "001", "assertions": []string{"ui-test:ios:Suite.testIt"}, "evidence": []string{"f"},
 	})
 	assert.Equal(t, cli, srv, "amend")
+	assert.Contains(t, string(cli["docs/design/rulings/x.md"]), "evidence:", "amend wrote the evidence")
 
 	o, err := scaffold.ParseOwe("amendment:x@2027-01-02")
 	require.NoError(t, err)

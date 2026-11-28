@@ -2,7 +2,7 @@
 # and edits nothing; install writes each agent's shape, is idempotent, and
 # never overwrites an edited file.
 exec gantry skills list
-stdout '^gantry +Use before changing or reviewing any UI'
+stdout '^gantry +Use in a project that has a gantry.yaml, before any UI change'
 stdout '^gantry-file +Use when a screenshot or report disagrees with a ruling'
 stdout '^gantry-adopt +Use when bringing an existing ledger into Gantry'
 

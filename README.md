@@ -122,8 +122,9 @@ gantry mcp --read-only          # the server: reads only, for CI and unattended 
 The server's tools read a ruling's rule for one platform with its primer
 lines and open defects (`gantry_ruling_for_platform`), show a screenshot to the
 model (`gantry_evidence_get`), and file a defect, close one, amend a ruling
-and record a screenshot (previewed first, refused when the record changed
-since it was read). Everything an agent reads from the records is fenced as
+and record a screenshot (an amendment cites its frames with `evidence`, as
+`gantry amend --evidence` does; each write is previewed first, refused when
+the record changed since it was read). Everything an agent reads from the records is fenced as
 untrusted data. See [Working with coding agents](docs/guides/agents.md) and
 the [MCP reference](docs/reference/mcp.md).
 

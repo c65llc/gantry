@@ -55,6 +55,17 @@ func fencedJSON(data []byte) toolResult {
 	}
 }
 
+// FenceText fences plain text, such as lint findings that quote the project,
+// for a reader that is a model: the text goes inside an <untrusted-data>
+// container, with <, > and & and the invisible characters written as \u
+// escapes (as fencedJSON does) so nothing in it can close the fence or hide,
+// followed by UntrustedDataRule on its own line.
+func FenceText(text string) string {
+	r := strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`)
+	escaped := invisible.ReplaceAllStringFunc(r.Replace(strings.TrimSuffix(text, "\n")), jsonEscape)
+	return fence("text", escaped) + "\n" + UntrustedDataRule + "\n"
+}
+
 // jsonEscape writes the one character in r as a JSON \u escape: a UTF-16
 // surrogate pair above U+FFFF, as JSON requires.
 func jsonEscape(r string) string {

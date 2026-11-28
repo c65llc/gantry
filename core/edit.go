@@ -21,7 +21,7 @@ import (
 //	new-ruling: ID, Noun
 //	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames
 //	new-pass:   Slug, Title, Date
-//	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions
+//	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence
 //	close:      Defect, Owes
 //
 // The host always passes Date: core reads no clock.
@@ -45,6 +45,7 @@ type EditOp struct {
 	By         string   `json:"by,omitempty"`
 	Pass       string   `json:"pass,omitempty"`
 	Assertions []string `json:"assertions,omitempty"`
+	Evidence   []string `json:"evidence,omitempty"`
 	Defect     string   `json:"defect,omitempty"`
 	Owes       []string `json:"owes,omitempty"`
 }
@@ -175,7 +176,7 @@ func amendment(op EditOp) (records.Amendment, error) {
 	}
 	a := records.Amendment{
 		Date: op.Date, Pass: op.Pass, By: op.By, Summary: op.Summary,
-		Change: op.Change, Replaces: replaces,
+		Change: op.Change, Replaces: replaces, Evidence: op.Evidence,
 	}
 	for _, s := range op.Assertions {
 		as, err := scaffold.ParseAssertion(s)

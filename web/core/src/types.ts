@@ -294,7 +294,7 @@ export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "c
  *   new-ruling: id, noun
  *   new-defect: title, class, severity, rulings, platforms, apps, frames
  *   new-pass:   slug, title, date
- *   amend:      ruling, summary, replaces, change, by, pass, date, assertions
+ *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence
  *   close:      defect, owes
  *
  * The host always passes date: core reads no clock.
@@ -319,6 +319,7 @@ export interface EditOp {
   by?: string;
   pass?: string;
   assertions?: string[];
+  evidence?: string[];
   defect?: string;
   owes?: string[];
 }

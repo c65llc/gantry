@@ -311,12 +311,14 @@ class needs is still closed, and `lint` reports `defect-closed-owing`.
 | `by` | Who ruled. |
 | `pass` | The design pass it came from. |
 | `assertions` | Assertions that hold the new answer, each `<kind>:<platform>:<symbol>`. |
+| `evidence` | The IDs of the evidence frames that justify the amendment, as `gantry_evidence_list` lists them. Each must already be in the manifest. |
 | `baseVersion` | The `recordVersion` you read. |
 | `preview`, `format` | As above. |
 
-Appends an amendment, dated today, as `gantry amend` does. It does not change
-the ruling's answer: edit the ruling's cells in the file, and list the frames
-that justify the amendment under its `evidence`.
+Appends an amendment, dated today, as `gantry amend` does (`--evidence` is the
+CLI's form of `evidence`). It does not change the ruling's answer: edit the
+ruling's cells in the file. Record a screenshot with `gantry_evidence_add`
+first, then pass its frame ID in `evidence`.
 
 ### `gantry_evidence_add`
 
@@ -337,7 +339,8 @@ does: the blob is stored under the content directory and a frame is appended to
 the manifest, stamped with the commit. Then cite the frame in a defect's
 `frames`. The path must be a file inside the project: a path with `..`, an
 absolute path, a directory or a symbolic link that leaves the project is
-refused, and nothing is written.
+refused, and nothing is written. So is a file under `.git`, anything that is not
+a regular file (a pipe or a device) and a file over 64 MiB.
 
 ## Security
 
