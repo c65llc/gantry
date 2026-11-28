@@ -4,10 +4,14 @@
 package core
 
 import (
+	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -77,4 +81,213 @@ func TestLoadCleanRefusesLoadErrors(t *testing.T) {
 func TestHasErrors(t *testing.T) {
 	assert.False(t, hasErrors([]diag.Diagnostic{{Severity: diag.Warn}}))
 	assert.True(t, hasErrors([]diag.Diagnostic{{Severity: diag.Error}}))
+}
+
+// minimal is examples/minimal as Files.
+func minimal(t *testing.T) Files {
+	t.Helper()
+	return readDir(t, filepath.Join("..", "examples", "minimal"))
+}
+
+// emptyProject is the smallest project that loads: gantry.yaml and an
+// empty content directory.
+func emptyProject() Files {
+	return Files{"gantry.yaml": "version: 1\nplatforms:\n  web: {label: Web, tests: []}\n", "docs/design/.gitkeep": ""}
+}
+
+func TestLoadNamesTheSameBadKeyEveryRun(t *testing.T) {
+	f := Files{"gantry.yaml": "version: 1\n"}
+	for _, k := range []string{"/z", "/a", "/m", "/b", "/y"} {
+		f[k] = ""
+	}
+	for range 20 {
+		_, _, _, err := load(f)
+		require.ErrorIs(t, err, ErrInvalidPath)
+		assert.Contains(t, err.Error(), `"/a"`)
+	}
+}
+
+func TestLintUnreadableConfig(t *testing.T) {
+	res, err := Lint(Files{"gantry.yaml": "version: ["}, LintOptions{})
+	require.NoError(t, err)
+	assert.False(t, res.Passed)
+	assert.Positive(t, res.Errors)
+	assert.True(t, slices.ContainsFunc(res.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Rule == "config-invalid" || d.Rule == "yaml-syntax"
+	}), "%v", res.Diagnostics)
+}
+
+func TestLintErrors(t *testing.T) {
+	_, err := Lint(Files{"README.md": ""}, LintOptions{})
+	require.ErrorIs(t, err, ErrNoProject)
+	_, err = Lint(Files{"gantry.yaml": "version: 1\n", ".gantry/lint.baseline.json": "{"}, LintOptions{})
+	require.Error(t, err, "an unreadable baseline stops lint, as in the CLI")
+	_, err = Lint(minimal(t), LintOptions{Base: Files{`a\b`: ""}})
+	require.ErrorIs(t, err, ErrInvalidPath)
+	_, err = Lint(minimal(t), LintOptions{Base: minimal(t), Ancestor: Files{"/x": ""}})
+	require.ErrorIs(t, err, ErrInvalidPath)
+}
+
+func TestLintIgnoresUnscopedFiles(t *testing.T) {
+	f := minimal(t)
+	want, err := Lint(f, LintOptions{})
+	require.NoError(t, err)
+	f["node_modules/x/a.md"] = "# not a record\n"
+	f["docs/design/evidence/blobs/ab/cd.png"] = "\x89PNG\r\n\x1a\n\x00\x00\xff\xfe"
+	got, err := Lint(f, LintOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	assert.True(t, got.Passed)
+}
+
+func TestLintStrict(t *testing.T) {
+	f := minimal(t)
+	// A ruled cell with no assertion is a warning, cell-unasserted, once the
+	// generated pages follow the edit.
+	f["docs/design/rulings/tabs.md"] = strings.Replace(f["docs/design/rulings/tabs.md"],
+		"  - {kind: unit-test, ref: \"tabs › shows the selected tab\", platform: web}\n", "", 1)
+	gen, err := Generate(f)
+	require.NoError(t, err)
+	maps.Copy(f, gen.Write)
+	res, err := Lint(f, LintOptions{})
+	require.NoError(t, err)
+	require.Zero(t, res.Errors, "%v", res.Diagnostics)
+	require.Positive(t, res.Warnings, "%v", res.Diagnostics)
+	assert.True(t, res.Passed)
+	res, err = Lint(f, LintOptions{Strict: true})
+	require.NoError(t, err)
+	assert.False(t, res.Passed)
+}
+
+// historyRows are the tally rows of the history rules.
+func historyRows(res LintResult) []diag.TallyRow {
+	var out []diag.TallyRow
+	for _, r := range res.Tally {
+		if r.Rung == diag.RungHistory {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func TestLintHistoryNeedsBase(t *testing.T) {
+	f := minimal(t)
+	res, err := Lint(f, LintOptions{})
+	require.NoError(t, err)
+	rows := historyRows(res)
+	require.Len(t, rows, 5)
+	for _, r := range rows {
+		assert.Equal(t, "no --base", r.Skipped, r.Rule)
+	}
+
+	for _, anc := range []Files{nil, f} {
+		res, err = Lint(f, LintOptions{Base: f, Ancestor: anc})
+		require.NoError(t, err)
+		rows = historyRows(res)
+		require.Len(t, rows, 5)
+		for _, r := range rows {
+			assert.Empty(t, r.Skipped, r.Rule)
+			assert.Zero(t, r.Findings, r.Rule)
+		}
+		assert.True(t, res.Passed, "%v", res.Diagnostics)
+	}
+}
+
+func TestLintEmptyBase(t *testing.T) {
+	f := minimal(t)
+	for _, base := range []Files{{}, {"gantry.yaml": "version: ["}} {
+		res, err := Lint(f, LintOptions{Base: base, Ancestor: Files{}})
+		require.NoError(t, err)
+		assert.True(t, slices.ContainsFunc(res.Diagnostics, func(d diag.Diagnostic) bool {
+			return d.Rule == "base-empty" && d.Severity == diag.Info
+		}), "%v", res.Diagnostics)
+		for _, r := range historyRows(res) {
+			if r.Rule == "defect-id-suffix-new" || r.Rule == "baseline-grew" {
+				assert.Equal(t, "base has no gantry project", r.Skipped)
+			}
+		}
+		assert.True(t, res.Passed)
+	}
+}
+
+func TestLintHistoryFindsRemovedDefect(t *testing.T) {
+	base := minimal(t)
+	head := maps.Clone(base)
+	delete(head, "docs/design/defects/D-0001.md")
+	res, err := Lint(head, LintOptions{Base: base})
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(res.Diagnostics, func(d diag.Diagnostic) bool {
+		return d.Rule == "defect-id-removed"
+	}), "%v", res.Diagnostics)
+	assert.False(t, res.Passed)
+}
+
+func TestFormat(t *testing.T) {
+	out, err := Format(minimal(t))
+	require.NoError(t, err)
+	assert.Empty(t, out)
+	assert.NotNil(t, out)
+
+	out, err = Format(Files{"gantry.yaml": "version: ["})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{}, out)
+
+	_, err = Format(Files{"x": ""})
+	require.ErrorIs(t, err, ErrNoProject)
+
+	f := minimal(t)
+	f["docs/design/rulings/broken.md"] = "---\nid: [\n---\n"
+	f["gantry.yaml"] = strings.Replace(f["gantry.yaml"], "version: 1\n", "version:    1\n", 1)
+	out, err = Format(f)
+	require.NoError(t, err)
+	assert.Contains(t, out, "gantry.yaml")
+	assert.NotContains(t, out, "docs/design/rulings/broken.md", "a file that does not parse is left alone")
+}
+
+func TestGenerateWritesAndRemoves(t *testing.T) {
+	f := minimal(t)
+	res, err := Generate(f)
+	require.NoError(t, err)
+	assert.Equal(t, `{"write":{},"remove":[]}`, marshal(t, res))
+
+	f["docs/design/generated/ledger.md"] = "stale\n"
+	f["docs/design/generated/x.md"] = "orphan\n"
+	delete(f, "docs/design/generated/defects.md")
+	res, err = Generate(f)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"docs/design/generated/ledger.md", "docs/design/generated/defects.md"}, slices.Collect(maps.Keys(res.Write)))
+	assert.Equal(t, []string{"docs/design/generated/x.md"}, res.Remove)
+
+	_, err = Generate(Files{"gantry.yaml": "version: ["})
+	require.ErrorIs(t, err, ErrNotLoaded)
+}
+
+func TestJSONHasNoNulls(t *testing.T) {
+	f := emptyProject()
+	lr, err := Lint(f, LintOptions{})
+	require.NoError(t, err)
+	fr, err := Format(f)
+	require.NoError(t, err)
+	gr, err := Generate(f)
+	require.NoError(t, err)
+	sr, err := Scope(f)
+	require.NoError(t, err)
+	for _, v := range []any{lr, fr, gr, sr} {
+		assert.NotContains(t, marshal(t, v), "null")
+	}
+	assert.Contains(t, marshal(t, lr), `"diagnostics":`)
+	assert.Contains(t, marshal(t, lr), `"tally":`)
+}
+
+func TestLintOptionsJSON(t *testing.T) {
+	var o LintOptions
+	require.NoError(t, json.Unmarshal([]byte(`{"strict":true,"base":{"gantry.yaml":"x"},"ancestor":{}}`), &o))
+	assert.Equal(t, LintOptions{Strict: true, Base: Files{"gantry.yaml": "x"}, Ancestor: Files{}}, o)
+}
+
+func marshal(t *testing.T, v any) string {
+	t.Helper()
+	data, err := json.Marshal(v)
+	require.NoError(t, err)
+	return string(data)
 }

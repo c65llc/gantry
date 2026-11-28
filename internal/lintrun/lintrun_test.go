@@ -60,3 +60,13 @@ func TestTestGlobs(t *testing.T) {
 	cfg.Core = &config.Platform{Tests: []string{"c"}}
 	assert.Equal(t, map[string][]string{"ios": {"a"}, "core": {"c"}}, TestGlobs(cfg))
 }
+
+func TestEmptyProject(t *testing.T) {
+	head := &project.Project{Config: &config.Config{Content: "docs/design"}}
+	p := EmptyProject(head)
+	assert.Same(t, head.Config, p.Config)
+	assert.Empty(t, p.Rulings)
+	assert.NotNil(t, p.Defects)
+	assert.NotNil(t, p.Manifest)
+	assert.Nil(t, p.FS, "an empty base has no files, so no baseline")
+}

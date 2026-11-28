@@ -13,6 +13,7 @@ import (
 	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/symbols"
 )
 
@@ -48,4 +49,18 @@ func TestGlobs(cfg *config.Config) map[string][]string {
 		globs["core"] = cfg.Core.Tests
 	}
 	return globs
+}
+
+// EmptyProject is a project with head's configuration and no records: the
+// history rules' base when the base holds no gantry project.
+func EmptyProject(head *project.Project) *project.Project {
+	return &project.Project{
+		Config:   head.Config,
+		Rulings:  map[string]*records.Ruling{},
+		Defects:  map[string]*records.Defect{},
+		Primers:  map[string]*records.Primer{},
+		Passes:   map[string]*records.Pass{},
+		Manifest: &records.Manifest{},
+		Sources:  map[string][]byte{},
+	}
 }

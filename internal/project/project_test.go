@@ -378,3 +378,19 @@ func TestDefectNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"D-0001", "D-0002", "D-0007", "D-0012b"}, p.DefectNames())
 }
+
+func TestStarboardRegistry(t *testing.T) {
+	for cfg, want := range map[string]string{
+		"":                 "docs/flows/screens.yaml",
+		"content: ui/x/\n": "ui/x/screens.yaml",
+	} {
+		name, why := StarboardRegistry([]byte(cfg))
+		assert.Empty(t, why)
+		assert.Equal(t, want, name)
+	}
+	for _, cfg := range []string{"content: [\n", "content: ../x\n", "content: 'a\\b'\n"} {
+		name, why := StarboardRegistry([]byte(cfg))
+		assert.NotEmpty(t, why, cfg)
+		assert.Empty(t, name)
+	}
+}
