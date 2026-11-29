@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// Renders the PWA's PNG icons from the brand SVGs (docs/brand/)
-// with Playwright's Chromium, and copies those SVGs into public/. The
-// output is committed; run `pnpm icons` again only when the brand changes.
+// Renders the brand and PWA icons with Playwright's Chromium. Run
+// `pnpm icons` after changing the SVGs in docs/brand/.
 
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,7 +13,7 @@ const brand = new URL("../../../docs/brand/", import.meta.url);
 const pub = new URL("../public/", import.meta.url);
 const icons = new URL("icons/", pub);
 
-for (const name of ["favicon.svg", "gantry-mark.svg", "gantry-icon.svg"]) {
+for (const name of ["favicon.svg", "gantry-mark.svg"]) {
   copyFileSync(new URL(name, brand), new URL(name, pub));
 }
 mkdirSync(icons, { recursive: true });
@@ -23,31 +22,34 @@ const tile = readFileSync(new URL("gantry-icon.svg", brand), "utf8");
 const mark = readFileSync(new URL("gantry-mark.svg", brand), "utf8");
 const midnight = "#101e30";
 
-// Each icon: its size, the SVG drawn, and how much of it the SVG fills.
-// The plain icons are the rounded tile; maskable and Apple icons are
-// full-bleed Midnight with the mark inside the safe zone.
-const targets: { file: string; size: number; svg: string; fill: number; bleed: boolean }[] = [
-  { file: "icon-192.png", size: 192, svg: tile, fill: 1, bleed: false },
-  { file: "icon-512.png", size: 512, svg: tile, fill: 1, bleed: false },
-  { file: "icon-maskable-512.png", size: 512, svg: mark, fill: 0.62, bleed: true },
-  { file: "apple-touch-icon.png", size: 180, svg: mark, fill: 0.76, bleed: true },
+const targets: { path: URL; size: number; fill: number }[] = [
+  { path: new URL("icon-192.png", icons), size: 192, fill: 1 },
+  { path: new URL("icon-512.png", icons), size: 512, fill: 1 },
+  { path: new URL("icon-maskable-512.png", icons), size: 512, fill: 0.72 },
+  { path: new URL("apple-touch-icon.png", icons), size: 180, fill: 0.86 },
+  { path: new URL("gantry-icon-1024.png", brand), size: 1024, fill: 1 },
 ];
+
+copyFileSync(new URL("gantry-icon.svg", brand), new URL("gantry-icon.svg", pub));
 
 const browser = await chromium.launch();
 try {
-  for (const t of targets) {
-    const page = await browser.newPage({ viewport: { width: t.size, height: t.size } });
-    const inner = Math.round(t.size * t.fill);
+  for (const { path, size, fill } of targets) {
+    // Maskable and Apple icons need a full-bleed background and a safe inset.
+    const bleed = fill < 1;
+    const svg = bleed ? mark : tile;
+    const inner = size * fill;
+    const page = await browser.newPage({ viewport: { width: size, height: size } });
     await page.setContent(
-      `<html><body style="margin:0;display:grid;place-items:center;width:${t.size}px;height:${t.size}px;` +
-        `background:${t.bleed ? midnight : "transparent"}">` +
-        `<div style="width:${inner}px;height:${inner}px">${t.svg.replace("<svg ", `<svg width="${inner}" height="${inner}" `)}</div>` +
+      `<html><body style="margin:0;display:grid;place-items:center;width:${size}px;height:${size}px;background:${bleed ? midnight : "transparent"}">` +
+        svg.replace("<svg ", `<svg width="${inner}" height="${inner}" `) +
         `</body></html>`,
     );
-    await page.screenshot({ path: fileURLToPath(new URL(t.file, icons)), omitBackground: !t.bleed });
+    await page.screenshot({ path: fileURLToPath(path), omitBackground: !bleed });
     await page.close();
   }
 } finally {
   await browser.close();
 }
-console.log("wrote", targets.map((t) => `public/icons/${t.file}`).join(", "));
+copyFileSync(new URL("apple-touch-icon.png", icons), new URL("gantry-icon-180.png", brand));
+console.log("Updated brand and web app icons.");
