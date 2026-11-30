@@ -13,8 +13,11 @@ import (
 )
 
 type ignoreRule struct {
-	base, pattern string
-	negated, dir  bool
+	base     string
+	parts    []string
+	anchored bool
+	negated  bool
+	dir      bool
 }
 
 // DefaultCitationInventory filters the implicit retired-path scan. readIgnore
@@ -55,11 +58,10 @@ func (i *DefaultCitationInventory) Includes(name string, directory bool) (bool, 
 				continue
 			}
 			candidate := part
-			if strings.HasPrefix(rule.pattern, "/") || strings.Contains(rule.pattern, "/") {
+			if rule.anchored {
 				candidate = strings.TrimPrefix(child, rule.base)
 			}
-			pattern := strings.TrimPrefix(rule.pattern, "/")
-			if match, _ := doublestar.Match(pattern, candidate); match {
+			if rule.matches(candidate) {
 				ignored = !rule.negated
 			}
 		}
@@ -102,34 +104,134 @@ func (i *DefaultCitationInventory) rulesAt(base string) ([]ignoreRule, error) {
 		pattern, negated := strings.CutPrefix(line, "!")
 		pattern, dir := strings.CutSuffix(pattern, "/")
 		if pattern != "" {
-			// Braces are literal in .gitignore, unlike doublestar globs.
-			pattern = escapeIgnoreBraces(pattern)
-			if strings.HasSuffix(pattern, "/**") {
-				// Git matches descendants here. Doublestar also matches the
-				// parent unless we require a final path component.
-				pattern += "/*"
+			parts := ignorePatternParts(strings.TrimPrefix(pattern, "/"))
+			if len(parts) == 0 {
+				continue
 			}
-			rules = append(rules, ignoreRule{prefix, pattern, negated, dir})
+			if len(parts) > 1 && parts[len(parts)-1] == "**" {
+				// A trailing globstar matches descendants. Require one more
+				// component so the directory itself stays eligible.
+				parts = append(parts, "*")
+			}
+			rules = append(rules, ignoreRule{
+				base: prefix, parts: parts,
+				anchored: strings.Contains(pattern, "/"), negated: negated, dir: dir,
+			})
 		}
 	}
 	i.rules[base] = rules
 	return rules, nil
 }
 
-func escapeIgnoreBraces(pattern string) string {
+// Match whole path components so even a negated class cannot consume '/'.
+func (r ignoreRule) matches(candidate string) bool {
+	if len(r.parts) == 1 {
+		matched, _ := doublestar.Match(r.parts[0], candidate)
+		return matched && !strings.Contains(candidate, "/")
+	}
+	parts := strings.Split(candidate, "/")
+	pattern, name := 0, 0
+	starPattern, starName := -1, 0
+	for name < len(parts) {
+		if pattern < len(r.parts) {
+			part := r.parts[pattern]
+			if part == "**" {
+				// First try zero directories, then extend this wildcard if a
+				// later component fails to match.
+				pattern++
+				starPattern, starName = pattern, name
+				continue
+			}
+			if matched, _ := doublestar.Match(part, parts[name]); matched {
+				pattern++
+				name++
+				continue
+			}
+		}
+		if starPattern < 0 {
+			return false
+		}
+		starName++
+		pattern, name = starPattern, starName
+	}
+	for pattern < len(r.parts) && r.parts[pattern] == "**" {
+		pattern++
+	}
+	return pattern == len(r.parts)
+}
+
+// Git's named character classes are ASCII. The range forms leave out '/'
+// because a Git ignore character class cannot match a path separator.
+var ignoreCharacterClasses = map[string]string{
+	"alnum":  "0-9A-Za-z",
+	"alpha":  "A-Za-z",
+	"blank":  " \t",
+	"cntrl":  "\x01-\x1f\x7f",
+	"digit":  "0-9",
+	"graph":  "\\!-." + "0-~",
+	"lower":  "a-z",
+	"print":  " -." + "0-~",
+	"punct":  "\\!-." + ":-@[-`{-~",
+	"space":  " \t-\r",
+	"upper":  "A-Z",
+	"xdigit": "0-9A-Fa-f",
+}
+
+// ignorePatternParts splits a Git pattern at path separators and translates
+// its named character classes into ranges understood by doublestar.
+func ignorePatternParts(pattern string) []string {
+	var parts []string
 	var out strings.Builder
+	inClass, classStart := false, false
 	for i := 0; i < len(pattern); i++ {
 		c := pattern[i]
-		if c == '{' || c == '}' {
+		if c == '\\' && i+1 < len(pattern) {
+			i++
+			c = pattern[i]
+			if c != '/' || inClass {
+				out.WriteByte('\\')
+				out.WriteByte(c)
+				classStart = false
+				continue
+			}
+		}
+		switch {
+		case !inClass && c == '/':
+			parts = append(parts, out.String())
+			out.Reset()
+			continue
+		case !inClass && c == '[':
+			inClass, classStart = true, true
+			out.WriteByte(c)
+			if i+1 < len(pattern) && (pattern[i+1] == '!' || pattern[i+1] == '^') {
+				i++
+				out.WriteByte(pattern[i])
+			}
+			continue
+		case inClass && strings.HasPrefix(pattern[i:], "[:"):
+			class, _, closed := strings.Cut(pattern[i+2:], ":]")
+			if closed {
+				ranges, known := ignoreCharacterClasses[class]
+				if !known {
+					return nil
+				}
+				out.WriteString(ranges)
+				i += len(class) + 3
+				classStart = false
+				continue
+			}
+		case inClass && c == ']' && !classStart:
+			inClass = false
+		case !inClass && (c == '{' || c == '}'):
 			out.WriteByte('\\')
 		}
 		out.WriteByte(c)
-		if c == '\\' && i+1 < len(pattern) {
-			i++
-			out.WriteByte(pattern[i])
-		}
+		classStart = false
 	}
-	return out.String()
+	if inClass {
+		return nil
+	}
+	return append(parts, out.String())
 }
 
 func trimIgnoreLine(line string) string {

@@ -6,13 +6,13 @@
 
 import { fileURLToPath } from "node:url";
 
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createClient } from "@c65llc/gantry-core";
 
 import { nodeTransport } from "../../src/core.ts";
 import { WorkspaceHost } from "../../src/host.ts";
-import { Uri } from "vscode";
+import { FileType, Uri, workspace } from "vscode";
 
 import { disk } from "./vscode-stub.ts";
 
@@ -87,6 +87,25 @@ describe("WorkspaceHost", () => {
     for (const name of Object.keys(files)) {
       expect(name.split("/")).not.toContain(".git");
       expect(name.split("/")).not.toContain("node_modules");
+    }
+  });
+
+  it("skips a symlinked ignore file even if its buffer is open", async () => {
+    disk.set("/p/gantry.yaml", encoder.encode(CONFIG + "lint:\n  retiredPaths: {old.md: new.md}\n"));
+    disk.set("/p/.gitignore", encoder.encode("src/\n"));
+    const h = host();
+    h.overlay(".gitignore", "src/\n");
+    const readDirectory = workspace.fs.readDirectory.bind(workspace.fs);
+    const list = vi.spyOn(workspace.fs, "readDirectory").mockImplementation(async (dir) =>
+      (await readDirectory(dir)).map(([name, type]) =>
+        [name, name === ".gitignore" ? type | FileType.SymbolicLink : type]),
+    );
+    try {
+      const selected = await h.readAll();
+      expect(selected.paths).not.toContain(".gitignore");
+      expect(selected.files["src/app.ts"]).toBe("not read");
+    } finally {
+      list.mockRestore();
     }
   });
 

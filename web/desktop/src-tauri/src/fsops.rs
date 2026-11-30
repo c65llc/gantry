@@ -41,8 +41,8 @@ pub struct Stamp {
 /// list is every file under root, at any depth, as project-relative slash
 /// paths in order. SKIPPED_DIRS are skipped, symbolic links to folders are
 /// not followed, a link to a file is listed only when it resolves inside
-/// the root (and not into .git), and
-/// a name that is not UTF-8 is left out, as no record can be named so.
+/// the root (and not into .git). Symlinked .gitignore files and names
+/// that are not UTF-8 are left out.
 pub fn list(root: &Path) -> Result<Vec<String>, Refusal> {
     let mut out = Vec::new();
     walk(root, root, "", &mut out)?;
@@ -65,7 +65,11 @@ fn walk(root: &Path, dir: &Path, prefix: &str, out: &mut Vec<String>) -> Result<
             }
         } else if kind.is_file() {
             out.push(rel);
-        } else if kind.is_symlink() && entry.path().is_file() && confine(root, &rel).is_ok() {
+        } else if kind.is_symlink()
+            && name != ".gitignore"
+            && entry.path().is_file()
+            && confine(root, &rel).is_ok()
+        {
             // A link to a file is listed only when it resolves inside the
             // root, and not into .git: confine's own test.
             out.push(rel);
@@ -584,6 +588,7 @@ mod tests {
             .unwrap();
         std::os::unix::fs::symlink(d.path().join("a.md"), d.path().join("in.md")).unwrap();
         std::os::unix::fs::symlink(d.path().join(".git/config"), d.path().join("cfg.md")).unwrap();
+        std::os::unix::fs::symlink("a.md", d.path().join(".gitignore")).unwrap();
         assert_eq!(list(&root(&d)).unwrap(), vec!["a.md", "in.md"]);
     }
 
