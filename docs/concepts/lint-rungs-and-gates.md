@@ -44,6 +44,28 @@ through the rest: a sibling reference Gantry cannot check is counted as
 `--strict` fails on warnings too. `--format github` writes annotations,
 and `--json` the findings with a docs link each.
 
+## Checking citations
+
+Use `ruling:<id>`, `defect:<id>`, and `primer:<platform>:<line-id>`
+to cite Gantry records from code comments or docs. For example, a comment
+can cite `ruling:mobile-tab-bar` or `primer:ios:pin-to-safe-area`.
+The existing `@ruling:` and `@defect:` spellings also work.
+
+To check those addresses, configure project-relative doublestar globs:
+
+```yaml
+lint:
+  citations: ["src/**/*.swift", "docs/guide/**/*.md"]
+```
+
+Each glob must match at least one readable UTF-8 text file. Git metadata,
+generated Gantry pages, and evidence blobs are excluded. Lint scans the
+selected files as text, including comments, backticks, and examples, so
+select files whose addresses should all resolve. The tally shows how many
+addresses were checked. See
+[`citation-unresolved`](../rules/citation-unresolved.md) and
+[`citation-scan-failed`](../rules/citation-scan-failed.md).
+
 ## Gates
 
 A **gate** is one of your project's own checks: any command, run from the

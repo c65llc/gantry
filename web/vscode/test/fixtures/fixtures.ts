@@ -6,7 +6,7 @@
 // examples and a test's edits never touch the repository.
 
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { blobPath, png, sha256 } from "../../../app/e2e/fixtures/png.ts";
 
@@ -132,7 +132,11 @@ export function buildFixtures(examples: string, out: string): Fixtures {
   const edits = join(out, "edits");
   cpSync(join(examples, "reference-slice"), edits, { recursive: true });
   const golden = JSON.parse(readFileSync(goldenPath(examples), "utf8")) as NewDefectGolden;
-  for (const [file, text] of Object.entries(golden.manifest)) writeFileSync(join(edits, file), text);
+  for (const [file, text] of Object.entries(golden.manifest)) {
+    const destination = join(edits, file);
+    mkdirSync(dirname(destination), { recursive: true });
+    writeFileSync(destination, text);
+  }
 
   const evidence = join(out, "evidence");
   cpSync(join(examples, "reference-slice"), evidence, { recursive: true });
@@ -144,13 +148,14 @@ export function buildFixtures(examples: string, out: string): Fixtures {
   cpSync(join(examples, "reference-slice"), panel, { recursive: true });
   const image = png(4, 3);
   const oid = sha256(image);
+  const blob = join(panel, blobPath(oid));
+  mkdirSync(dirname(blob), { recursive: true });
   writeFileSync(
     join(panel, "docs/design/evidence/manifest.yaml"),
     `frames:\n  - id: ${PANEL_FRAME}\n    sha256: "${oid}"\n    bytes: ${image.length}\n    mime: image/png\n` +
       `    platform: ios\n    device: iPhone SE\n    appearance: light\n    pass: "037"\n    width: 4\n    height: 3\n`,
   );
-  mkdirSync(join(panel, blobPath(oid), ".."), { recursive: true });
-  writeFileSync(join(panel, blobPath(oid)), image);
+  writeFileSync(blob, image);
 
   return { single, multiroot, refs, edits, evidence, panel };
 }

@@ -56,6 +56,13 @@ findings, and the baseline may only shrink ([`baseline-grew`](../rules/baseline-
 findings, `generated-stale` and files that do not parse are never
 baselined.
 
+Entries match by rule, file and field path. When several findings can share
+a path, the rule adds a subject such as the cited record. Line numbers and
+message wording do not affect the match. Existing baselines still work.
+Run `gantry lint --update-baseline` with the upgraded CLI to refresh the
+messages and write subjects explicitly. Rewording existing findings does
+not count as growth.
+
 ## Before you push
 
 `gantry skills hooks pre-commit` prints a git pre-commit hook that refuses

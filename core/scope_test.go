@@ -187,3 +187,14 @@ func TestScopeNeverReadsABlob(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gantry.yaml", "tests/A.swift"}, res.Read)
 }
+
+func TestScopeIncludesCitationFiles(t *testing.T) {
+	res, err := Scope(Files{
+		"gantry.yaml":        scopeConfig + "lint:\n  citations: ['src/**/*.go', '.git/**']\n",
+		"src/nested/read.go": "// primer:ios:missing",
+		"src/other.txt":      "ruling:missing",
+		".git/config":        "",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gantry.yaml", "src/nested/read.go"}, res.Read)
+}

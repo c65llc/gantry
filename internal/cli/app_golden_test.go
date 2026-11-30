@@ -67,7 +67,7 @@ func TestAppAmendGolden(t *testing.T) {
 	src := filepath.Join("..", "..", "examples", "reference-slice")
 	require.NoError(t, os.CopyFS(dir, os.DirFS(src)))
 	manifest := "docs/design/evidence/manifest.yaml"
-	require.NoError(t, os.WriteFile(filepath.Join(dir, filepath.FromSlash(manifest)), []byte(appGoldenManifest), 0o600))
+	put(t, dir, manifest, appGoldenManifest)
 
 	args := []string{
 		"amend", "mobile-tab-bar",
@@ -161,7 +161,7 @@ func TestAppNewDefectGolden(t *testing.T) {
 	src := filepath.Join("..", "..", "examples", "reference-slice")
 	require.NoError(t, os.CopyFS(dir, os.DirFS(src)))
 	manifest := "docs/design/evidence/manifest.yaml"
-	require.NoError(t, os.WriteFile(filepath.Join(dir, filepath.FromSlash(manifest)), []byte(appGoldenManifest), 0o600))
+	put(t, dir, manifest, appGoldenManifest)
 
 	args := []string{
 		"new", "defect",

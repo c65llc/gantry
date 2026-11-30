@@ -46,7 +46,7 @@ func TestInitWritesAProjectThatLintsClean(t *testing.T) {
 		require.Equal(t, ExitOK, code, errs)
 		assert.Contains(t, out, "gantry.yaml\n")
 		assert.Contains(t, out, "docs/design/rulings/.gitkeep\n")
-		assert.Contains(t, out, "docs/design/evidence/blobs/.gitkeep\n")
+		assert.NoDirExists(t, filepath.Join(dir, "docs", "design", "evidence", "blobs"))
 		assert.Contains(t, out, ".gitattributes\n")
 		assert.Contains(t, out, "docs/design/generated/ledger.md\n")
 
@@ -126,7 +126,7 @@ func TestInitStopsWhenAWriteFails(t *testing.T) {
 		assert.Equal(t, ExitUsage, code, "write %d", n)
 		assert.Contains(t, errb.String(), "disk full")
 	}
-	assert.Greater(t, ok, 8, "gantry.yaml, five .gitkeep, .gitattributes and the pages were written")
+	assert.GreaterOrEqual(t, ok, 8, "gantry.yaml, four .gitkeep files, .gitattributes and the pages were written")
 }
 
 // brokenReads is a file system that cannot be read.
