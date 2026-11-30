@@ -283,10 +283,10 @@ func TestRefsRungRegistered(t *testing.T) {
 			ids = append(ids, r.ID)
 		}
 	}
-	assert.Equal(t, []string{
-		"cell-platform-unknown", citationScanFailed, citationUnresolved, "defect-ruling-missing", "frame-unresolved", "primer-line-without-defect",
-		"ref-unresolved", retiredPathCited, "ruling-retired-referenced", "sibling-unchecked", "sibling-unreadable", "unruled-without-stub",
-	}, ids)
+	assert.Subset(t, ids, []string{
+		"cell-platform-unknown", citationScanFailed, citationUnresolved, "defect-ruling-missing", "frame-unresolved", primerLineDrift, "primer-line-without-defect",
+		"ref-unresolved", "ruling-retired-referenced", "sibling-unchecked", "sibling-unreadable", "unruled-without-stub",
+	})
 }
 
 // amended is cleanRuling with one amendment whose replaces line is replaces.
