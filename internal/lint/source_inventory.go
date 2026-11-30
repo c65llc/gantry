@@ -59,9 +59,6 @@ func (i *DefaultCitationInventory) Includes(name string, directory bool) (bool, 
 				candidate = strings.TrimPrefix(child, rule.base)
 			}
 			pattern := strings.TrimPrefix(rule.pattern, "/")
-			if parent, below := strings.CutSuffix(pattern, "/**"); below && candidate == parent {
-				continue
-			}
 			if match, _ := doublestar.Match(pattern, candidate); match {
 				ignored = !rule.negated
 			}
@@ -107,6 +104,11 @@ func (i *DefaultCitationInventory) rulesAt(base string) ([]ignoreRule, error) {
 		if pattern != "" {
 			// Braces are literal in .gitignore, unlike doublestar globs.
 			pattern = escapeIgnoreBraces(pattern)
+			if strings.HasSuffix(pattern, "/**") {
+				// Git matches descendants here. Doublestar also matches the
+				// parent unless we require a final path component.
+				pattern += "/*"
+			}
 			rules = append(rules, ignoreRule{prefix, pattern, negated, dir})
 		}
 	}
