@@ -44,6 +44,8 @@ export interface Host {
   readAll(): Promise<Files>;
   /** The paths listed by the last read, including files read by name only. */
   readonly paths?: readonly string[];
+  /** The current file names, without loading contents or collecting stamps. */
+  listPaths?(): Promise<string[]>;
   /**
    * One file's text now, or null when it does not exist; absent when the
    * host can only read the whole project (readAll).

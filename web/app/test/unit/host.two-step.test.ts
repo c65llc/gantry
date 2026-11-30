@@ -8,10 +8,11 @@
 // readAll must hold the manifest and the heads, and equal the steps done
 // by hand; the model it gives must see every frame in its state.
 
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import type { Files, GantryCore } from "@c65llc/gantry-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { blobPath, kbProject, MISSING_SHA, POINTER_SHA, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
 import { memoryRecentStore, openFolder } from "../../src/host/fsaccess.ts";
@@ -19,6 +20,7 @@ import type { Host, ScopeFn } from "../../src/host/host.ts";
 import { HEAD_BYTES } from "../../src/host/host.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
 import { fromDrop } from "../../src/host/readonly.ts";
+import { createState } from "../../src/state.ts";
 import { NodeDir, nodeDropEntry } from "./node-dir.ts";
 import { readTree, realCore, scopedByHand, writeTree } from "./real-core.ts";
 
@@ -104,4 +106,30 @@ describe.each(hosts)("the %s host on a content: kb project", (_, make) => {
       "evidence-unreferenced",
     ]);
   });
+});
+
+it("refreshes link lint on a file-system check without reopening the project or reading the target", async () => {
+  const target = "external/missing.md";
+  const path = join(dir, target);
+  const host = await openFolder({ scope, store: memoryRecentStore(), picker: () => Promise.resolve(new NodeDir(dir, "kb-project")) });
+  const readAll = vi.spyOn(host, "readAll");
+  const stat = vi.spyOn(host, "stat");
+  const state = createState(core);
+  const unresolved = () => state.lint.value?.diagnostics.filter((d) => d.rule === "link-unresolved").map((d) => d.path);
+  try {
+    await state.open(host);
+    await vi.waitFor(() => expect(unresolved()).toEqual([`../../${target}`]));
+    writeFileSync(path, "just a target");
+    expect(await state.checkDisk()).toBe(false);
+    expect(unresolved()).toEqual([]);
+    rmSync(path);
+    expect(await state.checkDisk()).toBe(false);
+    expect(unresolved()).toEqual([`../../${target}`]);
+    expect(readAll).toHaveBeenCalledTimes(1);
+    expect(stat).not.toHaveBeenCalledWith(target);
+    expect(Object.hasOwn(state.files.value, target)).toBe(false);
+  } finally {
+    state.close();
+    rmSync(path, { force: true });
+  }
 });

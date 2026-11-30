@@ -182,7 +182,7 @@ export class TauriHost implements Host {
       path === CONFIG_FILE ? new NoProjectError(this.name) : new DesktopError("NotFoundError", `${path} disappeared while Gantry read the project; reload it.`);
     const sel = await selectFiles(
       {
-        list: () => this.call("list", {}),
+        list: () => this.listPaths(),
         read: async (path) => {
           const text = await this.call("read_text", { path });
           if (text === null) throw missing(path);
@@ -240,10 +240,14 @@ export class TauriHost implements Host {
     return this.call("stat", { path });
   }
 
+  async listPaths(): Promise<string[]> {
+    return this.call("list", {});
+  }
+
   async listDir(dir: string): Promise<string[]> {
     checkPath(dir);
     const prefix = `${dir}/`;
-    return (await this.call("list", {})).filter((p) => p.startsWith(prefix));
+    return (await this.listPaths()).filter((p) => p.startsWith(prefix));
   }
 
   partial(): ReadonlySet<string> {

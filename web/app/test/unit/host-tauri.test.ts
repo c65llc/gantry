@@ -16,6 +16,8 @@ import { DIRTY_UNCHECKED_WARNING, followChanges, onDropped, openDialog, openRece
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
 import { CAPTURE_DROPPED, CAPTURE_READY, FILES_CHANGED } from "../../src/host/tauri-messages.ts";
 import { createState, RELOADED_NOTICE } from "../../src/state.ts";
+import { kbProject } from "../../e2e/fixtures/kb-project.ts";
+import { realCore } from "./real-core.ts";
 
 const CONTENT = "docs/design";
 const RULING = `${CONTENT}/rulings/a.md`;
@@ -646,6 +648,39 @@ describe("the external-change path, driven by files-changed (Review Focus 4)", (
     await settled(state);
     expect(state.notices.value).toBe(RELOADED_NOTICE);
     expect(state.files.value[RULING]).toBe("# A, changed by an agent\n");
+  });
+
+  it("relints on an unread target appearing and disappearing without reloading or opening it", async () => {
+    const target = "external/guide.md";
+    const { files } = kbProject();
+    files["kb/rulings/tabs.md"] += "\n[Guide](../../external/guide.md).\n";
+    const desk = new FakeDesktop(files);
+    const core = realCore();
+    const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+    const state = createState(core);
+    const check = vi.spyOn(state, "checkDisk");
+    const stop = await followChanges(host, state);
+    const unresolved = () => state.lint.value?.diagnostics.filter((d) => d.rule === "link-unresolved").map((d) => d.path);
+    const changed = () => {
+      desk.emit(FILES_CHANGED, { rootId: 0 });
+      return check.mock.results.at(-1)?.value;
+    };
+    try {
+      await state.open(host);
+      await vi.waitFor(() => expect(unresolved()).toEqual([`../../${target}`]));
+      desk.put(target, "just a target");
+      expect(await changed()).toBe(false);
+      expect(unresolved()).toEqual([]);
+      desk.files.delete(target);
+      expect(await changed()).toBe(false);
+      expect(unresolved()).toEqual([`../../${target}`]);
+      expect(state.reads.value).toBe(1);
+      expect(desk.calls.filter(([, args]) => args["path"] === target)).toEqual([]);
+    } finally {
+      stop();
+      state.close();
+      core.close();
+    }
   });
 
   it("the app's own write emits files-changed and reloads nothing", async () => {

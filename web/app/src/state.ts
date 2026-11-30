@@ -19,7 +19,7 @@
 import { batch, signal } from "@preact/signals";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
-import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath } from "./host/host.ts";
+import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath, skipped } from "./host/host.ts";
 import type { Host, Stamp } from "./host/host.ts";
 
 /** The part of core the state calls. */
@@ -190,7 +190,17 @@ export function createState(core: StateCore) {
   // answer of the same kind has been, whatever order they come in.
   let derives = 0;
   let shownModel = 0;
+  let lintRequests = 0;
   let shownLint = 0;
+
+  async function lintFiles(f: Files, gen: number, paths = pathInventory): Promise<void> {
+    const n = ++lintRequests;
+    const result = await (paths === undefined ? core.lint(f) : core.lint(f, { paths: [...paths] }));
+    if (gen === generation && n > shownLint) {
+      shownLint = n;
+      lint.value = result;
+    }
+  }
 
   /**
    * derive models and lints f, unless something newer has started
@@ -209,13 +219,7 @@ export function createState(core: StateCore) {
         model.value = m;
       }
     });
-    const request = pathInventory === undefined ? core.lint(f) : core.lint(f, { paths: [...pathInventory] });
-    const linted = request.then((l) => {
-      if (current() && n > shownLint) {
-        shownLint = n;
-        lint.value = l;
-      }
-    });
+    const linted = lintFiles(f, gen);
     const ruled = warm();
     return { modelled, linted, done: Promise.all([modelled, linted, ruled]).then(() => undefined) };
   }
@@ -408,7 +412,10 @@ export function createState(core: StateCore) {
     if (needsRetry(notices.value)) notices.value = null;
     if (h.canWrite) {
       const left = new Set(dirty.value);
-      for (const p of paths) left.delete(p);
+      for (const p of paths) {
+        left.delete(p);
+        if (all[p] !== null && !skipped(p)) pathInventory?.add(p);
+      }
       dirty.value = left;
     } else {
       pending.value = { ...(h.pending?.() ?? {}) };
@@ -567,7 +574,10 @@ export function createState(core: StateCore) {
         unverified.delete(p);
       });
       const heads = Object.fromEntries(Object.entries(result.blobs).map(([p, data]) => [p, headText(data)]));
-      for (const p of [...written, ...Object.keys(heads)]) loaded.add(p);
+      for (const p of [...written, ...Object.keys(heads)]) {
+        loaded.add(p);
+        if (!skipped(p)) pathInventory?.add(p);
+      }
       files.value = { ...files.value, ...result.files, ...heads };
       await derive(files.value, gen).done;
       return { outcome: "saved", result };
@@ -583,9 +593,10 @@ export function createState(core: StateCore) {
   }
 
   /**
-   * checkDisk stats every file read (on window focus, say) and reloads if
-   * any changed, after any save in progress. It reports whether it
-   * reloaded, and never rejects: a failure becomes the notice.
+   * checkDisk checks the files already read and reloads if their stamps
+   * changed. A change to the name-only inventory needs only a fresh lint.
+   * It runs after any save, reports whether it reloaded, and turns a
+   * failure into a notice.
    */
   function checkDisk(): Promise<boolean> {
     const queued = generation;
@@ -597,9 +608,22 @@ export function createState(core: StateCore) {
       if (!h || gen !== queued || opening !== null) return false;
       try {
         const changed = await changedOnDisk(h, [...new Set([...stamps.keys(), ...unverified.keys()])], gen);
-        if (!changed || gen !== generation) return false;
-        await reloadNow();
-        return true;
+        if (gen !== generation) return false;
+        if (changed) {
+          await reloadNow();
+          return true;
+        }
+        const previous = pathInventory;
+        if (h.listPaths && previous !== undefined) {
+          const names = await h.listPaths();
+          if (gen !== generation) return false;
+          const paths = new Set(names.filter((p) => !skipped(p) && unsaved[p] !== null));
+          if (paths.size !== previous.size || [...paths].some((p) => !previous.has(p))) {
+            await lintFiles(files.value, gen, paths);
+            if (gen === generation) pathInventory = paths;
+          }
+        }
+        return false;
       } catch (err) {
         if (gen === generation) notices.value = checkFailedNotice(err);
         return false;
