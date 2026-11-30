@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createClient, GantryCrashError, GantryError } from "../src/client.ts";
 import type { GantryCore } from "../src/client.ts";
+import { selectFiles } from "../src/select.ts";
 import type { Diagnostic, Files, RuleInfo, TallyRow } from "../src/types.ts";
 import {
   AMENDMENT,
@@ -510,4 +511,34 @@ describe("size budget", () => {
     expect(bytes.length).toBeLessThanOrEqual(10_000_000);
     expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_000_000);
   }, 120_000);
+});
+
+it("reads ignore files before selecting sources for an implicit retired-path scan", async () => {
+  const core = createClient(nodeTransport());
+  try {
+    const sources: Files = {
+      "gantry.yaml": "version: 1\nplatforms: {web: {}}\nlint:\n  retiredPaths: {old.md: new.md}\n",
+      ".gitignore": "cache/\n.gitignore\n",
+      "docs/design/rulings/tabs.md": "---\nid: tabs\nnoun: Tabs\nstatus: proposed\n---\n",
+      "src/main.go": "// See old.md",
+      "cache/copy.go": "// See old.md",
+      "pkg/dist/copy.go": "// See old.md",
+    };
+    const reads: string[] = [];
+    const selected = await selectFiles({
+      list: async () => Object.keys(sources),
+      read: async (path) => {
+        reads.push(path);
+        return sources[path] ?? "";
+      },
+      readHead: async () => { throw new Error("no evidence expected"); },
+    }, (files) => core.scope(files));
+    expect(reads).not.toContain("cache/copy.go");
+    expect(reads).not.toContain("pkg/dist/copy.go");
+    expect(reads.filter((path) => path === ".gitignore")).toHaveLength(1);
+    const lint = await core.lint(selected.files);
+    expect(lint.diagnostics.filter((d) => d.rule === "retired-path-cited").map((d) => d.file)).toEqual(["src/main.go"]);
+  } finally {
+    core.close();
+  }
 });

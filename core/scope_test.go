@@ -199,3 +199,25 @@ func TestScopeIncludesCitationFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gantry.yaml", "src/nested/read.go"}, res.Read)
 }
+
+func TestScopeDefaultCitationInventory(t *testing.T) {
+	f := Files{
+		"gantry.yaml":              "version: 1\nplatforms: {web: {}}\nlint:\n  retiredPaths: {old.md: new.md}\n",
+		".gitignore":               "private/\n.gitignore\n",
+		"src/.gitignore":           "scratch/\n",
+		"src/live.go":              "",
+		"src/scratch/copy.go":      "",
+		"private/copy.go":          "",
+		"node_modules/pkg/copy.go": "",
+		"packages/p/dist/copy.go":  "",
+	}
+	got, err := Scope(f)
+	require.NoError(t, err)
+	assert.Equal(t, []string{".gitignore", "src/.gitignore"}, got.Ignore)
+	assert.Equal(t, []string{".gitignore", "gantry.yaml", "src/.gitignore", "src/live.go"}, got.Read)
+	f["gantry.yaml"] += "  citations: ['packages/**/copy.go']\n"
+	got, err = Scope(f)
+	require.NoError(t, err)
+	assert.Empty(t, got.Ignore)
+	assert.Contains(t, got.Read, "packages/p/dist/copy.go")
+}

@@ -206,7 +206,7 @@ export const TALLY_ROW: Fields<TallyRow> = {
 
 export const GENERATE: Fields<GenerateResult> = { write: true, remove: true };
 
-export const SCOPE: Fields<ScopeResult> = { content: true, read: true, heads: true };
+export const SCOPE: Fields<ScopeResult> = { content: true, read: true, heads: true, ignore: false };
 
 export const EDIT: Fields<EditResult> = { files: true, created: true, diagnostics: true };
 

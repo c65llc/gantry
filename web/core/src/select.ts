@@ -78,9 +78,9 @@ export interface Selection {
  * selectFiles reads the project out of a folder in the steps
  * docs/reference/core.md gives. It lists the folder, every file as "" but
  * gantry.yaml, starboard.yaml and airframe.yaml, which it reads, and asks core.scope. When
- * the listing holds <content>/evidence/manifest.yaml it reads that in and
- * asks again, so heads names the evidence blobs. Then it reads each of
- * read in full and the first HEAD_BYTES of each of heads, and only those.
+ * the listing holds an evidence manifest or scope requests ignore files,
+ * it reads them and scopes again. Then it reads each of read in full and
+ * the first HEAD_BYTES of each of heads, and only those.
  */
 export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection> {
   const listing: Files = {};
@@ -97,8 +97,10 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
 
   let scoped = await scope(listing);
   const manifest = manifestPath(scoped.content);
-  if (Object.hasOwn(listing, manifest)) {
-    await readIn(manifest);
+  const scopeInputs = [...(scoped.ignore ?? [])];
+  if (Object.hasOwn(listing, manifest)) scopeInputs.push(manifest);
+  if (scopeInputs.length > 0) {
+    await Promise.all(scopeInputs.map(readIn));
     scoped = await scope(listing);
   }
 

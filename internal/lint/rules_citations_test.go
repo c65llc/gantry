@@ -107,3 +107,36 @@ func TestRetiredPathBoundaries(t *testing.T) {
 		assert.False(t, citesRetiredPath(text, old), text)
 	}
 }
+
+func TestDefaultRetiredPathScanPrunesBuildAndIgnoredTrees(t *testing.T) {
+	m := clean()
+	m["gantry.yaml"] = []byte(cleanConfig + "lint:\n  retiredPaths: {old.md: new.md}\n")
+	m[".gitignore"] = []byte("/scratch/\nwork/**\n!work/keep.md\nliteral{a,b}\nname\\ \n\\#private/\n")
+	m["src/.gitignore"] = []byte("*.md\n!live.md\n")
+	m["read.md"] = []byte("old.md")
+	m["src/live.md"] = []byte("old.md")
+	m["src/note.md"] = []byte("old.md")
+	m["src/scratch/keep.go"] = []byte("old.md")
+	m["scratch/copy.go"] = []byte("old.md")
+	m["work/keep.md"] = []byte("old.md")
+	m["work/out/copy.go"] = []byte("old.md")
+	m["literal{a,b}"] = []byte("old.md")
+	m["name "] = []byte("old.md")
+	m["#private/copy.go"] = []byte("old.md")
+	m["pkg/node_modules/p/copy.go"] = []byte("old.md")
+	m["pkg/build/copy.go"] = []byte("old.md")
+	m["pkg/.git/copy.go"] = []byte("old.md")
+	res := lintFS(t, m)
+	assert.Empty(t, only(res, citationScanFailed))
+	var files []string
+	for _, d := range only(res, retiredPathCited) {
+		files = append(files, d.File)
+	}
+	assert.Equal(t, []string{"read.md", "src/live.md", "src/scratch/keep.go", "work/keep.md"}, files)
+
+	m["gantry.yaml"] = append(m["gantry.yaml"], []byte("  citations: ['pkg/build/*.go', 'scratch/*.go']\n")...)
+	selected := only(lintFS(t, m), retiredPathCited)
+	require.Len(t, selected, 2)
+	assert.Equal(t, "pkg/build/copy.go", selected[0].File)
+	assert.Equal(t, "scratch/copy.go", selected[1].File)
+}

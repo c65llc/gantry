@@ -48,6 +48,7 @@ type ScopeResult struct {
 	Content string   `json:"content"`
 	Read    []string `json:"read"`
 	Heads   []string `json:"heads"`
+	Ignore  []string `json:"ignore,omitempty"`
 }
 
 // Scope says which of f's files the project uses. f is a folder as a host
@@ -110,9 +111,23 @@ func Scope(f Files) (ScopeResult, error) {
 		for _, gs := range lintrun.TestGlobs(cfg) {
 			globs = append(globs, gs...)
 		}
+		citations := lint.CitationGlobs(cfg)
+		var inventory *lint.DefaultCitationInventory
+		if len(citations) > 0 && len(cfg.Citations) == 0 {
+			inventory = lint.NewDefaultCitationInventory(func(name string) (string, error) { return f[name], nil })
+		}
 		for name := range f {
 			blob := valid && under(name, blobs)
-			citation := lint.IsCitationSource(content, name) && matchesAny(lint.CitationGlobs(cfg), name)
+			citation := lint.IsCitationSource(content, name) && matchesAny(citations, name)
+			if citation && inventory != nil {
+				citation, _ = inventory.Includes(name, false)
+				if path.Base(name) == ".gitignore" && lint.IsCitationSource(content, name) {
+					if included, _ := inventory.Includes(path.Dir(name), true); included {
+						res.Ignore = append(res.Ignore, name)
+						read[name] = true
+					}
+				}
+			}
 			if !blob && (valid && under(name, content) || matchesAny(globs, name) || citation) {
 				read[name] = true
 			}
@@ -121,6 +136,7 @@ func Scope(f Files) (ScopeResult, error) {
 			res.Heads = heads(f, content)
 		}
 	}
+	slices.Sort(res.Ignore)
 	res.Read = append(res.Read, slices.Sorted(maps.Keys(read))...)
 	return res, nil
 }

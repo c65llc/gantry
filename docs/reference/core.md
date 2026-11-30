@@ -79,7 +79,8 @@ A host does not read a whole folder. It reads only what the project uses:
    which it reads: scope needs the content directory each names.
 2. **Scope**: call `scope` on that listing. Its `content` is the content
    directory and its `read` every file the project uses.
-3. **Scope again for evidence**: if `<content>/evidence/manifest.yaml` is
+3. **Scope again for evidence or repository ignore files**: read the files
+   listed in `ignore` when an implicit retired-path scan needs them. If `<content>/evidence/manifest.yaml` is
    in the listing, read its contents into the listing and call `scope`
    again. Only then does `heads`, the evidence blobs the manifest names,
    list them: a host learns `<content>` from the first call, so it cannot
@@ -92,11 +93,12 @@ A host does not read a whole folder. It reads only what the project uses:
 const listing = Object.fromEntries(paths.map((p) => [p, ""]));
 listing["gantry.yaml"] = await readText("gantry.yaml");
 let scope = await core.scope(listing);
+for (const path of scope.ignore ?? []) listing[path] = await readText(path);
 const manifest = `${scope.content}/evidence/manifest.yaml`;
 if (manifest in listing) {
   listing[manifest] = await readText(manifest);
-  scope = await core.scope(listing);
 }
+if ((scope.ignore?.length ?? 0) > 0 || manifest in listing) scope = await core.scope(listing);
 const files = Object.fromEntries([
   ...(await Promise.all(scope.read.map(async (p) => [p, await readText(p)]))),
   ...(await Promise.all(scope.heads.map(async (p) => [p, await readHead(p, 1024)]))),
