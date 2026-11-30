@@ -87,10 +87,14 @@ lint:
     docs/design/daylight-rulings-ledger.md: docs/design/generated/ledger.md
 ```
 
-Lint searches repository text for the listed paths. It excludes the stubs
-themselves, Gantry records and generated pages, evidence blobs, and Gantry
-configuration. If `lint.citations` contains globs, they also limit the
-retired-path scan. The diagnostic gives the destination to use. A
+Lint searches repository text for the listed paths. The default scan skips
+directories named `node_modules`, `vendor`, `dist`, `build`, `target`,
+`.build`, `.next`, or `.venv`, and follows ignore patterns from repository
+`.gitignore` files. It also excludes Git metadata, the stubs themselves,
+Gantry records and generated pages, evidence blobs, and Gantry configuration.
+To deliberately include a build directory or an ignored file, set
+`lint.citations` to globs matching the source you want checked. A scoped
+host can only select files its folder listing includes. The diagnostic gives the destination to use. A
 [changelog link that intentionally mentions a retired path can be baselined](../getting-started/ci.md#adopting-with-a-backlog).
 See [`retired-path-cited`](../rules/retired-path-cited.md).
 

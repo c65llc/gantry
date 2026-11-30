@@ -68,9 +68,10 @@ func CitationGlobs(cfg *config.Config) []string {
 // IsCitationSource excludes Gantry output, evidence blobs, and Git metadata
 // even when a broad citation glob selects them.
 func IsCitationSource(content, name string) bool {
-	return name != ".git" && !strings.HasPrefix(name, ".git/") &&
-		!strings.HasPrefix(name, path.Join(content, "generated")+"/") &&
-		!strings.HasPrefix(name, path.Join(content, "evidence/blobs")+"/")
+	tree := "/" + name + "/"
+	return !strings.Contains(strings.ToLower(tree), "/.git/") &&
+		!strings.HasPrefix(name+"/", path.Join(content, "generated")+"/") &&
+		!strings.HasPrefix(name+"/", path.Join(content, "evidence/blobs")+"/")
 }
 
 func scanCitations(p *project.Project, ctx *Context) *citationScan {
@@ -83,10 +84,14 @@ func scanCitations(p *project.Project, ctx *Context) *citationScan {
 	seen := map[string]bool{}
 	for i, glob := range CitationGlobs(p.Config) {
 		at := "lint.retiredPaths"
-		if len(p.Config.Citations) > 0 {
+		var files []string
+		var err error
+		if len(p.Config.Citations) == 0 {
+			files, err = defaultCitationFiles(p.FS, p.Config.Content)
+		} else {
 			at = fmt.Sprintf("lint.citations[%d]", i)
+			files, err = doublestar.Glob(p.FS, glob, doublestar.WithFilesOnly(), doublestar.WithFailOnIOErrors(), doublestar.WithNoFollow())
 		}
-		files, err := doublestar.Glob(p.FS, glob, doublestar.WithFilesOnly(), doublestar.WithFailOnIOErrors(), doublestar.WithNoFollow())
 		if err != nil {
 			scan.failed = append(scan.failed, finding(citationScanFailed, config.FileName, at, 0, fmt.Sprintf("could not scan %q: %v", glob, err)))
 			continue

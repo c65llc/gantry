@@ -105,6 +105,8 @@ export interface ScopeResult {
   content: string;
   read: string[];
   heads: string[];
+  /** Repository ignore files needed to scope an implicit retired-path scan. */
+  ignore?: string[];
 }
 
 /** A record reference, "<kind>:<id>", that citedBy is keyed by. */
