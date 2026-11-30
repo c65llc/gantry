@@ -38,3 +38,13 @@ func TestLegacyPrimerPairs(t *testing.T) {
 		{wrong: "Third", right: "Next", why: "Maybe.", offset: 4},
 	}, got)
 }
+
+func TestLegacyPrimerPairWithNestedFence(t *testing.T) {
+	got := legacyPrimerPairs("- ❌ First ✅ Right\n" +
+		"  ~~~md\n  - ❌ First ✅ Example only\n  ~~~\n" +
+		"- ❌ Second ✅ Next\n")
+	assert.Equal(t, []legacyPrimerPair{
+		{wrong: "First", right: "Right", offset: 0},
+		{wrong: "Second", right: "Next", offset: 4},
+	}, got)
+}

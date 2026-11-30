@@ -60,7 +60,11 @@ func legacyPrimerPairs(body string) []legacyPrimerPair {
 	for i := 0; i < len(lines); i++ {
 		raw := lines[i]
 		trimmed := strings.TrimSpace(raw)
-		ch, n := refs.FenceOf([]byte(raw))
+		fenceLine := raw
+		if fence != 0 {
+			fenceLine = trimmed
+		}
+		ch, n := refs.FenceOf([]byte(fenceLine))
 		switch {
 		case fence != 0:
 			if ch == fence && n >= fenceLen && strings.Trim(trimmed, string(ch)) == "" {
@@ -83,6 +87,11 @@ func legacyPrimerPairs(body string) []legacyPrimerPair {
 			next := lines[i+1]
 			continuation := strings.TrimSpace(next)
 			if continuation == "" || len(next)-len(strings.TrimLeft(next, " ")) <= indent {
+				break
+			}
+			if ch, n := refs.FenceOf([]byte(continuation)); ch != 0 {
+				fence, fenceLen = ch, n
+				i++
 				break
 			}
 			if _, startsPair := legacyWrong(continuation); startsPair {
