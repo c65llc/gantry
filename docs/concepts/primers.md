@@ -27,6 +27,11 @@ each platform's lines on its generated page, beside that platform's answer
 to every ruling. Link directly to a line with `#primer-<platform>-<line-id>`
 on that page, for example `generated/platforms/ios.md#primer-ios-pin-to-safe-area`.
 
+When migrating a hand-kept primer, put each ❌/✅ rule in the structured
+lines and leave the context in the body. If a legacy bullet still
+duplicates a line, lint checks that the answer and reason agree.
+See [`primer-line-drift`](../rules/primer-line-drift.md).
+
 ## The admission rule
 
 A line must cite a defect whose `owes` names that line
