@@ -432,3 +432,22 @@ func TestToday(t *testing.T) {
 	now = func() time.Time { return time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC) }
 	assert.Equal(t, "2027-01-02", today())
 }
+
+func TestNewPrimerLineCommand(t *testing.T) {
+	dir := t.TempDir()
+	code, _, errs := run("--dir", dir, "init")
+	require.Equal(t, ExitOK, code, errs)
+	put(t, dir, "docs/design/defects/D-1.md", "---\nid: D-1\ntitle: T\nstatus: open\n---\n")
+
+	code, _, _ = run("--dir", dir, "new", "primer-line")
+	assert.Equal(t, ExitUsage, code)
+	code, _, errs = run("--dir", dir, "new", "primer-line", "ios", "--wrong", "Too close", "--right", "Inset", "--defect", "D-1", "--id", "123")
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, "start with a letter")
+	code, out, errs := run("--dir", dir, "new", "primer-line", "ios", "--wrong", "Too close", "--right", "Inset", "--defect", "D-1", "--id", "use-inset")
+	require.Equal(t, ExitOK, code, errs)
+	assert.Contains(t, out, "wrote docs/design/primers/ios.md")
+	data, err := os.ReadFile(filepath.Join(dir, "docs", "design", "primers", "ios.md")) //nolint:gosec // G304: a file in the test’s temp dir
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "id: use-inset")
+}

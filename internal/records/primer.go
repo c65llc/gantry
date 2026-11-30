@@ -4,6 +4,8 @@
 package records
 
 import (
+	"strings"
+
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/schema"
 	"github.com/c65llc/gantry/internal/yamlschema"
@@ -34,4 +36,11 @@ func ParsePrimer(file string, src []byte) (*Primer, []diag.Diagnostic) {
 		p.Body, p.BodyLine, p.File, p.Positions = doc.body, doc.bodyLine, file, yamlschema.Lines(doc.root)
 	}
 	return p, ds
+}
+
+// PrimerWords returns the lowercase ASCII words used to suggest a line ID.
+func PrimerWords(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
 }

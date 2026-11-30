@@ -118,7 +118,7 @@ const (
 )
 
 // allRules is every rule, in no particular order; Rules sorts it.
-var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, owesRules, historyRules, gatesRules, evidenceRules, citationRules)
+var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, owesRules, historyRules, gatesRules, evidenceRules, citationRules, primerIDRules)
 
 // correctness registers a correctness rule on rung.
 func correctness(rung diag.Rung, id, summary string, run func(*project.Project, *Context) ([]diag.Diagnostic, int)) Rule {

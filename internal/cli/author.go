@@ -322,6 +322,29 @@ func newPass(fsys project.WriteFS, slug, title, date string, stdout, stderr io.W
 	return code
 }
 
+func runNewPrimerLine(inv *invocation) int {
+	platform, ok := inv.oneArg()
+	if !ok {
+		return ExitUsage
+	}
+	line := records.PrimerLine{
+		ID: inv.value("id"), Wrong: inv.value("wrong"), Right: inv.value("right"),
+		Defect: inv.value("defect"), Reference: inv.value("reference"), Why: inv.value("why"),
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		p, code := loadForWrite(fsys, inv.stderr)
+		if p == nil {
+			return code
+		}
+		file, data, err := scaffold.NewPrimerLine(p, platform, line)
+		if err != nil {
+			return inv.usageError("%v", err)
+		}
+		_, code = writeAndReport(fsys, file, data, inv.stdout, inv.stderr)
+		return code
+	})
+}
+
 // ---- amend and close ----
 
 func runAmend(inv *invocation) int {

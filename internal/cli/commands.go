@@ -80,10 +80,18 @@ var Commands = []Command{
 	},
 	{
 		Name:    "new",
-		Summary: "Write a new ruling stub, defect or pass.",
+		Summary: "Write a new ruling stub, defect, pass or primer line.",
 		Subcommands: []Command{
 			{Name: "ruling", Args: "<id>", Summary: "Write a proposed ruling stub.", Flags: []Flag{{Name: "noun", Arg: "N", Summary: "the pattern's name"}}},
 			{Name: "defect", Summary: "Write an open defect under the next ID.", Flags: newDefectFlags},
+			{Name: "primer-line", Args: "<platform>", Summary: "Add a line to the platform's primer.", Flags: []Flag{
+				{Name: "id", Arg: "ID", Summary: "a stable kebab-case ID (default: from the wrong text)"},
+				{Name: "wrong", Arg: "TEXT", Summary: "what went wrong (required)"},
+				{Name: "right", Arg: "TEXT", Summary: "the correct approach (required)"},
+				{Name: "defect", Arg: "ID", Summary: "the defect that motivates this line (required)"},
+				{Name: "reference", Arg: "TEXT", Summary: "where to find the ruling or implementation"},
+				{Name: "why", Arg: "TEXT", Summary: "the reason for the guidance"},
+			}},
 			{Name: "pass", Args: "<slug>", Summary: "Write an open design pass under the next number.", Flags: []Flag{{Name: "title", Arg: "T", Summary: "the pass's title (required)"}}},
 		},
 	},
@@ -224,6 +232,7 @@ var handlers = map[string]func(*invocation) int{
 	"new ruling":       runNewRuling,
 	"new defect":       runNewDefect,
 	"new pass":         runNewPass,
+	"new primer-line":  runNewPrimerLine,
 	"amend":            runAmend,
 	"close":            runClose,
 	"show":             runShow,

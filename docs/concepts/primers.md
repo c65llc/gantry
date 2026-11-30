@@ -27,6 +27,20 @@ each platform's lines on its generated page, beside that platform's answer
 to every ruling. Link directly to a line with `#primer-<platform>-<line-id>`
 on that page, for example `generated/platforms/ios.md#primer-ios-pin-to-safe-area`.
 
+Use a short, stable ID when adding a line so citations remain readable.
+`gantry new primer-line` can suggest an ID from the wrong text, or use
+the one you choose:
+
+```bash
+gantry new primer-line ios --id pin-to-safe-area --defect D-0001 \
+  --wrong "Pin a bar to the screen edge." --right "Pin it to the safe area."
+```
+
+IDs must be unique within a primer. Lint also warns about likely
+truncation and IDs shared by platforms with different guidance.
+See [`primer-line-id-duplicate`](../rules/primer-line-id-duplicate.md)
+and [`primer-line-id-unclear`](../rules/primer-line-id-unclear.md).
+
 ## The admission rule
 
 A line must cite a defect whose `owes` names that line
