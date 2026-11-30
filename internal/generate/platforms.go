@@ -87,7 +87,7 @@ func primerProse(pr *records.Primer, platform, file string) string {
 		previous = section.End
 	}
 	b.WriteString(body[previous:])
-	return strings.TrimSpace(mdlinks.Rebase(b.String(), pr.File, file)) + "\n\n"
+	return strings.Trim(mdlinks.Rebase(b.String(), pr.File, file), "\r\n") + "\n\n"
 }
 
 // referenceWhy is a primer line's Reference and Why items, each on its own
