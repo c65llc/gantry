@@ -18,7 +18,7 @@ Navigation titles use the short name, written as one word.
 
 ## Primer
 
-- **tab-bar-safe-area**
+- <a id="primer-ios-tab-bar-safe-area"></a>**tab-bar-safe-area**
   - ❌ Pin the tab bar to the screen edge.
   - ✅ Pin it to the bottom safe area.
   - Reference: tests/ios/TabBarIOSTests.swift

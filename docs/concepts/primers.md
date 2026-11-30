@@ -24,7 +24,8 @@ What keeps going wrong on iOS.
 
 A line can also carry a `reference` and a `why`. `gantry generate` puts
 each platform's lines on its generated page, beside that platform's answer
-to every ruling.
+to every ruling. Link directly to a line with `#primer-<platform>-<line-id>`
+on that page, for example `generated/platforms/ios.md#primer-ios-pin-to-safe-area`.
 
 ## The admission rule
 

@@ -46,7 +46,9 @@ func platform(p *project.Project, pf, file string) string {
 	b.WriteString("\n## Primer\n\n")
 	if pr := p.Primers[pf]; pr != nil && len(pr.Lines) > 0 {
 		for _, l := range pr.Lines {
-			b.WriteString(bullet("", "**"+oneLine(l.ID)+"**\n"+"- ❌ "+l.Wrong+"\n- ✅ "+l.Right+referenceWhy(l)))
+			// Both IDs are schema-validated lowercase slugs.
+			anchor := `<a id="primer-` + pf + "-" + l.ID + `"></a>`
+			b.WriteString(bullet("", anchor+"**"+oneLine(l.ID)+"**\n- ❌ "+l.Wrong+"\n- ✅ "+l.Right+referenceWhy(l)))
 		}
 	} else {
 		b.WriteString("No primer lines.\n")

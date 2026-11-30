@@ -14,7 +14,7 @@ The selected tab is filled.
 
 ## Primer
 
-- **pin-to-safe-area**
+- <a id="primer-ios-pin-to-safe-area"></a>**pin-to-safe-area**
   - ❌ Pin a bar to the screen edge.
   - ✅ Pin it to the safe area.
 
