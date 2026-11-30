@@ -22,8 +22,18 @@ ok   git-lfs  git-lfs/3.8.1 (GitHub; darwin arm64; go 1.27.3)
 ok   lfs filter  git-lfs filter-process
 ```
 
-If `git-lfs` or its filter is missing, install Git LFS and run
-`git lfs install`.
+The evidence blob directory is created when you add the first frame. Until
+you commit evidence, a freshly initialized project can be checked out without
+Git LFS. With evidence committed, install Git LFS on contributor machines
+and CI runners. Set up its filters with `git lfs install` before adding
+blobs or checking out a working tree with evidence. If checkout reports
+`git-lfs filter-process: git-lfs: command not found` followed by
+`the remote end hung up unexpectedly`, check that `git-lfs` is on the
+runner's PATH.
+
+If you initialized with an older Gantry version, you can remove the
+tracked `evidence/blobs/.gitkeep` from your content directory and commit
+the removal. Keep the LFS rule in `.gitattributes` for future evidence.
 
 ## Add frames
 
