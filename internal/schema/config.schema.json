@@ -113,6 +113,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "retiredPaths": {
+          "description": "Project-relative migration stub paths mapped to the records or pages readers should use.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/string" },
+          "additionalProperties": { "$ref": "#/$defs/string" }
+        },
         "citations": {
           "description": "Project-relative doublestar globs of code and docs to check for Gantry record addresses.",
           "$ref": "#/$defs/stringList"

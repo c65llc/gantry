@@ -75,6 +75,25 @@ addresses were checked. See
 [`citation-unresolved`](../rules/citation-unresolved.md) and
 [`citation-scan-failed`](../rules/citation-scan-failed.md).
 
+## Checking retired paths
+
+When a migration leaves pointer stubs in place, record their project-relative
+old paths and replacements:
+
+```yaml
+lint:
+  retiredPaths:
+    docs/design/idioms/ios.md: docs/design/primers/ios.md
+    docs/design/daylight-rulings-ledger.md: docs/design/generated/ledger.md
+```
+
+Lint searches repository text for the listed paths. It excludes the stubs
+themselves, Gantry records and generated pages, evidence blobs, and Gantry
+configuration. If `lint.citations` contains globs, they also limit the
+retired-path scan. The diagnostic gives the destination to use. A
+[changelog link that intentionally mentions a retired path can be baselined](../getting-started/ci.md#adopting-with-a-backlog).
+See [`retired-path-cited`](../rules/retired-path-cited.md).
+
 ## Gates
 
 A **gate** is one of your project's own checks: any command, run from the

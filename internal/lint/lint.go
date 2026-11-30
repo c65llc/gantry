@@ -121,7 +121,7 @@ const (
 )
 
 // allRules is every rule, in no particular order; Rules sorts it.
-var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, owesRules, historyRules, gatesRules, evidenceRules, citationRules)
+var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, owesRules, historyRules, gatesRules, evidenceRules, citationRules, primerIDRules)
 
 // correctness registers a correctness rule on rung.
 func correctness(rung diag.Rung, id, summary string, run func(*project.Project, *Context) ([]diag.Diagnostic, int)) Rule {
@@ -290,8 +290,12 @@ func skipReason(p *project.Project, r Rule, opts Options) string {
 		return r.Skip
 	case p == nil && !configRules[r.ID]:
 		return skipNoConfig
-	case (r.ID == citationUnresolved || r.ID == citationScanFailed) && len(p.Config.Citations) == 0:
+	case r.ID == citationUnresolved && len(p.Config.Citations) == 0:
 		return "no lint.citations globs configured"
+	case r.ID == citationScanFailed && len(CitationGlobs(p.Config)) == 0:
+		return "no lint.citations globs configured"
+	case r.ID == retiredPathCited && len(p.Config.RetiredPaths) == 0:
+		return "no lint.retiredPaths configured"
 	case p != nil && severity(p, r) == diag.Off:
 		return skipOff
 	case r.NeedsBase && opts.Base == nil && opts.BaseRequested:

@@ -84,6 +84,8 @@ type Config struct {
 	Rules map[string]diag.Severity
 	// Citations is the set of repo-relative globs lint scans for record addresses.
 	Citations []string
+	// RetiredPaths maps migration stub paths to their replacements.
+	RetiredPaths map[string]string
 }
 
 // raw is gantry.yaml as written, decoded once the schema has passed it.
@@ -119,8 +121,9 @@ type raw struct {
 	}
 	Evidence struct{ Store struct{ Backend string } }
 	Lint     struct {
-		Rules     map[string]string
-		Citations []string
+		Rules        map[string]string
+		Citations    []string
+		RetiredPaths map[string]string `yaml:"retiredPaths"`
 	}
 }
 
@@ -223,6 +226,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		EvidenceBackend:      or(r.Evidence.Store.Backend, DefaultBackend),
 		Rules:                map[string]diag.Severity{},
 		Citations:            r.Lint.Citations,
+		RetiredPaths:         r.Lint.RetiredPaths,
 	}
 	for name, p := range r.Platforms {
 		c.Platforms[name] = Platform{Label: or(p.Label, name), Tests: p.Tests}
