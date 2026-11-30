@@ -40,7 +40,7 @@ const (
 // .gitattributes, every file under the content directory but its evidence
 // blobs, every file a test or citation glob matches but a blob, starboard.yaml and its screens
 // registry, and airframe.yaml with the token and component files under its
-// content directory, each when present. Heads is the blob path of
+// content directory and its airframe.lock.json, each when present. Heads is the blob path of
 // every evidence manifest frame whose blob is in the listing, sorted: a
 // host reads only the first evidence.HeadSize bytes of each, which is all
 // core reads, to tell a Git LFS pointer from the real file.
@@ -92,6 +92,9 @@ func Scope(f Files) (ScopeResult, error) {
 				if project.IsAirframeSource(content, name) {
 					read[name] = true
 				}
+			}
+			if _, ok := f[project.AirframeLock]; ok {
+				read[project.AirframeLock] = true
 			}
 		}
 	}

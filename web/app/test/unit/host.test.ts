@@ -117,6 +117,18 @@ describe("selectFiles", () => {
     expect(t.heads).toContain("kb/components/c.yaml:8388609");
   });
 
+  it("reads airframe.lock.json by head too, so an oversized lock cannot abort the load", async () => {
+    const t = tree({ ...kb, "airframe.lock.json": '{"version":1}' });
+    const scope: ScopeFn = async (f) => {
+      const s = await kbScope([])(f);
+      return { ...s, read: [...s.read, "airframe.lock.json"] };
+    };
+    const { files } = await selectFiles(t, scope);
+    expect(files["airframe.lock.json"]).toBe('{"version":1}');
+    expect(t.reads).not.toContain("airframe.lock.json");
+    expect(t.heads).toContain("airframe.lock.json:8388609");
+  });
+
   it("prefers a tree's readCapped (unsaved text over disk) for an Airframe file", async () => {
     const t = { ...tree({ ...kb, "kb/a.tokens.json": "on disk" }), readCapped: (path: string, n: number) => Promise.resolve(`unsaved ${path} ${n}`) };
     const { files } = await selectFiles(t, kbScope([]));

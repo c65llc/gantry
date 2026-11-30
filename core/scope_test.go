@@ -88,6 +88,7 @@ func TestScopeListsAirframe(t *testing.T) {
 			"ds2/components/pill.yaml":           "",
 			"design-systemic/z.tokens.json":      "",
 			"src/main.go":                        "",
+			"airframe.lock.json":                 "",
 		}
 	}
 	for name, tc := range map[string]struct {
@@ -95,11 +96,11 @@ func TestScopeListsAirframe(t *testing.T) {
 		want     []string
 	}{
 		"default content": {"version: 1\n", []string{
-			"airframe.yaml", "design-system/a/b/c.tokens.json", "design-system/base.tokens.json",
+			"airframe.lock.json", "airframe.yaml", "design-system/a/b/c.tokens.json", "design-system/base.tokens.json",
 			"design-system/components/card.yaml", "gantry.yaml",
 		}},
 		"named content": {"content: ds2/\n", []string{
-			"airframe.yaml", "ds2/base.tokens.json", "ds2/components/pill.yaml", "gantry.yaml",
+			"airframe.lock.json", "airframe.yaml", "ds2/base.tokens.json", "ds2/components/pill.yaml", "gantry.yaml",
 		}},
 		"unreadable config": {"content: [\n", []string{"airframe.yaml", "gantry.yaml"}},
 		"escaping content":  {"content: ../x\n", []string{"airframe.yaml", "gantry.yaml"}},
