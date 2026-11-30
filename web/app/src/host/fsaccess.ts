@@ -305,6 +305,12 @@ export class FsAccessHost implements Host {
     return selected.files;
   }
 
+  async listPaths(): Promise<string[]> {
+    const handles = new Map<string, FileHandle>();
+    await list(this.root, "", handles);
+    return [...handles.keys()];
+  }
+
   async listDir(path: string): Promise<string[]> {
     checkPath(path);
     const dir = await this.dir(path.split("/"));
