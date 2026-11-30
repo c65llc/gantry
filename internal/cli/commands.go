@@ -79,6 +79,14 @@ var Commands = []Command{
 		Flags:   []Flag{{Name: "profile", Arg: "reference|minimal", Summary: "the starting gantry.yaml (default: minimal)"}},
 	},
 	{
+		Name: "import", Args: "<plan.json>",
+		Summary: "Validate a migration plan and print a coverage report.",
+		Flags: []Flag{
+			{Name: "overrides", Arg: "FILE", Summary: "answers to the parser's migration questions"},
+			{Name: "apply", Summary: "write records, generated pages, the baseline and pointer stubs"},
+		},
+	},
+	{
 		Name:    "new",
 		Summary: "Write a new ruling stub, defect, pass or primer line.",
 		Subcommands: []Command{
@@ -229,6 +237,7 @@ var handlers = map[string]func(*invocation) int{
 	"generate":         runGenerate,
 	"rules":            runRules,
 	"init":             runInit,
+	"import":           runImport,
 	"new ruling":       runNewRuling,
 	"new defect":       runNewDefect,
 	"new pass":         runNewPass,
