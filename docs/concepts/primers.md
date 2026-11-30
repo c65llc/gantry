@@ -41,6 +41,11 @@ truncation and IDs shared by platforms with different guidance.
 See [`primer-line-id-duplicate`](../rules/primer-line-id-duplicate.md)
 and [`primer-line-id-unclear`](../rules/primer-line-id-unclear.md).
 
+When migrating a hand-kept primer, put each ❌/✅ rule in the structured
+lines and leave the context in the body. If a legacy bullet still
+duplicates a line, lint checks that the answer and reason agree.
+See [`primer-line-drift`](../rules/primer-line-drift.md).
+
 ## The admission rule
 
 A line must cite a defect whose `owes` names that line
