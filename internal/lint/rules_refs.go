@@ -281,7 +281,10 @@ func ruleRefUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int) 
 		}
 		examined++
 		if why := missing(p, c); why != "" {
-			out = append(out, finding("ref-unresolved", c.file, c.path, c.line, c.text()+" does not resolve: "+why))
+			ref := c.text()
+			d := finding("ref-unresolved", c.file, c.path, c.line, ref+" does not resolve: "+why)
+			d.Subject = ref
+			out = append(out, d)
 		}
 	}
 	return out, examined
@@ -306,14 +309,18 @@ func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, in
 		if exists(p, "starboard.yaml") {
 			why = "no Starboard screens registry"
 		}
-		out = append(out, finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @screen refs unchecked (%s)", screens, why)))
+		d := finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @screen refs unchecked (%s)", screens, why))
+		d.Subject = "starboard"
+		out = append(out, d)
 	}
 	if airframe > 0 {
 		why := "no airframe.yaml"
 		if p.Siblings.Airframe {
 			why = "airframe.yaml could not be read: " + p.Siblings.AirframeWhy
 		}
-		out = append(out, finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @component/@token refs unchecked (%s)", airframe, why)))
+		d := finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @component/@token refs unchecked (%s)", airframe, why))
+		d.Subject = "airframe"
+		out = append(out, d)
 	}
 	return out, screens + airframe
 }
@@ -406,8 +413,10 @@ func ruleRetiredReferenced(p *project.Project, _ *Context) ([]diag.Diagnostic, i
 			continue
 		}
 		seen[key] = true
-		out = append(out, finding("ruling-retired-referenced", c.file, c.path, c.line,
-			fmt.Sprintf("cites ruling %s, which is %s", c.ID, r.Status)))
+		d := finding("ruling-retired-referenced", c.file, c.path, c.line,
+			fmt.Sprintf("cites ruling %s, which is %s", c.ID, r.Status))
+		d.Subject = c.ID
+		out = append(out, d)
 	}
 	return out, examined
 }

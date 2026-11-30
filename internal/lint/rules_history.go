@@ -45,7 +45,7 @@ func ruleBaselineGrew(p *project.Project, ctx *Context) ([]diag.Diagnostic, int)
 	if herr != nil {
 		return nil, 0
 	}
-	known := map[baseline.Entry]bool{}
+	known := map[baseline.Key]bool{}
 	var out []diag.Diagnostic
 	for _, side := range []struct {
 		name string
@@ -62,14 +62,14 @@ func ruleBaselineGrew(p *project.Project, ctx *Context) ([]diag.Diagnostic, int)
 			continue
 		}
 		for _, e := range was {
-			known[e] = true
+			known[e.Key()] = true
 		}
 	}
 	if len(out) > 0 {
 		return out, len(head)
 	}
 	for i, e := range head {
-		if known[e] {
+		if known[e.Key()] {
 			continue
 		}
 		where := e.File
