@@ -19,6 +19,7 @@ import (
 
 // refsRules are the refs rung's rules: does every cross-reference resolve.
 var refsRules = []Rule{
+	correctness(diag.RungRefs, linkUnresolved, "A relative Markdown link in a record or generated page points at a path that does not exist.", ruleLinkUnresolved),
 	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence or @screen reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen region its screen lacks.", ruleRefUnresolved),
 	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
 	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),

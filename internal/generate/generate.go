@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/c65llc/gantry/internal/mdlinks"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -50,24 +51,6 @@ func All(p *project.Project) map[string][]byte {
 		out[file] = []byte(platform(p, pf, file))
 	}
 	return out
-}
-
-// rel is the relative link from the generated file from to the file to.
-func rel(from, to string) string {
-	fd, td := strings.Split(path.Dir(from), "/"), strings.Split(path.Dir(to), "/")
-	if path.Dir(from) == "." {
-		fd = nil
-	}
-	if path.Dir(to) == "." {
-		td = nil
-	}
-	n := 0
-	for n < len(fd) && n < len(td) && fd[n] == td[n] {
-		n++
-	}
-	parts := slices.Repeat([]string{".."}, len(fd)-n)
-	parts = append(parts, td[n:]...)
-	return strings.Join(append(parts, path.Base(to)), "/")
 }
 
 // tableCell makes s safe in one Markdown table cell: a pipe is escaped and
@@ -131,12 +114,20 @@ func openDefects(ds []*records.Defect, keep func(*records.Defect) bool) []*recor
 
 // defectLink is the Markdown link to d from the page at from.
 func defectLink(d *records.Defect, from string) string {
-	return "[" + d.ID + "](" + rel(from, d.File) + ")"
+	return "[" + d.ID + "](" + mdlinks.Relative(from, d.File) + ")"
 }
 
 // rulingLink is the Markdown link to r, with text, from the page at from.
 func rulingLink(r *records.Ruling, text, from string) string {
-	return "[" + text + "](" + rel(from, r.File) + ")"
+	return "[" + text + "](" + mdlinks.Relative(from, r.File) + ")"
+}
+
+// rulingHeading keeps inline links in a noun outside the link to the record.
+func rulingHeading(r *records.Ruling, text, from string) string {
+	if len(mdlinks.Find(text)) > 0 {
+		return text + " (" + rulingLink(r, "ruling", from) + ")"
+	}
+	return rulingLink(r, text, from)
 }
 
 // defectLine is "- [D-n](…) · title · platforms · rulings", with " · fixed"
@@ -150,7 +141,7 @@ func defectLine(p *project.Project, d *records.Defect, from string) string {
 			rs = append(rs, id)
 		}
 	}
-	line := "- " + defectLink(d, from) + " · " + oneLine(d.Title) + " · " + listOrDash(d.Platforms) + " · " + listOrDash(rs)
+	line := "- " + defectLink(d, from) + " · " + oneLine(mdlinks.Rebase(d.Title, d.File, from)) + " · " + listOrDash(d.Platforms) + " · " + listOrDash(rs)
 	if d.Status == "fixed" {
 		line += " · fixed"
 	}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/c65llc/gantry/internal/mdlinks"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -23,19 +24,19 @@ func platform(p *project.Project, pf, file string) string {
 			continue
 		}
 		found = true
-		b.WriteString("\n### " + rulingLink(r, oneLine(r.Noun), file) + "\n\n")
+		b.WriteString("\n### " + rulingHeading(r, oneLine(mdlinks.Rebase(r.Noun, r.File, file)), file) + "\n\n")
 		if r.Status != "ruled" {
 			b.WriteString("Status: " + r.Status + ".\n\n")
 		}
 		if c.Default != "" {
-			b.WriteString(strings.ReplaceAll(c.Default, "\r\n", "\n") + "\n")
+			b.WriteString(strings.ReplaceAll(mdlinks.Rebase(c.Default, r.File, file), "\r\n", "\n") + "\n")
 		}
 		if len(c.Apps) > 0 {
 			if c.Default != "" {
 				b.WriteString("\n")
 			}
 			for _, app := range sortedKeys(c.Apps) {
-				b.WriteString(bullet("", app+": "+c.Apps[app]))
+				b.WriteString(bullet("", app+": "+mdlinks.Rebase(c.Apps[app], r.File, file)))
 			}
 		}
 	}
@@ -48,7 +49,9 @@ func platform(p *project.Project, pf, file string) string {
 		for _, l := range pr.Lines {
 			// Both IDs are schema-validated lowercase slugs.
 			anchor := `<a id="primer-` + pf + "-" + l.ID + `"></a>`
-			b.WriteString(bullet("", anchor+"**"+oneLine(l.ID)+"**\n- ❌ "+l.Wrong+"\n- ✅ "+l.Right+referenceWhy(l)))
+			wrong := mdlinks.Rebase(l.Wrong, pr.File, file)
+			right := mdlinks.Rebase(l.Right, pr.File, file)
+			b.WriteString(bullet("", anchor+"**"+oneLine(l.ID)+"**\n- ❌ "+wrong+"\n- ✅ "+right+referenceWhy(l, pr.File, file)))
 		}
 	} else {
 		b.WriteString("No primer lines.\n")
@@ -67,13 +70,13 @@ func platform(p *project.Project, pf, file string) string {
 
 // referenceWhy is a primer line's Reference and Why items, each on its own
 // line, when set.
-func referenceWhy(l records.PrimerLine) string {
+func referenceWhy(l records.PrimerLine, from, to string) string {
 	var s string
 	if l.Reference != "" {
-		s += "\n- Reference: " + oneLine(l.Reference)
+		s += "\n- Reference: " + oneLine(mdlinks.Rebase(l.Reference, from, to))
 	}
 	if l.Why != "" {
-		s += "\n- Why: " + oneLine(l.Why)
+		s += "\n- Why: " + oneLine(mdlinks.Rebase(l.Why, from, to))
 	}
 	return s
 }

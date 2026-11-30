@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/c65llc/gantry/internal/mdlinks"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -38,7 +39,7 @@ func ledger(p *project.Project, file string) string {
 		b.WriteString("\n## " + s.title + "\n\n")
 		ledgerTable(&b, p, in, defects, file)
 		for _, r := range in {
-			ledgerEntry(&b, p, r)
+			ledgerEntry(&b, p, r, file)
 		}
 	}
 	if !found {
@@ -57,7 +58,7 @@ func ledgerTable(b *strings.Builder, p *project.Project, rs []*records.Ruling, d
 	}
 	b.WriteString(head + " Assertions | Open defects |\n" + rule + " --- | --- |\n")
 	for _, r := range rs {
-		row := "| " + rulingLink(r, tableCell(r.Noun), file) + " | " + tableCell(r.Owner) + " |"
+		row := "| " + rulingHeading(r, tableCell(mdlinks.Rebase(r.Noun, r.File, file)), file) + " | " + tableCell(r.Owner) + " |"
 		for _, pf := range pfs {
 			row += " " + summaryCell(r, pf) + " |"
 		}
@@ -82,25 +83,25 @@ func summaryCell(r *records.Ruling, pf string) string {
 
 // ledgerEntry writes r's ### section: its cells verbatim and its newest
 // amendment.
-func ledgerEntry(b *strings.Builder, p *project.Project, r *records.Ruling) {
-	b.WriteString("\n### " + oneLine(r.Noun) + "\n\n")
+func ledgerEntry(b *strings.Builder, p *project.Project, r *records.Ruling, file string) {
+	b.WriteString("\n### " + oneLine(mdlinks.Rebase(r.Noun, r.File, file)) + "\n\n")
 	for _, pf := range p.Config.PlatformOrder {
 		if c, ok := r.Cells[pf]; ok {
-			b.WriteString(cellBullets(label(p, pf), c))
+			b.WriteString(cellBullets(label(p, pf), c, r.File, file))
 		}
 	}
 	if a := newestAmendment(r); a != nil {
-		b.WriteString("\nLatest amendment " + oneLine(a.Date) + ": " + oneLine(a.Summary) + "\n")
+		b.WriteString("\nLatest amendment " + oneLine(a.Date) + ": " + oneLine(mdlinks.Rebase(a.Summary, r.File, file)) + "\n")
 	}
 }
 
 // cellBullets is the list item for one platform's cell, then one nested item
 // per app variant.
-func cellBullets(name string, c records.Cell) string {
+func cellBullets(name string, c records.Cell, from, to string) string {
 	var b strings.Builder
-	b.WriteString(bullet("", name+": "+c.Default))
+	b.WriteString(bullet("", name+": "+mdlinks.Rebase(c.Default, from, to)))
 	for _, app := range sortedKeys(c.Apps) {
-		b.WriteString(bullet("  ", app+": "+c.Apps[app]))
+		b.WriteString(bullet("  ", app+": "+mdlinks.Rebase(c.Apps[app], from, to)))
 	}
 	return b.String()
 }
