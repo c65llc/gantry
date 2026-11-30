@@ -393,6 +393,35 @@ func amendRuling(fsys project.WriteFS, ruling string, a records.Amendment, stdou
 	return code
 }
 
+func runRenameID(inv *invocation) int {
+	if len(inv.args) != 2 {
+		return inv.usageError("use rename-id primer:<platform>:<old-id> <new-id>")
+	}
+	platform, old, ok := scaffold.PrimerAddress(inv.args[0])
+	if !ok {
+		return inv.usageError("expected primer:<platform>:<old-id>, got %q", inv.args[0])
+	}
+	return inv.withProject(func(fsys project.WriteFS) int {
+		p, code := loadForWrite(fsys, inv.stderr)
+		if p == nil {
+			return code
+		}
+		rename, err := scaffold.RenamePrimerLine(p, platform, old, inv.args[1])
+		if err != nil {
+			return inv.fail(err)
+		}
+		if *inv.bools["apply"] {
+			if err := rename.Apply(fsys); err != nil {
+				return inv.fail(err)
+			}
+		}
+		for _, file := range rename.Files() {
+			_, _ = fmt.Fprintln(inv.stdout, file)
+		}
+		return ExitOK
+	})
+}
+
 func runClose(inv *invocation) int {
 	defect, ok := inv.oneArg()
 	if !ok {

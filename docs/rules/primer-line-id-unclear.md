@@ -24,6 +24,17 @@ Update any defect owes and citations, then run `gantry generate`. If a
 shared ID is intentional, `lint.rules.primer-line-id-unclear` can be set
 to `off` in `gantry.yaml`.
 
+To rename a published line ID, first preview the affected files:
+
+```bash
+gantry rename-id primer:ios:old-id pin-to-safe-area
+gantry rename-id primer:ios:old-id pin-to-safe-area --apply
+```
+
+Configure `lint.citations` with the relevant code and docs globs. The
+command updates the primer line, matching defect owes, canonical
+addresses, link fragments, and affected generated pages.
+
 ## Example
 
 A line whose wrong text begins “Body clips under the toolbar” may have

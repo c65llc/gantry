@@ -451,3 +451,26 @@ func TestNewPrimerLineCommand(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "id: use-inset")
 }
+
+func TestRenamePrimerLineCommand(t *testing.T) {
+	dir := t.TempDir()
+	code, _, errs := run("--dir", dir, "init")
+	require.Equal(t, ExitOK, code, errs)
+	put(t, dir, "docs/design/primers/ios.md", "---\nplatform: ios\nlines:\n  - {id: edge, wrong: Too close, right: Inset}\n---\n")
+	code, _, _ = run("--dir", dir, "rename-id")
+	assert.Equal(t, ExitUsage, code)
+	code, _, _ = run("--dir", dir, "rename-id", "ios:edge", "gap")
+	assert.Equal(t, ExitUsage, code)
+	code, _, _ = run("--dir", dir, "rename-id", "primer:ios:missing", "gap")
+	assert.Equal(t, ExitUsage, code)
+	args := []string{"--dir", dir, "rename-id", "primer:ios:edge", "gap"}
+	code, out, errs := run(args...)
+	require.Equal(t, ExitOK, code, errs)
+	assert.Contains(t, out, "docs/design/primers/ios.md")
+	assert.Contains(t, out, "docs/design/generated/platforms/ios.md")
+	code, _, errs = run(append(args, "--apply")...)
+	require.Equal(t, ExitOK, code, errs)
+	code, _, errs = run(args...)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errs, "already exists")
+}

@@ -110,6 +110,11 @@ var Commands = []Command{
 		Flags:   amendFlags,
 	},
 	{
+		Name: "rename-id", Args: "primer:<platform>:<old-id> <new-id>",
+		Summary: "Preview a primer line rename and the citations it updates.",
+		Flags:   []Flag{{Name: "apply", Summary: "write the rename and regenerate the affected pages"}},
+	},
+	{
 		Name:    "close",
 		Args:    "<defect>",
 		Summary: "Close a defect with the owes that discharge it; exit 1 when they are not enough.",
@@ -244,6 +249,7 @@ var handlers = map[string]func(*invocation) int{
 	"new primer-line":  runNewPrimerLine,
 	"amend":            runAmend,
 	"close":            runClose,
+	"rename-id":        runRenameID,
 	"show":             runShow,
 	"query":            runQuery,
 	"explain":          runExplain,

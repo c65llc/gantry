@@ -31,7 +31,7 @@ func NewPrimerLine(p *project.Project, platform string, line records.PrimerLine)
 	if line.ID == "" {
 		line.ID = primerID(line.Wrong)
 	}
-	if !kebab.MatchString(line.ID) || line.ID[0] < 'a' || line.ID[0] > 'z' {
+	if !validPrimerLineID(line.ID) {
 		return "", nil, fmt.Errorf("primer line id %q must be kebab-case and start with a letter (set --id)", line.ID)
 	}
 	node := mapping("id", str(line.ID), "wrong", str(line.Wrong), "right", str(line.Right))
@@ -70,4 +70,8 @@ func primerID(wrong string) string {
 		words = words[1:]
 	}
 	return strings.Join(words[:min(len(words), 4)], "-")
+}
+
+func validPrimerLineID(id string) bool {
+	return kebab.MatchString(id) && id[0] >= 'a' && id[0] <= 'z'
 }
