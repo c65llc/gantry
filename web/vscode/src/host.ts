@@ -58,9 +58,10 @@ export class WorkspaceHost {
     return {
       list: async () => {
         const out = new Set<string>();
-        await walk(this.root, "", out);
+        const ignoreLinks = new Set<string>();
+        await walk(this.root, "", out, ignoreLinks);
         // A buffer whose file is not on disk (deleted under it) is still the project's.
-        for (const path of this.buffers.keys()) out.add(path);
+        for (const path of this.buffers.keys()) if (!ignoreLinks.has(path)) out.add(path);
         return [...out].sort();
       },
       read: async (path) => this.buffers.get(path) ?? decoder.decode(await bytes(path)),
@@ -74,16 +75,23 @@ export class WorkspaceHost {
 /**
  * walk adds every file under dir to out as a slash path after prefix. It
  * does not descend into SKIPPED_DIRS or follow a symbolic link to a
- * folder, which could loop.
+ * folder, which could loop. A symlinked .gitignore is never a rule source,
+ * even when its buffer is open.
  */
-export async function walk(dir: vscode.Uri, prefix: string, out: Set<string>): Promise<void> {
+export async function walk(dir: vscode.Uri, prefix: string, out: Set<string>, ignoreLinks?: Set<string>): Promise<void> {
   const entries = await vscode.workspace.fs.readDirectory(dir);
   await Promise.all(
     entries.map(async ([name, type]) => {
       const path = prefix + name;
-      if (type & vscode.FileType.SymbolicLink && type & vscode.FileType.Directory) return;
+      if (type & vscode.FileType.SymbolicLink) {
+        if (name === ".gitignore") {
+          ignoreLinks?.add(path);
+          return;
+        }
+        if (type & vscode.FileType.Directory) return;
+      }
       if (type & vscode.FileType.Directory) {
-        if (!SKIPPED_DIRS.has(name)) await walk(vscode.Uri.joinPath(dir, name), `${path}/`, out);
+        if (!SKIPPED_DIRS.has(name)) await walk(vscode.Uri.joinPath(dir, name), `${path}/`, out, ignoreLinks);
       } else if (type & vscode.FileType.File) {
         out.add(path);
       }

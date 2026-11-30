@@ -204,9 +204,9 @@ func TestScopeDefaultCitationInventory(t *testing.T) {
 	f := Files{
 		"gantry.yaml":              "version: 1\nplatforms: {web: {}}\nlint:\n  retiredPaths: {old.md: new.md}\n",
 		".gitignore":               "private/\n.gitignore\n",
-		"src/.gitignore":           "scratch/\n",
+		"src/.gitignore":           "[[:digit:]]-scratch/\n",
 		"src/live.go":              "",
-		"src/scratch/copy.go":      "",
+		"src/7-scratch/copy.go":    "",
 		"private/copy.go":          "",
 		"node_modules/pkg/copy.go": "",
 		"packages/p/dist/copy.go":  "",

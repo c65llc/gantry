@@ -51,6 +51,12 @@ func (d *Dir) Open(name string) (fs.File, error) { return d.fsys.Open(name) }
 // refused as Open refuses it.
 func (d *Dir) Stat(name string) (fs.FileInfo, error) { return fs.Stat(d.fsys, name) }
 
+// Lstat describes name without following its final symbolic link.
+func (d *Dir) Lstat(name string) (fs.FileInfo, error) { return fs.Lstat(d.fsys, name) }
+
+// ReadLink returns the target of a symbolic link without opening it.
+func (d *Dir) ReadLink(name string) (string, error) { return fs.ReadLink(d.fsys, name) }
+
 // OpenRegular opens name for reading without blocking, so a pipe swapped in
 // for a file cannot hold the caller: the open returns at once, and the
 // caller checks the handle's own Stat before reading. Links are resolved

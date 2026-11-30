@@ -6,11 +6,15 @@ package lint
 import (
 	"errors"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 )
 
@@ -142,4 +146,51 @@ func TestDefaultRetiredPathScanPrunesBuildAndIgnoredTrees(t *testing.T) {
 	require.Len(t, selected, 2)
 	assert.Equal(t, "pkg/build/copy.go", selected[0].File)
 	assert.Equal(t, "scratch/copy.go", selected[1].File)
+}
+
+func TestIgnoreCharacterClasses(t *testing.T) {
+	inventory := NewDefaultCitationInventory(func(name string) (string, error) {
+		if name != ".gitignore" {
+			return "", fs.ErrNotExist
+		}
+		return "[[:digit:]]-scratch/\n[![:alpha:]_]-temp/\n[[:punct:]]-output/\n" +
+			"**/p[![:digit:]]q/compiler/\n[[:unknown:]]-work/\n\\[[:digit:]\\]-literal/\n" +
+			"/[x/y].md\nescaped\\/path/\n", nil
+	})
+	for name, included := range map[string]bool{
+		"7-scratch/file.md": false, "a-scratch/file.md": true,
+		"4-temp/file.md": false, "a-temp/file.md": true, "_-temp/file.md": true,
+		"!-output/file.md": false, "]-output/file.md": false, "a-output/file.md": true,
+		"app/p_q/compiler/file.md": false, "app/p/q/compiler/file.md": true,
+		"7-work/file.md": true, "[d]-literal/file.md": false,
+		"x.md": false, "nested/x.md": true, "escaped/path/file.md": false,
+	} {
+		got, err := inventory.Includes(name, false)
+		require.NoError(t, err)
+		assert.Equal(t, included, got, name)
+	}
+}
+
+func TestDefaultCitationFilesSkipSymlinkedIgnoreRules(t *testing.T) {
+	root := t.TempDir()
+	dir, err := osfs.Open(root)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, dir.Close()) })
+	require.NoError(t, dir.WriteFile("rules.txt", []byte("src/\n")))
+	require.NoError(t, dir.WriteFile("src/live.md", []byte("old.md\n")))
+	if err := os.Symlink("rules.txt", filepath.Join(root, ".gitignore")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("creating symlinks needs a privilege on Windows: %v", err)
+		}
+		require.NoError(t, err)
+	}
+	info, err := fs.Lstat(dir, ".gitignore")
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&fs.ModeSymlink)
+	target, err := fs.ReadLink(dir, ".gitignore")
+	require.NoError(t, err)
+	assert.Equal(t, "rules.txt", target)
+	files, err := defaultCitationFiles(dir, "kb")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"rules.txt", "src/live.md"}, files)
 }
