@@ -689,7 +689,7 @@ func TestSkillsSayTheLoadBearingRules(t *testing.T) {
 		},
 		"gantry-adopt": {
 			"gantry init", "gantry doctor", "Keep every published ID", "`legacyDuplicateOf`",
-			"gantry lint --update-baseline", "gantry generate", "does not ship a converter",
+			"gantry lint --update-baseline", "gantry generate", "gantry import", "parser is project-specific",
 			"A representative slice does not prove the format",
 		},
 	}

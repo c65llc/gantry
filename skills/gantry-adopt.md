@@ -24,7 +24,7 @@ A project that already keeps a ledger of UI rulings and a defect log, in Markdow
 
    `gantry doctor` checks git, the work tree, `gantry.yaml`, `.gitattributes` and git-lfs. Read `gantry schema config` for every key, and `gantry rules` for what will be checked.
 
-2. **Convert the existing ledger.** Split the hand-kept ledger and defect log into one file per record, with a one-off script written for this project, agent-assisted and reviewed record by record. Gantry does not ship a converter: every project's prose is different.
+2. **Convert the existing ledger.** Split the hand-kept ledger and defect log into one file per record, with a one-off script written for this project, agent-assisted and reviewed record by record. The parser is project-specific. Use `gantry import` for the migration plan, reviewed overrides, coverage report, and writes.
    - Keep every published ID. Where one ID was published on several records, the first occurrence keeps the bare ID and the others take `b`, `c` and so on, with `legacyDuplicateOf` naming the first.
    - Prose amendments become structured `amendments` entries. A dated review that touched several rulings becomes a pass (`gantry new pass`), with an amendment on each ruling it changed.
    - Map states onto `proposed`, `ruled`, `superseded` (with `supersededBy`) and `retired`. A ruling reviewed and kept becomes an amendment with `change: none`.
@@ -43,7 +43,7 @@ A project that already keeps a ledger of UI rulings and a defect log, in Markdow
 4. **Cut over CI.** In one pull request:
    - add the GitHub Action with `--base`, so the history rules run;
    - run `gantry generate` and point contributors at the generated ledger page as the page to read first;
-   - delete the hand-kept ledger;
+   - keep a pointer stub at the old ledger path;
    - give existing check scripts a `--json` output and list them under `gates` in `gantry.yaml` with their checks, then run `gantry sweep`;
    - switch any script that parsed the old Markdown to `gantry query --json`, and prove with its selftest that it still flags what it should.
 
