@@ -103,6 +103,27 @@ func TestBaselineGrewComparesStableSubjects(t *testing.T) {
 	assert.Contains(t, got[0].Message, added.Message)
 }
 
+func TestBaselineDistinguishesMissingPlatformCells(t *testing.T) {
+	m := clean()
+	m["gantry.yaml"] = []byte(strings.Replace(cleanConfig, "  web: {}\n", "  web: {}\n  android: {}\n  macos: {}\n", 1))
+	m[baseline.File] = []byte(`{"version":1,"entries":[{"rule":"ruling-cell-blank","file":"docs/design/rulings/tab-bar.md","path":"cells","message":"no cell for android; write the answer, or n/a: <reason>"}]}`)
+	p, ds := load(t, m)
+	entries, err := baseline.Load(m)
+	require.NoError(t, err)
+	res := Run(p, ds, Options{Baseline: entries})
+	got := only(res, "ruling-cell-blank")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "macos")
+	assert.Equal(t, "cells", got[0].Path)
+	assert.Equal(t, 1, row(t, res, "ruling-cell-blank").Baselined)
+
+	all := only(Run(p, ds, Options{}), "ruling-cell-blank")
+	head := withBaseline(clean(), all...)
+	growth := only(lintAgainst(t, head, m), "baseline-grew")
+	require.Len(t, growth, 1)
+	assert.Contains(t, growth[0].Message, "macos")
+}
+
 func TestBaselineGrewWithoutAFileAtEitherSide(t *testing.T) {
 	res := lintAgainst(t, clean(), clean())
 	assert.Empty(t, only(res, "baseline-grew"))

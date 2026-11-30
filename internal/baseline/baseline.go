@@ -66,6 +66,14 @@ func legacySubject(e Entry) string {
 		if prefixed && ok {
 			return id
 		}
+	case "ruling-cell-blank":
+		if e.Path == "cells" {
+			message, prefixed := strings.CutPrefix(e.Message, "no cell for ")
+			platform, _, ok := strings.Cut(message, "; ")
+			if prefixed && ok {
+				return "cells." + platform
+			}
+		}
 	case "sibling-unchecked":
 		_, refs, _ := strings.Cut(e.Message, " ")
 		switch {
