@@ -30,6 +30,12 @@ never reads `.git` or `node_modules`, so **a test glob that reaches into
 `node_modules` finds nothing in the app**, though the CLI would find those
 tests. If you need such tests counted, run `gantry lint`.
 
+For default retired-path scans, the app uses the `.gitignore` files the
+browser lists. Browser folder APIs give Gantry file entries without symlink
+metadata. If a browser lists a symlinked `.gitignore` as a file, the app uses
+its rules. The CLI skips symlinked `.gitignore` files. Use a regular
+`.gitignore` or set explicit `lint.citations` globs for consistent selection.
+
 ## The five views
 
 The header has tabs for each view, and a lint summary such as
