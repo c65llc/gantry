@@ -95,9 +95,7 @@ jobs:
       # pnpm runs inside each package's directory: corepack takes its version
       # from the packageManager field of the nearest package.json.
       - name: Build the web app (web/)
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
+        run: pnpm build
         working-directory: web
       - name: Install the website's dependencies
         run: pnpm install --frozen-lockfile

@@ -158,9 +158,6 @@ jobs:
         run: corepack enable
       - name: Build the CLI and gantry.wasm
         run: make build wasm
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        working-directory: web
       - name: Lint (ESLint and tsc --noEmit)
         run: pnpm lint
         working-directory: web
