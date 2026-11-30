@@ -44,6 +44,15 @@ through the rest: a sibling reference Gantry cannot check is counted as
 `--strict` fails on warnings too. `--format github` writes annotations,
 and `--json` the findings with a docs link each.
 
+## Relative Markdown links
+
+Write a relative link in a record's body or front matter relative to the
+record file. When Gantry copies that text into generated Markdown, it
+adjusts relative destinations for the new page. Absolute URLs, root paths,
+and fragment-only links keep their original spelling. `gantry lint`
+checks that relative destinations exist. See
+[`link-unresolved`](../rules/link-unresolved.md).
+
 ## Checking citations
 
 Use `ruling:<id>`, `defect:<id>`, and `primer:<platform>:<line-id>`
@@ -65,15 +74,6 @@ select files whose addresses should all resolve. The tally shows how many
 addresses were checked. See
 [`citation-unresolved`](../rules/citation-unresolved.md) and
 [`citation-scan-failed`](../rules/citation-scan-failed.md).
-
-## Relative Markdown links
-
-Write a relative link in a record's body or front matter relative to the
-record file. When Gantry copies that text into generated Markdown, it
-adjusts relative destinations for the new page. Absolute URLs, root paths,
-and fragment-only links keep their original spelling. `gantry lint`
-checks that relative destinations exist. See
-[`link-unresolved`](../rules/link-unresolved.md).
 
 ## Gates
 
