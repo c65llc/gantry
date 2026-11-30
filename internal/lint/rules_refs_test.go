@@ -396,6 +396,22 @@ func TestTokenRefsResolve(t *testing.T) {
 	assert.Empty(t, only(res, "sibling-unchecked"))
 }
 
+func TestTokenRefsResolveAgainstTheLock(t *testing.T) {
+	m := airframeTree("@token:ink @token:accent @token:brand @token:nope\n", map[string]string{ //nolint:gosec // design tokens, not credentials
+		"design-system/app.tokens.json": `{"brand": {"$value": "#00f"}}`,
+		"airframe.lock.json": `{"version": 1, "extends": {"name": "reef-ui"}, "tokens": [
+  {"name": "accent", "type": "color", "tier": "semantic"},
+  {"name": "ink", "type": "color", "tier": "semantic", "retired": true}]}`,
+	})
+	res := lintFS(t, m)
+	var msgs []string
+	for _, d := range only(res, "ref-unresolved") {
+		msgs = append(msgs, d.Message)
+	}
+	assert.Equal(t, []string{"@token:nope does not resolve: there is no token nope in Airframe's design-system"}, msgs,
+		"base tokens the lock lists resolve, as the app's own do")
+}
+
 func TestUnreadableAirframeFilesAreNamedInTheFinding(t *testing.T) {
 	m := airframeTree("@token:a @component:b\n", map[string]string{ //nolint:gosec // design tokens, not credentials
 		"design-system/a.tokens.json": `{"a": `,

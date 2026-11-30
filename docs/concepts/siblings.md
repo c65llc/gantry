@@ -37,7 +37,10 @@ the repository:
   with `-`: `{"tabbar": {"h": {"$value": …}}}` in any `*.tokens.json` is
   `@token:tabbar-h`. A component is the stem of a file in `components/`:
   `components/tab-bar.yaml` is `@component:tab-bar`. Names are
-  case-sensitive.
+  case-sensitive. When `airframe.yaml` extends a base design system,
+  Airframe's `build` writes `airframe.lock.json` at the repository root,
+  listing the base's token names; each is a known token too, a retired one
+  as much as a retired app token.
 
 A reference that does not resolve is [`ref-unresolved`](../rules/ref-unresolved.md), the same as for a
 Gantry record, and a dotted token name gets the hyphenated suggestion. From
@@ -65,7 +68,8 @@ A sibling config that is present but cannot be read is
 [`sibling-unreadable`](../rules/sibling-unreadable.md), and its references stay unchecked. One Airframe
 token or component file that cannot be read is skipped on its own, also as
 `sibling-unreadable`: its names are left out, and the rest of Airframe still
-resolves.
+resolves. The same holds for an `airframe.lock.json` that cannot be read or
+has a `version` this Gantry does not read.
 
 ## Shared conventions
 

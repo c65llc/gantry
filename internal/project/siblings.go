@@ -38,9 +38,17 @@ type Siblings struct {
 	AirframeDir string
 	AirframeWhy string
 	// AirframeUnreadable is how many Airframe files were left out because
-	// they could not be read.
+	// they could not be read, airframe.lock.json among them.
 	AirframeUnreadable int
 }
+
+// AirframeLock is the lock Airframe's build writes at the project root when
+// its airframe.yaml extends a base design system: the names of the base's
+// tokens, which the app's own token files no longer hold.
+const AirframeLock = "airframe.lock.json"
+
+// airframeLockVersion is the lock format version this Gantry reads.
+const airframeLockVersion = 1
 
 // airframeContent is where Airframe keeps its design system when its
 // airframe.yaml names no content directory.
@@ -104,9 +112,10 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 }
 
 // loadAirframe reads Airframe's token names and component IDs from the
-// content directory airframe.yaml names. Each token file that cannot be
-// read, and each component file, is one info naming it; its names are left
-// out and the rest still load.
+// content directory airframe.yaml names, and the base token names its lock
+// lists. Each token file that cannot be read, each component file, and the
+// lock, is one info naming it; its names are left out and the rest still
+// load.
 func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
 	cfg, err := fs.ReadFile(p.FS, "airframe.yaml")
 	if errors.Is(err, fs.ErrNotExist) {
@@ -171,8 +180,53 @@ func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
 		}
 		return nil
 	})
+	if names, why, ok := lockTokens(p.FS); why != "" {
+		ds = append(ds, unreadable(AirframeLock, "the Airframe lock", why)...)
+		p.Siblings.AirframeUnreadable++
+	} else if ok {
+		for _, n := range names {
+			tokenSet[n] = true
+		}
+	}
 	p.Siblings.Tokens, p.Siblings.Components = tokenSet, components
 	return ds, nil
+}
+
+// lockTokens is the name of every base token airframe.lock.json lists, each
+// a known token as an app token is: a retired one too, since a retired app
+// token is still read. ok is false when there is no lock. why says what is
+// wrong when the lock cannot be read, is not the lock's JSON shape, or has a
+// version this Gantry does not read; names is then nil. Fields other than
+// version and each token's name are not read, so a lock that adds some
+// still loads.
+func lockTokens(fsys fs.FS) (names []string, why string, ok bool) {
+	if _, err := fs.Stat(fsys, AirframeLock); errors.Is(err, fs.ErrNotExist) {
+		return nil, "", false
+	}
+	data, why := readAirframeFile(fsys, AirframeLock)
+	if why != "" {
+		return nil, why, true
+	}
+	var lock struct {
+		Version int
+		Tokens  []struct{ Name string }
+	}
+	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))))
+	if err := dec.Decode(&lock); err != nil {
+		return nil, err.Error(), true
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, "unexpected data after the JSON object", true
+	}
+	if lock.Version != airframeLockVersion {
+		return nil, fmt.Sprintf("version %d is not supported; this Gantry reads version %d", lock.Version, airframeLockVersion), true
+	}
+	for _, t := range lock.Tokens {
+		if t.Name != "" {
+			names = append(names, t.Name)
+		}
+	}
+	return names, "", true
 }
 
 // readAirframeFile reads name unless it is over maxAirframeFile or cannot be
