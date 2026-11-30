@@ -91,6 +91,9 @@ func (s *linkScan) exists(target string) bool {
 	if _, err := fs.Stat(s.project.FS, target); err == nil {
 		return true
 	}
+	if s.ctx.LinkPaths != nil {
+		return s.ctx.LinkPaths[target]
+	}
 	outsideContent := s.content != "." && !strings.HasPrefix(target, s.content+"/") && target != s.content
 	blob := strings.HasPrefix(target, path.Join(s.content, "evidence/blobs")+"/")
 	return s.ctx.ScopedFiles && (outsideContent || blob)

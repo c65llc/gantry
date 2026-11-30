@@ -233,6 +233,7 @@ export function createClient(spawn: TransportFactory, opts: ClientOptions = {}):
       // An absent base skips the history rules; an empty one is base-empty.
       if (opts.base !== undefined) args["base"] = opts.base;
       if (opts.ancestor !== undefined) args["ancestor"] = opts.ancestor;
+      if (opts.paths !== undefined) args["paths"] = opts.paths;
       return call("lint", args);
     },
     format: (files) => call("format", { files }),

@@ -39,6 +39,7 @@ export class MemoryHost implements Host {
   readonly kind = "memory";
   readonly name: string;
   readonly canWrite: boolean;
+  paths: readonly string[] = [];
   private content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly scope: ScopeFn | undefined;
@@ -58,6 +59,7 @@ export class MemoryHost implements Host {
   async readAll(): Promise<Files> {
     if (!this.files.has(CONFIG_FILE)) throw new NoProjectError(this.name);
     if (!this.scope) {
+      this.paths = [...this.files.keys()];
       // Every text file; blobs are left out rather than decoded as text,
       // so core sees what the CLI would without their heads.
       const out: Files = {};
@@ -74,6 +76,7 @@ export class MemoryHost implements Host {
       this.scope,
     );
     this.content = selected.content;
+    this.paths = selected.paths;
     this.heads = selected.heads;
     return selected.files;
   }

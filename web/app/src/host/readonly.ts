@@ -46,6 +46,7 @@ export class ReadonlyHost implements Host {
   readonly kind = "readonly";
   readonly canWrite = false;
   readonly name: string;
+  paths: readonly string[] = [];
   private content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly files: Map<string, File>;
@@ -76,6 +77,8 @@ export class ReadonlyHost implements Host {
       this.scope,
     );
     this.content = selected.content;
+    this.paths = selected.paths.filter((path) => this.changes[path] !== null &&
+      (this.changes[path] !== undefined || this.downloaded[path] !== null));
     this.heads = selected.heads;
     const merged: Files = {};
     for (const [path, text] of Object.entries({ ...selected.files, ...this.downloaded, ...this.changes })) {

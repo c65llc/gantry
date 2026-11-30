@@ -252,6 +252,7 @@ export class FsAccessHost implements Host {
   readonly name: string;
   /** This folder's entry in Recent. */
   recentId: string;
+  paths: readonly string[] = [];
   private content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly root: DirHandle;
@@ -299,6 +300,7 @@ export class FsAccessHost implements Host {
       this.scope,
     );
     this.content = selected.content;
+    this.paths = selected.paths;
     this.heads = selected.heads;
     return selected.files;
   }

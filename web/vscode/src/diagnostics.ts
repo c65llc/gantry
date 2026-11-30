@@ -208,8 +208,8 @@ export class Diagnostics implements vscode.Disposable {
     const generation = s.generation;
     let result: LintResult;
     try {
-      const { files } = await p.host.readAll();
-      result = await p.core.lint(files);
+      const { files, paths } = await p.host.readAll();
+      result = await p.core.lint(files, { paths });
     } catch (err) {
       // A project removed mid-run had its session closed under it: no news.
       if (this.live(p, s)) {

@@ -71,6 +71,8 @@ export interface LintOptions {
   strict?: boolean;
   base?: Files;
   ancestor?: Files;
+  /** Paths listed by the host, including files whose contents were not read. */
+  paths?: readonly string[];
 }
 
 /**

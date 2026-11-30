@@ -42,6 +42,8 @@ export interface Host {
    * of each evidence blob its heads names.
    */
   readAll(): Promise<Files>;
+  /** The paths listed by the last read, including files read by name only. */
+  readonly paths?: readonly string[];
   /**
    * One file's text now, or null when it does not exist; absent when the
    * host can only read the whole project (readAll).

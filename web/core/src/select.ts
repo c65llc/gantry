@@ -72,6 +72,7 @@ export interface Selection {
   files: Files;
   content: string;
   heads: ReadonlySet<string>;
+  paths: readonly string[];
 }
 
 /**
@@ -113,7 +114,7 @@ export async function selectFiles(tree: Tree, scope: ScopeFn): Promise<Selection
   scoped.heads.forEach((p, i) => {
     files[p] = heads[i] ?? "";
   });
-  return { files, content: scoped.content, heads: new Set(scoped.heads) };
+  return { files, content: scoped.content, heads: new Set(scoped.heads), paths: Object.keys(listing) };
 }
 
 /**

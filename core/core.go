@@ -116,6 +116,25 @@ type LintOptions struct {
 	Strict   bool  `json:"strict"`
 	Base     Files `json:"base"`
 	Ancestor Files `json:"ancestor"`
+	// Paths is a file inventory for checking links to files the host did not read.
+	// A nil inventory keeps the fallback for callers that only supply contents.
+	Paths []string `json:"paths,omitempty"`
+}
+
+// linkInventory includes listed files and their parent directories. Ignore
+// names the host may list but core cannot use (as Scope does).
+func linkInventory(files []string) map[string]bool {
+	out := make(map[string]bool, len(files))
+	for _, name := range files {
+		if !validName(name) {
+			continue
+		}
+		for name != "." && !out[name] {
+			out[name] = true
+			name = path.Dir(name)
+		}
+	}
+	return out
 }
 
 // LintResult is a lint run: the sorted findings, the tally of what each
@@ -141,9 +160,12 @@ func Lint(f Files, opts LintOptions) (LintResult, error) {
 		return LintResult{}, err
 	}
 	lo, err := lintrun.Options(p, ds, fsys, opts.Strict)
-	lo.ScopedFiles = true
 	if err != nil {
 		return LintResult{}, err
+	}
+	lo.ScopedFiles = true
+	if opts.Paths != nil {
+		lo.LinkPaths = linkInventory(opts.Paths)
 	}
 	lo.BaseRequested = opts.Base != nil
 	if p != nil && opts.Base != nil {
