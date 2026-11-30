@@ -18,13 +18,15 @@ export const STARBOARD_FILE = "starboard.yaml";
 
 /** Read in full in the first listing, beside CONFIG_FILE, when present: core.scope reads its content directory from it. */
 export const AIRFRAME_FILE = "airframe.yaml";
+/** AIRFRAME_LOCK is the lock Airframe's build writes at the project root, listing a base design system's token names. */
+export const AIRFRAME_LOCK = "airframe.lock.json";
 
 /** The largest Airframe token or component file read; core.Load leaves a larger one out as unreadable. */
 export const AIRFRAME_MAX_BYTES = 8 * 1024 * 1024;
 
-/** airframeShaped reports whether path looks like a file the Airframe reader reads: a *.tokens.json, or a components/*.yaml. */
+/** airframeShaped reports whether path looks like a file the Airframe reader reads: a *.tokens.json, a components/*.yaml, or the root airframe.lock.json. */
 export function airframeShaped(path: string): boolean {
-  return path.endsWith(".tokens.json") || /(^|\/)components\/[^/]+\.yaml$/.test(path);
+  return path === AIRFRAME_LOCK || path.endsWith(".tokens.json") || /(^|\/)components\/[^/]+\.yaml$/.test(path);
 }
 
 /** How much of each evidence blob is read: enough to tell a Git LFS pointer from the image. */
