@@ -113,6 +113,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "citations": {
+          "description": "Project-relative doublestar globs of code and docs to check for Gantry record addresses.",
+          "$ref": "#/$defs/stringList"
+        },
         "rules": {
           "description": "Severity overrides, keyed by rule ID.",
           "type": "object",

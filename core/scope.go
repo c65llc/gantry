@@ -15,6 +15,7 @@ import (
 	"github.com/c65llc/gantry/internal/baseline"
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/evidence"
+	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
@@ -37,7 +38,7 @@ const (
 // only those. Content is the content directory. Read is every file the
 // host must read in full, sorted: gantry.yaml, the lint baseline and
 // .gitattributes, every file under the content directory but its evidence
-// blobs, every file a test glob matches but a blob, starboard.yaml and its screens
+// blobs, every file a test or citation glob matches but a blob, starboard.yaml and its screens
 // registry, and airframe.yaml with the token and component files under its
 // content directory, each when present. Heads is the blob path of
 // every evidence manifest frame whose blob is in the listing, sorted: a
@@ -108,7 +109,8 @@ func Scope(f Files) (ScopeResult, error) {
 		}
 		for name := range f {
 			blob := valid && under(name, blobs)
-			if !blob && (valid && under(name, content) || matchesAny(globs, name)) {
+			citation := lint.IsCitationSource(content, name) && matchesAny(cfg.Citations, name)
+			if !blob && (valid && under(name, content) || matchesAny(globs, name) || citation) {
 				read[name] = true
 			}
 		}
