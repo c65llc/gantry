@@ -22,9 +22,9 @@ source links and generated links.
 
 Correct the destination relative to the record that contains it, then
 run `gantry generate`. Paths from the repository root, external URLs
-and anchor-only links are left alone. The CLI can check links to files
-outside Gantry's content directory. Hosts that pass only a scoped file
-set check targets within their scope.
+and anchor-only links are left alone. Gantry checks paths outside the content directory as well. Scoped hosts
+use the file names in their folder listing to check targets they did not
+read.
 
 ## Example
 

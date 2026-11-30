@@ -127,13 +127,13 @@ export function createState(core: StateCore) {
   // last read; revoked when the host is read afresh or closed.
   let blobs = new Map<string, Promise<string | null>>();
 
-  // The stamp of each file as last read or written. Files the host lists by
-  // name only (Host.listedOnly) are not stamped: they are never written,
-  // and stating every file under a root would be slow. An empty file read
+  // The stamp of each file as last read or written. Files listed only for
+  // checking links need no stamp. An empty file read
   // in full is stamped like any other. loaded is every path read, so an
   // unstamped one is not mistaken for a new file.
   let stamps = new Map<string, Stamp | null>();
   let loaded = new Set<string>();
+  let pathInventory: Set<string> | undefined;
   // What the app wrote, or tried to, whose stamp it could not take: a write
   // that failed part way, or a stat after a write that threw. Their stamps
   // stay as before the write; when a stat then differs, the file is read
@@ -209,7 +209,8 @@ export function createState(core: StateCore) {
         model.value = m;
       }
     });
-    const linted = core.lint(f).then((l) => {
+    const request = pathInventory === undefined ? core.lint(f) : core.lint(f, { paths: [...pathInventory] });
+    const linted = request.then((l) => {
       if (current() && n > shownLint) {
         shownLint = n;
         lint.value = l;
@@ -258,10 +259,12 @@ export function createState(core: StateCore) {
   /** load reads h afresh, as generation gen. */
   async function load(h: Host, gen: number): Promise<boolean> {
     const f = await h.readAll();
+    const paths = h.paths;
     const s = await stampAll(h, f);
     if (gen !== generation) return false;
     stamps = s;
     loaded = new Set(Object.keys(f));
+    pathInventory = paths === undefined ? undefined : new Set(paths);
     unverified = new Map();
     unsaved = {};
     revokeBlobs();
@@ -469,6 +472,9 @@ export function createState(core: StateCore) {
       if (gen !== generation) return movedOn(h);
       const changes = await make(files.value);
       if (gen !== generation) return movedOn(h);
+      for (const [path, text] of Object.entries(changes)) {
+        if (text === null) pathInventory?.delete(path);
+      }
       batch(() => {
         const merged = { ...files.value, ...changes };
         files.value = Object.fromEntries(
@@ -614,6 +620,7 @@ export function createState(core: StateCore) {
     opening = null;
     stamps = new Map();
     loaded = new Set();
+    pathInventory = undefined;
     unverified = new Map();
     unsaved = {};
     revokeBlobs();

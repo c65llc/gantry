@@ -38,11 +38,12 @@ var funcs = map[string]func(arg []byte) (any, error){
 			Strict   bool       `json:"strict"`
 			Base     core.Files `json:"base"`
 			Ancestor core.Files `json:"ancestor"`
+			Paths    []string   `json:"paths"`
 		}
 		if err := decode(arg, &a); err != nil {
 			return nil, err
 		}
-		return core.Lint(a.Files, core.LintOptions{Strict: a.Strict, Base: a.Base, Ancestor: a.Ancestor})
+		return core.Lint(a.Files, core.LintOptions{Strict: a.Strict, Base: a.Base, Ancestor: a.Ancestor, Paths: a.Paths})
 	},
 	"query": func(arg []byte) (any, error) {
 		var a struct {

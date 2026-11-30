@@ -154,6 +154,7 @@ export class TauriHost implements Host {
   readonly rootId: number;
   private readonly bridge: Bridge;
   private readonly core: HostCore;
+  paths: readonly string[] = [];
   private content = DEFAULT_CONTENT;
   private heads = new Set<string>();
   // The project as the host last read it, with its own writes since laid
@@ -204,6 +205,7 @@ export class TauriHost implements Host {
       (files) => this.core.scope(files),
     );
     this.content = sel.content;
+    this.paths = sel.paths;
     this.heads = new Set(sel.heads);
     this.view = { ...sel.files };
     // A fresh read: what core worked out from the old one is stale.

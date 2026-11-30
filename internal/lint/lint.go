@@ -38,6 +38,7 @@ type Context struct {
 	// when the caller built none.
 	Symbols     symbols.Index
 	ScopedFiles bool
+	LinkPaths   map[string]bool
 
 	// evidence is the evidence rules' look at every blob, made by the first
 	// of them to run.
@@ -98,6 +99,7 @@ type Options struct {
 	Symbols    symbols.Index
 	// ScopedFiles indicates the caller supplied only the project files it reads.
 	ScopedFiles bool
+	LinkPaths   map[string]bool
 	Strict      bool
 	// Baseline is the findings to suppress: the project's lint baseline.
 	// A NeverBaselined rule's findings are never suppressed.
@@ -222,7 +224,7 @@ func run(p *project.Project, loadDiags []diag.Diagnostic, rules []Rule, opts Opt
 	}
 
 	res := Result{Diagnostics: []diag.Diagnostic{}, Tally: []diag.TallyRow{}}
-	ctx := &Context{Base: opts.Base, Ancestor: opts.Ancestor, Generated: opts.Generated, Symbols: opts.Symbols, ScopedFiles: opts.ScopedFiles}
+	ctx := &Context{Base: opts.Base, Ancestor: opts.Ancestor, Generated: opts.Generated, Symbols: opts.Symbols, ScopedFiles: opts.ScopedFiles, LinkPaths: opts.LinkPaths}
 	for _, r := range rules {
 		row := diag.TallyRow{Rung: r.Rung, Rule: r.ID, Skipped: skipReason(p, r, opts)}
 		switch {

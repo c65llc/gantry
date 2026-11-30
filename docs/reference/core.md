@@ -87,6 +87,7 @@ A host does not read a whole folder. It reads only what the project uses:
 4. **Read** those files, and only those: each of `read` in full, and the
    first 1024 bytes of each of `heads`.
 5. **Call** `lint`, `model` or any other function with the files read.
+   Pass the listed paths to `lint` so it can check links to unread files.
 
 ```ts
 const listing = Object.fromEntries(paths.map((p) => [p, ""]));
@@ -101,14 +102,14 @@ const files = Object.fromEntries([
   ...(await Promise.all(scope.read.map(async (p) => [p, await readText(p)]))),
   ...(await Promise.all(scope.heads.map(async (p) => [p, await readHead(p, 1024)]))),
 ]);
-const result = await core.lint(files);
+const result = await core.lint(files, { paths: Object.keys(listing) });
 ```
 
 The package exports these steps as `selectFiles(tree, scope)`, which the
 web app's hosts and the VS Code extension both read through. `tree` lists
 the folder (as project-relative slash paths), reads a file and reads a
 file's first bytes; `selectFiles` skips anything under `.git` or
-`node_modules` and returns the files, the content directory and the heads.
+`node_modules` and returns the files, the content directory, the heads, and the listed paths.
 
 A blob may be passed truncated to its first 1024 bytes; core reads only LFS
 pointers from it. That is enough to tell a Git LFS pointer from the real
@@ -158,6 +159,10 @@ Which of a folder's files the project uses.
   1024 bytes; core reads only LFS pointers from it.
 
 ### `lint(files, opts?) → LintResult`
+
+Pass `opts.paths` to validate links to unread files using the host’s file
+listing and its implied parent directories. An omitted inventory retains
+the fallback for callers with only scoped contents.
 
 `gantry lint`, and with `base`, `gantry lint --base`.
 

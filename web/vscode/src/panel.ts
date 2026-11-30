@@ -316,6 +316,11 @@ class Panel {
         // the extension reads itself, now. Of the page's arguments only
         // edit's ops and lint's options are kept, as checkToExtension
         // checked them.
+        if (req.fn === "lint") {
+          const { files, paths } = await this.project.host.readAll();
+          const opts = req.args[1] as { strict?: boolean } | undefined;
+          return this.project.core.lint(files, { ...opts, paths });
+        }
         const args = [...req.args];
         if (req.fn !== "rules") args[0] = (await this.project.host.readAll()).files;
         const fn = this.project.core[req.fn] as (...args: unknown[]) => Promise<unknown>;

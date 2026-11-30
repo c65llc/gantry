@@ -30,7 +30,8 @@ beforeAll(() => {
   core = realCore();
   scope = (files) => core.scope(files);
   const { files, blobs } = kbProject();
-  dir = writeTree({ ...files, ...blobs });
+  files["kb/rulings/tabs.md"] += "\n[Guide](../../external/guide.md), [Missing](../../external/missing.md).\n";
+  dir = writeTree({ ...files, ...blobs, "external/guide.md": "A guide." });
 });
 
 afterAll(() => {
@@ -73,6 +74,16 @@ describe.each(hosts)("the %s host on a content: kb project", (_, make) => {
     expect(Object.keys(files)).not.toContain(blobPath(MISSING_SHA));
     // Nothing outside the project's scope: the empty blobs folder's .gitkeep is not a frame.
     expect(Object.keys(files)).not.toContain("kb/evidence/blobs/.gitkeep");
+  });
+
+  it("checks a link to an unread file and reports a missing target", async () => {
+    const host = await make();
+    const files = await host.readAll();
+    expect(Object.hasOwn(files, "external/guide.md")).toBe(false);
+    expect(host.paths).toContain("external/guide.md");
+    const lint = await core.lint(files, { paths: host.paths ?? [] });
+    const unresolved = lint.diagnostics.filter((d) => d.rule === "link-unresolved");
+    expect(unresolved.map((d) => d.path)).toEqual(["../../external/missing.md"]);
   });
 
   it("the model sees every frame in its state, and lint names the one not pulled", async () => {

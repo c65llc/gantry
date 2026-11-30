@@ -305,3 +305,34 @@ func TestLintBaseWithoutAncestorTreatsBaseAsTheForkPoint(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, collides(res), "an empty merge-base makes the retitle a collision: %v", res.Diagnostics)
 }
+
+func TestLintInventoryChecksUnreadLinkTargets(t *testing.T) {
+	files := Files{
+		"gantry.yaml": "version: 1\ncontent: kb\nplatforms: {web: {}}\n",
+		"kb/rulings/tabs.md": "---\nid: tabs\nnoun: Tabs\nstatus: proposed\n---\n" +
+			"[Guide](../../outside/guide.md), [Folder](../../outside/), " +
+			"[Missing](../../outside/missing.md), [Picture](../evidence/blobs/present.png), " +
+			"[Missing picture](../evidence/blobs/absent.png).\n",
+	}
+	got, err := Lint(files, LintOptions{Paths: []string{"outside/guide.md", "kb/evidence/blobs/present.png", "bad:file"}})
+	require.NoError(t, err)
+	var messages []string
+	for _, d := range got.Diagnostics {
+		if d.Rule == "link-unresolved" {
+			messages = append(messages, d.Message)
+		}
+	}
+	require.Len(t, messages, 2)
+	assert.Contains(t, messages[0], "outside/missing.md")
+	assert.Contains(t, messages[1], "kb/evidence/blobs/absent.png")
+
+	got, err = Lint(files, LintOptions{Paths: []string{}})
+	require.NoError(t, err)
+	var count int
+	for _, d := range got.Diagnostics {
+		if d.Rule == "link-unresolved" {
+			count++
+		}
+	}
+	assert.Equal(t, 5, count, "an empty known listing is authoritative")
+}
