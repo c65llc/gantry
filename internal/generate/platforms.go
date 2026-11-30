@@ -4,7 +4,6 @@
 package generate
 
 import (
-	"html"
 	"slices"
 	"strings"
 
@@ -47,7 +46,8 @@ func platform(p *project.Project, pf, file string) string {
 	b.WriteString("\n## Primer\n\n")
 	if pr := p.Primers[pf]; pr != nil && len(pr.Lines) > 0 {
 		for _, l := range pr.Lines {
-			anchor := `<a id="primer-` + html.EscapeString(pf+"-"+l.ID) + `"></a>`
+			// Both IDs are schema-validated lowercase slugs.
+			anchor := `<a id="primer-` + pf + "-" + l.ID + `"></a>`
 			b.WriteString(bullet("", anchor+"**"+oneLine(l.ID)+"**\n- ❌ "+l.Wrong+"\n- ✅ "+l.Right+referenceWhy(l)))
 		}
 	} else {
