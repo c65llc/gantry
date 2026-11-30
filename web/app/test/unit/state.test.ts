@@ -70,6 +70,9 @@ function fakeCore(log: string[] = []): StateCore {
       log.push("model");
       return Promise.resolve(EMPTY_MODEL);
     },
+    scope(files: Files) {
+      return Promise.resolve({ content: EMPTY_MODEL.config.content, read: Object.keys(files), heads: [] });
+    },
     rules(): Promise<RuleInfo[]> {
       log.push("rules");
       return Promise.resolve(RULES);

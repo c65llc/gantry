@@ -16,6 +16,7 @@
 // and queued work checks generation after every await and stops touching
 // state once it has moved on.
 
+import { AIRFRAME_FILE, CONFIG_FILE, STARBOARD_FILE } from "@c65llc/gantry-core";
 import { batch, signal } from "@preact/signals";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
@@ -23,7 +24,7 @@ import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath, skipped } from "./host/host.
 import type { Host, Stamp } from "./host/host.ts";
 
 /** The part of core the state calls. */
-export type StateCore = Pick<GantryCore, "edit" | "lint" | "model" | "rules">;
+export type StateCore = Pick<GantryCore, "edit" | "lint" | "model" | "rules" | "scope">;
 
 export const RELOADED_NOTICE = "Reloaded: changed on disk";
 
@@ -593,8 +594,29 @@ export function createState(core: StateCore) {
   }
 
   /**
-   * checkDisk checks the files already read and reloads if their stamps
-   * changed. A change to the name-only inventory needs only a fresh lint.
+   * Scope the new listing with the metadata already read. A newly listed
+   * input such as an ignore file or manifest will itself be in scope, so
+   * a reload can then read it before selecting the rest of the project.
+   */
+  async function scopeChanged(previous: ReadonlySet<string>, paths: ReadonlySet<string>): Promise<boolean> {
+    const snapshot = files.value;
+    for (const path of Object.keys(snapshot)) {
+      // Full reads are stamped, but a removed evidence head has no stamp.
+      if (previous.has(path) && !paths.has(path)) return true;
+    }
+    const manifest = manifestPath(model.value?.config.content ?? DEFAULT_CONTENT);
+    const metadata = new Set([CONFIG_FILE, STARBOARD_FILE, AIRFRAME_FILE, manifest, ".gitignore"]);
+    const listing = Object.fromEntries([...paths].map((path) => [
+      path,
+      (metadata.has(path) || path.endsWith("/.gitignore")) && Object.hasOwn(snapshot, path) ? (snapshot[path] ?? "") : "",
+    ]));
+    const { read, heads } = await core.scope(listing);
+    return read.some((path) => !Object.hasOwn(snapshot, path)) || heads.some((path) => !Object.hasOwn(snapshot, path));
+  }
+
+  /**
+   * checkDisk reloads if a read file's stamp or the scoped read set
+   * changed. A change confined to the name-only inventory refreshes lint.
    * It runs after any save, reports whether it reloaded, and turns a
    * failure into a notice.
    */
@@ -619,6 +641,12 @@ export function createState(core: StateCore) {
           if (gen !== generation) return false;
           const paths = new Set(names.filter((p) => !skipped(p) && unsaved[p] !== null));
           if (paths.size !== previous.size || [...paths].some((p) => !previous.has(p))) {
+            const rescope = await scopeChanged(previous, paths);
+            if (gen !== generation) return false;
+            if (rescope) {
+              await reloadNow();
+              return true;
+            }
             await lintFiles(files.value, gen, paths);
             if (gen === generation) pathInventory = paths;
           }
