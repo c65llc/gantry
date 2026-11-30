@@ -77,3 +77,12 @@ func TestFindSkipsIndentedCode(t *testing.T) {
 	}
 	assert.Equal(t, []string{"real.md", "continuation.md", "list.md"}, got)
 }
+
+func TestReferenceDefinitionNeedsAValidTail(t *testing.T) {
+	text := "[note]: this is ordinary prose\n[r]: <a path.md> 'title'\n[end]: last.md"
+	var got []string
+	for _, d := range Find(text) {
+		got = append(got, text[d.Start:d.End])
+	}
+	assert.Equal(t, []string{"a path.md", "last.md"}, got)
+}

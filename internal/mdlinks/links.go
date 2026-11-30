@@ -132,7 +132,9 @@ func candidate(text string, lineStart, closeLabel int) (Destination, int) {
 		if strings.HasPrefix(head, "[") && !strings.Contains(head[1:], "[") {
 			dest, after := parseDestination(text, skipSpace(text, next+1))
 			if after >= 0 {
-				return dest, after - 1
+				if end := referenceEnd(text, after); end >= 0 {
+					return dest, end
+				}
 			}
 		}
 	}
@@ -197,7 +199,38 @@ func inlineEnd(s string, after int) int {
 	if i == after {
 		return -1
 	}
-	end := s[i]
+	closeTitle := titleEnd(s, i)
+	if closeTitle >= 0 {
+		next := skipSpace(s, closeTitle+1)
+		if next < len(s) && s[next] == ')' {
+			return next
+		}
+	}
+	return -1
+}
+
+func referenceEnd(s string, after int) int {
+	end := strings.IndexByte(s[after:], '\n')
+	if end < 0 {
+		end = len(s)
+	} else {
+		end += after
+	}
+	line := s[:end]
+	i := skipSpace(line, after)
+	if i == end {
+		return end - 1
+	}
+	if i > after {
+		if closeTitle := titleEnd(line, i); closeTitle >= 0 && skipSpace(line, closeTitle+1) == end {
+			return end - 1
+		}
+	}
+	return -1
+}
+
+func titleEnd(s string, start int) int {
+	end := s[start]
 	switch end {
 	case '\'', '"':
 	case '(':
@@ -205,16 +238,12 @@ func inlineEnd(s string, after int) int {
 	default:
 		return -1
 	}
-	for i++; i < len(s); i++ {
+	for i := start + 1; i < len(s); i++ {
 		switch {
 		case s[i] == '\\' && i+1 < len(s) && escapable(s[i+1]):
 			i++
 		case s[i] == end:
-			next := skipSpace(s, i+1)
-			if next < len(s) && s[next] == ')' {
-				return next
-			}
-			return -1
+			return i
 		}
 	}
 	return -1
