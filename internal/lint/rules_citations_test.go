@@ -125,6 +125,7 @@ func TestDefaultRetiredPathScanPrunesBuildAndIgnoredTrees(t *testing.T) {
 	m["literal{a,b}"] = []byte("old.md")
 	m["name "] = []byte("old.md")
 	m["#private/copy.go"] = []byte("old.md")
+	m["unusual/.gitignore/copy.go"] = []byte("old.md")
 	m["pkg/node_modules/p/copy.go"] = []byte("old.md")
 	m["pkg/build/copy.go"] = []byte("old.md")
 	m["pkg/.git/copy.go"] = []byte("old.md")
@@ -134,7 +135,7 @@ func TestDefaultRetiredPathScanPrunesBuildAndIgnoredTrees(t *testing.T) {
 	for _, d := range only(res, retiredPathCited) {
 		files = append(files, d.File)
 	}
-	assert.Equal(t, []string{"cache-a/keep.md", "read.md", "src/live.md", "src/scratch/keep.go", "work/keep.md"}, files)
+	assert.Equal(t, []string{"cache-a/keep.md", "read.md", "src/live.md", "src/scratch/keep.go", "unusual/.gitignore/copy.go", "work/keep.md"}, files)
 
 	m["gantry.yaml"] = append(m["gantry.yaml"], []byte("  citations: ['pkg/build/*.go', 'scratch/*.go']\n")...)
 	selected := only(lintFS(t, m), retiredPathCited)

@@ -148,6 +148,13 @@ func trimIgnoreLine(line string) string {
 
 func defaultCitationFiles(fsys fs.FS, content string) ([]string, error) {
 	inventory := NewDefaultCitationInventory(func(name string) (string, error) {
+		info, err := fs.Lstat(fsys, name)
+		if err != nil {
+			return "", err
+		}
+		if !info.Mode().IsRegular() {
+			return "", nil
+		}
 		data, err := fs.ReadFile(fsys, name)
 		return string(data), err
 	})
