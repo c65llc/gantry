@@ -200,6 +200,14 @@ func TestPlatformIOSGolden(t *testing.T) {
 	golden(t, "platform-ios", All(exampleProject(t))["docs/design/generated/platforms/ios.md"])
 }
 
+func TestPlatformPrimerAnchors(t *testing.T) {
+	got := All(loadFiles(t, sliceFiles(), false))
+	ios := string(got["docs/design/generated/platforms/ios.md"])
+	assert.Contains(t, ios, `- <a id="primer-ios-tab-bar-safe-area"></a>**tab-bar-safe-area**`)
+	assert.Contains(t, ios, `- <a id="primer-ios-bare"></a>**bare**`)
+	assert.NotContains(t, string(got["docs/design/generated/platforms/web.md"]), "primer-ios-")
+}
+
 func TestFileSet(t *testing.T) {
 	got := All(loadFiles(t, sliceFiles(), false))
 	assert.Equal(t, []string{
