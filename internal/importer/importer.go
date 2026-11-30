@@ -183,7 +183,7 @@ func recordPath(content, file string) bool {
 	parts := strings.Split(rel, "/")
 	switch parts[0] {
 	case "rulings", "defects", "primers":
-		return len(parts) == 2 && path.Ext(parts[1]) == ".md"
+		return len(parts) == 2 && parts[1] != ".md" && path.Ext(parts[1]) == ".md"
 	case "passes":
 		return len(parts) == 3 && parts[2] == "pass.md"
 	default:
@@ -247,6 +247,12 @@ func (m *Migration) finish(sources []Source, original map[string][]byte) error {
 	p, err := load(m.patch)
 	if err != nil {
 		return err
+	}
+	loaded := p.RecordFiles()
+	for _, file := range m.report.Records {
+		if _, ok := slices.BinarySearch(loaded, file); !ok {
+			return fmt.Errorf("%s was not loaded as a Gantry record", file)
+		}
 	}
 	generated := generate.All(p)
 	for _, file := range slices.Sorted(maps.Keys(generated)) {

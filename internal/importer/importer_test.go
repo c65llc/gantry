@@ -131,7 +131,19 @@ func TestRecordPaths(t *testing.T) {
 	assert.True(t, recordPath("kb", "kb/primers/ios.md"))
 	assert.False(t, recordPath("kb", "kb/../rulings/x.md"))
 	assert.False(t, recordPath(".", "rulings/subdir/x.md"))
+	assert.False(t, recordPath(".", "rulings/.md"))
 	assert.False(t, recordPath(".", "passes/001/a.md"))
+}
+
+func TestPrepareRejectsIgnoredRecord(t *testing.T) {
+	fsys, plan, answers := example()
+	plan.Sources[0].Destination = "docs/design/generated/ledger.md"
+	plan.Records[0].File = "docs/design/rulings/.md"
+	plan.Questions[0].File = plan.Records[0].File
+	answers[0].File = plan.Records[0].File
+	_, err := Prepare(fsys, plan, answers)
+	assert.ErrorContains(t, err, "needs a valid record path")
+	assert.Equal(t, oldText, string(fsys[oldPath]))
 }
 
 func TestDecodePlan(t *testing.T) {
