@@ -253,14 +253,13 @@ func ruleCellBlank(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
 	add := func(r *records.Ruling, at, msg string) {
-		line, ok := r.Lines[at]
-		if !ok {
-			line = r.Lines["cells"]
+		d := finding("ruling-cell-blank", r.File, at, r.Lines[at], msg)
+		if d.Line == 0 {
+			d.Line = r.Lines["cells"]
+			d.Path = "cells"
+			d.Subject = at
 		}
-		if !ok {
-			at = "cells"
-		}
-		out = append(out, finding("ruling-cell-blank", r.File, at, line, msg))
+		out = append(out, d)
 	}
 	for _, r := range sortedRulings(p) {
 		if r.Status != "ruled" {

@@ -3,8 +3,8 @@
 
 // Package baseline records the lint findings of an existing backlog, so that
 // a project can adopt Gantry with CI blocking only new violations. A finding
-// is identified by its rule, file, path and message, never its line, so
-// moving code does not churn the file.
+// is identified by its rule, file, path and optional rule-specific subject,
+// independent of line numbers and message wording.
 package baseline
 
 import (
@@ -26,11 +26,12 @@ const File = ".gantry/lint.baseline.json"
 // version is the baseline file's format version.
 const version = 1
 
-// Entry is one baselined finding. All four fields are its identity.
+// Entry is one baselined finding, with its message kept for readers.
 type Entry struct {
 	Rule    string `json:"rule"`
 	File    string `json:"file"`
 	Path    string `json:"path"`
+	Subject string `json:"subject,omitempty"`
 	Message string `json:"message"`
 }
 
@@ -40,9 +41,54 @@ type document struct {
 	Entries []Entry `json:"entries"`
 }
 
-// entryOf is the identity of d.
+// Key identifies a finding within a baseline.
+type Key struct {
+	Rule, File, Path, Subject string
+}
+
+// Key returns the entry's identity.
+func (e Entry) Key() Key {
+	return Key{Rule: e.Rule, File: e.File, Path: e.Path, Subject: e.Subject}
+}
+
+// legacySubject recovers identity from the original message formats for
+// baselines written before explicit subjects existed.
+func legacySubject(e Entry) string {
+	switch e.Rule {
+	case "ref-unresolved":
+		ref, _, ok := strings.Cut(e.Message, " does not resolve: ")
+		if ok && strings.HasPrefix(ref, "@") {
+			return ref
+		}
+	case "ruling-retired-referenced":
+		message, prefixed := strings.CutPrefix(e.Message, "cites ruling ")
+		id, _, ok := strings.Cut(message, ", which is ")
+		if prefixed && ok {
+			return id
+		}
+	case "ruling-cell-blank":
+		if e.Path == "cells" {
+			message, prefixed := strings.CutPrefix(e.Message, "no cell for ")
+			platform, _, ok := strings.Cut(message, "; ")
+			if prefixed && ok {
+				return "cells." + platform
+			}
+		}
+	case "sibling-unchecked":
+		_, refs, _ := strings.Cut(e.Message, " ")
+		switch {
+		case strings.HasPrefix(refs, "@screen refs unchecked "):
+			return "starboard"
+		case strings.HasPrefix(refs, "@component/@token refs unchecked "):
+			return "airframe"
+		}
+	}
+	return ""
+}
+
+// entryOf records d's identity and message.
 func entryOf(d diag.Diagnostic) Entry {
-	return Entry{Rule: d.Rule, File: d.File, Path: d.Path, Message: d.Message}
+	return Entry{Rule: d.Rule, File: d.File, Path: d.Path, Subject: d.Subject, Message: d.Message}
 }
 
 // Load reads the baseline from fsys. A missing file is an empty baseline.
@@ -61,18 +107,23 @@ func Load(fsys fs.FS) ([]Entry, error) {
 	if doc.Version != version {
 		return nil, fmt.Errorf("%s: unsupported version %d", File, doc.Version)
 	}
+	for i, e := range doc.Entries {
+		if e.Subject == "" {
+			doc.Entries[i].Subject = legacySubject(e)
+		}
+	}
 	return doc.Entries, nil
 }
 
 // Apply drops the findings that b records and returns the rest, in order,
 // with how many it dropped.
 func Apply(ds []diag.Diagnostic, b []Entry) (kept []diag.Diagnostic, suppressed int) {
-	known := make(map[Entry]bool, len(b))
+	known := make(map[Key]bool, len(b))
 	for _, e := range b {
-		known[e] = true
+		known[e.Key()] = true
 	}
 	for _, d := range ds {
-		if known[entryOf(d)] {
+		if known[entryOf(d).Key()] {
 			suppressed++
 			continue
 		}
@@ -82,7 +133,7 @@ func Apply(ds []diag.Diagnostic, b []Entry) (kept []diag.Diagnostic, suppressed 
 }
 
 // Encode is the baseline file for ds: entries sorted by file, path, rule and
-// message, without duplicates, in indented JSON with LF and a final newline.
+// subject, with one entry per key, in indented JSON with LF and a final newline.
 func Encode(ds []diag.Diagnostic) []byte {
 	entries := make([]Entry, 0, len(ds))
 	for _, d := range ds {
@@ -93,10 +144,11 @@ func Encode(ds []diag.Diagnostic) []byte {
 			strings.Compare(a.File, b.File),
 			strings.Compare(a.Path, b.Path),
 			strings.Compare(a.Rule, b.Rule),
+			strings.Compare(a.Subject, b.Subject),
 			strings.Compare(a.Message, b.Message),
 		)
 	})
-	entries = slices.Compact(entries)
+	entries = slices.CompactFunc(entries, func(a, b Entry) bool { return a.Key() == b.Key() })
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")

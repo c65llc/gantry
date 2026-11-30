@@ -67,6 +67,8 @@ type Diagnostic struct {
 	Message  string   `json:"message"`
 	Fix      *Fix     `json:"fix,omitempty"`
 	Docs     string   `json:"docs,omitempty"`
+	// Subject distinguishes findings that can share a rule, file and path.
+	Subject string `json:"-"`
 }
 
 // TallyRow records what one rule examined and found, so a rule that checked

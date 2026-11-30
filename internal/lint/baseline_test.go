@@ -43,12 +43,12 @@ func TestBaselineSuppressesAndCounts(t *testing.T) {
 	assert.Equal(t, len(only(res, found[0].Rule)), r.Findings, "findings counts only what is reported")
 }
 
-func TestBaselineLeavesANewFinding(t *testing.T) {
+func TestBaselineKeepsSuppressingRewordedFinding(t *testing.T) {
 	m, found := brokenProject(t)
 	p, ds := load(t, m)
 	res := Run(p, ds, Options{Baseline: []baseline.Entry{{Rule: found[0].Rule, File: found[0].File, Path: found[0].Path, Message: "an old message"}}})
-	assert.Len(t, res.Diagnostics, len(found))
-	assert.Zero(t, row(t, res, found[0].Rule).Baselined)
+	assert.Len(t, res.Diagnostics, len(found)-1)
+	assert.Equal(t, 1, row(t, res, found[0].Rule).Baselined)
 }
 
 func TestBaselineNeverSuppressesHistory(t *testing.T) {
@@ -87,6 +87,41 @@ func TestBaselineGrew(t *testing.T) {
 	assert.Contains(t, got[0].Message, "ref-unresolved")
 	assert.Contains(t, got[0].Message, "b.md")
 	assert.Contains(t, got[0].Message, "new")
+}
+
+func TestBaselineGrewComparesStableSubjects(t *testing.T) {
+	base := clean()
+	base[baseline.File] = []byte(`{"version":1,"entries":[{"rule":"ref-unresolved","file":"a.md","path":"","message":"@ruling:old does not resolve: old explanation"}]}`)
+	old := diag.Diagnostic{Rule: "ref-unresolved", File: "a.md", Subject: "@ruling:old", Message: "rewritten"}
+	assert.Empty(t, only(lintAgainst(t, withBaseline(clean(), old), base), "baseline-grew"))
+
+	added := old
+	added.Subject = "@ruling:new"
+	added.Message = "new unresolved citation"
+	got := only(lintAgainst(t, withBaseline(clean(), old, added), base), "baseline-grew")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, added.Message)
+}
+
+func TestBaselineDistinguishesMissingPlatformCells(t *testing.T) {
+	m := clean()
+	m["gantry.yaml"] = []byte(strings.Replace(cleanConfig, "  web: {}\n", "  web: {}\n  android: {}\n  macos: {}\n", 1))
+	m[baseline.File] = []byte(`{"version":1,"entries":[{"rule":"ruling-cell-blank","file":"docs/design/rulings/tab-bar.md","path":"cells","message":"no cell for android; write the answer, or n/a: <reason>"}]}`)
+	p, ds := load(t, m)
+	entries, err := baseline.Load(m)
+	require.NoError(t, err)
+	res := Run(p, ds, Options{Baseline: entries})
+	got := only(res, "ruling-cell-blank")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "macos")
+	assert.Equal(t, "cells", got[0].Path)
+	assert.Equal(t, 1, row(t, res, "ruling-cell-blank").Baselined)
+
+	all := only(Run(p, ds, Options{}), "ruling-cell-blank")
+	head := withBaseline(clean(), all...)
+	growth := only(lintAgainst(t, head, m), "baseline-grew")
+	require.Len(t, growth, 1)
+	assert.Contains(t, growth[0].Message, "macos")
 }
 
 func TestBaselineGrewWithoutAFileAtEitherSide(t *testing.T) {

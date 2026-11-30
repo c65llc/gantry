@@ -4,6 +4,7 @@
 package baseline
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"testing"
@@ -19,10 +20,10 @@ func finding(rule, file, path, msg string, line int) diag.Diagnostic {
 	return diag.Diagnostic{Rule: rule, File: file, Path: path, Message: msg, Line: line, Severity: diag.Error}
 }
 
-func TestApplySuppressesExactMatch(t *testing.T) {
+func TestApplyIgnoresLineAndMessage(t *testing.T) {
 	ds := []diag.Diagnostic{
 		finding("r", "a.md", "p", "m", 3),
-		finding("r", "a.md", "p", "m", 9), // a moved line is the same finding
+		finding("r", "a.md", "p", "reworded", 9),
 	}
 	kept, n := Apply(ds, []Entry{{Rule: "r", File: "a.md", Path: "p", Message: "m"}})
 	assert.Empty(t, kept)
@@ -35,7 +36,6 @@ func TestApplyKeepsNewFinding(t *testing.T) {
 		finding("other", "a.md", "p", "m", 1),
 		finding("r", "b.md", "p", "m", 1),
 		finding("r", "a.md", "q", "m", 1),
-		finding("r", "a.md", "p", "changed", 1),
 	} {
 		kept, n := Apply([]diag.Diagnostic{d}, b)
 		assert.Equal(t, []diag.Diagnostic{d}, kept)
@@ -46,11 +46,43 @@ func TestApplyKeepsNewFinding(t *testing.T) {
 	assert.Zero(t, n)
 }
 
+func TestLegacySubjects(t *testing.T) {
+	for _, tc := range []struct{ rule, path, message, subject string }{
+		{"ref-unresolved", "", "@screen:home#banner does not resolve: old explanation", "@screen:home#banner"},
+		{"ruling-retired-referenced", "", "cites ruling tabs, which is retired", "tabs"},
+		{"ruling-cell-blank", "cells", "no cell for ios; write the answer, or n/a: <reason>", "cells.ios"},
+		{"sibling-unchecked", "", "1 @screen refs unchecked (no starboard.yaml)", "starboard"},
+		{"sibling-unchecked", "", "2 @component/@token refs unchecked (no airframe.yaml)", "airframe"},
+	} {
+		t.Run(tc.rule+"/"+tc.subject, func(t *testing.T) {
+			legacy := Entry{Rule: tc.rule, File: "a.md", Path: tc.path, Message: tc.message}
+			old := finding(tc.rule, "a.md", tc.path, "rewritten", 1)
+			old.Subject = tc.subject
+			newFinding := old
+			newFinding.Subject = "other"
+			legacyJSON, err := json.Marshal(document{Version: version, Entries: []Entry{legacy}})
+			require.NoError(t, err)
+			entries, err := Load(project.MemFS{File: legacyJSON})
+			require.NoError(t, err)
+			kept, n := Apply([]diag.Diagnostic{old, newFinding}, entries)
+			assert.Equal(t, []diag.Diagnostic{newFinding}, kept)
+			assert.Equal(t, 1, n)
+			encoded, err := Load(project.MemFS{File: Encode([]diag.Diagnostic{old, newFinding})})
+			require.NoError(t, err)
+			require.Len(t, encoded, 2)
+			assert.Contains(t, encoded, entryOf(old))
+			assert.Contains(t, encoded, entryOf(newFinding))
+		})
+	}
+}
+
 func TestEncodeStable(t *testing.T) {
 	a := finding("z", "b.md", "p", "m", 4)
 	b := finding("a", "b.md", "p", "m", 2)
 	c := finding("a", "a.md", "p", "m <&>", 1)
-	one := Encode([]diag.Diagnostic{a, b, c, b})
+	reworded := b
+	reworded.Message = "reworded"
+	one := Encode([]diag.Diagnostic{a, b, c, reworded})
 	two := Encode([]diag.Diagnostic{c, b, a})
 	assert.Equal(t, string(one), string(two), "order and duplicates do not matter")
 	assert.Equal(t, `{
