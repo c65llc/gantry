@@ -47,15 +47,16 @@ func TestApplyKeepsNewFinding(t *testing.T) {
 }
 
 func TestLegacySubjects(t *testing.T) {
-	for _, tc := range []struct{ rule, message, subject string }{
-		{"ref-unresolved", "@screen:home#banner does not resolve: old explanation", "@screen:home#banner"},
-		{"ruling-retired-referenced", "cites ruling tabs, which is retired", "tabs"},
-		{"sibling-unchecked", "1 @screen refs unchecked (no starboard.yaml)", "starboard"},
-		{"sibling-unchecked", "2 @component/@token refs unchecked (no airframe.yaml)", "airframe"},
+	for _, tc := range []struct{ rule, path, message, subject string }{
+		{"ref-unresolved", "", "@screen:home#banner does not resolve: old explanation", "@screen:home#banner"},
+		{"ruling-retired-referenced", "", "cites ruling tabs, which is retired", "tabs"},
+		{"ruling-cell-blank", "cells", "no cell for ios; write the answer, or n/a: <reason>", "cells.ios"},
+		{"sibling-unchecked", "", "1 @screen refs unchecked (no starboard.yaml)", "starboard"},
+		{"sibling-unchecked", "", "2 @component/@token refs unchecked (no airframe.yaml)", "airframe"},
 	} {
 		t.Run(tc.rule+"/"+tc.subject, func(t *testing.T) {
-			legacy := Entry{Rule: tc.rule, File: "a.md", Message: tc.message}
-			old := finding(tc.rule, "a.md", "", "rewritten", 1)
+			legacy := Entry{Rule: tc.rule, File: "a.md", Path: tc.path, Message: tc.message}
+			old := finding(tc.rule, "a.md", tc.path, "rewritten", 1)
 			old.Subject = tc.subject
 			newFinding := old
 			newFinding.Subject = "other"
