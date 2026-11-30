@@ -199,13 +199,21 @@ func citesRetiredPath(text, old string) bool {
 		}
 		start := offset + found
 		end := start + len(old)
-		if (start == 0 || !retiredWordByte(text[start-1])) &&
-			(end == len(text) || !retiredWordByte(text[end])) {
+		if (start == 0 || !retiredWordByte(text[start-1])) && !continuesFilename(text, end) {
 			return true
 		}
 		offset = end
 	}
 	return false
+}
+
+func continuesFilename(text string, end int) bool {
+	if end == len(text) {
+		return false
+	}
+	next := text[end]
+	return retiredWordByte(next) || next == '/' ||
+		(next == '.' && end+1 < len(text) && retiredWordByte(text[end+1]))
 }
 
 func retiredWordByte(c byte) bool {

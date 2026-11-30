@@ -103,7 +103,7 @@ func TestRetiredPathBoundaries(t *testing.T) {
 	for _, text := range []string{"Use " + old, "../" + old + "#part", "'" + old + "'", old + "."} {
 		assert.True(t, citesRetiredPath(text, old), text)
 	}
-	for _, text := range []string{"prefix-" + old, old + "-other", "prefix-" + old + " prefix-" + old} {
+	for _, text := range []string{"prefix-" + old, old + "-other", "prefix-" + old + " prefix-" + old, "[Backup](" + old + ".bak)", old + "/child"} {
 		assert.False(t, citesRetiredPath(text, old), text)
 	}
 }
