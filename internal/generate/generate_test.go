@@ -365,3 +365,14 @@ func TestGenerateRebasesRecordLinks(t *testing.T) {
 	assert.Contains(t, ios, "[guide](../../../guide.md#insets)")
 	assert.Contains(t, ios, "### The [guide](../../../guide.md) ([ruling](../../rulings/editability.md))")
 }
+
+func TestPrimerProseAnchorsAndLinks(t *testing.T) {
+	files := sliceFiles()
+	name := "docs/design/primers/ios.md"
+	files[name] += "\n    first code block\n\n<!-- gantry:section floors -->\n### Renamed heading\n\nSee [the guide](../../guide.md).\n"
+	page := string(All(loadFiles(t, files, false))["docs/design/generated/platforms/ios.md"])
+	assert.Contains(t, page, "\n    first code block\n")
+	assert.Contains(t, page, "<a id=\"section-ios-floors\"></a>\n\n### Renamed heading")
+	assert.Contains(t, page, "[the guide](../../../guide.md)")
+	assert.Contains(t, page, "<a id=\"primer-ios-tab-bar-safe-area\"></a>")
+}

@@ -45,7 +45,11 @@ func platform(p *project.Project, pf, file string) string {
 	}
 
 	b.WriteString("\n## Primer\n\n")
-	if pr := p.Primers[pf]; pr != nil && len(pr.Lines) > 0 {
+	pr := p.Primers[pf]
+	if pr != nil {
+		b.WriteString(primerProse(pr, pf, file))
+	}
+	if pr != nil && len(pr.Lines) > 0 {
 		for _, l := range pr.Lines {
 			// Both IDs are schema-validated lowercase slugs.
 			anchor := `<a id="primer-` + pf + "-" + l.ID + `"></a>`
@@ -66,6 +70,24 @@ func platform(p *project.Project, pf, file string) string {
 		b.WriteString("No open defects.\n")
 	}
 	return b.String()
+}
+
+// primerProse includes a primer body when it declares linkable sections.
+func primerProse(pr *records.Primer, platform, file string) string {
+	body := string(pr.Body)
+	sections := records.PrimerSections(body)
+	if len(sections) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	previous := 0
+	for _, section := range sections {
+		b.WriteString(body[previous:section.Start])
+		b.WriteString("\n<a id=\"section-" + platform + "-" + section.ID + "\"></a>\n")
+		previous = section.End
+	}
+	b.WriteString(body[previous:])
+	return strings.Trim(mdlinks.Rebase(b.String(), pr.File, file), "\r\n") + "\n\n"
 }
 
 // referenceWhy is a primer line's Reference and Why items, each on its own

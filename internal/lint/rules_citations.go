@@ -142,7 +142,7 @@ func (scan *citationScan) read(p *project.Project, file string, seen map[string]
 // leaves trailing sentence punctuation out of a citation.
 const citationID = `[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?`
 
-var citationAddress = regexp.MustCompile(`@?(?:(?:ruling|defect):` + citationID + `|primer:` + citationID + `:` + citationID + `)`)
+var citationAddress = regexp.MustCompile(`@?(?:(?:ruling|defect):` + citationID + `|primer:` + citationID + `[:#]` + citationID + `)`)
 
 func (scan *citationScan) checkLine(p *project.Project, file string, line int, text []byte) {
 	for _, m := range citationAddress.FindAllIndex(text, -1) {
@@ -176,6 +176,10 @@ func hasCitation(p *project.Project, ref string) bool {
 	case "defect":
 		return p.Defects[id] != nil
 	default:
+		if platform, section, ok := strings.Cut(id, "#"); ok {
+			pr := p.Primers[platform]
+			return pr != nil && slices.ContainsFunc(records.PrimerSections(string(pr.Body)), func(s records.PrimerSection) bool { return s.ID == section })
+		}
 		platform, line, _ := strings.Cut(id, ":")
 		pr := p.Primers[platform]
 		return pr != nil && slices.ContainsFunc(pr.Lines, func(l records.PrimerLine) bool { return l.ID == line })

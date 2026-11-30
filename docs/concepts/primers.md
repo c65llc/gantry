@@ -46,6 +46,22 @@ lines and leave the context in the body. If a legacy bullet still
 duplicates a line, lint checks that the answer and reason agree.
 See [`primer-line-drift`](../rules/primer-line-drift.md).
 
+## Citing a prose section
+
+Place a section marker immediately above a Markdown heading:
+
+```markdown
+<!-- gantry:section floors -->
+### Floors
+```
+
+This makes the primer body appear on its generated platform page. On iOS,
+cite the section as `primer:ios#floors` or link to
+`generated/platforms/ios.md#section-ios-floors`. Keep the marker ID when
+renaming a heading. IDs are unique within the primer and
+[`lint.citations`](lint-rungs-and-gates.md#checking-citations) checks
+section citations in its configured files.
+
 ## The admission rule
 
 A line must cite a defect whose `owes` names that line
