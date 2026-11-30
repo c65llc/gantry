@@ -132,12 +132,29 @@ jobs:
         run: make lint wasm-vet fmt-check spdx cover
       - name: Every example project lints clean with --strict
         run: make examples-check
+      # Building the pinned releases as main modules keeps Go from looking
+      # up newer releases for deprecation metadata during go install.
+      - name: Check out Airframe v0.13.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: c65llc/airframe
+          ref: 19a40653f4bdccecaa45813dc2c6d2a53147ebfb
+          path: .ci-tools/airframe
+          persist-credentials: false
+      - name: Check out Starboard v0.3.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: c65llc/starboard
+          ref: 800e0988c5b28b5599da5f0e9d62a9447ae3a328
+          path: .ci-tools/starboard
+          persist-credentials: false
       - name: Check Gantry's design system, screens and rulings
         run: |
-          export GOBIN="$RUNNER_TEMP/design-bin"
-          go install github.com/c65llc/airframe/cmd/airframe@v0.13.0
-          go install github.com/c65llc/starboard/cmd/starboard@v0.3.2
-          PATH="$GOBIN:$PATH" make design-check
+          design_bin="$RUNNER_TEMP/design-bin"
+          mkdir -p "$design_bin"
+          go build -C .ci-tools/airframe -mod=readonly -o "$design_bin/airframe" ./cmd/airframe
+          go build -C .ci-tools/starboard -mod=readonly -o "$design_bin/starboard" ./cmd/starboard
+          PATH="$design_bin:$PATH" make design-check
       - name: go.mod and go.sum are tidy and committed
         run: make tidy-check
 

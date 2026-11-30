@@ -141,6 +141,7 @@ func Lint(f Files, opts LintOptions) (LintResult, error) {
 		return LintResult{}, err
 	}
 	lo, err := lintrun.Options(p, ds, fsys, opts.Strict)
+	lo.ScopedFiles = true
 	if err != nil {
 		return LintResult{}, err
 	}

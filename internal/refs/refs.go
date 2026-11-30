@@ -40,7 +40,7 @@ func Find(text []byte, defectPrefix string) []Ref {
 func FindIn(text []byte, defectPrefix string, markdown bool) []Ref {
 	masked := text
 	if markdown {
-		masked = maskCode(text)
+		masked = MaskCode(text)
 	}
 	var out []Ref
 	var spans [][2]int // the byte range of each typed ref
@@ -96,9 +96,9 @@ func sortByOffset(rs []Ref) {
 	}
 }
 
-// maskCode returns a copy of text, the same length, in which fenced code
+// MaskCode returns a copy of text, the same length, in which fenced code
 // blocks and inline code spans are blanked, so offsets still point into text.
-func maskCode(text []byte) []byte {
+func MaskCode(text []byte) []byte {
 	out := bytes.Clone(text)
 	var (
 		fenceCh  byte

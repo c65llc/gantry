@@ -1,0 +1,36 @@
+---
+id: link-unresolved
+rung: refs
+kind: correctness
+default: error
+---
+
+# link-unresolved
+
+## What it catches
+
+A relative Markdown link in a record or generated page points at a path that does not exist.
+
+## Why
+
+Record authors write links relative to the file they edit. Gantry
+rebases those destinations when it copies the text into a generated
+page whose directory differs. Checking both locations catches broken
+source links and generated links.
+
+## Fix
+
+Correct the destination relative to the record that contains it, then
+run `gantry generate`. Paths from the repository root, external URLs
+and anchor-only links are left alone. The CLI can check links to files
+outside Gantry's content directory. Hosts that pass only a scoped file
+set check targets within their scope.
+
+## Example
+
+In `docs/design/primers/ios.md`, a link to `docs/guides/safe-area.md`
+use this destination:
+
+```markdown
+[Safe area](../../guides/safe-area.md)
+```

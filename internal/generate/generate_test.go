@@ -15,7 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/c65llc/gantry/internal/mdlinks"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/*.golden.md from the fixture")
@@ -326,9 +328,9 @@ func TestDir(t *testing.T) {
 }
 
 func TestRel(t *testing.T) {
-	assert.Equal(t, "../rulings/x.md", rel("docs/design/generated/ledger.md", "docs/design/rulings/x.md"))
-	assert.Equal(t, "../../rulings/x.md", rel("docs/design/generated/platforms/ios.md", "docs/design/rulings/x.md"))
-	assert.Equal(t, "x.md", rel("a/b.md", "a/x.md"))
+	assert.Equal(t, "../rulings/x.md", mdlinks.Relative("docs/design/generated/ledger.md", "docs/design/rulings/x.md"))
+	assert.Equal(t, "../../rulings/x.md", mdlinks.Relative("docs/design/generated/platforms/ios.md", "docs/design/rulings/x.md"))
+	assert.Equal(t, "x.md", mdlinks.Relative("a/b.md", "a/x.md"))
 }
 
 func TestOrphans(t *testing.T) {
@@ -343,4 +345,23 @@ func TestOrphans(t *testing.T) {
 	assert.Empty(t, Orphans(loadFiles(t, sliceFiles(), false), All(p)))
 	p.Config.Content = "../x"
 	assert.Nil(t, Orphans(p, nil))
+}
+
+func TestGenerateRebasesRecordLinks(t *testing.T) {
+	files := sliceFiles()
+	files["docs/design/primers/ios.md"] = strings.Replace(files["docs/design/primers/ios.md"],
+		"Pin it to the safe area.", "Use the [guide](../../guide.md#insets).", 1)
+	loaded := loadFiles(t, files, false)
+	r := loaded.Rulings["editability"]
+	r.Cells["ios"] = records.Cell{Default: "[Design guide](../../guide.md)", Apps: map[string]string{"edit": "[Example](example.md)"}}
+	r.Noun = "The [guide](../../guide.md)"
+	output := All(loaded)
+	ledger := string(output["docs/design/generated/ledger.md"])
+	ios := string(output["docs/design/generated/platforms/ios.md"])
+	assert.Contains(t, ledger, "[Design guide](../../guide.md)")
+	assert.Contains(t, ledger, "[Example](../rulings/example.md)")
+	assert.Contains(t, ios, "[Design guide](../../../guide.md)")
+	assert.Contains(t, ios, "[Example](../../rulings/example.md)")
+	assert.Contains(t, ios, "[guide](../../../guide.md#insets)")
+	assert.Contains(t, ios, "### The [guide](../../../guide.md) ([ruling](../../rulings/editability.md))")
 }
