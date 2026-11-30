@@ -101,10 +101,17 @@ wasm-vet: ## go vet the WebAssembly entry point for GOOS=js GOARCH=wasm
 	GOOS=js GOARCH=wasm go vet ./cmd/gantry-wasm/...
 
 # wasm_exec.js is the JavaScript half of Go's js/wasm ABI, so it is copied
-# from the very toolchain that builds gantry.wasm, never vendored.
-wasm: ## Build web/core/dist/gantry.wasm and copy the matching wasm_exec.js
+# from the same toolchain that builds gantry.wasm. Optimize the module with
+# Binaryen using only the Wasm features emitted by Go.
+wasm: web-install ## Build and optimize gantry.wasm and copy the matching wasm_exec.js
 	@mkdir -p $(WASM_DIST)
-	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o $(WASM_DIST)/gantry.wasm ./cmd/gantry-wasm
+	@set -e; \
+	raw="$(WASM_DIST)/gantry.raw.wasm"; \
+	trap 'rm -f "$$raw"' EXIT; \
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$$raw" ./cmd/gantry-wasm; \
+	(cd web && pnpm exec wasm-opt \
+	  --enable-bulk-memory --enable-nontrapping-float-to-int --enable-mutable-globals --enable-sign-ext \
+	  -O1 ../"$$raw" -o ../$(WASM_DIST)/gantry.wasm)
 	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" $(WASM_DIST)/wasm_exec.js
 
 web-install: ## Install web/ dependencies from the committed lockfile
@@ -115,7 +122,7 @@ web-install: ## Install web/ dependencies from the committed lockfile
 # picks the pnpm version from web/package.json there. The app's and the
 # VS Code extension's unit tests drive the built core, so build comes
 # before test. This, with web-e2e, is what the CI job `web` runs.
-web-test: build wasm web-install ## Lint, build and test the web/ workspace (with web/vscode's unit tests), then web/app's Playwright e2e
+web-test: build wasm ## Lint, build and test the web/ workspace (with web/vscode's unit tests), then web/app's Playwright e2e
 	cd web && pnpm lint
 	cd web && pnpm build
 	cd web && pnpm test
@@ -123,7 +130,7 @@ web-test: build wasm web-install ## Lint, build and test the web/ workspace (wit
 
 # Playwright against `vite preview` of web/app's production build, in
 # Chromium, WebKit and Firefox; the browsers are installed first.
-web-e2e: build wasm web-install ## Build web/ and run only web/app's Playwright e2e
+web-e2e: build wasm ## Build web/ and run only web/app's Playwright e2e
 	cd web && pnpm build
 	$(MAKE) web-e2e-run
 
@@ -134,7 +141,7 @@ web-e2e-run:
 # The extension's integration tests, in VS Code 1.105.0 (engines.vscode's
 # floor), which @vscode/test-electron downloads to web/vscode/.vscode-test/
 # on the first run. VS Code needs a display: CI runs this under xvfb-run.
-vscode-test: build wasm web-install ## Build web/vscode and run its integration tests in VS Code 1.105.0
+vscode-test: build wasm ## Build web/vscode and run its integration tests in VS Code 1.105.0
 	cd web/vscode && pnpm run test:integration
 
 # The extension as web/vscode/gantry-vscode-$(VERSION).vsix, with its SHA-256
@@ -144,7 +151,7 @@ vscode-test: build wasm web-install ## Build web/vscode and run its integration 
 # esbuild bundles everything. The root LICENSE is copied in (gitignored) so
 # the .vsix carries it. scripts/check-vsix.sh checks the result.
 VERSION ?= 0.0.0-dev
-vscode-package: build wasm web-install ## Package web/vscode as gantry-vscode-$(VERSION).vsix, with its SHA-256
+vscode-package: build wasm ## Package web/vscode as gantry-vscode-$(VERSION).vsix, with its SHA-256
 	rm -f web/vscode/gantry-vscode-*.vsix web/vscode/gantry-vscode.sha256
 	cd web/vscode && pnpm run build
 	cp LICENSE web/vscode/LICENSE
@@ -157,7 +164,7 @@ vscode-package: build wasm web-install ## Package web/vscode as gantry-vscode-$(
 # before any cargo command. The Rust is pinned in Cargo.lock: --locked.
 DESKTOP_CRATE := web/desktop/src-tauri/Cargo.toml
 
-desktop-app: wasm web-install
+desktop-app: wasm
 	cd web && pnpm --filter "@c65llc/gantry-app..." build
 
 desktop-test: desktop-app ## Test the desktop app: cargo test in web/desktop/src-tauri, then the tauri host's and the Ingest prompt's Vitest in web/app
@@ -179,7 +186,7 @@ desktop-bundle: desktop-app ## Build one desktop bundle: make desktop-bundle BUN
 # because the site publishes it at /app/; scripts/sync-content.sh copies the
 # docs, the app and the brand in before `astro build`, and
 # scripts/csp-postbuild.mjs renders the CSP after it.
-site: build wasm web-install ## Build gantry.uijig.com into website/dist
+site: build wasm ## Build gantry.uijig.com into website/dist
 	cd web && pnpm build
 	cd website && pnpm install --frozen-lockfile
 	cd website && pnpm build
