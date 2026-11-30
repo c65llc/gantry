@@ -285,7 +285,7 @@ func TestRefsRungRegistered(t *testing.T) {
 	}
 	assert.Equal(t, []string{
 		"cell-platform-unknown", citationScanFailed, citationUnresolved, "defect-ruling-missing", "frame-unresolved", "primer-line-without-defect",
-		"ref-unresolved", "ruling-retired-referenced", "sibling-unchecked", "sibling-unreadable", "unruled-without-stub",
+		"ref-unresolved", retiredPathCited, "ruling-retired-referenced", "sibling-unchecked", "sibling-unreadable", "unruled-without-stub",
 	}, ids)
 }
 

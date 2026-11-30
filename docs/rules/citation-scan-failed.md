@@ -9,7 +9,7 @@ default: error
 
 ## What it catches
 
-A lint.citations glob is invalid, fails to scan, or matches no eligible text files.
+A configured citation or retired-path scan failed or matched no eligible text files.
 
 ## Why
 

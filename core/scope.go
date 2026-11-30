@@ -109,7 +109,7 @@ func Scope(f Files) (ScopeResult, error) {
 		}
 		for name := range f {
 			blob := valid && under(name, blobs)
-			citation := lint.IsCitationSource(content, name) && matchesAny(cfg.Citations, name)
+			citation := lint.IsCitationSource(content, name) && matchesAny(lint.CitationGlobs(cfg), name)
 			if !blob && (valid && under(name, content) || matchesAny(globs, name) || citation) {
 				read[name] = true
 			}

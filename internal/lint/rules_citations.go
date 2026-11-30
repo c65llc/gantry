@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -24,16 +25,19 @@ import (
 const (
 	citationUnresolved = "citation-unresolved"
 	citationScanFailed = "citation-scan-failed"
+	retiredPathCited   = "retired-path-cited"
 )
 
 var citationRules = []Rule{
 	correctness(diag.RungRefs, citationUnresolved, "A Gantry record address in a file matched by lint.citations does not resolve.", ruleCitationUnresolved),
-	correctness(diag.RungRefs, citationScanFailed, "A lint.citations glob is invalid, fails to scan, or matches no eligible text files.", ruleCitationScanFailed),
+	correctness(diag.RungRefs, citationScanFailed, "A configured citation or retired-path scan failed or matched no eligible text files.", ruleCitationScanFailed),
+	correctness(diag.RungRefs, retiredPathCited, "A repository file points at a path retired during a Gantry migration.", ruleRetiredPathCited),
 }
 
 type citationScan struct {
-	unresolved, failed []diag.Diagnostic
-	examined           int
+	unresolved, failed, retired []diag.Diagnostic
+	examined, retiredFiles      int
+	retiredPaths                []string
 }
 
 func ruleCitationUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
@@ -43,7 +47,22 @@ func ruleCitationUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnostic
 
 func ruleCitationScanFailed(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	scan := scanCitations(p, ctx)
-	return scan.failed, len(p.Config.Citations)
+	return scan.failed, len(CitationGlobs(p.Config))
+}
+
+func ruleRetiredPathCited(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	scan := scanCitations(p, ctx)
+	return scan.retired, scan.retiredFiles
+}
+
+// CitationGlobs selects source files for citation checks. Retired paths
+// are scanned across the repository by default, with the same optional
+// file selection as canonical citations.
+func CitationGlobs(cfg *config.Config) []string {
+	if len(cfg.Citations) == 0 && len(cfg.RetiredPaths) > 0 {
+		return []string{"**/*"}
+	}
+	return cfg.Citations
 }
 
 // IsCitationSource excludes Gantry output, evidence blobs, and Git metadata
@@ -58,12 +77,15 @@ func scanCitations(p *project.Project, ctx *Context) *citationScan {
 	if ctx.citations != nil {
 		return ctx.citations
 	}
-	scan := &citationScan{}
+	scan := &citationScan{retiredPaths: slices.Sorted(maps.Keys(p.Config.RetiredPaths))}
 	ctx.citations = scan
 	// The bool remembers whether a previously encountered file is text.
 	seen := map[string]bool{}
-	for i, glob := range p.Config.Citations {
-		at := fmt.Sprintf("lint.citations[%d]", i)
+	for i, glob := range CitationGlobs(p.Config) {
+		at := "lint.retiredPaths"
+		if len(p.Config.Citations) > 0 {
+			at = fmt.Sprintf("lint.citations[%d]", i)
+		}
 		files, err := doublestar.Glob(p.FS, glob, doublestar.WithFilesOnly(), doublestar.WithFailOnIOErrors(), doublestar.WithNoFollow())
 		if err != nil {
 			scan.failed = append(scan.failed, finding(citationScanFailed, config.FileName, at, 0, fmt.Sprintf("could not scan %q: %v", glob, err)))
@@ -96,9 +118,21 @@ func (scan *citationScan) read(p *project.Project, file string, seen map[string]
 		return false
 	}
 	seen[file] = true
+	_, isRecord := p.Sources[file]
+	_, isStub := p.Config.RetiredPaths[file]
+	checkRetired := len(scan.retiredPaths) > 0 && !isRecord && !isStub &&
+		file != config.FileName && !strings.HasPrefix(file, ".gantry/")
+	if checkRetired {
+		scan.retiredFiles++
+	}
 	line := 1
 	for text := range bytes.SplitSeq(data, []byte("\n")) {
-		scan.checkLine(p, file, line, text)
+		if len(p.Config.Citations) > 0 {
+			scan.checkLine(p, file, line, text)
+		}
+		if checkRetired {
+			scan.checkRetired(p, file, line, string(text))
+		}
 		line++
 	}
 	return true
@@ -146,4 +180,35 @@ func hasCitation(p *project.Project, ref string) bool {
 		pr := p.Primers[platform]
 		return pr != nil && slices.ContainsFunc(pr.Lines, func(l records.PrimerLine) bool { return l.ID == line })
 	}
+}
+
+func (scan *citationScan) checkRetired(p *project.Project, file string, line int, text string) {
+	for _, old := range scan.retiredPaths {
+		if citesRetiredPath(text, old) {
+			scan.retired = append(scan.retired, finding(retiredPathCited, file, old, line,
+				fmt.Sprintf("%s was retired during migration; use %s", old, p.Config.RetiredPaths[old])))
+		}
+	}
+}
+
+func citesRetiredPath(text, old string) bool {
+	for offset := 0; offset < len(text); {
+		found := strings.Index(text[offset:], old)
+		if found < 0 {
+			return false
+		}
+		start := offset + found
+		end := start + len(old)
+		if (start == 0 || !retiredWordByte(text[start-1])) &&
+			(end == len(text) || !retiredWordByte(text[end])) {
+			return true
+		}
+		offset = end
+	}
+	return false
+}
+
+func retiredWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+		strings.ContainsRune("_-", rune(c))
 }

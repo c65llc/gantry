@@ -70,3 +70,40 @@ func TestCitationUnreadableFileFailsScan(t *testing.T) {
 	assert.Equal(t, "src/unreadable.go", got[0].File)
 	assert.Contains(t, got[0].Message, "cannot read file")
 }
+
+func TestRetiredPathScan(t *testing.T) {
+	const old = "docs/design/idioms/ios.md"
+	const replacement = "docs/design/primers/ios.md"
+	m := clean()
+	m["gantry.yaml"] = []byte(cleanConfig + "lint:\n  retiredPaths: {" + old + ": " + replacement + "}\n")
+	m[old] = []byte("Stub for " + old)
+	m["docs/design/generated/ledger.md"] = []byte(old)
+	m["docs/design/rulings/tab-bar.md"] = []byte(cleanRuling + old)
+	m["README.md"] = []byte("[Old](/" + old + "#intro)\n\nSee " + old + ".")
+	m["src/main.go"] = []byte("// use " + old + "\n// ignore unrelated x" + old)
+	m[".gantry/other.json"] = []byte(old)
+	res := lintFS(t, m)
+	assert.Empty(t, only(res, citationScanFailed))
+	assert.Empty(t, only(res, citationUnresolved))
+	got := only(res, retiredPathCited)
+	require.Len(t, got, 3)
+	assert.Equal(t, "README.md", got[0].File)
+	assert.Equal(t, 3, got[1].Line)
+	assert.Equal(t, "src/main.go", got[2].File)
+	assert.Equal(t, old, got[2].Path)
+	assert.Contains(t, got[2].Message, replacement)
+	assert.Equal(t, 2, row(t, res, retiredPathCited).Examined)
+
+	m["gantry.yaml"] = append(m["gantry.yaml"], []byte("  citations: ['src/*.go']\n")...)
+	require.Len(t, only(lintFS(t, m), retiredPathCited), 1)
+}
+
+func TestRetiredPathBoundaries(t *testing.T) {
+	const old = "docs/old.md"
+	for _, text := range []string{"Use " + old, "../" + old + "#part", "'" + old + "'", old + "."} {
+		assert.True(t, citesRetiredPath(text, old), text)
+	}
+	for _, text := range []string{"prefix-" + old, old + "-other", "prefix-" + old + " prefix-" + old} {
+		assert.False(t, citesRetiredPath(text, old), text)
+	}
+}
