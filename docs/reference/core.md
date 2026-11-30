@@ -149,7 +149,7 @@ Which of a folder's files the project uses.
   `content` is the content directory (`docs/design` when `gantry.yaml` does
   not parse). `read` is sorted: `gantry.yaml`, the lint baseline,
   `.gitattributes`, every file under the content directory but its evidence
-  blobs, every file a test glob matches, `starboard.yaml` and its screens
+  blobs, every file a test or citation glob matches, `starboard.yaml` and its screens
   registry, and `airframe.yaml` with the `<content>/**/*.tokens.json` and
   `<content>/components/*.yaml` files under its content directory
   (`design-system` unless it names one), each when present. It never holds a blob.

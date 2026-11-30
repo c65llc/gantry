@@ -40,7 +40,8 @@ type Context struct {
 
 	// evidence is the evidence rules' look at every blob, made by the first
 	// of them to run.
-	evidence *evidenceScan
+	evidence  *evidenceScan
+	citations *citationScan
 }
 
 // Rule is one registered check on one rung. A correctness rule is always an
@@ -117,7 +118,7 @@ const (
 )
 
 // allRules is every rule, in no particular order; Rules sorts it.
-var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, owesRules, historyRules, gatesRules, evidenceRules)
+var allRules = slices.Concat(schemaRules, refsRules, assertionsRules, owesRules, historyRules, gatesRules, evidenceRules, citationRules)
 
 // correctness registers a correctness rule on rung.
 func correctness(rung diag.Rung, id, summary string, run func(*project.Project, *Context) ([]diag.Diagnostic, int)) Rule {
@@ -187,7 +188,7 @@ func NeverBaselined(id string) bool {
 		return false
 	}
 	r := allRules[i]
-	return r.Rung == diag.RungHistory || r.ID == "generated-stale" || (r.Correctness && r.Run == nil)
+	return r.Rung == diag.RungHistory || r.ID == "generated-stale" || r.ID == citationScanFailed || (r.Correctness && r.Run == nil)
 }
 
 // Run lints p. It merges loadDiags (the diagnostics project.Load returned)
@@ -286,6 +287,8 @@ func skipReason(p *project.Project, r Rule, opts Options) string {
 		return r.Skip
 	case p == nil && !configRules[r.ID]:
 		return skipNoConfig
+	case (r.ID == citationUnresolved || r.ID == citationScanFailed) && len(p.Config.Citations) == 0:
+		return "no lint.citations globs configured"
 	case p != nil && severity(p, r) == diag.Off:
 		return skipOff
 	case r.NeedsBase && opts.Base == nil && opts.BaseRequested:

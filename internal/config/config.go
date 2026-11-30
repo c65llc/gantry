@@ -82,6 +82,8 @@ type Config struct {
 	// Rules holds the severities lint.rules sets, by rule ID. Load checks the
 	// shape of each entry, not that the rule exists.
 	Rules map[string]diag.Severity
+	// Citations is the set of repo-relative globs lint scans for record addresses.
+	Citations []string
 }
 
 // raw is gantry.yaml as written, decoded once the schema has passed it.
@@ -116,7 +118,10 @@ type raw struct {
 		Timeout string
 	}
 	Evidence struct{ Store struct{ Backend string } }
-	Lint     struct{ Rules map[string]string }
+	Lint     struct {
+		Rules     map[string]string
+		Citations []string
+	}
 }
 
 type rawPlatform struct {
@@ -217,6 +222,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		Gates:                map[string]Gate{},
 		EvidenceBackend:      or(r.Evidence.Store.Backend, DefaultBackend),
 		Rules:                map[string]diag.Severity{},
+		Citations:            r.Lint.Citations,
 	}
 	for name, p := range r.Platforms {
 		c.Platforms[name] = Platform{Label: or(p.Label, name), Tests: p.Tests}
