@@ -66,3 +66,14 @@ func TestRelativeDirectoryAndColon(t *testing.T) {
 	assert.Equal(t, ".", Relative("a/b.md", "a"))
 	assert.Equal(t, "[item](./x:y.md)", Rebase("[item](../out/x:y.md)", "in/one.md", "out/two.md"))
 }
+
+func TestFindSkipsIndentedCode(t *testing.T) {
+	text := "paragraph\n\n    [code](first.md)\n\t[code](second.md)\n\n" +
+		"1. [first](real.md)\n\n   [wrapped](continuation.md)\n\n" +
+		"       [nested code](fake.md)\n\n- [last](list.md)"
+	var got []string
+	for _, d := range Find(text) {
+		got = append(got, text[d.Start:d.End])
+	}
+	assert.Equal(t, []string{"real.md", "continuation.md", "list.md"}, got)
+}

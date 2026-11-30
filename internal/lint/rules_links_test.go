@@ -4,6 +4,7 @@
 package lint
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,4 +30,19 @@ func TestRelativeLinkLint(t *testing.T) {
 	scoped := only(Run(p, ds, Options{Generated: generated, ScopedFiles: true}), linkUnresolved)
 	require.Len(t, scoped, 1)
 	assert.Contains(t, scoped[0].Message, "../escape.md")
+}
+
+func TestRelativeLinksUseDecodedFrontMatter(t *testing.T) {
+	m := clean()
+	name := "docs/design/rulings/tab-bar.md"
+	m[name] = []byte(strings.Replace(cleanRuling, "  ios: i\n",
+		"  ios: \"[guide](my\\\\_guide.md) and [missing](gone.md)\"\n", 1) +
+		"\n    [example](also-missing.md)\n")
+	m["docs/design/rulings/my_guide.md"] = []byte("---\nid: my_guide\nnoun: Guide\nstatus: proposed\n---\n")
+	p, ds := load(t, m)
+	got := only(Run(p, ds, Options{}), linkUnresolved)
+	require.Len(t, got, 1)
+	assert.Equal(t, "cells.ios", got[0].Path)
+	assert.Equal(t, 8, got[0].Line)
+	assert.Contains(t, got[0].Message, "gone.md")
 }

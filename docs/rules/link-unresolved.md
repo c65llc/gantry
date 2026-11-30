@@ -29,4 +29,8 @@ set check targets within their scope.
 ## Example
 
 In `docs/design/primers/ios.md`, a link to `docs/guides/safe-area.md`
-should be written `[Safe area](../../guides/safe-area.md)`.
+use this destination:
+
+```markdown
+[Safe area](../../guides/safe-area.md)
+```

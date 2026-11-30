@@ -6,6 +6,7 @@
 package mdlinks
 
 import (
+	"bytes"
 	"net/url"
 	"path"
 	"slices"
@@ -26,7 +27,7 @@ func Find(markdown string) []Destination {
 	if !strings.Contains(markdown, "[") {
 		return nil
 	}
-	text := string(refs.MaskCode([]byte(markdown)))
+	text := string(maskIndentCode(refs.MaskCode([]byte(markdown))))
 	var out []Destination
 	brackets := 0
 	lineStart := 0
@@ -61,6 +62,59 @@ func Find(markdown string) []Destination {
 	}
 	return out
 }
+
+// maskIndentCode ignores indented code after a block boundary. Keep indented
+// list continuations visible, as generated pages use them for per-app links.
+func maskIndentCode(text []byte) []byte {
+	blank, code := true, false
+	listIndent := -1
+	for line := range bytes.SplitSeq(text, []byte("\n")) {
+		trimmed := bytes.TrimLeft(line, " \t")
+		if len(bytes.TrimSpace(trimmed)) == 0 {
+			blank = true
+			continue
+		}
+		var indent int
+		for _, ch := range line[:len(line)-len(trimmed)] {
+			if ch == '\t' {
+				indent += 4 - indent%4
+			} else {
+				indent++
+			}
+		}
+		if listIndent >= 0 && indent < listIndent {
+			listIndent = -1
+		}
+		if indent >= 4+max(listIndent, 0) && (blank || code) {
+			for i := range line {
+				line[i] = ' '
+			}
+			code, blank = true, false
+			continue
+		}
+		code, blank = false, false
+		if width := listMarkerWidth(trimmed); width > 0 {
+			listIndent = indent + width
+		}
+	}
+	return text
+}
+
+func listMarkerWidth(line []byte) int {
+	if len(line) >= 2 && strings.IndexByte("-+*", line[0]) >= 0 && blockSpace(line[1]) {
+		return 2
+	}
+	i := 0
+	for i < len(line) && line[i] >= '0' && line[i] <= '9' {
+		i++
+	}
+	if i > 0 && i+1 < len(line) && (line[i] == '.' || line[i] == ')') && blockSpace(line[i+1]) {
+		return i + 2
+	}
+	return 0
+}
+
+func blockSpace(c byte) bool { return c == ' ' || c == '\t' }
 
 func candidate(text string, lineStart, closeLabel int) (Destination, int) {
 	next := closeLabel + 1
