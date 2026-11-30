@@ -121,7 +121,7 @@ func maskCode(text []byte) []byte {
 			end = len(text)
 		}
 		line := text[pos:end]
-		switch ch, n := fenceOf(line); {
+		switch ch, n := FenceOf(line); {
 		case fenceCh != 0:
 			blank(out, pos, end)
 			if ch == fenceCh && n >= fenceLen && len(bytes.TrimLeft(bytes.TrimSpace(line), string(ch))) == 0 {
@@ -144,10 +144,10 @@ func maskCode(text []byte) []byte {
 	return out
 }
 
-// fenceOf returns the fence character and run length when line opens or
+// FenceOf returns the fence character and run length when line opens or
 // closes a fenced block: up to three spaces, then three or more backticks or
 // tildes. It returns 0 otherwise.
-func fenceOf(line []byte) (byte, int) {
+func FenceOf(line []byte) (byte, int) {
 	s := bytes.TrimLeft(line, " ")
 	if len(line)-len(s) > 3 || len(s) < 3 || (s[0] != '`' && s[0] != '~') {
 		return 0, 0
