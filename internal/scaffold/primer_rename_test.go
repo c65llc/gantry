@@ -97,7 +97,7 @@ func TestRenameRefusesStaleSnapshotAndRestoresPriorWrites(t *testing.T) {
 func TestRewritePrimerTokenBoundaries(t *testing.T) {
 	src := "primer:ios:edge. primer:ios:edge.extra fake@primer:ios:edge @primer:ios:edge"
 	assert.Equal(t, "primer:ios:gap. primer:ios:edge.extra fake@primer:ios:edge @primer:ios:gap",
-		rewritePrimerToken(src, "primer:ios:edge", "primer:ios:gap", false))
+		rewritePrimerToken(src, "primer:ios:edge", "primer:ios:gap", func(i int) bool { return !continuesAddressBefore(src, i) }))
 }
 
 func TestRenameRefusesInvalidCitationGlob(t *testing.T) {
@@ -112,4 +112,24 @@ func TestRenameRefusesProjectLoadErrorsBeforeWriting(t *testing.T) {
 	m["docs/design/rulings/bad.md"] = []byte("bad record")
 	_, err := RenamePrimerLine(load(t, m), "ios", "edge", "use-inset")
 	assert.ErrorContains(t, err, "frontmatter-invalid")
+}
+
+func TestPrimerRenameLeavesSameFragmentOnOtherPages(t *testing.T) {
+	m := renameFixture()
+	m["gantry.yaml"] = []byte("version: 1\nplatforms:\n  ios: {}\n  ios-pro: {}\nlint:\n  citations: ['README.md']\n")
+	m[renamePrimer] = []byte("---\nplatform: ios\nlines:\n  - {id: pro-edge, wrong: Too close, right: Inset}\n---\n")
+	m["docs/design/primers/ios-pro.md"] = []byte("---\nplatform: ios-pro\nlines:\n  - {id: edge, wrong: Too close, right: Inset}\n---\n")
+	m["README.md"] = []byte("[change](docs/design/generated/platforms/ios.md#primer-ios-pro-edge)\n" +
+		"[keep](docs/design/generated/platforms/ios-pro.md#primer-ios-pro-edge)\n" +
+		"[keep](https://example.com/docs/design/generated/platforms/ios.md#primer-ios-pro-edge)\n" +
+		"[keep](#primer-ios-pro-edge)\n")
+	r, err := RenamePrimerLine(load(t, m), "ios", "pro-edge", "safe-area")
+	require.NoError(t, err)
+	require.NoError(t, r.Apply(m))
+	assert.Contains(t, string(m["README.md"]), "[change](docs/design/generated/platforms/ios.md#primer-ios-safe-area)")
+	assert.Contains(t, string(m["README.md"]), "[keep](docs/design/generated/platforms/ios-pro.md#primer-ios-pro-edge)")
+	assert.Contains(t, string(m["README.md"]), "https://example.com/docs/design/generated/platforms/ios.md#primer-ios-pro-edge")
+	assert.Contains(t, string(m["README.md"]), "[keep](#primer-ios-pro-edge)")
+	assert.True(t, linksToPlatform("link /docs/design/generated/platforms/ios.md", "README.md", renamePage))
+	assert.True(t, linksToPlatform("see ../generated/platforms/ios.md", renamePrimer, renamePage))
 }

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -147,8 +148,11 @@ func (r PrimerRename) rewriteSources(p *project.Project, platform, old, newID st
 			continue
 		}
 		text := string(entry.after)
-		text = rewritePrimerToken(text, "primer:"+platform+":"+old, "primer:"+platform+":"+newID, false)
-		text = rewritePrimerToken(text, "#primer-"+platform+"-"+old, "#primer-"+platform+"-"+newID, true)
+		text = rewritePrimerToken(text, "primer:"+platform+":"+old, "primer:"+platform+":"+newID,
+			func(i int) bool { return !continuesAddressBefore(text, i) })
+		page := path.Join(generated, "platforms", platform+".md")
+		text = rewritePrimerToken(text, "#primer-"+platform+"-"+old, "#primer-"+platform+"-"+newID,
+			func(i int) bool { return linksToPlatform(text[:i], file, page) })
 		if text != string(entry.before) {
 			entry.after = []byte(text)
 			r[file] = entry
@@ -157,7 +161,7 @@ func (r PrimerRename) rewriteSources(p *project.Project, platform, old, newID st
 	return nil
 }
 
-func rewritePrimerToken(text, old, newID string, fragment bool) string {
+func rewritePrimerToken(text, old, newID string, at func(int) bool) string {
 	var b strings.Builder
 	pos, written := 0, 0
 	for pos < len(text) {
@@ -167,7 +171,7 @@ func rewritePrimerToken(text, old, newID string, fragment bool) string {
 		}
 		start := pos + next
 		pos = start + len(old)
-		if (!fragment && continuesAddressBefore(text, start)) || continuesAddressAfter(text, pos) {
+		if !at(start) || continuesAddressAfter(text, pos) {
 			continue
 		}
 		b.WriteString(text[written:start])
@@ -179,6 +183,24 @@ func rewritePrimerToken(text, old, newID string, fragment bool) string {
 	}
 	b.WriteString(text[written:])
 	return b.String()
+}
+
+// linksToPlatform checks the page immediately before a generated fragment.
+// Addresses may be Markdown destinations or bare paths in source comments.
+func linksToPlatform(prefix, from, page string) bool {
+	start := strings.LastIndexAny(prefix, " \t\r\n([<>\"'`=,") + 1
+	raw := prefix[start:]
+	name, err := url.PathUnescape(raw)
+	if err != nil || strings.Contains(name, ":") || strings.HasPrefix(name, "//") {
+		return false
+	}
+	if name == "" {
+		return from == page
+	}
+	if strings.HasPrefix(name, "/") {
+		return strings.TrimPrefix(path.Clean(name), "/") == page
+	}
+	return path.Clean(name) == page || path.Join(path.Dir(from), name) == page
 }
 
 func continuesAddressBefore(text string, start int) bool {
