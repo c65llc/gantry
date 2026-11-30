@@ -4,12 +4,12 @@
 exec gantry init
 stdout '^gantry.yaml$'
 stdout '^docs/design/rulings/.gitkeep$'
-stdout '^docs/design/evidence/blobs/.gitkeep$'
 stdout '^docs/design/generated/ledger.md$'
 exists gantry.yaml
 exists docs/design/defects/.gitkeep
 exists docs/design/primers/.gitkeep
 exists docs/design/passes/.gitkeep
+! exists docs/design/evidence/blobs
 grep '^\* text=auto eol=lf$' .gitattributes
 grep '^docs/design/generated/\*\* -text$' .gitattributes
 grep '^docs/design/evidence/blobs/\*\* filter=lfs diff=lfs merge=lfs -text$' .gitattributes

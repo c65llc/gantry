@@ -330,11 +330,7 @@ func TestEvidenceAddRefusesEscapingPath(t *testing.T) {
 	msg = refused(t, root, writeOpts, "gantry_evidence_add", args("shots/link.png"))
 	assert.Contains(t, msg, `cannot read "shots/link.png"`)
 	assert.NoFileExists(t, filepath.Join(dir, filepath.FromSlash(manifest)))
-	entries, err := os.ReadDir(filepath.Join(dir, "docs", "design", "evidence", "blobs"))
-	require.NoError(t, err)
-	for _, e := range entries {
-		assert.Equal(t, ".gitkeep", e.Name(), "no blob is written")
-	}
+	assert.NoDirExists(t, filepath.Join(dir, "docs", "design", "evidence", "blobs"))
 }
 
 func TestReadOnlyRefusesWriteCall(t *testing.T) {

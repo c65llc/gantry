@@ -143,7 +143,7 @@ func initProject(fsys project.WriteFS, src []byte, stdout, stderr io.Writer) int
 	if !wrote(config.FileName, formatted) {
 		return ExitUsage
 	}
-	for _, d := range []string{"rulings", "defects", "primers", "passes", "evidence/blobs"} {
+	for _, d := range []string{"rulings", "defects", "primers", "passes"} {
 		keep := path.Join(content, d, ".gitkeep")
 		if _, err := fs.Stat(fsys, keep); err != nil && !wrote(keep, nil) {
 			return ExitUsage
