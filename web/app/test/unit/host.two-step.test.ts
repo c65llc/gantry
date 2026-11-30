@@ -133,3 +133,29 @@ it("refreshes link lint on a file-system check without reopening the project or 
     rmSync(path, { force: true });
   }
 });
+
+it("rescopes a folder when a ruling appears or a listed evidence head disappears", async () => {
+  const { files, blobs } = kbProject();
+  const folder = writeTree({ ...files, ...blobs });
+  const host = await openFolder({ scope, store: memoryRecentStore(), picker: () => Promise.resolve(new NodeDir(folder, "kb-project")) });
+  const state = createState(core);
+  const pulled = blobPath(PULLED_SHA);
+  const stat = vi.spyOn(host, "stat");
+  try {
+    await state.open(host);
+    expect(state.model.value?.rulings.map((r) => r.id)).toEqual(["safe-area", "tabs"]);
+    writeFileSync(join(folder, "kb/rulings/sidebar.md"), (files["kb/rulings/tabs.md"] ?? "").replace("id: tabs", "id: sidebar"));
+    expect(await state.checkDisk()).toBe(true);
+    expect(state.model.value?.rulings.map((r) => r.id)).toEqual(["safe-area", "sidebar", "tabs"]);
+
+    rmSync(join(folder, pulled));
+    expect(await state.checkDisk()).toBe(true);
+    expect(state.model.value?.frames.find((frame) => frame.id === "f-pulled")?.state).toBe("missing");
+    expect(state.files.value).not.toHaveProperty(pulled);
+    expect(stat).not.toHaveBeenCalledWith(pulled);
+    expect(state.reads.value).toBe(3);
+  } finally {
+    state.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

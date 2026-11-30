@@ -16,7 +16,7 @@ import { DIRTY_UNCHECKED_WARNING, followChanges, onDropped, openDialog, openRece
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
 import { CAPTURE_DROPPED, CAPTURE_READY, FILES_CHANGED } from "../../src/host/tauri-messages.ts";
 import { createState, RELOADED_NOTICE } from "../../src/state.ts";
-import { kbProject } from "../../e2e/fixtures/kb-project.ts";
+import { blobPath, kbProject, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
 import { realCore } from "./real-core.ts";
 
 const CONTENT = "docs/design";
@@ -676,6 +676,36 @@ describe("the external-change path, driven by files-changed (Review Focus 4)", (
       expect(unresolved()).toEqual([`../../${target}`]);
       expect(state.reads.value).toBe(1);
       expect(desk.calls.filter(([, args]) => args["path"] === target)).toEqual([]);
+    } finally {
+      stop();
+      state.close();
+      core.close();
+    }
+  });
+
+  it("files-changed refreshes added rulings and deleted evidence heads", async () => {
+    const { files, blobs } = kbProject();
+    const desk = new FakeDesktop({ ...files, ...blobs });
+    const core = realCore();
+    const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+    const state = createState(core);
+    const stop = await followChanges(host, state);
+    const pulled = blobPath(PULLED_SHA);
+    try {
+      await state.open(host);
+      expect(state.model.value?.rulings.map((r) => r.id)).toEqual(["safe-area", "tabs"]);
+      desk.put("kb/rulings/sidebar.md", (files["kb/rulings/tabs.md"] ?? "").replace("id: tabs", "id: sidebar"));
+      desk.emit(FILES_CHANGED, { rootId: 0 });
+      await settled(state);
+      expect(state.model.value?.rulings.map((r) => r.id)).toEqual(["safe-area", "sidebar", "tabs"]);
+
+      desk.files.delete(pulled);
+      desk.emit(FILES_CHANGED, { rootId: 0 });
+      await settled(state);
+      expect(state.model.value?.frames.find((frame) => frame.id === "f-pulled")?.state).toBe("missing");
+      expect(state.files.value).not.toHaveProperty(pulled);
+      expect(desk.called("stat").some((args) => args["path"] === pulled)).toBe(false);
+      expect(state.reads.value).toBe(3);
     } finally {
       stop();
       state.close();
