@@ -9,7 +9,7 @@ The Action runs one released `gantry` binary in a GitHub Actions job:
 - uses: actions/checkout@v7
 - uses: c65llc/gantry@v0
   with:
-    version: v0.1.0
+    version: v0.10.0
     args: lint --strict
 ```
 
@@ -19,7 +19,7 @@ It works on Linux, macOS and Windows runners, on x64 and arm64.
 
 | Input | Required | Default | Value |
 | --- | --- | --- | --- |
-| `version` | yes | none | The exact Gantry release to run, as `vX.Y.Z`, such as `v0.1.0`. |
+| `version` | yes | none | The exact Gantry release to run, as `vX.Y.Z`, such as `v0.10.0`. |
 | `args` | no | `lint` | The arguments for `gantry`, on one line, such as `lint --strict`, `sweep` or `generate --check`. |
 | `working-directory` | no | `.` | The directory to run `gantry` in. |
 
@@ -61,7 +61,7 @@ no LFS download is needed):
 - uses: actions/checkout@v7
   with: { fetch-depth: 0 }
 - uses: c65llc/gantry@v0
-  with: { version: v0.1.0, args: "lint --format github --base origin/${{ github.base_ref }}" }
+  with: { version: v0.10.0, args: "lint --format github --base origin/${{ github.base_ref }}" }
 ```
 
 Without `--base`, the history rules are listed in the tally as skipped. With
@@ -73,7 +73,7 @@ Run the project's gates:
 ```yaml
 - uses: c65llc/gantry@v0
   with:
-    version: v0.1.0
+    version: v0.10.0
     args: sweep --format github
 ```
 
@@ -82,7 +82,7 @@ A project in a subdirectory of the repository, `design/`:
 ```yaml
 - uses: c65llc/gantry@v0
   with:
-    version: v0.1.0
+    version: v0.10.0
     args: --dir design lint
 ```
 
@@ -93,6 +93,6 @@ Only check that the generated pages are current:
 ```yaml
 - uses: c65llc/gantry@v0
   with:
-    version: v0.1.0
+    version: v0.10.0
     args: generate --check
 ```
