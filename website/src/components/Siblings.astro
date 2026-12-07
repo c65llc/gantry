@@ -1,0 +1,44 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+//
+// The uijig tools: Starboard (screens and flows), Airframe (design systems)
+// and Gantry (rulings, defects and evidence). Every Starlight page's footer
+// (src/components/Footer.astro) links Gantry's two siblings by their sites,
+// always in that order; the landing page's footer navigation
+// (src/pages/index.astro) links the same two sites. e2e/footer.spec.ts
+// checks both.
+---
+
+<nav class="uijig-siblings" aria-label="Sibling tools">
+  <ul>
+    <li><a href="https://starboard.uijig.com/">Starboard</a> <span>screens and flows</span></li>
+    <li><a href="https://airframe.uijig.com/">Airframe</a> <span>design systems</span></li>
+  </ul>
+</nav>
+
+<style>
+  .uijig-siblings ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .uijig-siblings li {
+    margin: 0;
+  }
+  .uijig-siblings a {
+    display: inline-flex;
+    align-items: center;
+    /* A target at least 24px tall (WCAG 2.5.8). */
+    min-height: 24px;
+    color: inherit;
+    font-weight: 600;
+  }
+  .uijig-siblings a:hover {
+    color: var(--sl-color-white);
+  }
+</style>
