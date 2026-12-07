@@ -199,6 +199,20 @@ it("refreshes an evidence head that Git LFS replaced at the same path, reading o
     expect(frameState("f-pointer")).toBe("pointer");
     expect(state.reads.value).toBe(1);
 
+    // A pulled image whose bytes change past its head (the same first
+    // bytes) stays pulled, but its URL is forgotten and its revision moves,
+    // so a frame on screen asks for the new bytes.
+    const pulled = blobPath(PULLED_SHA);
+    const before = await state.blobURL(pulled);
+    writeFileSync(join(folder, pulled), Buffer.concat([png, Buffer.from("more bytes past the head")]));
+    expect(await state.checkDisk()).toBe(false);
+    expect(frameState("f-pulled")).toBe("pulled");
+    expect(state.blobRevs.value[pulled]).toBe(1);
+    const after = await state.blobURL(pulled);
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
+    expect(state.reads.value).toBe(1);
+
     // A file no frame references is never read, however it changes.
     readHead.mockClear();
     writeFileSync(join(folder, "kb/evidence/blobs/cc/unreferenced.png"), png);

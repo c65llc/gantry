@@ -127,6 +127,12 @@ export function createState(core: StateCore) {
   // Object URLs of evidence blobs (blobURL), by path, for the project as
   // last read; revoked when the host is read afresh or closed.
   let blobs = new Map<string, Promise<string | null>>();
+  /**
+   * Bumped, by path, when a blob's file changes on disk under the same
+   * name (refreshHeads) and its URL is forgotten: a view showing the blob
+   * asks for it again, without the fresh read that would drop drafts.
+   */
+  const blobRevs = signal<Readonly<Record<string, number>>>({});
 
   // The stamp of each file as last read or written. Files listed only for
   // checking links need no stamp. An empty file read
@@ -237,6 +243,7 @@ export function createState(core: StateCore) {
   function revokeBlobs(): void {
     const old = blobs;
     blobs = new Map();
+    blobRevs.value = {};
     for (const url of old.values()) void url.then((u) => u && URL.revokeObjectURL(u));
   }
 
@@ -650,12 +657,17 @@ export function createState(core: StateCore) {
       const text = texts[i] as string;
       if (files.value[p] !== text) changed[p] = text;
     });
-    if (Object.keys(changed).length === 0) return "done";
-    for (const p of Object.keys(changed)) {
+    // Every moved blob is read again when shown: its bytes past the head
+    // may differ even where the head does not.
+    const revs = { ...blobRevs.value };
+    for (const p of moved) {
       const url = blobs.get(p);
       blobs.delete(p);
       void url?.then((u) => u && URL.revokeObjectURL(u));
+      revs[p] = (revs[p] ?? 0) + 1;
     }
+    blobRevs.value = revs;
+    if (Object.keys(changed).length === 0) return "done";
     files.value = { ...files.value, ...changed };
     await derive(files.value, gen).done;
     return "done";
@@ -758,6 +770,7 @@ export function createState(core: StateCore) {
     apply,
     capture,
     blobURL,
+    blobRevs,
     retrySave,
     checkDisk,
     markDownloaded,
