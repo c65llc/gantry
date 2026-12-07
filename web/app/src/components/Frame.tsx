@@ -55,27 +55,30 @@ function pathOf(content: string, f: FrameRecord): string | null {
  * read. The URL is keyed by the project's read generation (app.reads) as
  * well as the path: every fresh read revokes the URLs handed out before
  * it, so a frame still on screen asks again rather than keep a dead one.
+ * So does a change to the blob's own file on disk (app.blobRevs), which
+ * forgets only that URL.
  */
 export function useShown(f: FrameRecord, model: Model): Shown {
   const isImage = SHOWN_TYPES.has(f.mime);
   const path = pathOf(model.config.content, f);
   const reads = app.reads.value;
-  const [url, setUrl] = useState<{ path: string; reads: number; url: string | null } | null>(null);
+  const rev = path === null ? 0 : (app.blobRevs.value[path] ?? 0);
+  const [url, setUrl] = useState<{ path: string; reads: number; rev: number; url: string | null } | null>(null);
   useEffect(() => {
     if (f.state !== "pulled" || !isImage || path === null) return;
     let live = true;
     void app.blobURL(path).then((u) => {
-      if (live) setUrl({ path, reads, url: u });
+      if (live) setUrl({ path, reads, rev, url: u });
     });
     return () => {
       live = false;
     };
-  }, [f.state, isImage, path, reads]);
+  }, [f.state, isImage, path, reads, rev]);
   if (path === null) return { reason: "bad-sha" };
   if (f.state === "pointer") return { reason: "pointer" };
   if (f.state === "missing") return { reason: "missing" };
   if (!isImage) return { reason: "not-image" };
-  if (url === null || url.path !== path || url.reads !== reads) return { reason: "loading" };
+  if (url === null || url.path !== path || url.reads !== reads || url.rev !== rev) return { reason: "loading" };
   return url.url === null ? { reason: "unreadable" } : { url: url.url };
 }
 

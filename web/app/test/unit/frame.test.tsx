@@ -44,4 +44,18 @@ describe("Frame", () => {
     expect(document.querySelector("img")).toBeNull();
     expect(read).not.toHaveBeenCalled();
   });
+
+  it("asks for the image again when its file changes on disk (blobRevs), without a fresh read", async () => {
+    const urls = ["blob:first", "blob:second"];
+    const read = vi.spyOn(app, "blobURL").mockImplementation(() => Promise.resolve(urls[read.mock.calls.length - 1] ?? null));
+    render(h(Frame, { frame: frame({}), model }), document.body);
+    await vi.waitFor(() => expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:first"));
+    const path = read.mock.calls[0]?.[0] as string;
+    const reads = app.reads.value;
+    app.blobRevs.value = { [path]: 1 };
+    await vi.waitFor(() => expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:second"));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(app.reads.value).toBe(reads);
+    app.blobRevs.value = {};
+  });
 });

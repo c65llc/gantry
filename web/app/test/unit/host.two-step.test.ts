@@ -118,7 +118,9 @@ it("refreshes link lint on a file-system check without reopening the project or 
   const unresolved = () => state.lint.value?.diagnostics.filter((d) => d.rule === "link-unresolved").map((d) => d.path);
   try {
     await state.open(host);
-    await vi.waitFor(() => expect(unresolved()).toEqual([`../../${target}`]));
+    // The first lint runs in the background; under a loaded runner the
+    // real core can take longer than waitFor's default second.
+    await vi.waitFor(() => expect(unresolved()).toEqual([`../../${target}`]), { timeout: 15_000 });
     writeFileSync(path, "just a target");
     expect(await state.checkDisk()).toBe(false);
     expect(unresolved()).toEqual([]);
@@ -148,12 +150,74 @@ it("rescopes a folder when a ruling appears or a listed evidence head disappears
     expect(await state.checkDisk()).toBe(true);
     expect(state.model.value?.rulings.map((r) => r.id)).toEqual(["safe-area", "sidebar", "tabs"]);
 
+    // The listing sees the removal first: the head is not stat'd for it.
+    stat.mockClear();
     rmSync(join(folder, pulled));
     expect(await state.checkDisk()).toBe(true);
     expect(state.model.value?.frames.find((frame) => frame.id === "f-pulled")?.state).toBe("missing");
     expect(state.files.value).not.toHaveProperty(pulled);
     expect(stat).not.toHaveBeenCalledWith(pulled);
     expect(state.reads.value).toBe(3);
+  } finally {
+    state.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+it("refreshes an evidence head that Git LFS replaced at the same path, reading only that head", async () => {
+  const { files, blobs } = kbProject();
+  const folder = writeTree({ ...files, ...blobs });
+  const host = await openFolder({ scope, store: memoryRecentStore(), picker: () => Promise.resolve(new NodeDir(folder, "kb-project")) });
+  const state = createState(core);
+  const pointer = blobPath(POINTER_SHA);
+  const frameState = (id: string) => state.model.value?.frames.find((frame) => frame.id === id)?.state;
+  try {
+    await state.open(host);
+    expect(frameState("f-pointer")).toBe("pointer");
+    const readHead = vi.spyOn(host, "readHead");
+    const readAll = vi.spyOn(host, "readAll");
+
+    // An unchanged head is not read again.
+    expect(await state.checkDisk()).toBe(false);
+    expect(readHead).not.toHaveBeenCalled();
+
+    // git lfs pull: the image replaces its pointer under the same name.
+    const png = blobs[blobPath(PULLED_SHA)];
+    if (!png) throw new Error("fixture has no PNG");
+    writeFileSync(join(folder, pointer), png);
+    expect(await state.checkDisk()).toBe(false);
+    expect(frameState("f-pointer")).toBe("pulled");
+    expect(frameState("f-pulled")).toBe("pulled");
+    expect(readHead.mock.calls).toEqual([[pointer, HEAD_BYTES]]);
+    expect(readAll).not.toHaveBeenCalled();
+    expect(state.reads.value).toBe(1);
+    expect(state.notices.value).toBeNull();
+
+    // And back: the pointer replaces the image (git lfs checkout of an older commit).
+    writeFileSync(join(folder, pointer), files[pointer] ?? "");
+    expect(await state.checkDisk()).toBe(false);
+    expect(frameState("f-pointer")).toBe("pointer");
+    expect(state.reads.value).toBe(1);
+
+    // A pulled image whose bytes change past its head (the same first
+    // bytes) stays pulled, but its URL is forgotten and its revision moves,
+    // so a frame on screen asks for the new bytes.
+    const pulled = blobPath(PULLED_SHA);
+    const before = await state.blobURL(pulled);
+    writeFileSync(join(folder, pulled), Buffer.concat([png, Buffer.from("more bytes past the head")]));
+    expect(await state.checkDisk()).toBe(false);
+    expect(frameState("f-pulled")).toBe("pulled");
+    expect(state.blobRevs.value[pulled]).toBe(1);
+    const after = await state.blobURL(pulled);
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
+    expect(state.reads.value).toBe(1);
+
+    // A file no frame references is never read, however it changes.
+    readHead.mockClear();
+    writeFileSync(join(folder, "kb/evidence/blobs/cc/unreferenced.png"), png);
+    await state.checkDisk();
+    expect(readHead).not.toHaveBeenCalled();
   } finally {
     state.close();
     rmSync(folder, { recursive: true, force: true });

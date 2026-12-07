@@ -660,7 +660,7 @@ describe("empty files", () => {
     expect((await mem.readAll())["docs/design/rulings/empty.md"]).toBe("# Someone else's\n");
   });
 
-  it("files a host read only in part (evidence heads) are not stamped", async () => {
+  it("files a host read only in part (evidence heads) are stamped apart and never reloaded for", async () => {
     const log: string[] = [];
     const blob = "docs/design/evidence/blobs/aa/one.png";
     const mem = createMemoryHost({ ...project, [blob]: "head" }, { name: "p" });
@@ -668,8 +668,12 @@ describe("empty files", () => {
     host.partial = () => new Set([blob]);
     const state = createState(fakeCore());
     await state.open(host);
-    expect(log).not.toContain(`stat ${blob}`);
+    expect(log).toContain(`stat ${blob}`);
     expect(log).toContain(`stat ${RULING}`);
+    // Its head is unchanged on disk, so checking reads and reloads nothing.
+    log.length = 0;
+    expect(await state.checkDisk()).toBe(false);
+    expect(log.filter((l) => !l.startsWith("stat") && !l.startsWith("listPaths"))).toEqual([]);
   });
 });
 

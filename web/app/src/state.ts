@@ -127,6 +127,12 @@ export function createState(core: StateCore) {
   // Object URLs of evidence blobs (blobURL), by path, for the project as
   // last read; revoked when the host is read afresh or closed.
   let blobs = new Map<string, Promise<string | null>>();
+  /**
+   * Bumped, by path, when a blob's file changes on disk under the same
+   * name (refreshHeads) and its URL is forgotten: a view showing the blob
+   * asks for it again, without the fresh read that would drop drafts.
+   */
+  const blobRevs = signal<Readonly<Record<string, number>>>({});
 
   // The stamp of each file as last read or written. Files listed only for
   // checking links need no stamp. An empty file read
@@ -134,6 +140,10 @@ export function createState(core: StateCore) {
   // unstamped one is not mistaken for a new file.
   let stamps = new Map<string, Stamp | null>();
   let loaded = new Set<string>();
+  // The stamp of each evidence head (a file read only in part) as last
+  // read. The app never writes one, but Git LFS can replace a pointer with
+  // its image under the same name; checkDisk then reads that head again.
+  let headStamps = new Map<string, Stamp | null>();
   let pathInventory: Set<string> | undefined;
   // What the app wrote, or tried to, whose stamp it could not take: a write
   // that failed part way, or a stat after a write that threw. Their stamps
@@ -159,11 +169,15 @@ export function createState(core: StateCore) {
     return run;
   }
 
-  async function stampAll(h: Host, f: Files): Promise<Map<string, Stamp | null>> {
+  /** stampAll stamps the files of f read in full (files) and, apart, its evidence heads (heads). */
+  async function stampAll(h: Host, f: Files): Promise<{ files: Map<string, Stamp | null>; heads: Map<string, Stamp | null> }> {
     const listed = h.partial?.() ?? new Set<string>();
-    const paths = Object.keys(f).filter((p) => !listed.has(p));
+    const paths = Object.keys(f);
     const got = await Promise.all(paths.map((p) => h.stat(p)));
-    return new Map(paths.map((p, i) => [p, got[i] ?? null]));
+    const full = new Map<string, Stamp | null>();
+    const heads = new Map<string, Stamp | null>();
+    paths.forEach((p, i) => (listed.has(p) ? heads : full).set(p, got[i] ?? null));
+    return { files: full, heads };
   }
 
   let warming: Promise<void> | undefined;
@@ -229,6 +243,7 @@ export function createState(core: StateCore) {
   function revokeBlobs(): void {
     const old = blobs;
     blobs = new Map();
+    blobRevs.value = {};
     for (const url of old.values()) void url.then((u) => u && URL.revokeObjectURL(u));
   }
 
@@ -267,7 +282,8 @@ export function createState(core: StateCore) {
     const paths = h.paths;
     const s = await stampAll(h, f);
     if (gen !== generation) return false;
-    stamps = s;
+    stamps = s.files;
+    headStamps = s.heads;
     loaded = new Set(Object.keys(f));
     pathInventory = paths === undefined ? undefined : new Set(paths);
     unverified = new Map();
@@ -575,6 +591,9 @@ export function createState(core: StateCore) {
         unverified.delete(p);
       });
       const heads = Object.fromEntries(Object.entries(result.blobs).map(([p, data]) => [p, headText(data)]));
+      const blobStamps = await Promise.all(Object.keys(heads).map((p) => h.stat(p).catch(() => null)));
+      if (gen !== generation) return { outcome: "discarded", result };
+      Object.keys(heads).forEach((p, i) => headStamps.set(p, blobStamps[i] ?? null));
       for (const p of [...written, ...Object.keys(heads)]) {
         loaded.add(p);
         if (!skipped(p)) pathInventory?.add(p);
@@ -615,8 +634,49 @@ export function createState(core: StateCore) {
   }
 
   /**
+   * refreshHeads reads again each evidence head whose stamp changed (Git
+   * LFS replaced a pointer with its image, or back), and only those heads:
+   * the files take the new heads in place, their blob URLs are forgotten,
+   * and the model and lint follow, with no fresh read of the project. A
+   * head gone from disk needs the project read afresh: it reports "reload".
+   */
+  async function refreshHeads(h: Host, gen: number): Promise<"reload" | "done"> {
+    const paths = [...headStamps.keys()];
+    const now = await Promise.all(paths.map((p) => h.stat(p)));
+    if (gen !== generation) return "done";
+    const stampNow = new Map(paths.map((p, i) => [p, now[i] ?? null]));
+    const moved = paths.filter((p) => !same(stampNow.get(p) ?? null, headStamps.get(p) ?? null));
+    if (moved.length === 0) return "done";
+    if (moved.some((p) => stampNow.get(p) === null)) return "reload";
+    const texts = await Promise.all(moved.map((p) => h.readHead(p, HEAD_BYTES)));
+    if (gen !== generation) return "done";
+    if (texts.some((t) => t === null)) return "reload";
+    const changed: Record<string, string> = {};
+    moved.forEach((p, i) => {
+      headStamps.set(p, stampNow.get(p) ?? null);
+      const text = texts[i] as string;
+      if (files.value[p] !== text) changed[p] = text;
+    });
+    // Every moved blob is read again when shown: its bytes past the head
+    // may differ even where the head does not.
+    const revs = { ...blobRevs.value };
+    for (const p of moved) {
+      const url = blobs.get(p);
+      blobs.delete(p);
+      void url?.then((u) => u && URL.revokeObjectURL(u));
+      revs[p] = (revs[p] ?? 0) + 1;
+    }
+    blobRevs.value = revs;
+    if (Object.keys(changed).length === 0) return "done";
+    files.value = { ...files.value, ...changed };
+    await derive(files.value, gen).done;
+    return "done";
+  }
+
+  /**
    * checkDisk reloads if a read file's stamp or the scoped read set
-   * changed. A change confined to the name-only inventory refreshes lint.
+   * changed. A change confined to the name-only inventory refreshes lint;
+   * a changed evidence head is read again on its own (refreshHeads).
    * It runs after any save, reports whether it reloaded, and turns a
    * failure into a notice.
    */
@@ -651,6 +711,11 @@ export function createState(core: StateCore) {
             if (gen === generation) pathInventory = paths;
           }
         }
+        if (gen !== generation) return false;
+        if ((await refreshHeads(h, gen)) === "reload" && gen === generation) {
+          await reloadNow();
+          return true;
+        }
         return false;
       } catch (err) {
         if (gen === generation) notices.value = checkFailedNotice(err);
@@ -671,6 +736,7 @@ export function createState(core: StateCore) {
     generation++;
     opening = null;
     stamps = new Map();
+    headStamps = new Map();
     loaded = new Set();
     pathInventory = undefined;
     unverified = new Map();
@@ -704,6 +770,7 @@ export function createState(core: StateCore) {
     apply,
     capture,
     blobURL,
+    blobRevs,
     retrySave,
     checkDisk,
     markDownloaded,

@@ -75,7 +75,8 @@ export interface Host {
   write(changes: Record<string, string | null>, blobs?: Record<string, string>): Promise<void>;
   /**
    * The paths the last readAll gave only in part (the evidence heads),
-   * which the app never writes and so need no stamp; absent when every
+   * which the app never writes; it stamps them apart, so that a head Git
+   * LFS replaced (a pointer pulled) is read again alone; absent when every
    * file is read in full.
    */
   partial?(): ReadonlySet<string>;
