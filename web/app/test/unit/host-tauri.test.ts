@@ -16,7 +16,7 @@ import { DIRTY_UNCHECKED_WARNING, followChanges, onDropped, openDialog, openRece
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
 import { CAPTURE_DROPPED, CAPTURE_READY, FILES_CHANGED } from "../../src/host/tauri-messages.ts";
 import { createState, RELOADED_NOTICE } from "../../src/state.ts";
-import { blobPath, kbProject, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
+import { blobPath, kbProject, POINTER_SHA, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
 import { realCore } from "./real-core.ts";
 
 const CONTENT = "docs/design";
@@ -667,7 +667,9 @@ describe("the external-change path, driven by files-changed (Review Focus 4)", (
     };
     try {
       await state.open(host);
-      await vi.waitFor(() => expect(unresolved()).toEqual([`../../${target}`]));
+      // The first lint runs in the background; under a loaded runner the
+      // real core can take longer than waitFor's default second.
+      await vi.waitFor(() => expect(unresolved()).toEqual([`../../${target}`]), { timeout: 15_000 });
       desk.put(target, "just a target");
       expect(await changed()).toBe(false);
       expect(unresolved()).toEqual([]);
@@ -699,13 +701,44 @@ describe("the external-change path, driven by files-changed (Review Focus 4)", (
       await settled(state);
       expect(state.model.value?.rulings.map((r) => r.id)).toEqual(["safe-area", "sidebar", "tabs"]);
 
+      // The listing sees the removal first: the head is not stat'd for it.
+      const statted = desk.called("stat").length;
       desk.files.delete(pulled);
       desk.emit(FILES_CHANGED, { rootId: 0 });
       await settled(state);
       expect(state.model.value?.frames.find((frame) => frame.id === "f-pulled")?.state).toBe("missing");
       expect(state.files.value).not.toHaveProperty(pulled);
-      expect(desk.called("stat").some((args) => args["path"] === pulled)).toBe(false);
+      expect(desk.called("stat").slice(statted).some((args) => args["path"] === pulled)).toBe(false);
       expect(state.reads.value).toBe(3);
+    } finally {
+      stop();
+      state.close();
+      core.close();
+    }
+  });
+
+  it("files-changed reads again only the evidence head Git LFS replaced at the same path", async () => {
+    const { files, blobs } = kbProject();
+    const desk = new FakeDesktop({ ...files, ...blobs });
+    const core = realCore();
+    const host = new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core });
+    const state = createState(core);
+    const stop = await followChanges(host, state);
+    const pointer = blobPath(POINTER_SHA);
+    const frameState = (id: string) => state.model.value?.frames.find((frame) => frame.id === id)?.state;
+    try {
+      await state.open(host);
+      expect(frameState("f-pointer")).toBe("pointer");
+      const heads = desk.called("read_head").length;
+      const png = blobs[blobPath(PULLED_SHA)];
+      if (!png) throw new Error("fixture has no PNG");
+      desk.put(pointer, png);
+      desk.emit(FILES_CHANGED, { rootId: 0 });
+      await settled(state);
+      expect(frameState("f-pointer")).toBe("pulled");
+      expect(desk.called("read_head").slice(heads).map((args) => args["path"])).toEqual([pointer]);
+      expect(state.reads.value).toBe(1);
+      expect(state.notices.value).toBeNull();
     } finally {
       stop();
       state.close();

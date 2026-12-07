@@ -74,6 +74,10 @@ gantry evidence verify --pass 001   # exit 1 on any mismatch
 ```
 
 `evidence pull` prints `nothing to pull` when every blob is already there.
+A project open in the app or the desktop app picks up the pulled images
+without a reload: when the window comes back into focus, or when the desktop
+app sees the files change, the app reads again the start of each referenced
+blob whose file changed, and its frames move from pointer to pulled.
 
 `evidence pull` is `git lfs pull`, and it trusts the checkout the same way:
 the repository's own git config chooses its LFS transfer agent, ssh command
