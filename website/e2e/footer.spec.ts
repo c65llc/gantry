@@ -76,3 +76,29 @@ test("the landing page's footer credits C65 LLC and links the siblings", async (
   const siblings = footer.getByRole("navigation", { name: "Footer navigation" }).getByRole("link");
   await expect(siblings).toHaveText(["Starboard", "Airframe", "GitHub"]);
 });
+
+// The sibling uijig tools (src/components/Siblings.astro): every docs page's
+// footer and the landing page's footer navigation link both siblings' sites.
+const SIBLINGS: [string, string][] = [
+  ["Starboard", "https://starboard.uijig.com/"],
+  ["Airframe", "https://airframe.uijig.com/"],
+];
+
+for (const path of PAGES.filter((p) => p !== "/")) {
+  test(`${path} links the sibling tools' sites in its footer`, async ({ page }) => {
+    await page.goto(path);
+    const links = page.getByRole("navigation", { name: "Sibling tools" }).getByRole("link");
+    await expect(links).toHaveText(SIBLINGS.map(([name]) => name));
+    for (const [name, href] of SIBLINGS) {
+      await expect(links.filter({ hasText: name })).toHaveAttribute("href", href);
+    }
+  });
+}
+
+test("the landing page's footer links the sibling tools' sites", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("contentinfo").getByRole("navigation", { name: "Footer navigation" });
+  for (const [name, href] of SIBLINGS) {
+    await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+  }
+});

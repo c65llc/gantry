@@ -12,7 +12,7 @@ design as plain text in its repository:
 | Tool | Holds | Answers |
 | --- | --- | --- |
 | [Starboard](https://starboard.uijig.com/) | the screen registry, flows and wireframes | *where* things appear |
-| [Airframe](https://github.com/c65llc/airframe) | tokens, components and their gates | *what* things are built from |
+| [Airframe](https://airframe.uijig.com/) | tokens, components and their gates | *what* things are built from |
 | **Gantry** | rulings, defects, primers, passes and evidence | *what was decided, and the proof it held* |
 
 **Gantry holds the current ruling.** An Airframe component or token links to
