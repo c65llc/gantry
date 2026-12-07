@@ -56,7 +56,7 @@ tar -xzf "gantry_${v}_${os}_${arch}.tar.gz" gantry && ./gantry version
 **Go.** With Go installed:
 
 ```bash
-go install github.com/c65llc/gantry/cmd/gantry@v0.10.0
+go install github.com/c65llc/gantry/cmd/gantry@v0.10.1
 ```
 
 ## Use it
@@ -185,7 +185,7 @@ The recommended pull-request job:
 - uses: actions/checkout@v7
   with: { fetch-depth: 0 }      # --base needs history; LFS not needed for lint
 - uses: c65llc/gantry@v0
-  with: { version: v0.10.0, args: "lint --format github --base origin/${{ github.base_ref }}" }
+  with: { version: v0.10.1, args: "lint --format github --base origin/${{ github.base_ref }}" }
 ```
 
 With `--format github` the findings become annotations on the pull request,
