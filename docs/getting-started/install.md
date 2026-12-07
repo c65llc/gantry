@@ -28,7 +28,7 @@ Move `gantry` onto your `PATH`.
 ## With Go
 
 ```bash
-go install github.com/c65llc/gantry/cmd/gantry@v0.10.0
+go install github.com/c65llc/gantry/cmd/gantry@v0.10.1
 ```
 
 ## Check it

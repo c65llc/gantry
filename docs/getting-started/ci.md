@@ -11,7 +11,7 @@ it. The recommended pull-request job:
 - uses: actions/checkout@v7
   with: { fetch-depth: 0 }      # --base needs history; LFS is not needed for lint
 - uses: c65llc/gantry@v0
-  with: { version: v0.10.0, args: "lint --format github --base origin/${{ github.base_ref }}" }
+  with: { version: v0.10.1, args: "lint --format github --base origin/${{ github.base_ref }}" }
 ```
 
 - `--format github` turns the findings into annotations on the pull
@@ -35,7 +35,7 @@ If `gantry.yaml` configures gates, run them in a job of their own:
 ```yaml
 - uses: c65llc/gantry@v0
   with:
-    version: v0.10.0
+    version: v0.10.1
     args: sweep --format github
 ```
 

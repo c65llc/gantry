@@ -15,7 +15,7 @@ GitHub release, which carries one `.vsix` per version, named
 `gantry-vscode-<version>.vsix`, and its checksum, `gantry-vscode.sha256`:
 
 ```bash
-gh release download v0.10.0 --repo c65llc/gantry --pattern 'gantry-vscode*'
+gh release download v0.10.1 --repo c65llc/gantry --pattern 'gantry-vscode*'
 sha256sum -c gantry-vscode.sha256        # shasum -a 256 -c on macOS
 code --install-extension gantry-vscode-0.10.0.vsix
 ```
