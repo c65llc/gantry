@@ -193,6 +193,12 @@ it("refreshes an evidence head that Git LFS replaced at the same path, reading o
     expect(state.reads.value).toBe(1);
     expect(state.notices.value).toBeNull();
 
+    // And back: the pointer replaces the image (git lfs checkout of an older commit).
+    writeFileSync(join(folder, pointer), files[pointer] ?? "");
+    expect(await state.checkDisk()).toBe(false);
+    expect(frameState("f-pointer")).toBe("pointer");
+    expect(state.reads.value).toBe(1);
+
     // A file no frame references is never read, however it changes.
     readHead.mockClear();
     writeFileSync(join(folder, "kb/evidence/blobs/cc/unreferenced.png"), png);

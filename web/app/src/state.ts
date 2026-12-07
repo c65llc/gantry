@@ -637,15 +637,16 @@ export function createState(core: StateCore) {
     const paths = [...headStamps.keys()];
     const now = await Promise.all(paths.map((p) => h.stat(p)));
     if (gen !== generation) return "done";
-    const moved = paths.filter((p, i) => !same(now[i] ?? null, headStamps.get(p) ?? null));
+    const stampNow = new Map(paths.map((p, i) => [p, now[i] ?? null]));
+    const moved = paths.filter((p) => !same(stampNow.get(p) ?? null, headStamps.get(p) ?? null));
     if (moved.length === 0) return "done";
-    if (moved.some((p) => now[paths.indexOf(p)] === null)) return "reload";
+    if (moved.some((p) => stampNow.get(p) === null)) return "reload";
     const texts = await Promise.all(moved.map((p) => h.readHead(p, HEAD_BYTES)));
     if (gen !== generation) return "done";
     if (texts.some((t) => t === null)) return "reload";
     const changed: Record<string, string> = {};
     moved.forEach((p, i) => {
-      headStamps.set(p, now[paths.indexOf(p)] ?? null);
+      headStamps.set(p, stampNow.get(p) ?? null);
       const text = texts[i] as string;
       if (files.value[p] !== text) changed[p] = text;
     });
