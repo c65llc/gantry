@@ -15,7 +15,7 @@ platform, `gantry_<version>_<os>_<arch>.tar.gz` (`.zip` for Windows), and a
 extract it:
 
 ```bash
-v=0.6.0 os=linux arch=amd64   # os: linux | darwin | windows; arch: amd64 | arm64
+v=0.10.0 os=linux arch=amd64   # os: linux | darwin | windows; arch: amd64 | arm64
 base="https://github.com/c65llc/gantry/releases/download/v$v"
 curl -fsSLO "$base/gantry_${v}_${os}_${arch}.tar.gz"
 curl -fsSLO "$base/checksums.txt"
@@ -28,7 +28,7 @@ Move `gantry` onto your `PATH`.
 ## With Go
 
 ```bash
-go install github.com/c65llc/gantry/cmd/gantry@v0.6.0
+go install github.com/c65llc/gantry/cmd/gantry@v0.10.0
 ```
 
 ## Check it
