@@ -32,8 +32,9 @@ var (
 	rulingHead    = []string{"id", "noun", "status", "supersededBy", "apps", "owner", "cells"}
 	rulingTail    = []string{"assertions", "refs", "amendments"}
 	cellKeys      = []string{"default", "apps"}
-	amendmentKeys = []string{"date", "pass", "by", "summary", "change", "replaces", "assertions", "evidence"}
+	amendmentKeys = []string{"date", "pass", "by", "summary", "change", "replaces", "assertions", "evidence", "accepts"}
 	replacesKeys  = []string{"ruling", "pass", "section"}
+	acceptsKeys   = []string{"screen", "score"}
 	assertionKeys = []string{"kind", "ref", "platform"}
 
 	defectKeys = []string{"id", "title", "platforms", "apps", "rulings", "severity", "class", "status", "legacyDuplicateOf", "wontfixReason", "frames", "issue", "owes"}
@@ -185,6 +186,10 @@ func rulingShape(cfg *config.Config) shaper {
 				each(am, "replaces", func(r *yaml.Node) {
 					reorder(r, replacesKeys)
 					leaf(r, leaves)
+				})
+				each(am, "accepts", func(a *yaml.Node) {
+					reorder(a, acceptsKeys)
+					leaf(a, leaves)
 				})
 				each(am, "assertions", func(as *yaml.Node) {
 					for _, a := range seqItems(as) {

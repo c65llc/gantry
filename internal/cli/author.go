@@ -61,6 +61,8 @@ var (
 		{Name: "pass", Arg: "P", Summary: "the design pass it came from"},
 		{Name: "assertion", Arg: "kind:platform:symbol", Repeat: true, Summary: "an assertion that holds the new answer"},
 		{Name: "evidence", Arg: "frame", Repeat: true, Summary: "an evidence frame that shows the new answer"},
+		{Name: "accepts", Arg: "SCREEN", Summary: "a Starboard screen whose drift from its comp this amendment accepts (with --score)"},
+		{Name: "score", Arg: "SCORE", Summary: "the largest fidelity score accepted for --accepts, from 0 to 1"},
 	}
 )
 
@@ -365,6 +367,17 @@ func runAmend(inv *invocation) int {
 	a := records.Amendment{
 		Date: today(), Pass: inv.value("pass"), By: inv.value("by"), Summary: inv.value("summary"),
 		Change: inv.value("change"), Replaces: replaces, Evidence: *inv.lists["evidence"],
+	}
+	switch screen, sc := inv.value("accepts"), inv.value("score"); {
+	case screen == "" && sc == "":
+	case screen == "" || sc == "":
+		return inv.usageError("--accepts and --score go together")
+	default:
+		v, ok := score(sc)
+		if !ok {
+			return inv.usageError("--score must be a number from 0 to 1, not %s", sc)
+		}
+		a.Accepts = &records.Accepts{Screen: screen, Score: v}
 	}
 	for _, s := range *inv.lists["assertion"] {
 		as, err := scaffold.ParseAssertion(s)

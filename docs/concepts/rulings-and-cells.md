@@ -77,6 +77,13 @@ Each amendment says what it replaces, as `<ruling>:<pass>:<section>`, or
 passes may predate Gantry. With `lint --base`, a ruling whose front matter
 changed with no new amendment is [`ruling-edited-without-amendment`](../rules/ruling-edited-without-amendment.md).
 
+An amendment may also accept a screen's drift from its design comp:
+`accepts: {screen: trip.timeline, score: 0.22}` (`gantry amend --accepts
+trip.timeline --score 0.22`). The fidelity gate passes the screen while
+its score is at most 0.22, and fails it again beyond that; the latest
+amendment that accepts a screen is the one that counts. See
+[Compare captures with their comps](../guides/evidence.md#compare-captures-with-their-comps).
+
 ## References
 
 Any record can cite another as `@<kind>:<id>`: `@ruling:mobile-tab-bar`,

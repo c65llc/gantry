@@ -223,6 +223,28 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "accepts": {
+          "description": "A screen's drift from its design comp that this amendment accepts: the fidelity gate passes the screen while its score is at most score.",
+          "type": "object",
+          "required": [
+            "screen",
+            "score"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "screen": {
+              "description": "The Starboard screen ID.",
+              "type": "string",
+              "minLength": 1
+            },
+            "score": {
+              "description": "The largest fidelity score accepted, from 0 (identical) to 1.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
         }
       }
     }

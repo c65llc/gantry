@@ -164,6 +164,10 @@ func Amend(p *project.Project, rulingID string, a records.Amendment) (file strin
 		add(node, "assertions", list)
 	}
 	addList(node, "evidence", a.Evidence)
+	if a.Accepts != nil {
+		add(node, "accepts", mapping("screen", str(a.Accepts.Screen),
+			"score", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: strconv.FormatFloat(a.Accepts.Score, 'f', -1, 64)}))
+	}
 	data, err = edit(p, file, func(root *yaml.Node) error {
 		cur := value(root, "amendments")
 		switch {

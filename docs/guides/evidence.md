@@ -86,6 +86,50 @@ or otherwise trust. Every other command reads git without running anything the
 repository's config names.
 `gantry show 001-ios-01-tab-bar` prints a frame's manifest entry.
 
+## Compare captures with their comps
+
+When the project's Starboard `screens.yaml` gives a screen a design `comp`,
+`gantry fidelity` compares the screen's capture in a pass with it. Record
+the captures with `starboard capture --pass 001`, which labels each frame
+`<pass>-<platform>-<screen>-<form factor>` (`001-ios-trip-timeline-phone`
+for `trip.timeline`), then declare the comparison as a gate:
+
+```yaml
+gates:
+  fidelity:
+    run: "gantry fidelity"
+    checks: [perceptual, structural]
+```
+
+`gantry sweep` then runs it on the latest pass (`--pass ID` picks another).
+It scales each capture and its comp to one small grid and scores two kinds
+of drift, each from 0 (identical) to 1:
+
+- **perceptual**: one minus their mean structural similarity, over 8×8
+  windows of luma: how differently they look;
+- **structural**: the share of a 16-column grid whose cells' mean colours
+  differ by more than a tenth: how differently they are laid out.
+
+A screen whose larger score is over the threshold (0.15, or `--threshold`;
+`--area trip=0.25` sets one area's) is a finding. So is a shipped screen
+with a comp and no capture in the pass, a frame that is not pulled, and a
+comp gantry cannot read. An HTML comp is compared through the PNG beside it
+with the same name (`day.html` through `day.png`), rendered at the
+capture's size, since gantry renders no HTML. Each comparison writes a
+side-by-side, comp | capture | difference, to `.gantry/fidelity/<frame>.png`;
+`--record` also records it as a frame in the pass, labelled
+`<frame>-fidelity`.
+
+When the build is right to differ, say so in the ruling that covers the
+screen. An amendment that `accepts` the screen's drift up to a score turns
+the finding into an exemption, with the amendment's summary as its reason;
+drift beyond that score fails again:
+
+```bash
+gantry amend --summary "The timeline drops the map preview on phones." \
+  --replaces none --accepts trip.timeline --score 0.22 trip-timeline
+```
+
 ## In CI
 
 Lint never needs the blobs: it checks each pointer's oid and size against
