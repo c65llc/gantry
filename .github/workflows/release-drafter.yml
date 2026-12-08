@@ -48,34 +48,41 @@ jobs:
       pull-requests: write # apply autolabels
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # One run per PR: a newer title or push cancels the older run, so a stale
-    # title can't add its label after the current one.
+    # One run per PR: a newer event cancels the older run.
     concurrency:
       group: autolabel-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      # Skip PRs from forks: their GITHUB_TOKEN is read-only, so labeling would
-      # fail. A maintainer labels those by hand; the check below still runs.
+      # Label from the title and branch only when they can have changed: on
+      # open/reopen and on a title edit. Pushes, body edits and hand-labeling
+      # just re-run the check, so a maintainer's correction sticks. With
+      # sync-labels (.github/release-drafter.yml) a retitle also drops the
+      # label the old title earned. Fork PRs are skipped: their GITHUB_TOKEN
+      # is read-only, so a maintainer labels those by hand.
       - id: autolabel
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: >-
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          (github.event.action == 'opened' || github.event.action == 'reopened' ||
+           (github.event.action == 'edited' && github.event.changes.title))
         uses: release-drafter/release-drafter/autolabeler@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
         with:
           config-name: release-drafter.yml
       # Every merged PR must carry a label version-resolver knows, or the draft
       # silently falls back to a patch bump. Retitle the PR with a Conventional
       # Commit prefix (feat:, fix:, docs:, chore: ...) or add a label by hand;
-      # adding one re-runs this job.
+      # adding one re-runs this job. Labels are read fresh, after the
+      # autolabeler has added or removed any.
       - name: Require a release label
         env:
-          EXISTING: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          ADDED: ${{ steps.autolabel.outputs.labels }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           known='major breaking minor feature enhancement patch bug fix documentation chore ci test perf dependencies'
-          labels="$(jq -r '.[]' <<<"$EXISTING") ${ADDED//,/ }"
-          for l in $labels; do
+          while IFS= read -r l; do
             for k in $known; do
               if [ "$l" = "$k" ]; then echo "Release label: $l"; exit 0; fi
             done
-          done
+          done < <(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
           echo "::error::No release label. Prefix the PR title with feat:, fix:, docs:, chore:, refactor:, ci:, test: or perf:, or add one of: $known"
           exit 1

@@ -27,6 +27,16 @@ change-title-escapes: '\<*_&'
 # `chore`, `ci`, `test` and `perf`, which all exist in the repository. The
 # autolabel job in the workflow fails until a PR carries a label that
 # version-resolver knows; hand-label a PR that fits no rule.
+#
+# sync-labels: when a PR is retitled, drop the labels above that the new
+# title and branch no longer earn, so a `feat:` turned `fix:` stops forcing a
+# minor bump. The workflow runs the autolabeler only on open, reopen and a
+# title edit, so hand labels survive pushes; a retitle that fits no rule
+# drops them, and the check asks for one again.
+#
+# Breaking changes (`feat!:`) still get only `enhancement`: add `breaking` by
+# hand, deliberately, since it forces a major bump (0.x -> 1.0.0).
+sync-labels: true
 autolabeler:
   # Titles.
   - label: 'enhancement'
