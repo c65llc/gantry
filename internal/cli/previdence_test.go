@@ -95,6 +95,22 @@ func TestPREvidenceShowsCapturesWithoutAComp(t *testing.T) {
 	assert.Contains(t, out, "| `trip.detail` | ios | tablet |  | `001-ios-trip-detail-tablet` |  | not compared: trip.detail has no comp for tablet |")
 }
 
+func TestPREvidenceNeedsTheRegistry(t *testing.T) {
+	for name, edit := range map[string]func(project.MemFS){
+		"malformed screens": func(f project.MemFS) { f["docs/flows/screens.yaml"] = []byte("screens: [\n") },
+		"no starboard":      func(f project.MemFS) { delete(f, "starboard.yaml") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fsys := prFS(t)
+			edit(fsys)
+			code, out, errs := prOut(t, fsys, []string{"ios/Home.swift"}, prEvidenceOpts{})
+			assert.Equal(t, ExitFindings, code)
+			assert.Empty(t, out)
+			assert.Contains(t, errs, "no Starboard screens registry was read")
+		})
+	}
+}
+
 func TestPREvidenceLinks(t *testing.T) {
 	_, out, _ := prOut(t, prFS(t), []string{"ios/Home.swift"}, prEvidenceOpts{linkBase: "https://example.test/blob/abc/"})
 	assert.Contains(t, out, "[comps/home.png](https://example.test/blob/abc/comps/home.png)")

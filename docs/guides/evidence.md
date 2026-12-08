@@ -152,6 +152,8 @@ compared (no comp for its form factor, a comp that cannot be read, a frame
 not pulled) gets a row with
 the reason. `--link-base
 https://github.com/OWNER/REPO/blob/SHA` links the comps and captures.
+Without a readable Starboard registry it exits 1 rather than guess that
+no screen was touched.
 
 ## In CI
 

@@ -101,6 +101,12 @@ func prEvidence(fsys fs.FS, changed []string, o prEvidenceOpts, stdout, stderr i
 	if p == nil {
 		return code
 	}
+	if p.Siblings.Screens == nil {
+		// Missing or unreadable: either way no screen could be checked, and
+		// "touches no screen" would be a guess.
+		_, _ = fmt.Fprintln(stderr, "gantry: no Starboard screens registry was read; pr-evidence needs one (gantry lint says why a starboard.yaml or screens.yaml did not load)")
+		return ExitFindings
+	}
 	if o.Pass == "" {
 		if ids := slices.Sorted(maps.Keys(p.Passes)); len(ids) > 0 {
 			o.Pass = ids[len(ids)-1]
