@@ -82,6 +82,19 @@ func TestPREvidenceTouchedThroughARenderedComp(t *testing.T) {
 	assert.Contains(t, out, "| `trip.detail` | ios | phone |", "detail.html is compared through detail.png")
 }
 
+func TestPREvidenceShowsCapturesWithoutAComp(t *testing.T) {
+	fsys := prFS(t)
+	code, _, errs := add(fsys, atHead(sha1, false), []addInput{{"tab.png", screenPNG(t, false)}}, nil, addOpts{
+		platform: "ios", appearance: "light", pass: "001", device: "tablet", app: "tasks",
+		label: fidelity.Label("001", "ios", "trip.detail", "tablet"),
+	})
+	require.Equal(t, ExitOK, code, errs)
+	code, out, errs := prOut(t, fsys, []string{"ios/Detail.swift"}, prEvidenceOpts{})
+	require.Equal(t, ExitOK, code, errs)
+	assert.Contains(t, out, "| `trip.detail` | ios | phone | `comps/detail.png` |")
+	assert.Contains(t, out, "| `trip.detail` | ios | tablet |  | `001-ios-trip-detail-tablet` |  | not compared: trip.detail has no comp for tablet |")
+}
+
 func TestPREvidenceLinks(t *testing.T) {
 	_, out, _ := prOut(t, prFS(t), []string{"ios/Home.swift"}, prEvidenceOpts{linkBase: "https://example.test/blob/abc/"})
 	assert.Contains(t, out, "[comps/home.png](https://example.test/blob/abc/comps/home.png)")

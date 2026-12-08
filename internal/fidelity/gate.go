@@ -77,7 +77,8 @@ type Result struct {
 }
 
 // Unpaired is a capture of Screen that could not be compared with its comp,
-// and why. Each is a finding in the report too.
+// and why. Each is a finding in the report too, except a capture at a form
+// factor the screen has no comp for.
 type Unpaired struct {
 	Frame  records.Frame
 	Screen string
@@ -193,6 +194,11 @@ func (r *runner) compare() {
 			seen = true
 			if file := c.For(f.Device); file != "" {
 				r.one(id, c, f, file)
+			} else {
+				// Not a finding: a screen may have comps for some form
+				// factors only. Kept so a report can show the capture.
+				r.unpaired = append(r.unpaired, Unpaired{Frame: f, Screen: id,
+					Reason: fmt.Sprintf("%s has no comp for %s", id, cmpOr(f.Device, "every form factor"))})
 			}
 		}
 		if !seen && c.Shipped {
