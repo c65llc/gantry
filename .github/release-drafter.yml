@@ -4,7 +4,7 @@ name-template: 'v$RESOLVED_VERSION'
 tag-template: 'v$RESOLVED_VERSION'
 
 # Categorize the drafted release notes. PRs are auto-labeled below from their
-# Conventional Commit title, so contributors don't have to label by hand.
+# Conventional Commit title or branch prefix, so contributors rarely label by hand.
 categories:
   - title: '🚀 Features'
     labels: ['enhancement', 'feature']
@@ -20,22 +20,58 @@ categories:
 change-template: '- $TITLE (#$NUMBER) @$AUTHOR'
 change-title-escapes: '\<*_&'
 
-# Map Conventional Commit PR titles onto the labels used above.
+# Map each PR onto one of the labels used above: from its Conventional Commit
+# title (`feat(scope): …`) first, else from its branch prefix (`feat/…`).
+# Every rule stops on match, so the title wins when the two disagree. The
+# labels are GitHub's defaults (`enhancement`, `bug`, `documentation`) plus
+# `chore`, `ci`, `test` and `perf`, which all exist in the repository. The
+# autolabel job in the workflow fails until a PR carries a label that
+# version-resolver knows; hand-label a PR that fits no rule.
 autolabeler:
-  - label: 'feature'
+  # Titles.
+  - label: 'enhancement'
     title: ['/^feat(\(.+\))?!?:/']
+    stop-on-match: true
   - label: 'bug'
     title: ['/^fix(\(.+\))?!?:/']
+    stop-on-match: true
   - label: 'documentation'
     title: ['/^docs(\(.+\))?!?:/']
+    stop-on-match: true
   - label: 'ci'
     title: ['/^ci(\(.+\))?!?:/']
+    stop-on-match: true
   - label: 'perf'
     title: ['/^perf(\(.+\))?!?:/']
+    stop-on-match: true
   - label: 'test'
     title: ['/^test(\(.+\))?!?:/']
+    stop-on-match: true
   - label: 'chore'
     title: ['/^(chore|refactor|build)(\(.+\))?!?:/']
+    stop-on-match: true
+  # Branch prefixes, for PRs whose title has none.
+  - label: 'enhancement'
+    branch: ['/^feat(ure)?\//']
+    stop-on-match: true
+  - label: 'bug'
+    branch: ['/^(bug)?fix\//']
+    stop-on-match: true
+  - label: 'documentation'
+    branch: ['/^docs?\//']
+    stop-on-match: true
+  - label: 'ci'
+    branch: ['/^ci\//']
+    stop-on-match: true
+  - label: 'perf'
+    branch: ['/^perf\//']
+    stop-on-match: true
+  - label: 'test'
+    branch: ['/^tests?\//']
+    stop-on-match: true
+  - label: 'chore'
+    branch: ['/^(chore|refactor|build)\//']
+    stop-on-match: true
 
 # Pick the semver bump from labels; a `!` breaking-change PR should carry the
 # `breaking` label (added manually) to force a major bump.
