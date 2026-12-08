@@ -125,7 +125,9 @@ with a comp and no capture in the pass, a frame that is not pulled, and a
 comp gantry cannot read. An HTML comp is compared through the PNG beside it
 with the same name (`day.html` through `day.png`), rendered at the
 capture's size, since gantry renders no HTML. Each comparison writes a
-side-by-side, comp | capture | difference, to `.gantry/fidelity/<frame>.png`;
+side-by-side, comp | capture | difference, to `.gantry/fidelity/<frame>.png`
+(`--out` picks another folder inside the project; add the folder to
+`.gitignore`, since `--record` is how a side-by-side is kept);
 `--record` also records it as a frame in the pass, labelled
 `<frame>-fidelity`.
 
@@ -165,7 +167,7 @@ screen that drifted.
 ```bash
 gantry new pass fidelity --title "Weekly fidelity pass"   # wrote …/passes/012-fidelity/pass.md
 starboard capture --pass 012
-gantry fidelity --pass 012 --record --file-defects --class visual --severity polish
+gantry fidelity --pass 012 --record --file-defects --class visual --severity polish --ruling @ruling:visual-design
 ```
 
 `--file-defects` files an open defect for each screen over its threshold.
@@ -173,7 +175,11 @@ Its title cites `@screen:<id>` and its score, and it lists the screen's
 captures and side-by-sides as frames. A screen that already has an open
 (or fixed, not yet closed) defect citing it is left alone, and so is drift an amendment accepts, so
 running the pass again files only what is new. Use a class and a severity
-your `gantry.yaml` defines. The command still exits 1 while drift remains:
+your `gantry.yaml` defines, and name the ruling the drift breaks with
+`--ruling` (repeat it for more than one). The ruling must hold now, not be
+retired or superseded; class `unruled` cites instead the stub ruling, with
+status `proposed`, made for the pattern. These are checked before anything is compared, so a
+scheduled run never files a defect lint would reject. The command still exits 1 while drift remains:
 the defects are its backlog, not its fix.
 
 As a GitHub Actions workflow that opens a pull request with the pass, its
@@ -207,7 +213,7 @@ jobs:
       - name: Compare and file defects
         run: |
           "${{ steps.gantry.outputs.path }}" fidelity --pass ${{ steps.pass.outputs.id }} \
-            --record --file-defects --class visual --severity polish > fidelity.json || true
+            --record --file-defects --class visual --severity polish --ruling @ruling:visual-design > fidelity.json || true
           "${{ steps.gantry.outputs.path }}" generate
       - uses: peter-evans/create-pull-request@v7
         with:

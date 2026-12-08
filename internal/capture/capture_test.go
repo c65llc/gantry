@@ -163,6 +163,15 @@ func TestCaptureAdd(t *testing.T) {
 		assert.Empty(t, problems)
 	})
 
+	t.Run("no appearances configured", func(t *testing.T) {
+		fsys := projectFS(t)
+		fsys["gantry.yaml"] = []byte(strings.Replace(gantryYAML, "appearances: [light, dark]\n", "", 1))
+		problems, err := Check(fsys, []Input{{"a.png", tinyPNG(t, 2, 3)}}, Options{Platform: "web", Appearance: "light"})
+		require.NoError(t, err)
+		require.Len(t, problems, 1)
+		assert.Equal(t, "gantry.yaml lists no appearances; add the ones you capture, such as appearances: [light]", problems[0].text)
+	})
+
 	t.Run("without a commit", func(t *testing.T) {
 		for err, want := range map[error]string{
 			evidence.ErrNotWorkTree: "not a git work tree; frames carry no commit",

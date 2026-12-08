@@ -113,7 +113,7 @@ func prEvidence(fsys fs.FS, changed []string, o prEvidenceOpts, stdout, stderr i
 		}
 	}
 	if _, ok := p.Passes[o.Pass]; o.Pass != "" && !ok {
-		_, _ = fmt.Fprintf(stderr, "gantry: no pass %s\n", o.Pass)
+		_, _ = fmt.Fprintf(stderr, "gantry: %s\n", p.NoPass(o.Pass))
 		return ExitUsage
 	}
 	screens := touched(p, changed)

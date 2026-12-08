@@ -161,7 +161,7 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 // is an error.
 func selected(p *project.Project, pass string) ([]indexed, error) {
 	if _, ok := p.Passes[pass]; pass != "" && !ok {
-		return nil, fmt.Errorf("no pass %s", pass)
+		return nil, errors.New(p.NoPass(pass))
 	}
 	var out []indexed
 	for i, f := range p.Manifest.Frames {
