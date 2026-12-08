@@ -186,6 +186,10 @@ func TestFidelityPassErrors(t *testing.T) {
 	code, _, errs := runFidelityOn(t, fsys, fidelityOpts{Options: fidelity.Options{Pass: "009"}})
 	assert.Equal(t, ExitUsage, code)
 	assert.Contains(t, errs, "no pass 009")
+	assert.NotContains(t, errs, "folder")
+
+	_, _, errs = runFidelityOn(t, fsys, fidelityOpts{Options: fidelity.Options{Pass: "001-first"}})
+	assert.Contains(t, errs, "no pass 001-first; that is the folder of pass 001, so use 001")
 
 	bare := project.MemFS{"gantry.yaml": []byte(evidenceConfig)}
 	code, _, errs = runFidelityOn(t, bare, fidelityOpts{})
@@ -334,6 +338,7 @@ func TestFidelityFileDefectsChecksTheirFieldsFirst(t *testing.T) {
 		o   fidelityOpts
 		msg string
 	}{
+		"no classes":       {fidelityOpts{class: "visual", severity: "polish", rulings: []string{"x"}}, "gantry.yaml defines no defect classes"},
 		"unknown class":    {fidelityOpts{class: "nope", severity: "polish", rulings: []string{"x"}}, "class nope is not one of defects.classes in gantry.yaml (visual, unruled)"},
 		"unknown severity": {fidelityOpts{class: "visual", severity: "minor", rulings: []string{"x"}}, "severity minor is not one of defects.severities in gantry.yaml (blocking, polish, future)"},
 		"no ruling":        {fidelityOpts{class: "visual", severity: "polish"}, "pass --ruling @ruling:<id>"},
@@ -341,7 +346,9 @@ func TestFidelityFileDefectsChecksTheirFieldsFirst(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fidelityFS(t)
-			defectClasses(fsys)
+			if name != "no classes" {
+				defectClasses(fsys)
+			}
 			tc.o.fileDefects = true
 			code, rep, errs := runFidelityOn(t, fsys, tc.o)
 			assert.Equal(t, ExitUsage, code)

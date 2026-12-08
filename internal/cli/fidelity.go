@@ -112,7 +112,7 @@ func checkFidelity(fsys project.WriteFS, head headFunc, o fidelityOpts, stdout, 
 		o.Pass = ids[len(ids)-1]
 	}
 	if _, ok := p.Passes[o.Pass]; !ok {
-		_, _ = fmt.Fprintf(stderr, "gantry: no pass %s\n", o.Pass)
+		_, _ = fmt.Fprintf(stderr, "gantry: %s\n", p.NoPass(o.Pass))
 		return ExitUsage
 	}
 	if !fs.ValidPath(o.Out) || o.Out == "." {
@@ -228,6 +228,9 @@ func fileDrift(fsys project.WriteFS, p *project.Project, sides []fidelity.Side, 
 // configured, and each needs a ruling that exists unless its class is
 // unruled.
 func defectOptsProblem(p *project.Project, o fidelityOpts) string {
+	if len(p.Config.ClassOrder) == 0 {
+		return "gantry.yaml defines no defect classes; add defects.classes, with the owes each class needs, before filing defects"
+	}
 	if !slices.Contains(p.Config.ClassOrder, o.class) {
 		return fmt.Sprintf("class %s is not one of defects.classes in gantry.yaml (%s)", o.class, strings.Join(p.Config.ClassOrder, ", "))
 	}

@@ -62,6 +62,18 @@ type Project struct {
 	files []string
 }
 
+// NoPass is the message for a pass ID the project does not have. A pass's
+// folder is named for its ID and slug (001-dogfood), so when id names a
+// folder it says which ID to use instead.
+func (p *Project) NoPass(id string) string {
+	for _, ps := range p.PassList {
+		if path.Base(path.Dir(ps.File)) == id {
+			return fmt.Sprintf("no pass %s; that is the folder of pass %s, so use %s", id, ps.ID, ps.ID)
+		}
+	}
+	return "no pass " + id
+}
+
 // RecordFiles returns the project-relative paths of every record file read,
 // sorted.
 func (p *Project) RecordFiles() []string {

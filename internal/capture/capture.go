@@ -262,7 +262,7 @@ func checkContext(p *project.Project, o Options) []Problem {
 	}
 	if o.Pass != "" {
 		if _, ok := p.Passes[o.Pass]; !ok {
-			bad = append(bad, Problem{UnknownPass, o.Pass, fmt.Sprintf("no pass %s", o.Pass)})
+			bad = append(bad, Problem{UnknownPass, o.Pass, p.NoPass(o.Pass)})
 		}
 	}
 	if o.App != "" && !slices.Contains(p.Config.Apps, o.App) {
