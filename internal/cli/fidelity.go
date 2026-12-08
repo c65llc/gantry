@@ -234,13 +234,25 @@ func defectOptsProblem(p *project.Project, o fidelityOpts) string {
 	if !slices.Contains(p.Config.Severities, o.severity) {
 		return fmt.Sprintf("severity %s is not one of defects.severities in gantry.yaml (%s)", o.severity, strings.Join(p.Config.Severities, ", "))
 	}
-	if len(o.rulings) == 0 && o.class != "unruled" {
-		return "a defect cites the ruling it breaks: pass --ruling @ruling:<id> (the screen's design ruling), or use class unruled"
-	}
-	for _, r := range o.rulings {
-		if _, ok := p.Rulings[r]; !ok {
-			return fmt.Sprintf("no ruling %s", r)
+	if len(o.rulings) == 0 {
+		if o.class == "unruled" {
+			return "an unruled defect cites the stub ruling made for it: add a ruling with status proposed and pass --ruling @ruling:<id>"
 		}
+		return "a defect cites the ruling it breaks: pass --ruling @ruling:<id> (the screen's design ruling)"
+	}
+	stub := false
+	for _, id := range o.rulings {
+		r, ok := p.Rulings[id]
+		if !ok {
+			return fmt.Sprintf("no ruling %s", id)
+		}
+		if r.Status == "retired" || r.Status == "superseded" {
+			return fmt.Sprintf("ruling %s is %s; cite the ruling that holds now", id, r.Status)
+		}
+		stub = stub || r.Status == "proposed"
+	}
+	if o.class == "unruled" && !stub {
+		return "an unruled defect cites the stub ruling made for it: pass --ruling @ruling:<id> for a ruling with status proposed"
 	}
 	return ""
 }

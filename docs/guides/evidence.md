@@ -176,8 +176,9 @@ captures and side-by-sides as frames. A screen that already has an open
 (or fixed, not yet closed) defect citing it is left alone, and so is drift an amendment accepts, so
 running the pass again files only what is new. Use a class and a severity
 your `gantry.yaml` defines, and name the ruling the drift breaks with
-`--ruling` (repeat it for more than one); only class `unruled` may file
-without one. These are checked before anything is compared, so a
+`--ruling` (repeat it for more than one). The ruling must hold now, not be
+retired or superseded; class `unruled` cites instead the stub ruling, with
+status `proposed`, made for the pattern. These are checked before anything is compared, so a
 scheduled run never files a defect lint would reject. The command still exits 1 while drift remains:
 the defects are its backlog, not its fix.
 

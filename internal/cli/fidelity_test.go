@@ -354,12 +354,37 @@ func TestFidelityFileDefectsChecksTheirFieldsFirst(t *testing.T) {
 			}
 		})
 	}
-	// An unruled defect needs no ruling.
+	// An unruled defect cites its proposed stub ruling, as lint requires.
 	fsys := fidelityFS(t)
 	defectClasses(fsys)
-	code, _, errs := runFidelityOn(t, fsys, fidelityOpts{fileDefects: true, class: "unruled", severity: "polish"})
+	code, _, errs := runFidelityOn(t, fsys, fidelityOpts{fileDefects: true, class: "unruled", severity: "polish", rulings: []string{"x"}})
 	assert.Equal(t, ExitFindings, code, errs)
 	assert.Contains(t, errs, "wrote docs/design/defects/D-0001.md")
+}
+
+func TestFidelityFileDefectsRulingStatus(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status, class, msg string
+	}{
+		"retired":            {"retired", "visual", "ruling x is retired"},
+		"superseded":         {"superseded", "visual", "ruling x is superseded"},
+		"unruled needs stub": {"ruled", "unruled", "a ruling with status proposed"},
+		"unruled, no ruling": {"", "unruled", "an unruled defect cites the stub ruling"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fsys := fidelityFS(t)
+			defectClasses(fsys)
+			o := fidelityOpts{fileDefects: true, class: tc.class, severity: "polish"}
+			if tc.status != "" {
+				f := "docs/design/rulings/x.md"
+				fsys[f] = bytes.Replace(fsys[f], []byte("status: proposed"), []byte("status: "+tc.status), 1)
+				o.rulings = []string{"x"}
+			}
+			code, _, errs := runFidelityOn(t, fsys, o)
+			assert.Equal(t, ExitUsage, code, errs)
+			assert.Contains(t, errs, tc.msg)
+		})
+	}
 }
 
 func TestFidelityOutMustBeInside(t *testing.T) {

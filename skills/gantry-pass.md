@@ -32,7 +32,7 @@ A design pass is a review of the UI on named platforms and appearances. Every ca
 
    With the MCP tools, `gantry_evidence_add` takes `path`, `platform`, `appearance`, `pass`, `device`, `app`, `label` and `note`, and a `path` must be a file inside the project. Call it with `preview: true` first. Then `git add` the manifest and the blobs, so Git LFS stores them.
 
-   When the project has Starboard screens with design comps, capture them with `starboard capture --pass <id>` instead of adding each screenshot by hand, then compare them with `gantry fidelity --pass <id> --record`. A screen it reports over its threshold has drifted from its comp; `--file-defects --class <class> --severity <severity> --ruling <ruling>` files one defect per drifted screen, citing the ruling the drift breaks (class `unruled` needs none), skipping screens that already have an open defect.
+   When the project has Starboard screens with design comps, capture them with `starboard capture --pass <id>` instead of adding each screenshot by hand, then compare them with `gantry fidelity --pass <id> --record`. A screen it reports over its threshold has drifted from its comp; `--file-defects --class <class> --severity <severity> --ruling <ruling>` files one defect per drifted screen, citing the ruling the drift breaks (class `unruled` cites its proposed stub ruling), skipping screens that already have an open defect.
 
 3. **List the frames and make sure each one is on disk.**
 
