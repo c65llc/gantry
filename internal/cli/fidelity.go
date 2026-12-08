@@ -225,7 +225,8 @@ func openDefectCiting(p *project.Project, ref string) string {
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.Defects)) {
 		d := p.Defects[id]
-		if d.Status == "open" && (cites(d.Title) || cites(string(d.Body))) {
+		// fixed is still open: it waits on its owes being discharged.
+		if (d.Status == "open" || d.Status == "fixed") && (cites(d.Title) || cites(string(d.Body))) {
 			return id
 		}
 	}

@@ -313,6 +313,12 @@ func TestOpenDefectCiting(t *testing.T) {
 	}}
 	assert.Equal(t, "", openDefectCiting(&project.Project{Defects: map[string]*records.Defect{"D-1": p.Defects["D-1"]}}, "@screen:trip.detail"))
 	assert.Equal(t, "D-3", openDefectCiting(p, "@screen:trip.detail"), "a full stop after the ID ends the sentence")
+	fixed := &project.Project{Defects: map[string]*records.Defect{
+		"D-2": p.Defects["D-2"],
+		"D-4": {Status: "fixed", Title: "@screen:trip.detail drifted"},
+		"D-5": {Status: "wontfix", Title: "@screen:trip.detail drifted"},
+	}}
+	assert.Equal(t, "D-4", openDefectCiting(fixed, "@screen:trip.detail"), "fixed waits on its owes, so it is still open")
 }
 
 func TestRunFidelityFileDefectsNeedsClassAndSeverity(t *testing.T) {

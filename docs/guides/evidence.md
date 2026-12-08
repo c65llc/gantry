@@ -171,7 +171,7 @@ gantry fidelity --pass 012 --record --file-defects --class visual --severity pol
 `--file-defects` files an open defect for each screen over its threshold.
 Its title cites `@screen:<id>` and its score, and it lists the screen's
 captures and side-by-sides as frames. A screen that already has an open
-defect citing it is left alone, and so is drift an amendment accepts, so
+(or fixed, not yet closed) defect citing it is left alone, and so is drift an amendment accepts, so
 running the pass again files only what is new. Use a class and a severity
 your `gantry.yaml` defines. The command still exits 1 while drift remains:
 the defects are its backlog, not its fix.
