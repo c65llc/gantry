@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package cli
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/c65llc/gantry/internal/evidence"
+	"github.com/c65llc/gantry/internal/fidelity"
+	"github.com/c65llc/gantry/internal/hostexec"
+	"github.com/c65llc/gantry/internal/osfs"
+	"github.com/c65llc/gantry/internal/project"
+)
+
+// prEvidenceOpts are the flags of `pr-evidence`.
+type prEvidenceOpts struct {
+	fidelity.Options
+	linkBase string
+}
+
+func runPREvidence(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	base := inv.value("base")
+	if base == "" {
+		return inv.usageError("--base is required: the branch the pull request merges into, such as origin/main")
+	}
+	o := prEvidenceOpts{Options: fidelity.Options{
+		Gate: "fidelity", Pass: inv.value("pass"), Threshold: fidelity.DefaultThreshold, Areas: map[string]float64{}, Out: DefaultFidelityOut,
+	}, linkBase: inv.value("link-base")}
+	if t := inv.value("threshold"); t != "" {
+		v, ok := score(t)
+		if !ok {
+			return inv.usageError("--threshold must be a number from 0 to 1, not %s", t)
+		}
+		o.Threshold = v
+	}
+	root, err := osfs.FindRoot(inv.dir)
+	if err != nil {
+		return inv.fail(err)
+	}
+	changed, err := hostexec.Changed(root, base)
+	if err != nil {
+		return inv.fail(err)
+	}
+	dir, err := osfs.Open(root)
+	if err != nil {
+		return inv.fail(err)
+	}
+	defer func() { _ = dir.Close() }()
+	return prEvidence(dir, changed, o, inv.stdout, inv.stderr)
+}
+
+// touched is the screens whose files or comp are among changed, sorted.
+func touched(p *project.Project, changed []string) []string {
+	set := map[string]bool{}
+	for _, f := range changed {
+		set[f] = true
+	}
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(p.Siblings.Screens)) {
+		hit := false
+		for _, files := range p.Siblings.Files[id] {
+			hit = hit || slices.ContainsFunc(files, func(f string) bool { return set[f] })
+		}
+		c := p.Siblings.Comps[id]
+		hit = hit || set[c.All] && c.All != ""
+		for _, f := range c.Per {
+			hit = hit || set[f]
+		}
+		if hit {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// prEvidence prints, for a pull request's body, a Markdown table of each
+// screen the changed files touch: its captures in the pass beside its comp,
+// with their drift, the gate's verdict and the fidelity Starboard records.
+// A touched screen with no comp or no capture gets a row that says so. It
+// returns 2 when the project does not load or the pass does not exist.
+func prEvidence(fsys fs.FS, changed []string, o prEvidenceOpts, stdout, stderr io.Writer) int {
+	p, code := loadForEvidence(fsys, stderr)
+	if p == nil {
+		return code
+	}
+	if o.Pass == "" {
+		if ids := slices.Sorted(maps.Keys(p.Passes)); len(ids) > 0 {
+			o.Pass = ids[len(ids)-1]
+		}
+	}
+	if _, ok := p.Passes[o.Pass]; o.Pass != "" && !ok {
+		_, _ = fmt.Fprintf(stderr, "gantry: no pass %s\n", o.Pass)
+		return ExitUsage
+	}
+	screens := touched(p, changed)
+	if len(screens) == 0 {
+		_, _ = fmt.Fprintln(stdout, "This change touches no screen's files.")
+		return ExitOK
+	}
+	res := fidelity.Run(p, o.Options)
+	link := func(text, target string) string {
+		if o.linkBase == "" {
+			return "`" + text + "`"
+		}
+		return "[" + text + "](" + strings.TrimSuffix(o.linkBase, "/") + "/" + target + ")"
+	}
+	pass := o.Pass
+	if pass == "" {
+		pass = "(none)"
+	}
+	_, _ = fmt.Fprintf(stdout, "Screens this change touches, captured in pass %s:\n\n", pass)
+	_, _ = fmt.Fprintln(stdout, "| Screen | Platform | Form factor | Comp | Capture | Drift | Verdict | Fidelity |")
+	_, _ = fmt.Fprintln(stdout, "| --- | --- | --- | --- | --- | --- | --- | --- |")
+	row := func(cells ...string) { _, _ = fmt.Fprintln(stdout, "| "+strings.Join(cells, " | ")+" |") }
+	for _, id := range screens {
+		c, hasComp := p.Siblings.Comps[id]
+		fid := cmpOr(c.Fidelity, "not judged")
+		if !hasComp {
+			row("`"+id+"`", "", "", "no comp", "", "", "", "")
+			continue
+		}
+		n := 0
+		for _, s := range res.Sides {
+			if s.Screen != id {
+				continue
+			}
+			n++
+			f := s.Frame
+			row("`"+id+"`", f.Platform, cmpOr(f.Device, "any"), link(s.Comp, s.Comp),
+				link(f.ID, evidence.BlobPath(p.Config.Content, f)),
+				fmt.Sprintf("%.3f (perceptual %.3f, structural %.3f)", s.Score.Max(), s.Score.Perceptual, s.Score.Structural),
+				fmt.Sprintf("%s (threshold %.2f)", s.Verdict, s.Limit), fid)
+		}
+		if n == 0 {
+			todo := "record a pass with `gantry new pass`, then `starboard capture --pass <id>`"
+			if o.Pass != "" {
+				todo = "run `starboard capture --pass " + o.Pass + "`, then `gantry fidelity`"
+			}
+			row("`"+id+"`", "", "", "", "no capture compared", "", todo, fid)
+		}
+	}
+	return ExitOK
+}

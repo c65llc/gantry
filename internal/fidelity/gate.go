@@ -47,16 +47,25 @@ type Options struct {
 	Out string
 }
 
+// The verdicts on a capture.
+const (
+	Within   = "within"   // its score is at most the threshold
+	Accepted = "accepted" // over the threshold, within what an amendment accepts
+	Over     = "over"     // over both: a finding
+)
+
 // Side is one capture compared with its comp: the frame, the screen it
-// shows, the comp, the score and the side-by-side image, to be written to
-// File.
+// shows, the comp, the score, the threshold it was held to and the
+// verdict, and the side-by-side image, to be written to File.
 type Side struct {
-	Frame  records.Frame
-	Screen string
-	Comp   string
-	Score  Score
-	Image  image.Image
-	File   string
+	Frame   records.Frame
+	Screen  string
+	Comp    string
+	Score   Score
+	Limit   float64
+	Verdict string
+	Image   image.Image
+	File    string
 }
 
 // Result is a run's gate report and its side-by-sides.
@@ -207,11 +216,13 @@ func (r *runner) one(id string, c project.Comp, f records.Frame, file string) {
 	}
 	score, side := Compare(comp, capture)
 	out := path.Join(r.o.Out, f.ID+".png")
-	r.sides = append(r.sides, Side{Frame: f, Screen: id, Comp: file, Score: score, Image: side, File: out})
 	limit := r.limit(c.Area)
+	r.sides = append(r.sides, Side{Frame: f, Screen: id, Comp: file, Score: score, Limit: limit, Verdict: Within, Image: side, File: out})
 	if score.Max() <= limit {
 		return
 	}
+	verdict := &r.sides[len(r.sides)-1].Verdict
+	*verdict = Over
 	rule := CheckPerceptual
 	if score.Structural > score.Perceptual {
 		rule = CheckStructural
@@ -221,6 +232,7 @@ func (r *runner) one(id string, c project.Comp, f records.Frame, file string) {
 	acc, ok := r.accept[id]
 	switch {
 	case ok && score.Max() <= acc.score:
+		*verdict = Accepted
 		r.rep.Exemptions = append(r.rep.Exemptions, gate.Exemption{
 			File: acc.file, Marker: fmt.Sprintf("accepts %s up to %.3f (%s)", id, acc.score, acc.date), Reason: acc.summary,
 		})

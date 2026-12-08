@@ -78,16 +78,20 @@ Gantry keeps a product's UI rulings, defects, design passes and platform primers
     - `not-formatted`: run `gantry fmt`.
     - `ref-unresolved`, `frame-unresolved` and `defect-ruling-missing`: a reference names a record that does not exist. Fix the ID or write the record.
     - `ruling-edited-without-amendment`: a ruling changed without an amendment. Use `gantry amend`.
+    - `shipped-unseen`: a ruling or screen shipped with no new frame of it. Capture the build and record the frame (`gantry evidence add`, or `starboard capture --pass <id>`), and cite it in the ruling's amendment.
     - `defect-closed-owing`: a closed defect has not discharged what its class owes. Add the owe, then `gantry close`.
     - `unknown-platform`, `unknown-class` and `unknown-severity`: the value is not declared in `gantry.yaml`.
     - `schema-invalid`: run `gantry schema <kind>` to see the exact grammar.
 
 11. **Repeat** steps 9 and 10 until `gantry lint` exits 0. With `gantry lint --strict`, warnings fail too.
 
+12. **Show the result beside its comp.** When the change touches a screen's files (Starboard's `files:` for the screen), capture the build with `starboard capture --pass <id>`, then run `gantry pr-evidence --base origin/main` and paste its table into the pull request's description. Do this for every such pull request, even when the change looks small. A screen it reports as `over` has drifted from its comp: fix it, or ask a person whether to accept the drift with an amendment (`gantry-amend`). Never paste a table you did not just generate, and never leave the table out because a screen has no capture: say why in the description.
+
 ## Rules
 
 - Never hand-edit `generated/`; run `gantry generate`.
 - Never skip `gantry lint` after an edit to the record, and never report a change as done while it fails.
+- Never open a pull request that touches a screen's files without the `gantry pr-evidence` table in its description.
 - No ruling for a pattern means stop and file a stub row; it does not mean use your judgement.
 - A defect is an address: never renumber or reuse an ID.
 - A fix owes a gate, a primer line, an assertion or an amendment before its defect closes; do not close one without it.

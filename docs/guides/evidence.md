@@ -139,6 +139,17 @@ gantry amend --summary "The timeline drops the map preview on phones." \
   --replaces none --accepts trip.timeline --score 0.22 trip-timeline
 ```
 
+## Show the result in a pull request
+
+`gantry pr-evidence --base origin/main` finds the screens a branch touches:
+those whose Starboard `files:` or comp the branch changed, committed or
+not. It prints a Markdown table for the pull request's description:
+each screen's captures in the latest pass (or `--pass`) beside
+its comp, with their drift, the gate's verdict (`within`, `accepted` or
+`over`) and the `fidelity` Starboard records. A touched screen with no comp
+or no capture gets a row that says so. `--link-base
+https://github.com/OWNER/REPO/blob/SHA` links the comps and captures.
+
 ## In CI
 
 Lint never needs the blobs: it checks each pointer's oid and size against
