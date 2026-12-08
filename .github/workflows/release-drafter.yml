@@ -3,33 +3,32 @@
 #
 # Release Drafter (adopted from c65llc/coding-standards) — keeps a draft
 # GitHub Release, named after the next vX.Y.Z, up to date from merged PRs, and
-# auto-labels PRs from their Conventional Commit title so the notes categorize
-# themselves (.github/release-drafter.yml). The draft is not published here:
-# pushing the matching tag runs release.yml, whose GoReleaser step adopts the
-# draft, keeps its notes, attaches the archives and publishes it
-# (docs/releasing.md).
+# auto-labels PRs from their Conventional Commit title or branch prefix so the
+# notes categorize themselves and the version bump resolves itself
+# (.github/release-drafter.yml). The draft is not published here: pushing the
+# matching tag runs release.yml, whose GoReleaser step adopts the draft, keeps
+# its notes, attaches the archives and publishes it (docs/releasing.md).
+#
+# Since v7 the drafter no longer labels PRs; the autolabeler is its own
+# sub-action (release-drafter/release-drafter/autolabeler), run in the
+# autolabel job below.
 name: Release Drafter
 
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, reopened, synchronize, edited]
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
 
 permissions:
   contents: read
 
 jobs:
   update_release_draft:
-    # Skip PRs from forks: their GITHUB_TOKEN is read-only, so autolabeling would
-    # fail and show a red check for external contributors. Drafting still runs on
-    # push to main and on same-repo PRs.
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push'
     permissions:
       contents: write      # create/update the draft release
-      pull-requests: write # apply autolabels
+      pull-requests: read  # read merged PRs and their labels
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -41,3 +40,68 @@ jobs:
           config-name: release-drafter.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Label from the title and branch only when they can have changed: on
+  # open/reopen and on a title edit. Pushes, body edits and hand-labeling
+  # never run this job, so they can't cancel a pending relabel, and a
+  # maintainer's correction sticks. With sync-labels
+  # (.github/release-drafter.yml) a retitle also drops the label the old
+  # title earned. Fork PRs are skipped: their GITHUB_TOKEN is read-only, so a
+  # maintainer labels those by hand.
+  autolabel:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'opened' || github.event.action == 'reopened' ||
+       (github.event.action == 'edited' && github.event.changes.title))
+    permissions:
+      contents: read
+      pull-requests: write # apply autolabels
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A newer title supersedes an older one.
+    concurrency:
+      group: autolabel-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: release-drafter/release-drafter/autolabeler@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          config-name: release-drafter.yml
+
+  # Every merged PR must carry a label version-resolver knows, or the draft
+  # silently falls back to a patch bump. Retitle the PR with a Conventional
+  # Commit prefix (feat:, fix:, docs:, chore: ...) or add a label by hand;
+  # adding one re-runs this job. It waits for this run's autolabel job, when
+  # there is one, and reads the PR's labels fresh.
+  release-label:
+    needs: autolabel
+    if: always() && github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: release-label-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: Require a release label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          known='major breaking minor feature enhancement patch bug fix documentation chore ci test perf dependencies'
+          # Retry for a minute: an autolabel job from an earlier run of this PR
+          # (say, a push right after opening it) may still be adding the label,
+          # and its own labeling can't start a new run.
+          for attempt in 1 2 3 4 5; do
+            while IFS= read -r l; do
+              for k in $known; do
+                if [ "$l" = "$k" ]; then echo "Release label: $l"; exit 0; fi
+              done
+            done < <(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+            [ "$attempt" -lt 5 ] && sleep 15
+          done
+          echo "::error::No release label. Prefix the PR title with feat:, fix:, docs:, chore:, refactor:, ci:, test: or perf:, or add one of: $known"
+          exit 1
