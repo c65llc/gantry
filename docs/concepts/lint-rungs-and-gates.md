@@ -22,7 +22,7 @@ The rules run in **rungs**, in order:
 | `refs` | every reference resolves | `lint` |
 | `assertions` | ruled rulings have assertions, and the tests they name exist in the platform's test files | `lint` |
 | `owes` | closed defects owe what their class requires, and the owes exist | `lint` |
-| `history` | IDs, rulings and the baseline against the base branch | `lint --base <ref>` |
+| `history` | IDs, rulings, the baseline, and that what shipped was seen, against the base branch | `lint --base <ref>` |
 | `gates` | the project's own checks | `sweep` |
 | `evidence` | every frame's blob is there and is the one the manifest names | `lint` |
 

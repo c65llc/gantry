@@ -53,6 +53,7 @@ describe("LintPanel", () => {
       "defect-id-removed",
       "defect-id-suffix-new",
       "ruling-edited-without-amendment",
+      "shipped-unseen",
     ]);
     // The CLI's own --base findings are listed with the history rung, but never run, so never skipped.
     expect(rules.filter((r) => r.cli).map((r) => r.id)).toEqual(["base-empty", "base-unavailable"]);
@@ -96,7 +97,7 @@ describe("LintPanel", () => {
     const lint: LintResult = { diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true };
     render(h(LintPanel, { lint, model: null, rules }), document.body);
     expect(document.body.textContent).toContain("No findings: the project lints clean.");
-    expect(section(/^Skipped/).querySelectorAll("li")).toHaveLength(5);
+    expect(section(/^Skipped/).querySelectorAll("li")).toHaveLength(6);
   });
 
   it("says it is linting before the first result", () => {

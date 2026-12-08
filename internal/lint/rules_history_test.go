@@ -17,7 +17,7 @@ import (
 
 // historyRuleIDs are the history rung's rules, in report order.
 var historyRuleIDs = []string{
-	"baseline-grew", "defect-id-collision", "defect-id-removed", "defect-id-suffix-new", "ruling-edited-without-amendment",
+	"baseline-grew", "defect-id-collision", "defect-id-removed", "defect-id-suffix-new", "ruling-edited-without-amendment", "shipped-unseen",
 }
 
 // titled is a defect file whose id and title are given.

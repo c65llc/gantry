@@ -170,7 +170,7 @@ func TestLintHistoryNeedsBase(t *testing.T) {
 	res, err := Lint(f, LintOptions{})
 	require.NoError(t, err)
 	rows := historyRows(res)
-	require.Len(t, rows, 5)
+	require.Len(t, rows, 6)
 	for _, r := range rows {
 		assert.Equal(t, "no --base", r.Skipped, r.Rule)
 	}
@@ -179,7 +179,7 @@ func TestLintHistoryNeedsBase(t *testing.T) {
 		res, err = Lint(f, LintOptions{Base: f, Ancestor: anc})
 		require.NoError(t, err)
 		rows = historyRows(res)
-		require.Len(t, rows, 5)
+		require.Len(t, rows, 6)
 		for _, r := range rows {
 			assert.Empty(t, r.Skipped, r.Rule)
 			assert.Zero(t, r.Findings, r.Rule)

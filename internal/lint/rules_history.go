@@ -25,6 +25,7 @@ var historyRules = []Rule{
 	historyRule("defect-id-removed", "A defect ID that exists at the base is gone: IDs are addresses, never deleted or renumbered.", ruleDefectIDRemoved),
 	historyRule("defect-id-suffix-new", "A new defect ID carries a letter suffix: suffixes only mark legacy duplicates, so a new defect takes the next number.", ruleDefectIDSuffixNew),
 	historyRule("ruling-edited-without-amendment", "A ruling's front matter, apart from its amendments and refs, differs from the base, and no amendment was added.", ruleRulingEditedWithoutAmendment),
+	historyRule(ShippedUnseen, "A ruling moved from proposed to ruled, or a Starboard screen moved to shipped, with no new evidence frame that shows it.", ruleShippedUnseen),
 }
 
 // historyRule registers a correctness rule of the history rung.
