@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image/png"
 	"io"
+	"io/fs"
 	"maps"
 	"path"
 	"slices"
@@ -34,6 +35,7 @@ type fidelityOpts struct {
 	// each screen that drifted, unless one is open already.
 	fileDefects     bool
 	class, severity string
+	rulings         []string
 }
 
 func runFidelity(inv *invocation) int {
@@ -45,6 +47,9 @@ func runFidelity(inv *invocation) int {
 		Threshold: fidelity.DefaultThreshold, Areas: map[string]float64{},
 		Out: path.Clean(cmpOr(inv.value("out"), DefaultFidelityOut)),
 	}, record: *inv.bools["record"], fileDefects: *inv.bools["file-defects"], class: inv.value("class"), severity: inv.value("severity")}
+	for _, r := range *inv.lists["ruling"] {
+		o.rulings = append(o.rulings, strings.TrimPrefix(r, "@ruling:"))
+	}
 	if o.fileDefects && (o.class == "" || o.severity == "") {
 		return inv.usageError("--file-defects needs --class and --severity for the defects it files")
 	}
@@ -109,6 +114,18 @@ func checkFidelity(fsys project.WriteFS, head headFunc, o fidelityOpts, stdout, 
 	if _, ok := p.Passes[o.Pass]; !ok {
 		_, _ = fmt.Fprintf(stderr, "gantry: no pass %s\n", o.Pass)
 		return ExitUsage
+	}
+	if !fs.ValidPath(o.Out) || o.Out == "." {
+		_, _ = fmt.Fprintf(stderr, "gantry: --out %s must be a folder inside the project, written with /\n", o.Out)
+		return ExitUsage
+	}
+	if o.fileDefects {
+		// Checked before anything is compared or written: an unattended run
+		// must not file defects that lint then rejects.
+		if why := defectOptsProblem(p, o); why != "" {
+			_, _ = fmt.Fprintf(stderr, "gantry: --file-defects: %s\n", why)
+			return ExitUsage
+		}
 	}
 	res := fidelity.Run(p, o.Options)
 	taken := map[string]bool{}
@@ -193,7 +210,7 @@ func fileDrift(fsys project.WriteFS, p *project.Project, sides []fidelity.Side, 
 			return code
 		}
 		_, file, data, err := scaffold.NewDefect(cur, scaffold.DefectOpts{
-			Title: title, Class: o.class, Severity: o.severity, Platforms: platforms, Frames: frames,
+			Title: title, Class: o.class, Severity: o.severity, Rulings: o.rulings, Platforms: platforms, Frames: frames,
 		})
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
@@ -204,6 +221,28 @@ func fileDrift(fsys project.WriteFS, p *project.Project, sides []fidelity.Side, 
 		}
 	}
 	return ExitOK
+}
+
+// defectOptsProblem says why the defects --file-defects would file are not
+// ones the project accepts, or "": the class and severity must be
+// configured, and each needs a ruling that exists unless its class is
+// unruled.
+func defectOptsProblem(p *project.Project, o fidelityOpts) string {
+	if !slices.Contains(p.Config.ClassOrder, o.class) {
+		return fmt.Sprintf("class %s is not one of defects.classes in gantry.yaml (%s)", o.class, strings.Join(p.Config.ClassOrder, ", "))
+	}
+	if !slices.Contains(p.Config.Severities, o.severity) {
+		return fmt.Sprintf("severity %s is not one of defects.severities in gantry.yaml (%s)", o.severity, strings.Join(p.Config.Severities, ", "))
+	}
+	if len(o.rulings) == 0 && o.class != "unruled" {
+		return "a defect cites the ruling it breaks: pass --ruling @ruling:<id> (the screen's design ruling), or use class unruled"
+	}
+	for _, r := range o.rulings {
+		if _, ok := p.Rulings[r]; !ok {
+			return fmt.Sprintf("no ruling %s", r)
+		}
+	}
+	return ""
 }
 
 // openDefectCiting is the ID of an open defect whose title or body cites

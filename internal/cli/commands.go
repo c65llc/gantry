@@ -74,6 +74,7 @@ var Commands = []Command{
 			{Name: "file-defects", Summary: "file an open defect for each screen over its threshold, unless one is open already"},
 			{Name: "class", Arg: "C", Summary: "the class of the defects --file-defects files"},
 			{Name: "severity", Arg: "S", Summary: "the severity of the defects --file-defects files"},
+			{Name: "ruling", Arg: "R", Repeat: true, Summary: "a ruling the defects --file-defects files break (needed unless --class unruled)"},
 		},
 	},
 	{

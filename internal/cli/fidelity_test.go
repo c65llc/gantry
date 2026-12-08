@@ -281,9 +281,16 @@ func TestFidelityManifestMustLoad(t *testing.T) {
 	assert.Contains(t, errs, "does not load")
 }
 
+// defectClasses adds the visual and unruled defect classes to fsys's
+// gantry.yaml.
+func defectClasses(fsys project.MemFS) {
+	fsys["gantry.yaml"] = append(fsys["gantry.yaml"], "defects:\n  classes:\n    visual:\n      owes: {anyOf: [assertion]}\n    unruled:\n      owes: {anyOf: [amendment]}\n"...)
+}
+
 func TestFidelityFilesDefectsForDrift(t *testing.T) {
 	fsys := fidelityFS(t)
-	o := fidelityOpts{record: true, fileDefects: true, class: "visual", severity: "polish"}
+	defectClasses(fsys)
+	o := fidelityOpts{record: true, fileDefects: true, class: "visual", severity: "polish", rulings: []string{"x"}}
 	code, rep, errs := runFidelityOn(t, fsys, o)
 	assert.Equal(t, ExitFindings, code, "the gate's findings stand; the defects are their backlog")
 	require.Len(t, rep.Findings, 2)
@@ -297,6 +304,7 @@ func TestFidelityFilesDefectsForDrift(t *testing.T) {
 	assert.Equal(t, []string{"001-ios-trip-detail-phone", "001-ios-trip-detail-phone-fidelity"}, d.Frames)
 	assert.Equal(t, []string{"ios"}, d.Platforms)
 	assert.Equal(t, "visual", d.Class)
+	assert.Equal(t, []string{"x"}, d.Rulings)
 
 	// Run again: the open defect covers the screen.
 	_, _, errs = runFidelityOn(t, fsys, o)
@@ -319,6 +327,47 @@ func TestOpenDefectCiting(t *testing.T) {
 		"D-5": {Status: "wontfix", Title: "@screen:trip.detail drifted"},
 	}}
 	assert.Equal(t, "D-4", openDefectCiting(fixed, "@screen:trip.detail"), "fixed waits on its owes, so it is still open")
+}
+
+func TestFidelityFileDefectsChecksTheirFieldsFirst(t *testing.T) {
+	for name, tc := range map[string]struct {
+		o   fidelityOpts
+		msg string
+	}{
+		"unknown class":    {fidelityOpts{class: "nope", severity: "polish", rulings: []string{"x"}}, "class nope is not one of defects.classes in gantry.yaml (visual, unruled)"},
+		"unknown severity": {fidelityOpts{class: "visual", severity: "minor", rulings: []string{"x"}}, "severity minor is not one of defects.severities in gantry.yaml (blocking, polish, future)"},
+		"no ruling":        {fidelityOpts{class: "visual", severity: "polish"}, "pass --ruling @ruling:<id>"},
+		"unknown ruling":   {fidelityOpts{class: "visual", severity: "polish", rulings: []string{"gone"}}, "no ruling gone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fsys := fidelityFS(t)
+			defectClasses(fsys)
+			tc.o.fileDefects = true
+			code, rep, errs := runFidelityOn(t, fsys, tc.o)
+			assert.Equal(t, ExitUsage, code)
+			assert.Contains(t, errs, tc.msg)
+			assert.Empty(t, rep.Findings, "nothing is compared")
+			p, _, _ := project.Load(fsys)
+			assert.Empty(t, p.Defects, "nothing is filed")
+			for name := range fsys {
+				assert.False(t, strings.HasPrefix(name, DefaultFidelityOut), "nothing is written: %s", name)
+			}
+		})
+	}
+	// An unruled defect needs no ruling.
+	fsys := fidelityFS(t)
+	defectClasses(fsys)
+	code, _, errs := runFidelityOn(t, fsys, fidelityOpts{fileDefects: true, class: "unruled", severity: "polish"})
+	assert.Equal(t, ExitFindings, code, errs)
+	assert.Contains(t, errs, "wrote docs/design/defects/D-0001.md")
+}
+
+func TestFidelityOutMustBeInside(t *testing.T) {
+	for _, out := range []string{"/tmp/x", "../x", "."} {
+		code, _, errs := runFidelityOn(t, fidelityFS(t), fidelityOpts{Options: fidelity.Options{Out: out}})
+		assert.Equal(t, ExitUsage, code, out)
+		assert.Contains(t, errs, "must be a folder inside the project", out)
+	}
 }
 
 func TestRunFidelityFileDefectsNeedsClassAndSeverity(t *testing.T) {

@@ -254,7 +254,10 @@ func checkContext(p *project.Project, o Options) []Problem {
 	if _, ok := p.Config.Platforms[o.Platform]; !ok {
 		bad = append(bad, Problem{UnknownPlatform, o.Platform, fmt.Sprintf("no platform %s in gantry.yaml", o.Platform)})
 	}
-	if !slices.Contains(p.Config.Appearances, o.Appearance) {
+	switch {
+	case len(p.Config.Appearances) == 0:
+		bad = append(bad, Problem{UnknownAppearance, o.Appearance, fmt.Sprintf("gantry.yaml lists no appearances; add the ones you capture, such as appearances: [%s]", o.Appearance)})
+	case !slices.Contains(p.Config.Appearances, o.Appearance):
 		bad = append(bad, Problem{UnknownAppearance, o.Appearance, fmt.Sprintf("appearance %s is not one of gantry.yaml's appearances (%s)", o.Appearance, strings.Join(p.Config.Appearances, ", "))})
 	}
 	if o.Pass != "" {
