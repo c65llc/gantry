@@ -48,6 +48,11 @@ jobs:
       pull-requests: write # apply autolabels
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # One run per PR: a newer title or push cancels the older run, so a stale
+    # title can't add its label after the current one.
+    concurrency:
+      group: autolabel-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     steps:
       # Skip PRs from forks: their GITHUB_TOKEN is read-only, so labeling would
       # fail. A maintainer labels those by hand; the check below still runs.
