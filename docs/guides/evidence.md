@@ -155,6 +155,69 @@ https://github.com/OWNER/REPO/blob/SHA` links the comps and captures.
 Without a readable Starboard registry it exits 1 rather than guess that
 no screen was touched.
 
+## A scheduled fidelity pass
+
+Drift that nobody is looking for shows up late. A scheduled pass turns it
+into backlog instead: once a week, or before each release, open a pass,
+capture every shipped screen into it, compare, and file one defect for each
+screen that drifted.
+
+```bash
+gantry new pass fidelity --title "Weekly fidelity pass"   # wrote …/passes/012-fidelity/pass.md
+starboard capture --pass 012
+gantry fidelity --pass 012 --record --file-defects --class visual --severity polish
+```
+
+`--file-defects` files an open defect for each screen over its threshold.
+Its title cites `@screen:<id>` and its score, and it lists the screen's
+captures and side-by-sides as frames. A screen that already has an open
+defect citing it is left alone, and so is drift an amendment accepts, so
+running the pass again files only what is new. Use a class and a severity
+your `gantry.yaml` defines. The command still exits 1 while drift remains:
+the defects are its backlog, not its fix.
+
+As a GitHub Actions workflow that opens a pull request with the pass, its
+frames and the new defects (replace the capture step with however your
+project builds and serves the app, and set the versions you use):
+
+```yaml
+name: fidelity pass
+on:
+  schedule: [{ cron: "0 6 * * 1" }]
+  workflow_dispatch:
+permissions: { contents: write, pull-requests: write }
+jobs:
+  pass:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { lfs: true }
+      - id: gantry
+        uses: c65llc/gantry@v0
+        with: { version: v0.11.0, args: version }
+      - name: Open a pass
+        id: pass
+        run: |
+          out=$("${{ steps.gantry.outputs.path }}" new pass fidelity --title "Fidelity pass $(date +%F)")
+          echo "id=$(printf '%s\n' "$out" | sed -n 's#^wrote .*/passes/\([0-9]*\)-.*#\1#p' | head -n1)" >> "$GITHUB_OUTPUT"
+      - name: Capture every shipped screen
+        run: |
+          npm ci && npm run build && (npm run preview &)   # your app, served
+          starboard capture --pass ${{ steps.pass.outputs.id }} --gantry "${{ steps.gantry.outputs.path }}"
+      - name: Compare and file defects
+        run: |
+          "${{ steps.gantry.outputs.path }}" fidelity --pass ${{ steps.pass.outputs.id }} \
+            --record --file-defects --class visual --severity polish > fidelity.json || true
+          "${{ steps.gantry.outputs.path }}" generate
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: fidelity-pass
+          title: Fidelity pass ${{ steps.pass.outputs.id }}
+          add-paths: docs/design
+```
+
+Install `starboard` in the job the way your project installs it.
+
 ## In CI
 
 Lint never needs the blobs: it checks each pointer's oid and size against
