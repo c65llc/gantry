@@ -140,6 +140,15 @@ func prEvidence(fsys fs.FS, changed []string, o prEvidenceOpts, stdout, stderr i
 				fmt.Sprintf("%.3f (perceptual %.3f, structural %.3f)", s.Score.Max(), s.Score.Perceptual, s.Score.Structural),
 				fmt.Sprintf("%s (threshold %.2f)", s.Verdict, s.Limit), fid)
 		}
+		for _, u := range res.Unpaired {
+			if u.Screen != id {
+				continue
+			}
+			n++
+			f := u.Frame
+			row("`"+id+"`", f.Platform, cmpOr(f.Device, "any"), "", link(f.ID, evidence.BlobPath(p.Config.Content, f)),
+				"", "not compared: "+strings.ReplaceAll(u.Reason, "|", "\\|"), fid)
+		}
 		if n == 0 {
 			todo := "record a pass with `gantry new pass`, then `starboard capture --pass <id>`"
 			if o.Pass != "" {

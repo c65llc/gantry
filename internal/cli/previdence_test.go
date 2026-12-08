@@ -67,6 +67,15 @@ func TestPREvidenceTable(t *testing.T) {
 	assert.Contains(t, out, "| `trip.map` |  |  |  | no capture compared |  | run `starboard capture --pass 001`, then `gantry fidelity` | not judged |")
 }
 
+func TestPREvidenceShowsWhatWasNotCompared(t *testing.T) {
+	fsys := prFS(t)
+	delete(fsys, "comps/home.png")
+	code, out, errs := prOut(t, fsys, []string{"ios/Home.swift"}, prEvidenceOpts{})
+	require.Equal(t, ExitOK, code, errs)
+	assert.Contains(t, out, "| `home` | ios | phone |  | `001-ios-home-phone` |  | not compared: home's comp cannot be read:")
+	assert.NotContains(t, out, "no capture compared", "the capture exists; only its comparison failed")
+}
+
 func TestPREvidenceLinks(t *testing.T) {
 	_, out, _ := prOut(t, prFS(t), []string{"ios/Home.swift"}, prEvidenceOpts{linkBase: "https://example.test/blob/abc/"})
 	assert.Contains(t, out, "[comps/home.png](https://example.test/blob/abc/comps/home.png)")
