@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -71,9 +72,17 @@ func touched(p *project.Project, changed []string) []string {
 			hit = hit || slices.ContainsFunc(files, func(f string) bool { return set[f] })
 		}
 		c := p.Siblings.Comps[id]
-		hit = hit || set[c.All] && c.All != ""
-		for _, f := range c.Per {
-			hit = hit || set[f]
+		comps := slices.Collect(maps.Values(c.Per))
+		if c.All != "" {
+			comps = append(comps, c.All)
+		}
+		for _, f := range comps {
+			// An HTML comp is compared through its rendered PNG sibling.
+			png := ""
+			if ext := strings.ToLower(path.Ext(f)); ext == ".html" || ext == ".htm" {
+				png = strings.TrimSuffix(f, path.Ext(f)) + ".png"
+			}
+			hit = hit || set[f] || png != "" && set[png]
 		}
 		if hit {
 			out = append(out, id)

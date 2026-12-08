@@ -142,8 +142,8 @@ gantry amend --summary "The timeline drops the map preview on phones." \
 ## Show the result in a pull request
 
 `gantry pr-evidence --base origin/main` finds the screens a branch touches:
-those whose Starboard `files:` or comp the branch changed, committed or
-not. It prints a Markdown table for the pull request's description:
+those whose Starboard `files:` or comp (or an HTML comp's rendered PNG)
+the branch changed, committed or not. It prints a Markdown table for the pull request's description:
 each screen's captures in the latest pass (or `--pass`) beside
 its comp, with their drift, the gate's verdict (`within`, `accepted` or
 `over`) and the `fidelity` Starboard records. A touched screen with no comp

@@ -76,6 +76,12 @@ func TestPREvidenceShowsWhatWasNotCompared(t *testing.T) {
 	assert.NotContains(t, out, "no capture compared", "the capture exists; only its comparison failed")
 }
 
+func TestPREvidenceTouchedThroughARenderedComp(t *testing.T) {
+	code, out, errs := prOut(t, prFS(t), []string{"comps/detail.png"}, prEvidenceOpts{})
+	require.Equal(t, ExitOK, code, errs)
+	assert.Contains(t, out, "| `trip.detail` | ios | phone |", "detail.html is compared through detail.png")
+}
+
 func TestPREvidenceLinks(t *testing.T) {
 	_, out, _ := prOut(t, prFS(t), []string{"ios/Home.swift"}, prEvidenceOpts{linkBase: "https://example.test/blob/abc/"})
 	assert.Contains(t, out, "[comps/home.png](https://example.test/blob/abc/comps/home.png)")
