@@ -4,3 +4,4 @@ platforms:
   web:
     label: Web
     tests: ["website/e2e/*.spec.ts"]
+appearances: [light]
