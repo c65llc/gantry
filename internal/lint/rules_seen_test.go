@@ -16,8 +16,16 @@ import (
 const seenManifest = "docs/design/evidence/manifest.yaml"
 
 // frameYAML is a manifest entry for frame id on platform in pass.
-func frameYAML(id, platform, pass string) string {
-	return "  - {id: " + id + ", sha256: " + strings.Repeat("a", 64) + ", bytes: 1, mime: image/png, platform: " + platform +
+func frameYAML(id, platform, pass string) string { return deviceFrameYAML(id, platform, "", pass) }
+
+// deviceFrameYAML is a manifest entry for frame id on platform and device
+// in pass.
+func deviceFrameYAML(id, platform, device, pass string) string {
+	dev := ""
+	if device != "" {
+		dev = ", device: " + device
+	}
+	return "  - {id: " + id + ", sha256: " + strings.Repeat("a", 64) + ", bytes: 1, mime: image/png, platform: " + platform + dev +
 		", appearance: light, pass: \"" + pass + "\"}\n"
 }
 
@@ -61,6 +69,19 @@ func TestShippedUnseenRulings(t *testing.T) {
 	assert.Empty(t, only(lintAgainst(t, base, base), ShippedUnseen))
 }
 
+func TestShippedUnseenAsksAnNACellWithAnAppAnswer(t *testing.T) {
+	withApp := func(m map[string][]byte) map[string][]byte {
+		m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(string(m["docs/design/rulings/tab-bar.md"]),
+			`web: "n/a: web has no tab bar"`, `web: {default: "n/a: web has no tab bar", apps: {tasks: Five destinations}}`, 1))
+		return m
+	}
+	base := withApp(seenProject("proposed", nil))
+	head := withApp(seenProject("ruled", nil))
+	got := only(lintAgainst(t, head, base), ShippedUnseen)
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Message, "on ios, web:")
+}
+
 func TestShippedUnseenExcusesUncapturedPlatforms(t *testing.T) {
 	base := seenProject("proposed", nil)
 	head := seenProject("ruled", nil)
@@ -90,9 +111,10 @@ func TestShippedUnseenScreens(t *testing.T) {
 
 	// starboard capture's frames see it; a frame of another screen or platform does not.
 	head = withScreens(seenProject("ruled", nil,
-		frameYAML("002-web-home-web-wide", "web", "002"),
+		deviceFrameYAML("002-web-home-web-wide", "web", "web-wide", "002"),
 		frameYAML("002-web-home", "ios", "002"),
-		frameYAML("002-ios-homepage-phone", "ios", "002"),
+		deviceFrameYAML("002-ios-homepage-phone", "ios", "phone", "002"),
+		deviceFrameYAML("002-ios-home-detail-phone", "ios", "phone", "002"), // home.detail's, not home's
 	), "shipped", "")
 	got = only(lintAgainst(t, head, base), ShippedUnseen)
 	require.Len(t, got, 1)

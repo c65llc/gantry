@@ -12,7 +12,7 @@ default: error
 Since this branch forked from the base (the merge-base), a ruling moved from `proposed` to `ruled`, or a Starboard screen moved to `shipped` on a platform, and no new evidence frame shows it there. A frame is new when the fork point's manifest does not list it.
 
 - A ruling is seen on a platform when one of its amendments cites, in `evidence`, a new frame of that platform. The ruling's `n/a` cells and the `core` cell are not asked.
-- A screen is seen on a platform when a new frame of that platform carries the label `starboard capture` gives it: `<pass>-<platform>-<screen>-<form factor>`, with the screen ID's dots as hyphens.
+- A screen is seen on a platform when a new frame of that platform carries the label `starboard capture` gives it: `<pass>-<platform>-<screen>-<form factor>`, with the screen ID's dots as hyphens and the frame's device as the form factor.
 
 ## Why
 

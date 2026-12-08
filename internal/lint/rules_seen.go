@@ -81,7 +81,7 @@ func rulingsUnseen(p, from *project.Project, frames map[string]records.Frame, ol
 				}
 			}
 		}) {
-			if !asked(pl) || seen[pl] || strings.HasPrefix(r.Cells[pl].Default, "n/a") {
+			if !asked(pl) || seen[pl] || cellIsNA(r.Cells[pl]) {
 				continue
 			}
 			what := pl
@@ -138,12 +138,16 @@ func screensUnseen(p, from *project.Project, fresh []records.Frame, asked func(s
 }
 
 // captures reports whether f is starboard capture's frame of screen on
-// platform: labelled <pass>-<platform>-<screen>[-<form factor>], with the
-// screen's dots as hyphens.
+// platform: labelled <pass>-<platform>-<screen>-<form factor>, with the
+// screen's dots as hyphens, and the form factor the frame's device. A
+// frame without a device is labelled <pass>-<platform>-<screen>.
 func captures(f records.Frame, platform, screen string) bool {
 	if f.Platform != platform {
 		return false
 	}
-	stem := strings.ToLower(f.Pass + "-" + platform + "-" + strings.ReplaceAll(screen, ".", "-"))
-	return f.ID == stem || strings.HasPrefix(f.ID, stem+"-")
+	parts := []string{f.Pass, platform, strings.ReplaceAll(screen, ".", "-")}
+	if f.Device != "" {
+		parts = append(parts, f.Device)
+	}
+	return f.ID == strings.ToLower(strings.Join(parts, "-"))
 }
