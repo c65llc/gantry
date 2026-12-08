@@ -92,10 +92,16 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           known='major breaking minor feature enhancement patch bug fix documentation chore ci test perf dependencies'
-          while IFS= read -r l; do
-            for k in $known; do
-              if [ "$l" = "$k" ]; then echo "Release label: $l"; exit 0; fi
-            done
-          done < <(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+          # Retry for a minute: an autolabel job from an earlier run of this PR
+          # (say, a push right after opening it) may still be adding the label,
+          # and its own labeling can't start a new run.
+          for attempt in 1 2 3 4 5; do
+            while IFS= read -r l; do
+              for k in $known; do
+                if [ "$l" = "$k" ]; then echo "Release label: $l"; exit 0; fi
+              done
+            done < <(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+            [ "$attempt" -lt 5 ] && sleep 15
+          done
           echo "::error::No release label. Prefix the PR title with feat:, fix:, docs:, chore:, refactor:, ci:, test: or perf:, or add one of: $known"
           exit 1
