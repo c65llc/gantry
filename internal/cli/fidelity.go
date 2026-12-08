@@ -20,6 +20,7 @@ import (
 	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/scaffold"
 )
 
 // DefaultFidelityOut is where gantry fidelity writes its side-by-sides.
@@ -29,6 +30,10 @@ const DefaultFidelityOut = ".gantry/fidelity"
 type fidelityOpts struct {
 	fidelity.Options
 	record bool
+	// fileDefects files an open defect of this class and severity for
+	// each screen that drifted, unless one is open already.
+	fileDefects     bool
+	class, severity string
 }
 
 func runFidelity(inv *invocation) int {
@@ -39,7 +44,10 @@ func runFidelity(inv *invocation) int {
 		Gate: cmpOr(inv.value("gate"), "fidelity"), Pass: inv.value("pass"),
 		Threshold: fidelity.DefaultThreshold, Areas: map[string]float64{},
 		Out: path.Clean(cmpOr(inv.value("out"), DefaultFidelityOut)),
-	}, record: *inv.bools["record"]}
+	}, record: *inv.bools["record"], fileDefects: *inv.bools["file-defects"], class: inv.value("class"), severity: inv.value("severity")}
+	if o.fileDefects && (o.class == "" || o.severity == "") {
+		return inv.usageError("--file-defects needs --class and --severity for the defects it files")
+	}
 	if t := inv.value("threshold"); t != "" {
 		v, ok := score(t)
 		if !ok {
@@ -135,6 +143,11 @@ func checkFidelity(fsys project.WriteFS, head headFunc, o fidelityOpts, stdout, 
 		}
 		_, _ = fmt.Fprintf(stderr, "recorded %s\n", label)
 	}
+	if o.fileDefects {
+		if code := fileDrift(fsys, p, res.Sides, o, stderr); code != ExitOK {
+			return code
+		}
+	}
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(res.Report)
@@ -142,4 +155,85 @@ func checkFidelity(fsys project.WriteFS, head headFunc, o fidelityOpts, stdout, 
 		return ExitFindings
 	}
 	return ExitOK
+}
+
+// fileDrift files one open defect for each screen with a capture over its
+// threshold, citing @screen:<id> in its title and the screen's captures
+// (and their side-by-sides, when recorded) as frames. A screen with an open
+// defect that cites it already is left alone. Each filed defect is listed
+// on stderr, since stdout is the gate report.
+func fileDrift(fsys project.WriteFS, p *project.Project, sides []fidelity.Side, o fidelityOpts, stderr io.Writer) int {
+	byScreen := map[string][]fidelity.Side{}
+	for _, s := range sides {
+		if s.Verdict == fidelity.Over {
+			byScreen[s.Screen] = append(byScreen[s.Screen], s)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(byScreen)) {
+		ref := "@screen:" + id
+		if open := openDefectCiting(p, ref); open != "" {
+			_, _ = fmt.Fprintf(stderr, "%s already has open defect %s; not filed again\n", id, open)
+			continue
+		}
+		var frames, platforms []string
+		worst := 0.0
+		for _, s := range byScreen[id] {
+			frames = append(frames, s.Frame.ID)
+			if o.record {
+				frames = append(frames, s.Frame.ID+"-fidelity")
+			}
+			if !slices.Contains(platforms, s.Frame.Platform) {
+				platforms = append(platforms, s.Frame.Platform)
+			}
+			worst = max(worst, s.Score.Max())
+		}
+		title := fmt.Sprintf("%s drifts from its comp in pass %s (score %.3f)", ref, o.Pass, worst)
+		cur, code := loadForWrite(fsys, stderr)
+		if cur == nil {
+			return code
+		}
+		_, file, data, err := scaffold.NewDefect(cur, scaffold.DefectOpts{
+			Title: title, Class: o.class, Severity: o.severity, Platforms: platforms, Frames: frames,
+		})
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+			return ExitUsage
+		}
+		if _, code := writeAndReport(fsys, file, data, stderr, stderr); code != ExitOK {
+			return code
+		}
+	}
+	return ExitOK
+}
+
+// openDefectCiting is the ID of an open defect whose title or body cites
+// ref, or "".
+func openDefectCiting(p *project.Project, ref string) string {
+	cites := func(text string) bool {
+		for i := 0; ; {
+			at := strings.Index(text[i:], ref)
+			if at < 0 {
+				return false
+			}
+			end := i + at + len(ref)
+			// A full stop that ends a sentence ends the ID too.
+			if end == len(text) || !isRefChar(text[end]) || text[end] == '.' && (end+1 == len(text) || !isRefChar(text[end+1])) {
+				return true
+			}
+			i = end
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.Defects)) {
+		d := p.Defects[id]
+		// fixed is still open: it waits on its owes being discharged.
+		if (d.Status == "open" || d.Status == "fixed") && (cites(d.Title) || cites(string(d.Body))) {
+			return id
+		}
+	}
+	return ""
+}
+
+// isRefChar reports whether c can continue a screen ID.
+func isRefChar(c byte) bool {
+	return c == '.' || c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }

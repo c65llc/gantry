@@ -71,6 +71,9 @@ var Commands = []Command{
 			{Name: "area", Arg: "AREA=SCORE", Repeat: true, Summary: "the threshold for the screens of one Starboard area"},
 			{Name: "out", Arg: "DIR", Summary: "where to write the side-by-sides (default: " + DefaultFidelityOut + ")"},
 			{Name: "record", Summary: "also record each side-by-side as an evidence frame in the pass"},
+			{Name: "file-defects", Summary: "file an open defect for each screen over its threshold, unless one is open already"},
+			{Name: "class", Arg: "C", Summary: "the class of the defects --file-defects files"},
+			{Name: "severity", Arg: "S", Summary: "the severity of the defects --file-defects files"},
 		},
 	},
 	{

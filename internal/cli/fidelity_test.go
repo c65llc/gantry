@@ -280,3 +280,50 @@ func TestFidelityManifestMustLoad(t *testing.T) {
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, errs, "does not load")
 }
+
+func TestFidelityFilesDefectsForDrift(t *testing.T) {
+	fsys := fidelityFS(t)
+	o := fidelityOpts{record: true, fileDefects: true, class: "visual", severity: "polish"}
+	code, rep, errs := runFidelityOn(t, fsys, o)
+	assert.Equal(t, ExitFindings, code, "the gate's findings stand; the defects are their backlog")
+	require.Len(t, rep.Findings, 2)
+	assert.Contains(t, errs, "wrote docs/design/defects/D-0001.md")
+	p, _, err := project.Load(fsys)
+	require.NoError(t, err)
+	require.Len(t, p.Defects, 1, "only trip.detail drifted; trip.map has no capture to compare")
+	d := p.Defects["D-0001"]
+	require.NotNil(t, d)
+	assert.True(t, strings.HasPrefix(d.Title, "@screen:trip.detail drifts from its comp in pass 001 (score 0."), d.Title)
+	assert.Equal(t, []string{"001-ios-trip-detail-phone", "001-ios-trip-detail-phone-fidelity"}, d.Frames)
+	assert.Equal(t, []string{"ios"}, d.Platforms)
+	assert.Equal(t, "visual", d.Class)
+
+	// Run again: the open defect covers the screen.
+	_, _, errs = runFidelityOn(t, fsys, o)
+	assert.Contains(t, errs, "trip.detail already has open defect D-0001; not filed again")
+	p, _, _ = project.Load(fsys)
+	assert.Len(t, p.Defects, 1)
+}
+
+func TestOpenDefectCiting(t *testing.T) {
+	p := &project.Project{Defects: map[string]*records.Defect{
+		"D-1": {Status: "open", Title: "@screen:trip.detail-old is off"},
+		"D-2": {Status: "closed", Title: "@screen:trip.detail drifted"},
+		"D-3": {Status: "open", Title: "t", Body: []byte("see @screen:trip.detail.")},
+	}}
+	assert.Equal(t, "", openDefectCiting(&project.Project{Defects: map[string]*records.Defect{"D-1": p.Defects["D-1"]}}, "@screen:trip.detail"))
+	assert.Equal(t, "D-3", openDefectCiting(p, "@screen:trip.detail"), "a full stop after the ID ends the sentence")
+	fixed := &project.Project{Defects: map[string]*records.Defect{
+		"D-2": p.Defects["D-2"],
+		"D-4": {Status: "fixed", Title: "@screen:trip.detail drifted"},
+		"D-5": {Status: "wontfix", Title: "@screen:trip.detail drifted"},
+	}}
+	assert.Equal(t, "D-4", openDefectCiting(fixed, "@screen:trip.detail"), "fixed waits on its owes, so it is still open")
+}
+
+func TestRunFidelityFileDefectsNeedsClassAndSeverity(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := Run([]string{"--dir", t.TempDir(), "fidelity", "--file-defects", "--class", "visual"}, strings.NewReader(""), &out, &errb)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, errb.String(), "--file-defects needs --class and --severity")
+}
