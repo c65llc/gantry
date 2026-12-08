@@ -79,6 +79,9 @@ type Config struct {
 	ClassOrder           []string // class keys in the order they are written
 	Gates                map[string]Gate
 	EvidenceBackend      string
+	// Uncaptured maps each platform whose captures are not automated yet to
+	// why: shipped-unseen does not ask it for a fresh frame.
+	Uncaptured map[string]string
 	// Rules holds the severities lint.rules sets, by rule ID. Load checks the
 	// shape of each entry, not that the rule exists.
 	Rules map[string]diag.Severity
@@ -119,8 +122,11 @@ type raw struct {
 		Checks  []string
 		Timeout string
 	}
-	Evidence struct{ Store struct{ Backend string } }
-	Lint     struct {
+	Evidence struct {
+		Store      struct{ Backend string }
+		Uncaptured map[string]string
+	}
+	Lint struct {
 		Rules        map[string]string
 		Citations    []string
 		RetiredPaths map[string]string `yaml:"retiredPaths"`
@@ -224,6 +230,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		ClassOrder:           yamlschema.Keys(root, "defects", "classes"),
 		Gates:                map[string]Gate{},
 		EvidenceBackend:      or(r.Evidence.Store.Backend, DefaultBackend),
+		Uncaptured:           orMap(r.Evidence.Uncaptured),
 		Rules:                map[string]diag.Severity{},
 		Citations:            r.Lint.Citations,
 		RetiredPaths:         r.Lint.RetiredPaths,
@@ -247,4 +254,12 @@ func build(root *yaml.Node, r *raw) *Config {
 		c.Rules[id] = diag.Severity(sev)
 	}
 	return c
+}
+
+// orMap is m, or an empty map when m is nil.
+func orMap(m map[string]string) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	return m
 }

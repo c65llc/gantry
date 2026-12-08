@@ -106,6 +106,12 @@
               "enum": ["lfs"]
             }
           }
+        },
+        "uncaptured": {
+          "description": "Platforms whose captures are not automated yet, each with the reason: shipped-unseen does not ask them for a fresh frame.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/string" },
+          "additionalProperties": { "$ref": "#/$defs/string" }
         }
       }
     },

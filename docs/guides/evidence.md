@@ -86,6 +86,15 @@ or otherwise trust. Every other command reads git without running anything the
 repository's config names.
 `gantry show 001-ios-01-tab-bar` prints a frame's manifest entry.
 
+## Shipped means seen
+
+With `lint --base`, a ruling that moved from `proposed` to `ruled`, or a
+Starboard screen that moved to `shipped`, needs a new frame that shows it
+on each platform ([`shipped-unseen`](../rules/shipped-unseen.md)): an
+amendment of the ruling cites one in `evidence`, or `starboard capture`
+recorded the screen. A platform whose captures are not automated yet can be
+excused, with the reason, under `evidence.uncaptured` in `gantry.yaml`.
+
 ## Compare captures with their comps
 
 When the project's Starboard `screens.yaml` gives a screen a design `comp`,
