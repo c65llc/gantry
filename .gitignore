@@ -44,3 +44,5 @@ website/public/gantry-diagram.svg
 website/src/assets/
 website/src/content/docs/
 website/src/generated/
+/.starboard/
+/.gantry/

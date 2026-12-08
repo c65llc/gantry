@@ -6,3 +6,5 @@ platforms:
     roots: [website/src/pages, web/app/src]
     screenFiles: ["*.astro", "App.tsx"]
 areas: [site]
+capture:
+  command: node scripts/capture.mjs

@@ -141,11 +141,11 @@ jobs:
           ref: 19a40653f4bdccecaa45813dc2c6d2a53147ebfb
           path: .ci-tools/airframe
           persist-credentials: false
-      - name: Check out Starboard v0.3.2
+      - name: Check out Starboard v0.5.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 800e0988c5b28b5599da5f0e9d62a9447ae3a328
+          ref: c53cd0a3777aa50c87a8a5119ef2e887eba36439
           path: .ci-tools/starboard
           persist-credentials: false
       - name: Check Gantry's design system, screens and rulings
