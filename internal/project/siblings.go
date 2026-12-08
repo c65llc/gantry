@@ -28,10 +28,14 @@ import (
 // perhaps empty, once the reader ran: a project with airframe.yaml and no
 // content directory has no tokens, which is not the same as not knowing.
 type Siblings struct {
-	Screens    map[string]map[string]bool
-	Airframe   bool
-	Tokens     map[string]bool
-	Components map[string]bool
+	Screens map[string]map[string]bool
+	// ScreensFile is the Starboard registry Screens was read from, and
+	// Comps the design comp of each of its screens that names one.
+	ScreensFile string
+	Comps       map[string]Comp
+	Airframe    bool
+	Tokens      map[string]bool
+	Components  map[string]bool
 	// AirframeDir is Airframe's content directory once airframe.yaml was
 	// read; AirframeWhy is what is wrong with airframe.yaml when it could
 	// not be.
@@ -103,11 +107,11 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 		return nil, err
 	}
 	p.Sources[name] = data
-	screens, err := parseScreens(data)
+	screens, comps, err := parseScreens(data)
 	if err != nil {
 		return unreadable(name, "the Starboard registry", err.Error()), nil
 	}
-	p.Siblings.Screens = screens
+	p.Siblings.Screens, p.Siblings.Comps, p.Siblings.ScreensFile = screens, comps, name
 	return nil, nil
 }
 
@@ -434,20 +438,81 @@ type region struct {
 	Item     *region
 }
 
+// Comp is a Starboard screen's design comp: one file for every form factor
+// (All), or one per form factor (Per), as project-relative slash paths. Area
+// is the screen's area. Shipped is false when the screen's status is not
+// shipped on any platform.
+type Comp struct {
+	All     string
+	Per     map[string]string
+	Area    string
+	Shipped bool
+}
+
+// For is the comp for formFactor: Per[formFactor], else All.
+func (c Comp) For(formFactor string) string {
+	if f, ok := c.Per[formFactor]; ok {
+		return f
+	}
+	return c.All
+}
+
+// compField is screens.yaml's comp: a path, or a mapping of form factor to
+// path.
+type compField struct {
+	All string
+	Per map[string]string
+}
+
+// UnmarshalYAML reads a scalar or a mapping.
+func (c *compField) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		c.All = n.Value
+		return nil
+	}
+	return n.Decode(&c.Per)
+}
+
+// statusField is screens.yaml's status: one value, or a mapping of platform
+// to value. Shipped is whether any of them is shipped; no status is shipped.
+type statusField struct{ Shipped bool }
+
+// UnmarshalYAML reads a scalar or a mapping.
+func (s *statusField) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		s.Shipped = n.Value == "" || n.Value == "shipped"
+		return nil
+	}
+	var m map[string]string
+	if err := n.Decode(&m); err != nil {
+		return err
+	}
+	s.Shipped = len(m) == 0
+	for _, v := range m {
+		s.Shipped = s.Shipped || v == "shipped"
+	}
+	return nil
+}
+
 // parseScreens collects each screen's region names from screens.yaml: the
 // default layout and every layouts override, recursively through children and
-// list items.
-func parseScreens(data []byte) (map[string]map[string]bool, error) {
+// list items. It also returns the comp of each screen that names one, its
+// paths as written: relative to the project root, as Starboard reads them.
+func parseScreens(data []byte) (map[string]map[string]bool, map[string]Comp, error) {
 	var doc struct {
 		Screens map[string]struct {
+			Area    string
+			Status  *statusField
+			Comp    *compField
 			Layout  []region
 			Layouts map[string][]region
 		}
 	}
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make(map[string]map[string]bool, len(doc.Screens))
+	comps := map[string]Comp{}
 	for id, s := range doc.Screens {
 		names := map[string]bool{}
 		collect(names, s.Layout)
@@ -455,8 +520,11 @@ func parseScreens(data []byte) (map[string]map[string]bool, error) {
 			collect(names, l)
 		}
 		out[id] = names
+		if s.Comp != nil && (s.Comp.All != "" || len(s.Comp.Per) > 0) {
+			comps[id] = Comp{All: s.Comp.All, Per: s.Comp.Per, Area: s.Area, Shipped: s.Status == nil || s.Status.Shipped}
+		}
 	}
-	return out, nil
+	return out, comps, nil
 }
 
 // collect adds the named regions of rs, and of their children and items.

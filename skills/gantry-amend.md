@@ -13,6 +13,7 @@ A ruling is the current answer for a UI pattern. When the answer changes, or a r
 - A ruling's cell for one platform is wrong, blank or out of date
 - A ruling was reviewed and kept, and the record should say so
 - A defect of class `unruled` or `contested` is being closed (it owes an amendment)
+- The fidelity gate fails a screen whose build is meant to differ from its design comp
 
 ## Workflow
 
@@ -33,6 +34,8 @@ A ruling is the current answer for a UI pattern. When the answer changes, or a r
    ```
 
    `--summary` and `--replaces` are required. `--replaces` is `<ruling>:<pass>:<section>`, or `none` when nothing is replaced; omitting it is `amendment-replaces-missing`. `--assertion` is `kind:platform:symbol` and `--evidence` is a frame ID; both repeat. The date is today.
+
+   When the fidelity gate fails a screen and a person agrees the build should differ from its comp, accept the drift instead of hiding it: add `--accepts <screen-id> --score <score>` with the score the gate printed, and say in `--summary` what differs and why. The gate passes the screen while its score stays at most that, and fails it again if it drifts further. Never accept drift nobody agreed to.
 
    With the MCP tools, `gantry_ruling_amend` takes `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `assertions` and `evidence` (an array of frame IDs). Call it with `preview: true` first, read the diff (`format: "diff"`) and the lint, then call it again without, passing the `recordVersion` you read as `baseVersion`. A ruling that changed since is a conflict, and nothing is written.
 

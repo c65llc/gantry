@@ -39,13 +39,22 @@ func (r *Replaces) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
+// Accepts is a screen's drift from its design comp that an amendment
+// accepts: a fidelity score up to Score passes the fidelity gate.
+type Accepts struct {
+	Screen string
+	Score  float64
+}
+
 // Amendment is one change to a ruling's answer. Change is answer, none (an
-// "Upheld" ruling) or scope.
+// "Upheld" ruling) or scope. Accepts, when set, accepts a screen's drift
+// from its comp.
 type Amendment struct {
 	Date, Pass, By, Summary, Change string
 	Replaces                        Replaces
 	Assertions                      []Assertion
 	Evidence                        []string
+	Accepts                         *Accepts
 }
 
 // Cell is a ruling's answer for one platform. A scalar is the Default; a cell

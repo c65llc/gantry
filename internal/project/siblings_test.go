@@ -391,3 +391,52 @@ func TestAirframeLockReadError(t *testing.T) {
 	assert.Equal(t, 1, p.Siblings.AirframeUnreadable)
 	assert.NotNil(t, p.Siblings.Tokens)
 }
+
+func TestStarboardComps(t *testing.T) {
+	m := base()
+	m["starboard.yaml"] = []byte("version: 1\n")
+	m["docs/flows/screens.yaml"] = []byte(`screens:
+  a.one:
+    area: a
+    comp: comps/one.png
+  a.two:
+    status: {ios: proposed, web: shipped}
+    comp: {phone: comps/two.png, web-wide: comps/two.html}
+  a.three:
+    status: proposed
+    comp: comps/three.png
+  a.four:
+    status: {ios: proposed}
+    comp: comps/four.png
+  a.none: {}
+`)
+	p, ds, err := Load(m)
+	require.NoError(t, err)
+	require.Empty(t, ds)
+	assert.Equal(t, "docs/flows/screens.yaml", p.Siblings.ScreensFile)
+	assert.Equal(t, map[string]Comp{
+		"a.one":   {All: "comps/one.png", Area: "a", Shipped: true},
+		"a.two":   {Per: map[string]string{"phone": "comps/two.png", "web-wide": "comps/two.html"}, Shipped: true},
+		"a.three": {All: "comps/three.png"},
+		"a.four":  {All: "comps/four.png"},
+	}, p.Siblings.Comps)
+	assert.Equal(t, "comps/two.png", p.Siblings.Comps["a.two"].For("phone"))
+	assert.Empty(t, p.Siblings.Comps["a.two"].For("tablet"))
+	assert.Equal(t, "comps/one.png", p.Siblings.Comps["a.one"].For("tablet"))
+}
+
+func TestStarboardCompsUnreadable(t *testing.T) {
+	for _, src := range []string{
+		"screens:\n  a:\n    comp: [x]\n",
+		"screens:\n  a:\n    status: [x]\n",
+	} {
+		m := base()
+		m["starboard.yaml"] = []byte("version: 1\n")
+		m["docs/flows/screens.yaml"] = []byte(src)
+		p, ds, err := Load(m)
+		require.NoError(t, err)
+		require.Len(t, ds, 1, src)
+		assert.Equal(t, "sibling-unreadable", ds[0].Rule)
+		assert.Nil(t, p.Siblings.Comps)
+	}
+}

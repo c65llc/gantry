@@ -62,6 +62,18 @@ var Commands = []Command{
 		},
 	},
 	{
+		Name:    "fidelity",
+		Summary: "Compare a pass's screen captures with their Starboard comps and print a gate report; run it as a gate.",
+		Flags: []Flag{
+			{Name: "pass", Arg: "ID", Summary: "the pass whose captures to compare (default: the latest pass)"},
+			{Name: "gate", Arg: "ID", Summary: "the gate ID to report as, as gantry.yaml declares it (default: fidelity)"},
+			{Name: "threshold", Arg: "SCORE", Summary: "the largest drift that passes, from 0 to 1 (default: 0.15)"},
+			{Name: "area", Arg: "AREA=SCORE", Repeat: true, Summary: "the threshold for the screens of one Starboard area"},
+			{Name: "out", Arg: "DIR", Summary: "where to write the side-by-sides (default: " + DefaultFidelityOut + ")"},
+			{Name: "record", Summary: "also record each side-by-side as an evidence frame in the pass"},
+		},
+	},
+	{
 		Name:    "generate",
 		Summary: "Write the generated ledger, defects and per-platform pages; refuse, writing nothing, while the project has load errors.",
 		Flags: []Flag{
@@ -239,6 +251,7 @@ var handlers = map[string]func(*invocation) int{
 	"fmt":              runFmt,
 	"lint":             runLint,
 	"sweep":            runSweep,
+	"fidelity":         runFidelity,
 	"generate":         runGenerate,
 	"rules":            runRules,
 	"init":             runInit,
