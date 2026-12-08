@@ -33,8 +33,11 @@ type Siblings struct {
 	// Comps the design comp of each of its screens that names one.
 	ScreensFile string
 	Comps       map[string]Comp
-	// Statuses is each screen's status, as Starboard writes it.
-	Statuses   map[string]Status
+	// Statuses is each screen's status, as Starboard writes it, and Files
+	// its source files by platform.
+	Statuses map[string]Status
+	Files    map[string]map[string][]string
+
 	Airframe   bool
 	Tokens     map[string]bool
 	Components map[string]bool
@@ -109,11 +112,12 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 		return nil, err
 	}
 	p.Sources[name] = data
-	screens, comps, statuses, err := parseScreens(data)
+	sc, err := parseScreens(data)
 	if err != nil {
 		return unreadable(name, "the Starboard registry", err.Error()), nil
 	}
-	p.Siblings.Screens, p.Siblings.Comps, p.Siblings.Statuses, p.Siblings.ScreensFile = screens, comps, statuses, name
+	p.Siblings.Screens, p.Siblings.ScreensFile = sc.regions, name
+	p.Siblings.Comps, p.Siblings.Statuses, p.Siblings.Files = sc.comps, sc.statuses, sc.files
 	return nil, nil
 }
 
@@ -443,12 +447,14 @@ type region struct {
 // Comp is a Starboard screen's design comp: one file for every form factor
 // (All), or one per form factor (Per), as project-relative slash paths. Area
 // is the screen's area. Shipped is false when the screen's status is not
-// shipped on any platform.
+// shipped on any platform. Fidelity is the screen's recorded fidelity
+// (matched, drifted or waived), if any.
 type Comp struct {
-	All     string
-	Per     map[string]string
-	Area    string
-	Shipped bool
+	All      string
+	Per      map[string]string
+	Area     string
+	Shipped  bool
+	Fidelity string
 }
 
 // For is the comp for formFactor: Per[formFactor], else All.
@@ -525,22 +531,25 @@ func (s *statusField) UnmarshalYAML(n *yaml.Node) error {
 // default layout and every layouts override, recursively through children and
 // list items. It also returns the comp of each screen that names one, its
 // paths as written: relative to the project root, as Starboard reads them.
-func parseScreens(data []byte) (map[string]map[string]bool, map[string]Comp, map[string]Status, error) {
+func parseScreens(data []byte) (starboardScreens, error) {
 	var doc struct {
 		Screens map[string]struct {
-			Area    string
-			Status  *statusField
-			Comp    *compField
-			Layout  []region
-			Layouts map[string][]region
+			Area     string
+			Status   *statusField
+			Comp     *compField
+			Files    map[string][]string
+			Fidelity string
+			Layout   []region
+			Layouts  map[string][]region
 		}
 	}
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, nil, nil, err
+		return starboardScreens{}, err
 	}
 	out := make(map[string]map[string]bool, len(doc.Screens))
 	comps := map[string]Comp{}
 	statuses := map[string]Status{}
+	files := map[string]map[string][]string{}
 	for id, s := range doc.Screens {
 		names := map[string]bool{}
 		collect(names, s.Layout)
@@ -548,16 +557,27 @@ func parseScreens(data []byte) (map[string]map[string]bool, map[string]Comp, map
 			collect(names, l)
 		}
 		out[id] = names
+		if len(s.Files) > 0 {
+			files[id] = s.Files
+		}
 		if s.Status != nil {
 			statuses[id] = s.Status.Status
 		} else {
 			statuses[id] = Status{}
 		}
 		if s.Comp != nil && (s.Comp.All != "" || len(s.Comp.Per) > 0) {
-			comps[id] = Comp{All: s.Comp.All, Per: s.Comp.Per, Area: s.Area, Shipped: s.Status == nil || s.Status.Shipped}
+			comps[id] = Comp{All: s.Comp.All, Per: s.Comp.Per, Area: s.Area, Shipped: s.Status == nil || s.Status.Shipped, Fidelity: s.Fidelity}
 		}
 	}
-	return out, comps, statuses, nil
+	return starboardScreens{out, comps, statuses, files}, nil
+}
+
+// starboardScreens is what Gantry reads of screens.yaml.
+type starboardScreens struct {
+	regions  map[string]map[string]bool
+	comps    map[string]Comp
+	statuses map[string]Status
+	files    map[string]map[string][]string
 }
 
 // collect adds the named regions of rs, and of their children and items.

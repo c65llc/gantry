@@ -143,6 +143,11 @@ func TestRunAcceptances(t *testing.T) {
 	assert.Equal(t, []string{"rulings/x.md: the amendment of 2026-03-02 accepts drift on gone, which is not a Starboard screen"}, findings(r))
 	require.Len(t, r.Report.Exemptions, 1)
 	assert.Equal(t, "ok on 2026-03-01", r.Report.Exemptions[0].Reason)
+	verdicts := map[string]string{}
+	for _, sd := range r.Sides {
+		verdicts[sd.Screen] = sd.Verdict
+	}
+	assert.Equal(t, map[string]string{"home": Accepted, "list": Within}, verdicts)
 	assert.Equal(t, "g", r.Report.Gate)
 	assert.Equal(t, 2, r.Report.Checks[1].Scanned)
 }

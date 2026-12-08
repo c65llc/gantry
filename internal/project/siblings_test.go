@@ -399,6 +399,7 @@ func TestStarboardComps(t *testing.T) {
   a.one:
     area: a
     comp: comps/one.png
+    files: {ios: [ios/One.swift], web: [web/one.tsx, web/one.css]}
   a.two:
     status: {ios: proposed, web: shipped}
     comp: {phone: comps/two.png, web-wide: comps/two.html}
@@ -420,6 +421,11 @@ func TestStarboardComps(t *testing.T) {
 		"a.three": {All: "comps/three.png"},
 		"a.four":  {All: "comps/four.png"},
 	}, p.Siblings.Comps)
+	assert.Equal(t, map[string]map[string][]string{"a.one": {"ios": {"ios/One.swift"}, "web": {"web/one.tsx", "web/one.css"}}}, p.Siblings.Files)
+	assert.Equal(t, "proposed", p.Siblings.Statuses["a.four"].For("ios"))
+	assert.Equal(t, "shipped", p.Siblings.Statuses["a.four"].For("web"))
+	assert.Equal(t, "proposed", p.Siblings.Statuses["a.three"].For("web"))
+	assert.Equal(t, "shipped", p.Siblings.Statuses["a.none"].For("web"))
 	assert.Equal(t, "comps/two.png", p.Siblings.Comps["a.two"].For("phone"))
 	assert.Empty(t, p.Siblings.Comps["a.two"].For("tablet"))
 	assert.Equal(t, "comps/one.png", p.Siblings.Comps["a.one"].For("tablet"))

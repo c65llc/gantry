@@ -74,6 +74,16 @@ var Commands = []Command{
 		},
 	},
 	{
+		Name:    "pr-evidence",
+		Summary: "Print a Markdown table, for a pull request's body, of each screen the change touches beside its comp.",
+		Flags: []Flag{
+			{Name: "base", Arg: "REF", Summary: "the branch the pull request merges into, such as origin/main (required)"},
+			{Name: "pass", Arg: "ID", Summary: "the pass whose captures to show (default: the latest pass)"},
+			{Name: "threshold", Arg: "SCORE", Summary: "the largest drift that passes, from 0 to 1 (default: 0.15)"},
+			{Name: "link-base", Arg: "URL", Summary: "link the comps and captures under this URL, such as https://github.com/OWNER/REPO/blob/SHA"},
+		},
+	},
+	{
 		Name:    "generate",
 		Summary: "Write the generated ledger, defects and per-platform pages; refuse, writing nothing, while the project has load errors.",
 		Flags: []Flag{
@@ -252,6 +262,7 @@ var handlers = map[string]func(*invocation) int{
 	"lint":             runLint,
 	"sweep":            runSweep,
 	"fidelity":         runFidelity,
+	"pr-evidence":      runPREvidence,
 	"generate":         runGenerate,
 	"rules":            runRules,
 	"init":             runInit,

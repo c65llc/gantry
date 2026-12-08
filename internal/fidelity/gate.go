@@ -47,22 +47,42 @@ type Options struct {
 	Out string
 }
 
+// The verdicts on a capture.
+const (
+	Within   = "within"   // its score is at most the threshold
+	Accepted = "accepted" // over the threshold, within what an amendment accepts
+	Over     = "over"     // over both: a finding
+)
+
 // Side is one capture compared with its comp: the frame, the screen it
-// shows, the comp, the score and the side-by-side image, to be written to
-// File.
+// shows, the comp, the score, the threshold it was held to and the
+// verdict, and the side-by-side image, to be written to File.
 type Side struct {
-	Frame  records.Frame
-	Screen string
-	Comp   string
-	Score  Score
-	Image  image.Image
-	File   string
+	Frame   records.Frame
+	Screen  string
+	Comp    string
+	Score   Score
+	Limit   float64
+	Verdict string
+	Image   image.Image
+	File    string
 }
 
-// Result is a run's gate report and its side-by-sides.
+// Result is a run's gate report, its side-by-sides, and the captures it
+// could not compare.
 type Result struct {
-	Report gate.Report
-	Sides  []Side
+	Report   gate.Report
+	Sides    []Side
+	Unpaired []Unpaired
+}
+
+// Unpaired is a capture of Screen that could not be compared with its comp,
+// and why. Each is a finding in the report too, except a capture at a form
+// factor the screen has no comp for.
+type Unpaired struct {
+	Frame  records.Frame
+	Screen string
+	Reason string
 }
 
 // acceptance is the latest amendment that accepts a screen's drift.
@@ -97,20 +117,28 @@ func Run(p *project.Project, o Options) Result {
 	r.rep.Scanned.Items = len(r.sides)
 	r.rep.Scanned.Files = len(r.files)
 	r.rep.Selftest = Selftest(o.Threshold)
-	return Result{Report: r.rep, Sides: r.sides}
+	return Result{Report: r.rep, Sides: r.sides, Unpaired: r.unpaired}
 }
 
 type runner struct {
-	p      *project.Project
-	o      Options
-	rep    gate.Report
-	sides  []Side
-	files  map[string]bool
-	accept map[string]acceptance
+	p        *project.Project
+	o        Options
+	rep      gate.Report
+	sides    []Side
+	unpaired []Unpaired
+	files    map[string]bool
+	accept   map[string]acceptance
 }
 
 func (r *runner) find(file, rule, format string, args ...any) {
 	r.rep.Findings = append(r.rep.Findings, gate.Finding{File: file, Rule: rule, Message: fmt.Sprintf(format, args...)})
+}
+
+// cannot is a finding that frame f, a capture of screen id, could not be
+// compared, kept as an Unpaired too.
+func (r *runner) cannot(id string, f records.Frame, file, rule, format string, args ...any) {
+	r.find(file, rule, format, args...)
+	r.unpaired = append(r.unpaired, Unpaired{Frame: f, Screen: id, Reason: fmt.Sprintf(format, args...)})
 }
 
 // accepted reads every amendment's accepts, the latest by date (and then by
@@ -166,6 +194,11 @@ func (r *runner) compare() {
 			seen = true
 			if file := c.For(f.Device); file != "" {
 				r.one(id, c, f, file)
+			} else {
+				// Not a finding: a screen may have comps for some form
+				// factors only. Kept so a report can show the capture.
+				r.unpaired = append(r.unpaired, Unpaired{Frame: f, Screen: id,
+					Reason: fmt.Sprintf("%s has no comp for %s", id, cmpOr(f.Device, "every form factor"))})
 			}
 		}
 		if !seen && c.Shipped {
@@ -179,14 +212,14 @@ func (r *runner) one(id string, c project.Comp, f records.Frame, file string) {
 	if ext := strings.ToLower(path.Ext(file)); ext == ".html" || ext == ".htm" {
 		png := strings.TrimSuffix(file, path.Ext(file)) + ".png"
 		if _, err := fs.Stat(r.p.FS, png); err != nil {
-			r.find(file, "comps", "%s's comp is an HTML board, which gantry cannot render; render it to %s at the capture's size to compare it", id, png)
+			r.cannot(id, f, file, "comps", "%s's comp is an HTML board, which gantry cannot render; render it to %s at the capture's size to compare it", id, png)
 			return
 		}
 		file = png
 	}
 	comp, err := decode(r.p.FS, file)
 	if err != nil {
-		r.find(file, "comps", "%s's comp cannot be read: %v", id, err)
+		r.cannot(id, f, file, "comps", "%s's comp cannot be read: %v", id, err)
 		return
 	}
 	r.files[file] = true
@@ -194,24 +227,26 @@ func (r *runner) one(id string, c project.Comp, f records.Frame, file string) {
 	data, err := fs.ReadFile(r.p.FS, blob)
 	switch {
 	case err != nil:
-		r.find(blob, "captures", "frame %s cannot be read: %v", f.ID, err)
+		r.cannot(id, f, blob, "captures", "frame %s cannot be read: %v", f.ID, err)
 		return
 	case isPointer(data):
-		r.find(blob, "captures", "frame %s is not pulled; run gantry evidence pull --pass %s", f.ID, r.o.Pass)
+		r.cannot(id, f, blob, "captures", "frame %s is not pulled; run gantry evidence pull --pass %s", f.ID, r.o.Pass)
 		return
 	}
 	capture, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		r.find(blob, "captures", "frame %s cannot be decoded: %v", f.ID, err)
+		r.cannot(id, f, blob, "captures", "frame %s cannot be decoded: %v", f.ID, err)
 		return
 	}
 	score, side := Compare(comp, capture)
 	out := path.Join(r.o.Out, f.ID+".png")
-	r.sides = append(r.sides, Side{Frame: f, Screen: id, Comp: file, Score: score, Image: side, File: out})
 	limit := r.limit(c.Area)
+	r.sides = append(r.sides, Side{Frame: f, Screen: id, Comp: file, Score: score, Limit: limit, Verdict: Within, Image: side, File: out})
 	if score.Max() <= limit {
 		return
 	}
+	verdict := &r.sides[len(r.sides)-1].Verdict
+	*verdict = Over
 	rule := CheckPerceptual
 	if score.Structural > score.Perceptual {
 		rule = CheckStructural
@@ -221,6 +256,7 @@ func (r *runner) one(id string, c project.Comp, f records.Frame, file string) {
 	acc, ok := r.accept[id]
 	switch {
 	case ok && score.Max() <= acc.score:
+		*verdict = Accepted
 		r.rep.Exemptions = append(r.rep.Exemptions, gate.Exemption{
 			File: acc.file, Marker: fmt.Sprintf("accepts %s up to %.3f (%s)", id, acc.score, acc.date), Reason: acc.summary,
 		})

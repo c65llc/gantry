@@ -490,3 +490,49 @@ func TestPrefix(t *testing.T) {
 	assert.Equal(t, "", root)
 	assert.Error(t, err) // not a work tree, or no git
 }
+
+func TestChanged(t *testing.T) {
+	dir := repo(t)
+	git(t, dir, "checkout", "-q", "-b", "side")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub"), 0o750))
+	write(t, dir, "sub/s.txt", "s")
+	write(t, dir, "top.txt", "t")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "side")
+	write(t, dir, "sub/s.txt", "changed, not committed")
+	write(t, dir, "sub/untracked.txt", "u")
+
+	got, err := Changed(dir, "main")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sub/s.txt", "top.txt"}, got)
+	got, err = Changed(filepath.Join(dir, "sub"), "main")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"s.txt"}, got, "relative to dir, and only under it")
+
+	got, err = Changed(dir, "side")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sub/s.txt"}, got)
+
+	_, err = Changed(dir, "origin/nope")
+	require.ErrorIs(t, err, ErrRefUnavailable)
+}
+
+func TestChangedFailures(t *testing.T) {
+	fail := func(dir string, args ...string) ([]byte, error) {
+		if args[0] == "config" {
+			return nil, errors.New("config broke")
+		}
+		return runGit(dir, args...)
+	}
+	dir := repo(t)
+	_, err := changed(dir, "main", fail)
+	require.ErrorContains(t, err, "config broke")
+	failDiff := func(dir string, args ...string) ([]byte, error) {
+		if slices.Contains(args, "diff") {
+			return nil, errors.New("diff broke")
+		}
+		return runGit(dir, args...)
+	}
+	_, err = changed(dir, "main", failDiff)
+	require.ErrorContains(t, err, "diff broke")
+}

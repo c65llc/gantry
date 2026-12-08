@@ -370,3 +370,32 @@ func prefix(dir string, run gitRunner) (string, error) {
 	}
 	return strings.TrimSpace(string(out)), nil
 }
+
+// Changed lists the files, relative to dir, that differ between the work
+// tree (tracked files, committed or not) and where HEAD forked from base:
+// what a pull request from this checkout into base changes. No filter,
+// external diff or textconv command of the checkout's config runs.
+func Changed(dir, base string) ([]string, error) { return changed(dir, base, runGit) }
+
+func changed(dir, base string, run gitRunner) ([]string, error) {
+	fork, err := MergeBase(dir, base, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	off, err := filtersOff(dir, run)
+	if err != nil {
+		return nil, err
+	}
+	out, err := run(dir, append(off, "diff", "--name-only", "-z", "--relative", "--no-ext-diff", "--no-textconv",
+		"--ignore-submodules=all", "--end-of-options", fork)...)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, n := range strings.Split(string(out), "\x00") {
+		if n != "" {
+			names = append(names, n)
+		}
+	}
+	return names, nil
+}
