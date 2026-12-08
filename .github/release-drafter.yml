@@ -25,7 +25,7 @@ change-title-escapes: '\<*_&'
 # Every rule stops on match, so the title wins when the two disagree. The
 # labels are GitHub's defaults (`enhancement`, `bug`, `documentation`) plus
 # `chore`, `ci`, `test` and `perf`, which all exist in the repository. The
-# autolabel job in the workflow fails until a PR carries a label that
+# release-label job in the workflow fails until a PR carries a label that
 # version-resolver knows; hand-label a PR that fits no rule.
 #
 # sync-labels: when a PR is retitled, drop the labels above that the new
