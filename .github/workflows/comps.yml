@@ -7,8 +7,8 @@
 # comps are for; `screens` limits it to some screen IDs.
 #
 #   capture (contents: read): build the CLI and the site as site.yml does,
-#     build Starboard at the commit pinned below (the first with
-#     `capture --comps`; move it to a release tag once one has it), run
+#     build Starboard at the release pinned below (v0.6.0 is the first with
+#     `capture --comps`), run
 #     `starboard capture --comps` (scripts/capture.mjs takes each shot),
 #     `starboard generate`, and upload the changed comps as a binary patch,
 #     comps.patch, with the PNGs beside it.
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 38cd5605e204bfd05bead6eed53f0693e7925b4c # main after starboard#65 (capture --comps)
+          ref: f4595b6e0dc00d906508d4d6623f71ebf658c944 # v0.6.0
           path: .ci-tools/starboard
           persist-credentials: false
       - name: Build Starboard
