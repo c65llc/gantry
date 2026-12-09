@@ -21,9 +21,17 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
   await expect(page).toHaveTitle("Gantry — Design decisions that hold");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Design decisions that hold.", { useInnerText: true });
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["One record of what was decided.", "From ruling to check."]);
-  await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Keep decisions in Git", "Make fixes stick", "Run checks in CI"]);
-  for (const id of ["main", "features", "workflow"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["One record of what was decided.", "Shipped means seen.", "From ruling to check."]);
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+    "Keep decisions in Git",
+    "Make fixes stick",
+    "Run checks in CI",
+    "Gate on the comps",
+    "Ship only what was seen",
+    "Show it in the pull request",
+    "Catch drift on a schedule",
+  ]);
+  for (const id of ["main", "features", "fidelity", "workflow"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("main")).toHaveCount(1);
   await expect(page.getByRole("contentinfo")).toHaveCount(1);
@@ -114,6 +122,9 @@ test("the keyboard reaches every control in order, down to the Copy button, with
     "Get started",
     "Get started",
     "View on GitHub",
+    "Compare captures with their comps",
+    "shipped-unseen",
+    "A scheduled fidelity pass",
     "Download Gantry",
     "Copy commands",
   ];

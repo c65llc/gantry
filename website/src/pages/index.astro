@@ -27,7 +27,7 @@ const install = `go install github.com/c65llc/gantry/cmd/gantry@${goRef}`;
 const download = released ? `${github}/releases/tag/${version}` : `${github}/releases/latest`;
 const landing = await getEntry("site", "landing");
 if (!landing) throw new Error("Missing Sagegrouse homepage at content/site/landing/index.md");
-const { title, description, hero, features, workflow } = landing.data;
+const { title, description, hero, features, fidelity, workflow } = landing.data;
 const docs = '/getting-started/install/';
 
 const nav = [
@@ -39,6 +39,9 @@ const nav = [
 ];
 
 const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gantry generate'];
+// The evidence guide's fidelity commands (docs/guides/evidence.md).
+const fidelityCommands = ['starboard capture --pass 012', 'gantry fidelity --pass 012 --record', 'gantry pr-evidence --base origin/main'];
+const evidenceGuide = '/guides/evidence/';
 ---
 
 <!doctype html>
@@ -109,6 +112,38 @@ const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gant
           </div>
         </div>
       </section>
+      <section class="fidelity wrap corners" id="fidelity" aria-labelledby="fidelity-title">
+        <div class="fidelity-intro">
+          <div class="fidelity-copy">
+            <h2 id="fidelity-title">{fidelity.title} <em>{fidelity.emphasis}</em></h2>
+            <p>{fidelity.summary}</p>
+            <a class="text-link" href={`${evidenceGuide}#compare-captures-with-their-comps`}>Compare captures with their comps</a>
+          </div>
+          <div class="terminal fidelity-example" role="group" aria-label="Capturing a pass and comparing it with the comps">
+            <ol class="commands">
+              {fidelityCommands.map((command) => <li><span class="prompt" aria-hidden="true">$ </span><code>{command}</code></li>)}
+            </ol>
+          </div>
+        </div>
+        <div class="fidelity-grid">
+          <article>
+            <h3>{fidelity.gate.title}</h3>
+            <p>{fidelity.gate.beforeCommand} <code>gantry fidelity</code>. An amendment can accept drift up to a score, with its reason.</p>
+          </article>
+          <article>
+            <h3>{fidelity.seen.title}</h3>
+            <p>{fidelity.seen.summary} <a href="/rules/shipped-unseen/">shipped-unseen</a>.</p>
+          </article>
+          <article>
+            <h3>{fidelity.evidence.title}</h3>
+            <p>{fidelity.evidence.beforeCommand} <code>gantry pr-evidence</code>.</p>
+          </article>
+          <article>
+            <h3>{fidelity.scheduled.title}</h3>
+            <p>{fidelity.scheduled.summary} <a href={`${evidenceGuide}#a-scheduled-fidelity-pass`}>A scheduled fidelity pass</a>.</p>
+          </article>
+        </div>
+      </section>
       <section class="workflow wrap corners" id="workflow" aria-labelledby="workflow-title">
         <div class="workflow-copy">
           <h2 id="workflow-title">{workflow.title} <em>{workflow.emphasis}</em></h2>
@@ -148,7 +183,7 @@ const commands = ['gantry init --profile minimal', 'gantry lint --strict', 'gant
       if (copyButton && navigator.clipboard?.writeText) {
         copyButton.hidden = false;
         const copyStatus = document.querySelector('#copy-status');
-        const commands = [...document.querySelectorAll('.commands code')].map((command) => command.textContent).join('\n');
+        const commands = [...document.querySelectorAll('.quickstart .commands code')].map((command) => command.textContent).join('\n');
         let resetLabel: number | undefined;
 
         copyButton.addEventListener('click', async () => {

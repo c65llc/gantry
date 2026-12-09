@@ -5,7 +5,7 @@ hero:
   firstLine: Design
   secondLine: decisions
   emphasis: that hold.
-  summary: Gantry keeps design rulings and defects in Git, and checks that every platform follows the same process.
+  summary: Gantry keeps design rulings and defects in Git, checks that every platform follows the same process, and holds each screen to its design comp.
   diagramAlt: Diagram of an overhead gantry labeled Ruling, Defect, and Check.
 features:
   title: One record of what was decided.
@@ -18,6 +18,22 @@ features:
   checks:
     title: Run checks in CI
     beforeCommand: Lint the records, check that generated pages are current, and run your configured project checks with
+fidelity:
+  title: Shipped means
+  emphasis: seen.
+  summary: Hold each screen to its design comp. Gantry compares the build's screenshots with the comps, fails a change that ships what nobody looked at, and shows the evidence in the pull request.
+  gate:
+    title: Gate on the comps
+    beforeCommand: Score each screen's capture in a pass against its Starboard comp, for how differently it looks and how differently it is laid out, and fail a screen over its threshold with
+  seen:
+    title: Ship only what was seen
+    summary: A ruling that moves to ruled, or a screen that moves to shipped, needs a new frame of it on each platform. Lint fails the change that has none.
+  evidence:
+    title: Show it in the pull request
+    beforeCommand: Print a table of the screens a change touches, each comp beside its latest capture with the drift and the verdict, with
+  scheduled:
+    title: Catch drift on a schedule
+    summary: A weekly or pre-release pass captures every shipped screen, compares, and files one defect for each screen that drifted, skipping screens that already have one.
 workflow:
   title: From ruling
   emphasis: to check.

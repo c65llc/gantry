@@ -24,6 +24,15 @@ export const landingSchema = z.object({
     defects: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
     checks: z.object({ title: z.string().min(1), beforeCommand: z.string().min(1) }),
   }),
+  fidelity: z.object({
+    title: z.string().min(1),
+    emphasis: z.string().min(1),
+    summary: z.string().min(1),
+    gate: z.object({ title: z.string().min(1), beforeCommand: z.string().min(1) }),
+    seen: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+    evidence: z.object({ title: z.string().min(1), beforeCommand: z.string().min(1) }),
+    scheduled: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+  }),
   workflow: z.object({
     title: z.string().min(1),
     emphasis: z.string().min(1),
