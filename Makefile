@@ -10,7 +10,7 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check design-check site site-test
+.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-cli desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check design-check site site-test
 
 help: ## Show this help message
 	@echo "Available targets:"
@@ -164,7 +164,13 @@ vscode-package: build wasm ## Package web/vscode as gantry-vscode-$(VERSION).vsi
 # before any cargo command. The Rust is pinned in Cargo.lock: --locked.
 DESKTOP_CRATE := web/desktop/src-tauri/Cargo.toml
 
-desktop-app: wasm
+# The gantry CLI the app carries (bundle.externalBin), which the tray's
+# Install Command Line Tools… puts on PATH, built for this machine at
+# VERSION.
+desktop-cli: ## Build the CLI the desktop app carries into web/desktop/src-tauri/binaries
+	sh scripts/build-desktop-cli.sh $(VERSION)
+
+desktop-app: wasm desktop-cli
 	cd web && pnpm --filter "@c65llc/gantry-app..." build
 
 desktop-test: desktop-app ## Test the desktop app: cargo test in web/desktop/src-tauri, then the tauri host's and the Ingest prompt's Vitest in web/app

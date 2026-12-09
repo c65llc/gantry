@@ -50,6 +50,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": ["binaries/gantry"],
     "category": "DeveloperTool",
     "shortDescription": "Read and edit a product's design ledger",
     "license": "AGPL-3.0-only",
