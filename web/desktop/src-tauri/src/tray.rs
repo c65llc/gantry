@@ -3,11 +3,13 @@
 
 //! The tray icon, its menu, and the badge for open blocking defects.
 //!
-//! The menu has four entries: Open Gantry (shows and focuses the window),
+//! The menu has five entries: Open Gantry (shows and focuses the window),
 //! Recent (a submenu of the recent checkouts, each of which sends the page
 //! `open-recent {path}`; the page opens it through open_recent, which
 //! refuses a path the recent list does not hold), Check for Updates…
-//! (update.rs's check, which never involves the page) and Quit.
+//! (update.rs's check, which never involves the page), Install Command
+//! Line Tools… (cli.rs, which puts the gantry CLI inside the app on PATH)
+//! and Quit.
 //!
 //! set_badge takes a count and a tooltip from the page. The tooltip is
 //! plain text everywhere: control characters are stripped and it is cut at
@@ -128,6 +130,13 @@ fn menu<R: Runtime>(app: &AppHandle<R>, recents: &[Recent]) -> tauri::Result<Men
         true,
         None::<&str>,
     )?;
+    let install_cli = MenuItem::with_id(
+        app,
+        crate::cli::ID_INSTALL,
+        "Install Command Line Tools…",
+        true,
+        None::<&str>,
+    )?;
     let recent = Submenu::with_id(app, "recent", "Recent", true)?;
     if recents.is_empty() {
         recent.append(&MenuItem::with_id(
@@ -154,6 +163,7 @@ fn menu<R: Runtime>(app: &AppHandle<R>, recents: &[Recent]) -> tauri::Result<Men
             &recent,
             &PredefinedMenuItem::separator(app)?,
             &updates,
+            &install_cli,
             &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
@@ -178,6 +188,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 ID_OPEN => show_window(app),
                 ID_QUIT => app.exit(0),
                 crate::update::ID_CHECK => crate::update::check(app, true),
+                crate::cli::ID_INSTALL => crate::cli::install(app),
                 _ => {
                     if let Some(path) = recent_path(id) {
                         show_window(app);

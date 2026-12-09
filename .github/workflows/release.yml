@@ -221,6 +221,7 @@ jobs:
           name="${NAME//@@/$version}"
           cp "$1" "web/desktop/bundles/$name"
           sh scripts/check-desktop-bundles.sh "$version" web/desktop/bundles "$KIND"
+          sh scripts/check-desktop-cli.sh "$version" "$KIND" "web/desktop/bundles/$name"
           # macOS: the updater installs the .app from a tarball whose one
           # top-level entry is Gantry.app (tauri-plugin-updater skips it).
           if [ -n "$APP" ]; then
