@@ -145,7 +145,8 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            bundles: dmg
+            # app too: a dmg-only build deletes the .app the updater tarball needs.
+            bundles: app,dmg
             kind: dmg
             made: dmg/*.dmg
             name: Gantry_@@_aarch64.dmg
