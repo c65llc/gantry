@@ -101,6 +101,11 @@ nav a:hover, .parent:hover { text-decoration: underline; text-underline-offset: 
 .button-small { min-height: var(--site-button-compact-height); padding-inline: 1.1rem; }
 .outline { border-color: var(--soft); background: transparent; color: var(--mist); }
 .outline:hover { background: var(--surface); }
+.downloads { display: grid; gap: .75rem; margin-top: 1.5rem; }
+.downloads-title { margin: 0; font-weight: 700; }
+.downloads-list { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.downloads-list li { display: grid; justify-items: start; gap: .25rem; }
+.downloads-note { margin: 0; color: var(--soft); font-size: .875rem; }
 
 .hero { padding-block: clamp(3.6rem, 7vw, 6rem) clamp(2.4rem, 4.5vw, 4rem); }
 .hero::before, .hero::after { margin-top: .9rem; }

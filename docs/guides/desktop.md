@@ -14,7 +14,8 @@ It runs on macOS (Apple silicon), Windows (x64) and Linux (x64).
 ## Install
 
 Each [release](https://github.com/c65llc/gantry/releases) carries the
-bundles and one checksum file:
+bundles and one checksum file (the [home page](https://gantry.uijig.com/)
+links the current release's bundles directly):
 
 | OS | File |
 |----|------|
@@ -30,6 +31,10 @@ holds the files; `shasum -a 256 -c` on macOS):
 ```bash
 sha256sum -c --ignore-missing gantry-desktop.sha256
 ```
+
+The release's other desktop files, `Gantry_<version>_aarch64.app.tar.gz`,
+the `.sig` files and `latest.json`, are for the app's own updates (below);
+there is nothing to do with them by hand.
 
 **The bundles are unsigned.** Signing and notarization need certificates that
 the maintainer holds, and are not part of the release pipeline. Each OS warns
@@ -68,6 +73,22 @@ the release built.
 
 To update, install the next release over the old one. The app does not
 check for updates.
+
+## Updates
+
+Once installed, the app keeps itself up to date. At launch, and from the
+tray menu's **Check for Updates…**, it looks at the newest release on
+GitHub. When there is a newer one, it asks whether to download it; once
+the download is verified, it asks again before it closes to install it, so
+save any unsaved work first. On Windows the release's own installer runs;
+on macOS and Linux the app is replaced in place. Then it opens again.
+
+An update is installed only if it is signed with Gantry's release key: the
+app checks the signature, and that it was made for the version offered,
+before it installs anything. Only the AppImage updates itself on Linux.
+Set `GANTRY_NO_UPDATE_CHECK=1` to skip the check at launch; **Check for
+Updates…** still works. A copy installed before the app could update
+itself needs one last download by hand.
 
 ## Open a project
 
