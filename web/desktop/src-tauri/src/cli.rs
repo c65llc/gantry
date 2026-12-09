@@ -21,10 +21,12 @@
 //!   somewhere new at every run, so a link would not last).
 //!
 //! A copy does not follow the app's updates by itself, so the app notes
-//! where it installed one (`<config dir>/gantry/cli-installed`) and, at
-//! each launch, replaces that copy if it differs from the CLI it carries
-//! (refresh). A file already at the target that the app did not put there
-//! is replaced only when the user says so.
+//! where it installed one and that file's fingerprint
+//! (`<config dir>/gantry/cli-installed`) and, at each launch, replaces that
+//! copy if it is still the app's (the fingerprint matches) and differs from
+//! the CLI it carries (refresh). A file at the target that the app did not
+//! put there, or that has changed since, is replaced only when the user
+//! says so.
 //!
 //! This is the one part of the app, beside the updater, that runs a
 //! process: `osascript` on macOS and Windows PowerShell for the PATH, each
@@ -344,11 +346,48 @@ pub fn record_file() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join(CLI).join(RECORD))
 }
 
-/// recorded is whether the record names target.
+/// fingerprint is file's content as FNV-1a 64 (a fixed algorithm, so the
+/// record reads the same after the app is rebuilt), or None if it cannot
+/// be read.
+pub fn fingerprint(file: &Path) -> Option<String> {
+    let bytes = std::fs::read(file).ok()?;
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    Some(format!(
+        "fnv1a64:{hash:016x}:{}",
+        std::fs::metadata(file).ok()?.len()
+    ))
+}
+
+/// recorded is whether the record names target and target is still the
+/// very file the app put there (its fingerprint), so a copy the user has
+/// since replaced is never taken for the app's own.
 pub fn recorded(record: Option<&Path>, target: &Path) -> bool {
-    record
-        .and_then(|r| std::fs::read_to_string(r).ok())
-        .is_some_and(|text| Path::new(text.trim_end_matches(['\n', '\r'])) == target)
+    let Some(text) = record.and_then(|r| std::fs::read_to_string(r).ok()) else {
+        return false;
+    };
+    let mut lines = text.lines();
+    let (Some(path), Some(print)) = (lines.next(), lines.next()) else {
+        return false;
+    };
+    Path::new(path) == target && fingerprint(target).is_some_and(|f| f == print)
+}
+
+/// write_record notes in record that the app installed target, as it is now.
+pub fn write_record(record: &Path, target: &Path) -> std::io::Result<()> {
+    let print = fingerprint(target).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "the installed copy cannot be read",
+        )
+    })?;
+    if let Some(dir) = record.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(record, format!("{}\n{print}\n", target.to_string_lossy()))
 }
 
 /// same_bytes is whether a and b are files with the same content.
@@ -438,15 +477,11 @@ pub fn link(source: &Path, target: &Path) -> std::io::Result<()> {
     })
 }
 
-fn write_record(target: &Path) {
+fn note_installed(target: &Path) {
     let Some(file) = record_file() else {
         return;
     };
-    let result = file
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&file, target.to_string_lossy().as_bytes()));
-    if let Err(e) = result {
+    if let Err(e) = write_record(&file, target) {
         eprintln!("{CLI}: could not note the installed command line tools: {e}");
     }
 }
@@ -521,7 +556,7 @@ fn do_install(plan: &Plan) -> Result<bool, String> {
         }
         Method::Copy => {
             copy(&plan.source, &plan.target).map_err(|e| e.to_string())?;
-            write_record(&plan.target);
+            note_installed(&plan.target);
             if cfg!(windows) {
                 add_to_windows_path(plan.dir())?;
             }
@@ -647,11 +682,12 @@ pub fn refresh() {
             return;
         };
         if needs_refresh(&plan, record_file().as_deref()) {
-            if let Err(e) = copy(&plan.source, &plan.target) {
-                eprintln!(
+            match copy(&plan.source, &plan.target) {
+                Ok(()) => note_installed(&plan.target),
+                Err(e) => eprintln!(
                     "{CLI}: could not update the command line tools at {}: {e}",
                     plan.target.display()
-                );
+                ),
             }
         }
     });
@@ -880,9 +916,19 @@ mod tests {
         std::fs::write(&p.target, b"v1").unwrap();
         assert_eq!(existing(&p, Some(&record)), Existing::Other);
         assert!(!needs_refresh(&p, Some(&record)));
-        std::fs::write(&record, p.target.to_string_lossy().as_bytes()).unwrap();
+        write_record(&record, &p.target).unwrap();
         assert_eq!(existing(&p, Some(&record)), Existing::Ours);
         assert!(needs_refresh(&p, Some(&record)));
+        // The user replaces the app's copy with one of their own: it is no
+        // longer the app's, and launch leaves it alone.
+        std::fs::write(&p.target, b"v3, theirs").unwrap();
+        assert_eq!(existing(&p, Some(&record)), Existing::Other);
+        assert!(!needs_refresh(&p, Some(&record)));
+        // A record without a fingerprint (or for another path) is no one's.
+        std::fs::write(&record, p.target.to_string_lossy().as_bytes()).unwrap();
+        assert_eq!(existing(&p, Some(&record)), Existing::Other);
+        write_record(&record, &p.target).unwrap();
+        assert_eq!(existing(&p, Some(&record)), Existing::Ours);
         std::fs::write(&p.target, b"v2").unwrap();
         assert_eq!(existing(&p, Some(&record)), Existing::Same);
         assert!(!needs_refresh(&p, Some(&record)));
