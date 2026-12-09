@@ -8,6 +8,7 @@
 // will: a meta tag does not reach workers, so only the header puts the
 // core's worker under it in the e2e tests.
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +19,31 @@ import type { Plugin, Rollup } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 const base = "/app/";
-const pkg = JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")) as { version: string };
+
+// The version the header shows, chosen as website/scripts/version.mjs
+// chooses the site's: GANTRY_VERSION, which a release build sets to the
+// release tag; else the newest stable release tag merged into HEAD; else
+// "dev". Never package.json's version, which no release bumps.
+const RELEASE = /^v\d+\.\d+\.\d+$/;
+function appVersion(): string {
+  const env = process.env.GANTRY_VERSION?.trim();
+  if (env) {
+    if (!RELEASE.test(env) && env !== "dev") throw new Error(`GANTRY_VERSION must be vX.Y.Z or dev, got ${env}`);
+    return env;
+  }
+  try {
+    const tags = execFileSync("git", ["tag", "--merged", "HEAD", "--sort=-v:refname"], {
+      cwd: fileURLToPath(new URL(".", import.meta.url)),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).split("\n");
+    const tag = tags.map((t) => t.trim()).find((t) => RELEASE.test(t));
+    if (tag) return tag;
+  } catch {
+    // Not a git checkout, or no commit yet.
+  }
+  return "dev";
+}
 
 // img-src takes blob: for evidence images, read from the folder and shown
 // through object URLs.
@@ -115,7 +140,7 @@ function chunkModules(): Plugin {
 
 export default defineConfig({
   base,
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   // examples/reference-slice is bundled from outside web/app.
   server: { fs: { allow: [fileURLToPath(new URL("../..", import.meta.url))] } },
   preview: { headers: { "Content-Security-Policy": CSP } },
