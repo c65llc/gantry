@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# Comps: capture the screens' comps (the baselines `gantry fidelity` compares
+# each build with) in CI, never from a local run, whose fonts and rendering
+# differ (AGENTS.md). Run it by hand from the Actions tab, on the branch the
+# comps are for; `screens` limits it to some screen IDs.
+#
+#   capture (contents: read): build the CLI and the site as site.yml does,
+#     build Starboard at the commit pinned below (the first with
+#     `capture --comps`; move it to a release tag once one has it), run
+#     `starboard capture --comps` (scripts/capture.mjs takes each shot),
+#     `starboard generate`, and upload the changed comps as a binary patch,
+#     comps.patch, with the PNGs beside it.
+#   commit (contents: write; not on the default branch): apply the patch to
+#     the branch and push one commit. It runs no project code: it checks out
+#     nothing to run, refuses a patch that touches anything outside the
+#     content folder, and only applies and commits it.
+#
+# On the default branch nothing is pushed: the run's summary gives the one
+# command that applies the patch locally, to commit on a branch. A push made
+# with GITHUB_TOKEN starts no workflow, so push again (or re-run CI) to have
+# CI check the commit. Actions are pinned to a full commit SHA.
+name: Comps
+
+on:
+  workflow_dispatch:
+    inputs:
+      screens:
+        description: Screen IDs to capture, separated by spaces; empty means every shipped screen.
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: comps-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+      content: ${{ steps.patch.outputs.content }}
+    steps:
+      # Full history and tags, as site.yml has: the site and the app show the
+      # newest release tag, and without one they say "dev", which the comps
+      # would then show too.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: website/.nvmrc
+      - name: Enable corepack
+        run: corepack enable
+      - name: Build the CLI and gantry.wasm
+        run: make build wasm
+      # pnpm runs inside each package's directory: corepack takes its version
+      # from the packageManager field of the nearest package.json.
+      - name: Build the web app (web/)
+        run: pnpm build
+        working-directory: web
+      - name: Install the website's dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: website
+      - name: Install Playwright's Chromium
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: website
+      - name: Build the site
+        run: pnpm build
+        working-directory: website
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: c65llc/starboard
+          ref: 38cd5605e204bfd05bead6eed53f0693e7925b4c # main after starboard#65 (capture --comps)
+          path: .ci-tools/starboard
+          persist-credentials: false
+      - name: Build Starboard
+        run: |
+          mkdir -p "$RUNNER_TEMP/design-bin"
+          go build -C .ci-tools/starboard -mod=readonly -o "$RUNNER_TEMP/design-bin/starboard" ./cmd/starboard
+          rm -rf .ci-tools
+      - name: Capture the comps
+        env:
+          SCREENS: ${{ inputs.screens }}
+        run: |
+          read -ra ids <<< "$SCREENS"
+          for id in "${ids[@]}"; do
+            [[ "$id" =~ ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$ ]] || { echo "::error::$id is not a screen ID"; exit 1; }
+          done
+          sb="$RUNNER_TEMP/design-bin/starboard"
+          "$sb" capture --comps "${ids[@]}"
+          "$sb" generate
+      - name: Make the patch
+        id: patch
+        run: |
+          content=$(sed -n 's/^content:[[:space:]]*//p' starboard.yaml | tr -d "\"'")
+          content=${content:-docs/flows}
+          # The commit job only takes the content folder, so a comp declared
+          # anywhere else would be captured and then dropped: say so instead.
+          outside=$(git status --porcelain --untracked-files=all -- . ":(exclude)$content" | sed -n 's/^.. //p' | grep -i '\.png$' || true)
+          if [ -n "$outside" ]; then
+            echo "::error::these comps are outside $content, so this job cannot commit them; declare them under $content/comps:"
+            echo "$outside"
+            exit 1
+          fi
+          git add -A -- "$content"
+          # A PNG that git diffs as text has had its bytes converted: say
+          # which .gitattributes line keeps the comps binary.
+          if git diff --cached --numstat -- "$content/comps" | awk -F'\t' '$1 != "-" { bad = 1 } END { exit !bad }'; then
+            echo "::error::git treats the comps as text, which corrupts them; add '$content/comps/** binary' to .gitattributes, after the line for $content"
+            exit 1
+          fi
+          git diff --cached --binary > "$RUNNER_TEMP/comps.patch"
+          if [ -s "$RUNNER_TEMP/comps.patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --cached --stat
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::the comps already match this build; nothing to commit"
+          fi
+          echo "content=$content" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/comps"
+          mv "$RUNNER_TEMP/comps.patch" "$RUNNER_TEMP/comps/"
+          if [ -d "$content/comps" ]; then cp -R "$content/comps" "$RUNNER_TEMP/comps/png"; fi
+      - name: Upload the patch and the comps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: comps
+          path: ${{ runner.temp }}/comps/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Say how to apply it
+        if: steps.patch.outputs.changed == 'true'
+        env:
+          RUN: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "## Comps"
+            echo
+            echo "The changed comps are in the \`comps\` artifact. To apply them to a local checkout:"
+            echo
+            echo '```sh'
+            echo "gh run download $RUN -R $REPO -n comps -D /tmp/comps-$RUN && git apply --index /tmp/comps-$RUN/comps.patch"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  commit:
+    needs: capture
+    if: needs.capture.outputs.changed == 'true' && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the comps commit to the dispatched branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: comps
+          path: ${{ runner.temp }}/comps
+      - name: Commit the comps to the branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          BRANCH: ${{ github.ref_name }}
+          CONTENT: ${{ needs.capture.outputs.content }}
+        run: |
+          patch="$RUNNER_TEMP/comps/comps.patch"
+          # Only the content folder: the patch came from a job that ran project code.
+          while IFS=$'\t' read -r _ _ file; do
+            case "$file" in
+              "$CONTENT"/*) ;;
+              *) echo "::error::the patch touches $file, outside $CONTENT; not committing"; exit 1 ;;
+            esac
+          done < <(git apply --numstat "$patch")
+          git apply --index "$patch"
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m "chore: capture comps in CI" -m "Run: $SERVER/$REPO/actions/runs/$GITHUB_RUN_ID"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          # Fails, rather than overwrites, if the branch moved since the run started.
+          git -c "http.$SERVER/.extraheader=AUTHORIZATION: basic $auth" \
+              push "$SERVER/$REPO.git" "HEAD:refs/heads/$BRANCH"
+          echo "Pushed the comps to $BRANCH. A GITHUB_TOKEN push starts no workflow: push again, or re-run CI, to check it." >> "$GITHUB_STEP_SUMMARY"
