@@ -58,6 +58,22 @@ test("the quick start names the release the site was built for", async ({ page }
   );
 });
 
+test("the desktop app's downloads are the release's bundles", async ({ page }) => {
+  await page.goto("/");
+  const bare = version.replace(/^v/, "");
+  const files: Record<string, string> = {
+    macOS: `Gantry_${bare}_aarch64.dmg`,
+    Windows: `Gantry_${bare}_x64-setup.exe`,
+    Linux: `Gantry_${bare}_amd64.AppImage`,
+  };
+  for (const [os, file] of Object.entries(files)) {
+    await expect(page.locator(".downloads").getByRole("link", { name: os, exact: true })).toHaveAttribute(
+      "href",
+      released ? `https://github.com/c65llc/gantry/releases/download/${version}/${file}` : "https://github.com/c65llc/gantry/releases/latest",
+    );
+  }
+});
+
 test("the main navigation links into the docs and the web app", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
@@ -126,6 +142,10 @@ test("the keyboard reaches every control in order, down to the Copy button, with
     "shipped-unseen",
     "A scheduled fidelity pass",
     "Download Gantry",
+    "macOS",
+    "Windows",
+    "Linux",
+    "how to open it",
     "Copy commands",
   ];
   for (const name of expected) {
