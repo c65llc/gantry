@@ -8,7 +8,10 @@
 //! added only through the folder dialog (open_dialog) or a recent checkout
 //! (open_recent), and every path goes through confine. All ledger logic
 //! stays in the wasm core in the page; Rust does file I/O and nothing else,
-//! and runs no process (git.rs reads the commit from files). Captures come
+//! and runs no process but an update's installer (git.rs reads the commit
+//! from files; update.rs checks GitHub for a newer release at launch and
+//! from the tray menu, and installs it only when the user says yes and its
+//! signature checks out). Captures come
 //! in from outside the roots only as the user brings them: dropped onto the
 //! window (intake.rs), or settling in the watch folder they chose for the
 //! project (watch.rs), which also watches the open root for changes.
@@ -22,6 +25,7 @@ mod intake;
 mod navigate;
 mod recents;
 mod tray;
+mod update;
 mod watch;
 
 use std::borrow::Cow;
@@ -890,11 +894,13 @@ fn main() {
     context.set_assets(Box::new(PwaAssets { inner }));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(navigate::plugin())
         .setup(|app| {
             app.manage(Desktop::new(recents::recents_file()));
             app.manage(IntakeQueue::start());
             tray::build(app.handle())?;
+            update::check(app.handle(), false);
             Ok(())
         })
         .on_window_event(|window, event| {

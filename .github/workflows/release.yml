@@ -15,7 +15,12 @@
 # series (floating tags never move backward).
 # Job `desktop-bundle` (read-only token, a macOS, a Windows and a Linux
 # runner) builds the desktop app's unsigned bundles at the tag's version, and
-# uploads each as an artifact; `release` checks the set and writes its
+# uploads each as an artifact (the macOS leg also the .app as
+# Gantry_<version>_aarch64.app.tar.gz, the updater's). Job `desktop-sign`
+# (read-only token; the only job with the updater's signing secrets, and it
+# builds nothing) signs the three update bundles with the Tauri CLI, checks
+# the signatures against the app's public key, and writes latest.json, the
+# update manifest the app reads. `release` checks the set and writes its
 # SHA-256 file. Job `site` then calls publish.yml, which builds the website
 # from the tagged commit and moves the `live` branch that Cloudflare deploys;
 # it skips a pre-release or a tag that is not the newest stable release.
@@ -144,6 +149,8 @@ jobs:
             kind: dmg
             made: dmg/*.dmg
             name: Gantry_@@_aarch64.dmg
+            # The updater's macOS bundle: the same .app, as a tarball.
+            app: macos/Gantry.app
           - os: windows-latest
             bundles: nsis
             kind: exe
@@ -198,6 +205,7 @@ jobs:
           MADE: ${{ matrix.made }}
           NAME: ${{ matrix.name }}
           KIND: ${{ matrix.kind }}
+          APP: ${{ matrix.app }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
@@ -212,10 +220,18 @@ jobs:
           name="${NAME//@@/$version}"
           cp "$1" "web/desktop/bundles/$name"
           sh scripts/check-desktop-bundles.sh "$version" web/desktop/bundles "$KIND"
-          # The bundle's SHA-256 as this leg built it: release checks the
-          # download against it, as it checks the .vsix.
+          # macOS: the updater installs the .app from a tarball whose one
+          # top-level entry is Gantry.app (tauri-plugin-updater skips it).
+          if [ -n "$APP" ]; then
+            app="web/desktop/src-tauri/target/release/bundle/$APP"
+            [ -d "$app" ] || { echo "::error::no $APP"; exit 1; }
+            tar -czf "web/desktop/bundles/Gantry_${version}_aarch64.app.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
+            sh scripts/check-desktop-bundles.sh "$version" web/desktop/bundles app
+          fi
+          # The bundles' SHA-256 as this leg built them: release checks the
+          # downloads against them, as it checks the .vsix.
           cd web/desktop/bundles
-          (sha256sum "$name" 2>/dev/null || shasum -a 256 "$name") > "leg-$KIND.sha256"
+          (sha256sum Gantry_* 2>/dev/null || shasum -a 256 Gantry_*) > "leg-$KIND.sha256"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -226,13 +242,114 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Signs the update bundles for the desktop app's updater and writes the
+  # update manifest, latest.json. The signing key (the
+  # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  # secrets) is here and nowhere else: this job builds nothing and runs no
+  # build script, only the Tauri CLI (`tauri signer sign`, installed alone
+  # from the lockfile with install scripts off) and jq. Each signature binds
+  # the tag's version (--app-version; the app sets requireSignedVersion) and
+  # is checked with minisign against the public key in tauri.conf.json, so a
+  # secret that does not match the key the app trusts fails here, not on
+  # users' machines. Release attaches the .sig files and latest.json.
+  desktop-sign:
+    needs: desktop-bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+      - name: Enable corepack
+        run: corepack enable
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: web/desktop/bundles
+
+      - name: The bundles are the ones their legs built
+        working-directory: web/desktop/bundles
+        run: |
+          set -euo pipefail
+          sha256sum -c leg-dmg.sha256 leg-exe.sha256 leg-appimage.sha256
+
+      - name: Install the Tauri CLI alone, without install scripts
+        working-directory: web
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @c65llc/gantry-desktop
+
+      - name: Install minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+
+      - name: Sign the update bundles
+        env:
+          TAG: ${{ github.ref_name }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::the TAURI_SIGNING_PRIVATE_KEY secret is not set (docs/releasing.md)"
+            exit 1
+          fi
+          version="${TAG#v}"
+          b="$PWD/web/desktop/bundles"
+          cd web/desktop
+          for f in "Gantry_${version}_aarch64.app.tar.gz" "Gantry_${version}_x64-setup.exe" "Gantry_${version}_amd64.AppImage"; do
+            pnpm tauri signer sign --app-version "$version" "$b/$f" > /dev/null
+          done
+
+      - name: Check each signature against the app's public key
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          jq -r '.plugins.updater.pubkey' web/desktop/src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/updater.pub"
+          cd web/desktop/bundles
+          for f in "Gantry_${version}_aarch64.app.tar.gz" "Gantry_${version}_x64-setup.exe" "Gantry_${version}_amd64.AppImage"; do
+            base64 -d "$f.sig" > "$RUNNER_TEMP/sig"
+            out=$(minisign -V -p "$RUNNER_TEMP/updater.pub" -m "$f" -x "$RUNNER_TEMP/sig")
+            echo "$out"
+            printf '%s\n' "$out" | awk -v want="version:$version" '{ for (i = 1; i <= NF; i++) if ($i == want) found = 1 } END { exit !found }' \
+              || { echo "::error::$f.sig is not bound to $version"; exit 1; }
+          done
+
+      - name: Write latest.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          sh scripts/desktop-latest-json.sh "${TAG#v}" "$GITHUB_REPOSITORY" web/desktop/bundles
+          cd web/desktop/bundles
+          sha256sum Gantry_*.sig latest.json > leg-updater.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: updater
+          path: |
+            web/desktop/bundles/Gantry_*.sig
+            web/desktop/bundles/latest.json
+            web/desktop/bundles/leg-updater.sha256
+          if-no-files-found: error
+          retention-days: 7
+
   # Holds the write token, and runs no tests and no third-party JavaScript:
   # the .vsix comes from vscode-package as an artifact, GoReleaser builds and
   # publishes, then the floating tags move. The checkout persists no
   # credentials; the token reaches GoReleaser through env and git only in the
   # final push.
   release:
-    needs: [verify, vscode-package, desktop-bundle]
+    needs: [verify, vscode-package, desktop-bundle, desktop-sign]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -279,18 +396,28 @@ jobs:
           merge-multiple: true
           path: web/desktop/bundles
 
+      # The updater's signatures and latest.json, from desktop-sign.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: updater
+          path: web/desktop/bundles
+
       - name: The desktop bundles are exactly the expected set; write their SHA-256
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # The four bundles (the updater's .app.tar.gz among them) and the
+          # updater's three signatures, and nothing else named Gantry_*.
           sh scripts/check-desktop-bundles.sh "${TAG#v}" web/desktop/bundles
           cd web/desktop/bundles
-          # Each bundle is the one its leg built and hashed: all three legs' sums, and nothing unhashed.
-          for kind in dmg exe appimage; do
+          [ -s latest.json ] || { echo "::error::no latest.json"; exit 1; }
+          # Each file is the one its job built and hashed: all four jobs' sums, and nothing unhashed.
+          for kind in dmg exe appimage updater; do
             [ -f "leg-$kind.sha256" ] || { echo "::error::no SHA-256 from the $kind leg"; exit 1; }
           done
-          sha256sum -c leg-dmg.sha256 leg-exe.sha256 leg-appimage.sha256
+          sha256sum -c leg-dmg.sha256 leg-exe.sha256 leg-appimage.sha256 leg-updater.sha256
+          [ "$(cat leg-*.sha256 | wc -l)" -eq 8 ] || { echo "::error::the legs' sums do not cover exactly the eight files"; exit 1; }
           rm leg-*.sha256
           sha256sum Gantry_* > gantry-desktop.sha256
           sha256sum -c gantry-desktop.sha256

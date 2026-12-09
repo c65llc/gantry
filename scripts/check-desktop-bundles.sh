@@ -4,15 +4,17 @@
 #
 # Checks the desktop app's bundles for one version: each expected file exists
 # and is not empty. Usage: scripts/check-desktop-bundles.sh VERSION DIR [KIND...]
-# VERSION is the bare version (0.7.0, no v). KIND is dmg, exe or appimage and
-# names the bundles one build leg makes; with none, all three are expected and
+# VERSION is the bare version (0.7.0, no v). KIND is dmg, exe, appimage or app
+# (the updater's macOS bundle: the .app as a tarball) and names the bundles
+# one build leg makes; with none, all four are expected, with the updater's
+# signatures of app, exe and appimage (<bundle>.sig), and
 # DIR must hold nothing else named Gantry_* (a stray file would be attached to
 # the release by its glob). The macOS bundle is aarch64 only: GitHub retired
 # its Intel macOS runners.
 set -eu
 
 if [ "$#" -lt 2 ]; then
-  echo "usage: $0 VERSION DIR [dmg|exe|appimage ...]" >&2
+  echo "usage: $0 VERSION DIR [dmg|exe|appimage|app ...]" >&2
   exit 2
 fi
 version=$1
@@ -22,7 +24,7 @@ shift 2
 all=0
 if [ "$#" -eq 0 ]; then
   all=1
-  set -- dmg exe appimage
+  set -- dmg exe appimage app
 fi
 
 if [ ! -d "$dir" ]; then
@@ -37,6 +39,7 @@ for kind in "$@"; do
     dmg) name="Gantry_${version}_aarch64.dmg" ;;
     exe) name="Gantry_${version}_x64-setup.exe" ;;
     appimage) name="Gantry_${version}_amd64.AppImage" ;;
+    app) name="Gantry_${version}_aarch64.app.tar.gz" ;;
     *)
       echo "check-desktop-bundles: unknown kind '$kind'" >&2
       exit 2
@@ -49,6 +52,14 @@ for kind in "$@"; do
   elif [ ! -s "$dir/$name" ]; then
     echo "check-desktop-bundles: $dir/$name is empty" >&2
     status=1
+  fi
+  # The updater's signature: expected beside each bundle it installs.
+  if [ "$all" -eq 1 ] && [ "$kind" != dmg ]; then
+    expected="$expected $name.sig"
+    if [ ! -s "$dir/$name.sig" ]; then
+      echo "check-desktop-bundles: $dir/$name.sig is missing or empty" >&2
+      status=1
+    fi
   fi
 done
 
