@@ -20,6 +20,13 @@ Files:
 
 Screenshots: none.
 
+Comp:
+
+- web-narrow: ![site.app comp on web-narrow](../comps/site.app.web-narrow.png)
+- web-wide: ![site.app comp on web-wide](../comps/site.app.web-wide.png)
+
+Fidelity: not judged
+
 Navigates to: none.
 
 Reached from:
@@ -45,6 +52,13 @@ Files:
 - web: [website/src/pages/index.astro](../../../website/src/pages/index.astro)
 
 Screenshots: none.
+
+Comp:
+
+- web-narrow: ![site.home comp on web-narrow](../comps/site.home.web-narrow.png)
+- web-wide: ![site.home comp on web-wide](../comps/site.home.web-wide.png)
+
+Fidelity: not judged
 
 Navigates to:
 
@@ -73,6 +87,13 @@ Files:
 - web: [website/src/pages/404.astro](../../../website/src/pages/404.astro)
 
 Screenshots: none.
+
+Comp:
+
+- web-narrow: ![site.not-found comp on web-narrow](../comps/site.not-found.web-narrow.png)
+- web-wide: ![site.not-found comp on web-wide](../comps/site.not-found.web-wide.png)
+
+Fidelity: not judged
 
 Navigates to:
 
