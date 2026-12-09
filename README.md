@@ -282,7 +282,7 @@ design checks from the repository root.
 
 ```sh
 go install github.com/c65llc/airframe/cmd/airframe@v0.13.0
-go install github.com/c65llc/starboard/cmd/starboard@v0.5.0
+go install github.com/c65llc/starboard/cmd/starboard@v0.6.0
 make design-check
 ```
 
