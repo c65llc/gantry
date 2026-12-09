@@ -36,7 +36,7 @@ function embedModules(): Plugin {
 
 export default defineConfig({
   base: "./",
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(`v${pkg.version}`) },
   publicDir: false,
   // @c65llc/gantry-core from its TypeScript sources, as the extension's
   // esbuild bundles it, so the embed builds without web/core's dist/.
