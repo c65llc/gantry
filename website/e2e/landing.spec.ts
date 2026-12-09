@@ -21,8 +21,9 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
   await expect(page).toHaveTitle("Gantry — Design decisions that hold");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Design decisions that hold.", { useInnerText: true });
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["One record of what was decided.", "Shipped means seen.", "From ruling to check."]);
-  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["One record of what was decided.", "Shipped means seen.", "From ruling to check.", "Download Gantry."]);
+  const h3 = await page.getByRole("heading", { level: 3 }).allInnerTexts();
+  expect(h3.slice(0, 7)).toEqual([
     "Keep decisions in Git",
     "Make fixes stick",
     "Run checks in CI",
@@ -31,7 +32,11 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
     "Show it in the pull request",
     "Catch drift on a schedule",
   ]);
-  for (const id of ["main", "features", "fidelity", "workflow"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
+  // The Download section's cards (the visitor's OS comes first), then the
+  // command line step.
+  expect(h3.slice(7, 10).sort()).toEqual(["Linux", "Windows", "macOS"]);
+  expect(h3.slice(10)).toEqual(["Then set up the command line tools"]);
+  for (const id of ["main", "features", "fidelity", "workflow", "download"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("main")).toHaveCount(1);
   await expect(page.getByRole("contentinfo")).toHaveCount(1);
@@ -52,22 +57,19 @@ test("the quick start names the release the site was built for", async ({ page }
   await expect(quickstart.locator("[data-site-version]")).toHaveText(version);
   await expect(page.getByRole("list", { name: "Quick start commands" }).locator("code")).toHaveText(COMMANDS);
   const download = page.getByRole("link", { name: "Download Gantry" });
-  await expect(download).toHaveAttribute(
-    "href",
-    released ? `https://github.com/c65llc/gantry/releases/tag/${version}` : "https://github.com/c65llc/gantry/releases/latest",
-  );
+  await expect(download).toHaveAttribute("href", "#download");
 });
 
 test("the desktop app's downloads are the release's bundles", async ({ page }) => {
   await page.goto("/");
   const bare = version.replace(/^v/, "");
   const files: Record<string, string> = {
-    macOS: `Gantry_${bare}_aarch64.dmg`,
-    Windows: `Gantry_${bare}_x64-setup.exe`,
-    Linux: `Gantry_${bare}_amd64.AppImage`,
+    macos: `Gantry_${bare}_aarch64.dmg`,
+    windows: `Gantry_${bare}_x64-setup.exe`,
+    linux: `Gantry_${bare}_amd64.AppImage`,
   };
   for (const [os, file] of Object.entries(files)) {
-    await expect(page.locator(".downloads").getByRole("link", { name: os, exact: true })).toHaveAttribute(
+    await expect(page.locator(`.download-card[data-os="${os}"] .download-button`)).toHaveAttribute(
       "href",
       released ? `https://github.com/c65llc/gantry/releases/download/${version}/${file}` : "https://github.com/c65llc/gantry/releases/latest",
     );
@@ -77,7 +79,7 @@ test("the desktop app's downloads are the release's bundles", async ({ page }) =
 test("the main navigation links into the docs and the web app", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.getByRole("link")).toHaveText(["Features", "Workflow", "Docs", "App", "GitHub"]);
+  await expect(nav.getByRole("link")).toHaveText(["Features", "Workflow", "Download", "Docs", "App", "GitHub"]);
   await expect(nav.getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/getting-started/install/");
   await expect(nav.getByRole("link", { name: "App" })).toHaveAttribute("href", "/app/");
   await nav.getByRole("link", { name: "Docs" }).click();
@@ -105,7 +107,7 @@ test("the copy button copies every quick start command and says so", async ({ pa
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(COMMANDS.join("\n"));
 });
 
-for (const width of [320, 375, 768, 1024, 1440]) {
+for (const width of [320, 375, 768, 800, 850, 900, 1024, 1440]) {
   for (const path of ["/", "/getting-started/install/"]) {
     test(`${path} has no horizontal scroll at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -132,6 +134,7 @@ test("the keyboard reaches every control in order, down to the Copy button, with
     "Gantry",
     "Features",
     "Workflow",
+    "Download",
     "Docs",
     "App",
     "GitHub",
@@ -142,10 +145,6 @@ test("the keyboard reaches every control in order, down to the Copy button, with
     "shipped-unseen",
     "A scheduled fidelity pass",
     "Download Gantry",
-    "macOS",
-    "Windows",
-    "Linux",
-    "how to open it",
     "Copy commands",
   ];
   for (const name of expected) {
