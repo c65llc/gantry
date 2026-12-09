@@ -19,8 +19,9 @@
 #
 # On the default branch nothing is pushed: the run's summary gives the one
 # command that applies the patch locally, to commit on a branch. A push made
-# with GITHUB_TOKEN starts no workflow, so push again (or re-run CI) to have
-# CI check the commit. Actions are pinned to a full commit SHA.
+# with GITHUB_TOKEN starts no workflow, so the commit job starts CI on the
+# branch itself (ci.yml's workflow_dispatch). Actions are pinned to a full
+# commit SHA.
 name: Comps
 
 on:
@@ -163,6 +164,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write # push the comps commit to the dispatched branch
+      actions: write # start CI on it, which the push alone does not
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -197,4 +199,6 @@ jobs:
           # Fails, rather than overwrites, if the branch moved since the run started.
           git -c "http.$SERVER/.extraheader=AUTHORIZATION: basic $auth" \
               push "$SERVER/$REPO.git" "HEAD:refs/heads/$BRANCH"
-          echo "Pushed the comps to $BRANCH. A GITHUB_TOKEN push starts no workflow: push again, or re-run CI, to check it." >> "$GITHUB_STEP_SUMMARY"
+          # A GITHUB_TOKEN push starts no workflow, but a dispatch does.
+          gh api -X POST "repos/$REPO/actions/workflows/ci.yml/dispatches" -f ref="$BRANCH"
+          echo "Pushed the comps to $BRANCH and started CI on it." >> "$GITHUB_STEP_SUMMARY"
