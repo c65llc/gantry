@@ -3,10 +3,11 @@
 
 //! The tray icon, its menu, and the badge for open blocking defects.
 //!
-//! The menu has three entries: Open Gantry (shows and focuses the window),
+//! The menu has four entries: Open Gantry (shows and focuses the window),
 //! Recent (a submenu of the recent checkouts, each of which sends the page
 //! `open-recent {path}`; the page opens it through open_recent, which
-//! refuses a path the recent list does not hold) and Quit.
+//! refuses a path the recent list does not hold), Check for Updates…
+//! (update.rs's check, which never involves the page) and Quit.
 //!
 //! set_badge takes a count and a tooltip from the page. The tooltip is
 //! plain text everywhere: control characters are stripped and it is cut at
@@ -120,6 +121,13 @@ fn show_window<R: Runtime>(app: &AppHandle<R>) {
 fn menu<R: Runtime>(app: &AppHandle<R>, recents: &[Recent]) -> tauri::Result<Menu<R>> {
     let open = MenuItem::with_id(app, ID_OPEN, "Open Gantry", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, ID_QUIT, "Quit", true, None::<&str>)?;
+    let updates = MenuItem::with_id(
+        app,
+        crate::update::ID_CHECK,
+        "Check for Updates…",
+        true,
+        None::<&str>,
+    )?;
     let recent = Submenu::with_id(app, "recent", "Recent", true)?;
     if recents.is_empty() {
         recent.append(&MenuItem::with_id(
@@ -141,7 +149,14 @@ fn menu<R: Runtime>(app: &AppHandle<R>, recents: &[Recent]) -> tauri::Result<Men
     }
     Menu::with_items(
         app,
-        &[&open, &recent, &PredefinedMenuItem::separator(app)?, &quit],
+        &[
+            &open,
+            &recent,
+            &PredefinedMenuItem::separator(app)?,
+            &updates,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
     )
 }
 
@@ -162,6 +177,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             match id {
                 ID_OPEN => show_window(app),
                 ID_QUIT => app.exit(0),
+                crate::update::ID_CHECK => crate::update::check(app, true),
                 _ => {
                     if let Some(path) = recent_path(id) {
                         show_window(app);

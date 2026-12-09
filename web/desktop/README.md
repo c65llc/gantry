@@ -17,9 +17,10 @@ access confined to the project folder the user opened.
   answer. Core runs in the page's worker, as in the PWA. The host writes
   only a change equal to a `core.edit` or `core.capture` result it computed
   from its own read, as the VS Code panel does.
-- **Rust** (`src-tauri/src/`) does file I/O and nothing else. It runs no
-  process at all, git included: a checkout's own git config can make git
-  run programs of its choosing.
+- **Rust** (`src-tauri/src/`) does file I/O and updates (`update.rs`),
+  and nothing else. It runs no process but an update's installer, git
+  included: a checkout's own git config can make git run programs of its
+  choosing.
   - `confine.rs`: the one guard every path goes through. A path is
     project-relative, written with `/`; `..`, absolute paths, backslashes,
     drive and verbatim prefixes, symbolic links that lead out of the root,
@@ -63,6 +64,21 @@ access confined to the project folder the user opened.
     project watcher also emits at least every 2 s while changes keep
     coming, and on Linux registers folder by folder so `.git` and
     `node_modules` are never watched at all.
+  - `update.rs`: updates (`tauri-plugin-updater`). At launch and from the
+    tray menu's **Check for Updates…**, it reads the newest release's
+    `latest.json` on GitHub and, if it names a newer version, asks in a
+    native dialog before downloading anything. The download is kept only
+    if its signature checks against the public key in `tauri.conf.json`
+    and names that version (`requireSignedVersion`). A second dialog then asks to restart, saying to save
+    unsaved work first, as quitting would; only then is it installed and
+    the app restarted. The check times out after 30 s and the download
+    after 15 min.
+    On Windows the install is the release's own NSIS setup. The page has
+    no part in it: no command, event or permission. Development builds
+    (`0.0.0…`, the committed version) and Linux builds other than the
+    AppImage do not check, and `GANTRY_NO_UPDATE_CHECK=1` turns the launch
+    check off. The signing side is in `docs/releasing.md` (Desktop
+    updates).
   - `main.rs`: the commands. A page names a root only by the id
     `open_dialog` (the native folder dialog) or `open_recent` (a path
     already in the recents) gave it.
@@ -87,4 +103,5 @@ From the repository root:
 
 Every crate is pinned exactly (`=x.y.z`) and locked in the committed
 `Cargo.lock`, each version published at least three days before it was
-added; the only Tauri plugin is `tauri-plugin-dialog`.
+added; the only Tauri plugins are `tauri-plugin-dialog` and
+`tauri-plugin-updater`.
