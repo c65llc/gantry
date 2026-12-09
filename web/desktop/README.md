@@ -67,9 +67,12 @@ access confined to the project folder the user opened.
   - `update.rs`: updates (`tauri-plugin-updater`). At launch and from the
     tray menu's **Check for Updates…**, it reads the newest release's
     `latest.json` on GitHub and, if it names a newer version, asks in a
-    native dialog before downloading anything. The update is installed only
+    native dialog before downloading anything. The download is kept only
     if its signature checks against the public key in `tauri.conf.json`
-    and names that version (`requireSignedVersion`); then the app restarts.
+    and names that version (`requireSignedVersion`). A second dialog then asks to restart, saying to save
+    unsaved work first, as quitting would; only then is it installed and
+    the app restarted. The check times out after 30 s and the download
+    after 15 min.
     On Windows the install is the release's own NSIS setup. The page has
     no part in it: no command, event or permission. Development builds
     (`0.0.0…`, the committed version) and Linux builds other than the

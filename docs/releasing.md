@@ -294,7 +294,8 @@ The desktop app updates itself (`web/desktop/src-tauri/src/update.rs`): at
 launch and from the tray menu's **Check for Updates…** it reads
 `https://github.com/c65llc/gantry/releases/latest/download/latest.json`,
 which is the newest stable release's (a pre-release is never "latest"), and
-asks before it installs anything. It installs only a bundle whose signature
+asks before it downloads anything and again, once the download is verified,
+before it closes to install it. It installs only a bundle whose signature
 checks against `plugins.updater.pubkey` in `tauri.conf.json` and names the
 version `latest.json` announces (`requireSignedVersion`). Development builds
 (`0.0.0…`) and Linux builds other than the AppImage do not check;
