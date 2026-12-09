@@ -17,9 +17,10 @@ access confined to the project folder the user opened.
   answer. Core runs in the page's worker, as in the PWA. The host writes
   only a change equal to a `core.edit` or `core.capture` result it computed
   from its own read, as the VS Code panel does.
-- **Rust** (`src-tauri/src/`) does file I/O and updates (`update.rs`),
-  and nothing else. It runs no process but an update's installer, git
-  included: a checkout's own git config can make git run programs of its
+- **Rust** (`src-tauri/src/`) does file I/O, updates (`update.rs`) and
+  installs the command line tools (`cli.rs`), and nothing else. It runs no
+  process but an update's installer and, for the command line tools,
+  `osascript` (macOS) or Windows PowerShell; never git: a checkout's own git config can make git run programs of its
   choosing.
   - `confine.rs`: the one guard every path goes through. A path is
     project-relative, written with `/`; `..`, absolute paths, backslashes,
@@ -79,6 +80,21 @@ access confined to the project folder the user opened.
     AppImage do not check, and `GANTRY_NO_UPDATE_CHECK=1` turns the launch
     check off. The signing side is in `docs/releasing.md` (Desktop
     updates).
+  - `cli.rs`: the tray menu's **Install Command Line Tools…**. The app
+    carries the `gantry` CLI beside its own executable
+    (`bundle.externalBin`, built by `make desktop-cli` into
+    `src-tauri/binaries/`, named for the Rust target triple as Tauri
+    expects). On macOS it links `/usr/local/bin/gantry` to it, asking for an
+    administrator's password through `osascript` only when the user cannot
+    write there; an app run from the disk image or translocated is asked to
+    move to Applications first. On Windows it copies it to
+    `%LOCALAPPDATA%\uijig\bin` and adds that folder to the user's PATH with
+    PowerShell (the folder passed in an environment variable); on Linux it
+    copies it to `~/.local/bin`. A copy is noted in
+    `<config dir>/gantry/cli-installed` and replaced at each launch when the
+    app carries a different one. Anything at the target the app did not
+    install is replaced only when the user confirms. The page has no part
+    in it.
   - `main.rs`: the commands. A page names a root only by the id
     `open_dialog` (the native folder dialog) or `open_recent` (a path
     already in the recents) gave it.
@@ -96,6 +112,9 @@ access confined to the project folder the user opened.
 
 From the repository root:
 
+- `make desktop-cli`: builds the `gantry` CLI the app carries into
+  `src-tauri/binaries/` at `VERSION` (`make desktop-app` runs it;
+  `tauri-build` needs it before any cargo command).
 - `make desktop-test`: builds the PWA, then runs `cargo test` here and the
   tauri host's Vitest in `web/app`.
 - `make desktop-build`: the bundles for this OS (`pnpm tauri build`),

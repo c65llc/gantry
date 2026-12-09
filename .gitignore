@@ -46,3 +46,5 @@ website/src/content/docs/
 website/src/generated/
 /.starboard/
 /.gantry/
+# The CLI the desktop app carries (make desktop-cli)
+/web/desktop/src-tauri/binaries/

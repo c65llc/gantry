@@ -8,7 +8,9 @@
 //! added only through the folder dialog (open_dialog) or a recent checkout
 //! (open_recent), and every path goes through confine. All ledger logic
 //! stays in the wasm core in the page; Rust does file I/O and nothing else,
-//! and runs no process but an update's installer (git.rs reads the commit
+//! and runs no process but an update's installer and, when the user
+//! installs the command line tools (cli.rs), osascript (macOS) or PowerShell
+//! (Windows) (git.rs reads the commit
 //! from files; update.rs checks GitHub for a newer release at launch and
 //! from the tray menu, and installs it only when the user says yes and its
 //! signature checks out). Captures come
@@ -18,6 +20,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
 mod confine;
 mod fsops;
 mod git;
@@ -901,6 +904,7 @@ fn main() {
             app.manage(IntakeQueue::start());
             tray::build(app.handle())?;
             update::check(app.handle(), false);
+            cli::refresh();
             Ok(())
         })
         .on_window_event(|window, event| {

@@ -91,7 +91,7 @@ jobs:
           else
             echo "site=false" >> "$GITHUB_OUTPUT"
           fi
-          if [ "$EVENT" != pull_request ] || printf '%s\n' "$files" | grep -Eq '^(web/desktop/|web/app/|web/patches/|web/pnpm-lock\.yaml$|web/package\.json$|web/pnpm-workspace\.yaml$|scripts/check-desktop-bundles\.sh$|\.github/workflows/(release|ci)\.yml$|Makefile$)'; then
+          if [ "$EVENT" != pull_request ] || printf '%s\n' "$files" | grep -Eq '^(web/desktop/|web/app/|web/patches/|web/pnpm-lock\.yaml$|web/package\.json$|web/pnpm-workspace\.yaml$|scripts/(build|check)-desktop-(bundles|cli)\.sh$|\.github/workflows/(release|ci)\.yml$|Makefile$)'; then
             echo "desktop=true" >> "$GITHUB_OUTPUT"
           else
             echo "desktop=false" >> "$GITHUB_OUTPUT"
@@ -400,6 +400,7 @@ jobs:
           fi
           cp "$1" "web/desktop/bundles/$NAME"
           sh scripts/check-desktop-bundles.sh 0.0.0 web/desktop/bundles "$KIND"
+          sh scripts/check-desktop-cli.sh 0.0.0 "$KIND" "web/desktop/bundles/$NAME"
           cd web/desktop/bundles
           (sha256sum "$NAME" 2>/dev/null || shasum -a 256 "$NAME") > "leg-$KIND.sha256"
           cat "leg-$KIND.sha256"

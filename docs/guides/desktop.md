@@ -90,6 +90,41 @@ Set `GANTRY_NO_UPDATE_CHECK=1` to skip the check at launch; **Check for
 Updates…** still works. A copy installed before the app could update
 itself needs one last download by hand.
 
+## Command line tools
+
+The app carries the `gantry` command, so installing the app is all it
+takes to get the command line too. Choose **Install Command Line Tools…**
+in the tray menu, confirm, then open a new terminal window and run:
+
+```bash
+gantry version
+```
+
+| OS | What it does |
+|----|--------------|
+| macOS | Links `/usr/local/bin/gantry` to the command inside `Gantry.app`. macOS asks for your password if you cannot write to `/usr/local/bin`. Because it is a link, each update of the app updates the command too. |
+| Windows | Copies `gantry.exe` to `%LOCALAPPDATA%\uijig\bin` and adds that folder to your own PATH (no administrator needed). |
+| Linux | Copies `gantry` to `~/.local/bin`. If that folder is not on your PATH yet, the app says how to add it. |
+
+On Windows and Linux the app checks its copy each time it opens and
+replaces it when an update has brought a newer one. If a `gantry` that
+the app did not install is already there, the app asks before it replaces
+it.
+
+On macOS, move the app to Applications and open it from there first: a
+link to an app still on the disk image, or not yet moved, would stop
+working, so the app asks you to move it.
+
+Prefer the terminal? On macOS the same link is one command:
+
+```bash
+sudo ln -sf /Applications/Gantry.app/Contents/MacOS/gantry /usr/local/bin/gantry
+```
+
+The command is also published on its own, for machines without the app:
+each release carries `gantry_<version>_<os>_<arch>` archives, and
+`go install github.com/c65llc/gantry/cmd/gantry@latest` builds it.
+
 ## Open a project
 
 Choose **Open folder…** and pick the project's folder, the one that holds
@@ -171,10 +206,12 @@ At zero the badge clears.
 
 ## What the app never does
 
-- It **runs no process.** It reads the repository's files to find the commit
+- It **runs no process** of the project's. It reads the repository's files to find the commit
   `HEAD` names, rather than running `git`, because a checkout's own config can
   make git run programs, and opening a project must run nothing of the
-  project's.
+  project's. The only processes it starts are an update's installer and,
+  when you install the command line tools, `osascript` (macOS, for the
+  password prompt) or PowerShell (Windows, for your PATH).
 - It **writes only inside the project's content directory** (the one
   `gantry.yaml` names), and each write is atomic: a temporary file, then a
   rename.
