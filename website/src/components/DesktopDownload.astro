@@ -4,7 +4,8 @@
 //
 // The landing page's Download section: one card per OS, each with a direct
 // download of the release the site was built for and the steps to install
-// it, unsigned apps included. A small script marks the visitor's OS and
+// it, unsigned apps included, then the in-app step that puts the
+// command line tool on PATH. A small script marks the visitor's OS and
 // moves its card first; without it every card still shows, in order.
 // GitHub Releases stays one secondary link. Once installed, the app updates
 // itself (docs/guides/desktop.md).
@@ -17,9 +18,11 @@ interface Props {
   mac: { file: string; note: string };
   windows: { file: string; note: string };
   linux: { file: string; note: string };
+  /** The command the app carries, and where its Install Command Line Tools… item is. */
+  cli: { tool: string; menu: string };
 }
 
-const { app, github, version, mac, windows, linux } = Astro.props;
+const { app, github, version, mac, windows, linux, cli } = Astro.props;
 const releases = `${github}/releases`;
 const released = version !== 'dev';
 const bare = version.replace(/^v/, '');
@@ -81,6 +84,18 @@ const appImage = linux.file.replace('@@', '*');
         </ol>
       </li>
     </ol>
+
+    <div class="download-next">
+      <h3>Then set up the command line tools</h3>
+      <p>{app} carries the <code>{cli.tool}</code> command, so there is nothing else to download.</p>
+      <ol class="download-steps">
+        <li>In {app}, choose <strong>Install Command Line Tools…</strong> <Fragment set:html={cli.menu} />, and confirm. On macOS, enter your password if asked.</li>
+        <li>Open a new terminal window and run:
+          <code class="download-command">{cli.tool} version</code>
+        </li>
+      </ol>
+      <p><a class="text-link" href="/guides/desktop/#command-line-tools">What it installs, and where</a></p>
+    </div>
 
     <p class="download-more">
       <a class="text-link" href={released ? `${releases}/tag/${version}` : `${releases}/latest`}>Checksums and every file of this release</a>
@@ -196,6 +211,20 @@ const appImage = linux.file.replace('@@', '*');
     background: var(--midnight);
     border: 1px solid var(--dark-rule);
     border-radius: 0.2rem;
+  }
+  .download-next {
+    margin-top: clamp(1.25rem, 3vw, 2rem);
+    padding: clamp(1.1rem, 2.4vw, 1.6rem);
+    background: var(--surface);
+    border: 1px solid var(--dark-rule);
+    border-radius: 0.2rem;
+  }
+  .download-next p {
+    margin-top: 0.75rem;
+    color: var(--soft);
+  }
+  .download-next .text-link {
+    margin-top: 0;
   }
   .download-more {
     margin-top: 1.6rem;

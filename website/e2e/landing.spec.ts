@@ -32,8 +32,10 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
     "Show it in the pull request",
     "Catch drift on a schedule",
   ]);
-  // The Download section's cards: the visitor's OS comes first.
-  expect(h3.slice(7).sort()).toEqual(["Linux", "Windows", "macOS"]);
+  // The Download section's cards (the visitor's OS comes first), then the
+  // command line step.
+  expect(h3.slice(7, 10).sort()).toEqual(["Linux", "Windows", "macOS"]);
+  expect(h3.slice(10)).toEqual(["Then set up the command line tools"]);
   for (const id of ["main", "features", "fidelity", "workflow", "download"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("main")).toHaveCount(1);

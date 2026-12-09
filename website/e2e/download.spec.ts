@@ -57,3 +57,12 @@ test("every card downloads from GitHub Releases and has install steps", async ({
   await expect(page.getByRole("link", { name: "All releases" })).toHaveAttribute("href", "https://github.com/c65llc/gantry/releases");
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Download" })).toHaveAttribute("href", "#download");
 });
+
+test("the download section walks through setting up the command line tools", async ({ page }) => {
+  await page.goto("/");
+  const next = page.locator("#download .download-next");
+  await expect(next.getByRole("heading", { level: 3 })).toHaveText("Then set up the command line tools");
+  await expect(next).toContainText("Install Command Line Tools…");
+  await expect(next.locator(".download-command")).toHaveText("gantry version");
+  await expect(next.getByRole("link", { name: "What it installs, and where" })).toHaveAttribute("href", "/guides/desktop/#command-line-tools");
+});
