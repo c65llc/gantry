@@ -7,14 +7,16 @@
 // (#workflow), as the design has them. The site adds what a page with docs
 // needs: the main navigation links into the docs and the web app at /app/,
 // and the quick start names the release the site was built for
-// (scripts/version.mjs) in its bar, its install command and its download
-// link. Its copy button is the design's copy.js, bundled by Astro. No
+// (scripts/version.mjs) in its bar and its install command. The Download
+// section (src/components/DesktopDownload.astro) guides installing the
+// desktop app. Its copy button is the design's copy.js, bundled by Astro. No
 // third-party font or script; the brand's assets come from docs/brand/
 // (sync-content.sh).
 
 import { getEntry } from "astro:content";
 
 import '../styles/landing.css';
+import DesktopDownload from '../components/DesktopDownload.astro';
 // Written by scripts/version.mjs (sync-content.sh): the release the site was built for, or "dev".
 import built from '../generated/version.json';
 
@@ -24,16 +26,6 @@ const version: string = built.version;
 const released = version !== 'dev';
 const goRef = released ? version : 'latest';
 const install = `go install github.com/c65llc/gantry/cmd/gantry@${goRef}`;
-const download = released ? `${github}/releases/tag/${version}` : `${github}/releases/latest`;
-// The desktop app's bundles on the release the site was built for (a
-// development build links the newest release's page instead). Once
-// installed, the app updates itself from the newest release.
-const bare = version.replace(/^v/, '');
-const desktopDownloads = [
-  { os: 'macOS', note: 'Apple silicon', file: `Gantry_${bare}_aarch64.dmg` },
-  { os: 'Windows', note: '64-bit', file: `Gantry_${bare}_x64-setup.exe` },
-  { os: 'Linux', note: '64-bit AppImage', file: `Gantry_${bare}_amd64.AppImage` },
-].map((d) => ({ ...d, href: released ? `${github}/releases/download/${version}/${d.file}` : `${github}/releases/latest` }));
 const landing = await getEntry("site", "landing");
 if (!landing) throw new Error("Missing Sagegrouse homepage at content/site/landing/index.md");
 const { title, description, hero, features, fidelity, workflow } = landing.data;
@@ -42,6 +34,7 @@ const docs = '/getting-started/install/';
 const nav = [
   { href: '#features', label: 'Features' },
   { href: '#workflow', label: 'Workflow' },
+  { href: '#download', label: 'Download' },
   { href: docs, label: 'Docs' },
   { href: '/app/', label: 'App' },
   { href: github, label: 'GitHub' },
@@ -157,22 +150,7 @@ const evidenceGuide = '/guides/evidence/';
         <div class="workflow-copy">
           <h2 id="workflow-title">{workflow.title} <em>{workflow.emphasis}</em></h2>
           <p>{workflow.summary}</p>
-          <a class="text-link" href={download}>Download Gantry</a>
-          <div class="downloads">
-            <p class="downloads-title">The desktop app{released && <> · {version}</>}</p>
-            <ul class="downloads-list">
-              {desktopDownloads.map((d) => (
-                <li>
-                  <a class="button outline button-small" href={d.href}>{d.os}</a>
-                  <span class="downloads-note">{d.note}</span>
-                </li>
-              ))}
-            </ul>
-            <p class="downloads-note">
-              It updates itself once installed. Not code signed yet:
-              <a href="/guides/desktop/#install">how to open it</a>.
-            </p>
-          </div>
+          <a class="text-link" href="#download">Download Gantry</a>
         </div>
         <div class="terminal quickstart">
           <div class="terminal-bar">
@@ -189,6 +167,14 @@ const evidenceGuide = '/guides/evidence/';
           </ol>
         </div>
       </section>
+      <DesktopDownload
+        app="Gantry"
+        github={github}
+        version={version}
+        mac={{ file: 'Gantry_@@_aarch64.dmg', note: 'Apple silicon (M1 or later)' }}
+        windows={{ file: 'Gantry_@@_x64-setup.exe', note: 'Windows 10 or 11, 64-bit' }}
+        linux={{ file: 'Gantry_@@_amd64.AppImage', note: '64-bit AppImage' }}
+      />
     </main>
     <footer class="wrap site-footer">
       <a class="brand" href="/"><img src="/gantry-logo.svg" width="153" height="47" alt="Gantry" /></a>

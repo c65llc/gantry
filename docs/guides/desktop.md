@@ -14,8 +14,10 @@ It runs on macOS (Apple silicon), Windows (x64) and Linux (x64).
 ## Install
 
 Each [release](https://github.com/c65llc/gantry/releases) carries the
-bundles and one checksum file (the [home page](https://gantry.uijig.com/)
-links the current release's bundles directly):
+bundles and one checksum file. The home page's
+[Download section](https://gantry.uijig.com/#download) links the current
+release's bundle for each OS, puts yours first and walks through
+installing it:
 
 | OS | File |
 |----|------|
