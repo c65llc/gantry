@@ -156,6 +156,29 @@ h2 { font-size: clamp(2.25rem, 5.35vw, 4.5rem); }
 h3 { font-size: clamp(1.25rem, 2.3vw, 1.9rem); line-height: 1.15; letter-spacing: -.035em; }
 .feature-grid p { color: var(--ink-muted); margin-top: .85rem; line-height: 1.55; }
 
+.fidelity { padding-block: clamp(3rem, 5.5vw, 5.6rem) 0; }
+.fidelity::before, .fidelity::after { margin-top: 1.2rem; }
+.fidelity-intro {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1.12fr;
+  gap: clamp(1.6rem, 5vw, 4.25rem);
+}
+.fidelity-copy { padding-left: .85rem; }
+.fidelity-copy p { color: var(--soft); margin-top: 1rem; line-height: 1.55; }
+.fidelity h2 em { display: block; }
+.fidelity-example { min-width: 0; }
+.fidelity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: clamp(1.4rem, 3vw, 2.6rem) clamp(1.25rem, 3vw, 2.6rem);
+  margin-top: clamp(2rem, 4vw, 3.4rem);
+}
+.fidelity-grid article { border-top: 1px solid var(--dark-rule); padding-top: clamp(1.1rem, 2.4vw, 1.6rem); }
+.fidelity-grid p { color: var(--soft); margin-top: .85rem; line-height: 1.55; }
+.fidelity-grid a { color: var(--accent); }
+.fidelity-grid a:hover { color: var(--accent-hover); }
+
 .workflow {
   display: grid;
   align-items: center;
@@ -205,7 +228,8 @@ h3 { font-size: clamp(1.25rem, 2.3vw, 1.9rem); line-height: 1.15; letter-spacing
 .parent { color: var(--soft); border-left: 1px solid var(--dark-rule); padding-left: 1.5rem; }
 
 @media (max-width: 48rem) {
-  .hero-grid, .workflow { grid-template-columns: 1fr; }
+  .hero-grid, .workflow, .fidelity-intro, .fidelity-grid { grid-template-columns: 1fr; }
+  .fidelity h2 em { display: inline; }
   .workflow h2 em { display: inline; }
   .hero-grid { gap: 2.5rem; }
   .blueprint { width: min(100%, 33rem); margin-inline: auto; }
