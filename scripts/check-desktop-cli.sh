@@ -57,7 +57,7 @@ case $kind in
       7z l "$bundle" >&2 || true
       exit 1
     fi
-    (cd "$work" && 7z e -y "$bundle" -r gantry.exe > /dev/null)
+    7z e -y -o"$work" "$bundle" -r gantry.exe > /dev/null
     runs "$work/gantry.exe"
     ;;
   appimage)

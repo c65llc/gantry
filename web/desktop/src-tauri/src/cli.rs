@@ -284,6 +284,7 @@ pub fn not_bundled(source: &Path) -> String {
 }
 
 /// applescript_string is s as an AppleScript string literal.
+#[cfg(any(unix, test))]
 pub fn applescript_string(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
@@ -302,6 +303,7 @@ pub fn applescript_string(s: &str) -> String {
 /// administrator: the folder if it is missing, then the link, replacing
 /// what is there. The paths are quoted twice over: as AppleScript strings,
 /// then for the shell (`quoted form of`).
+#[cfg(any(unix, test))]
 pub fn admin_script(plan: &Plan) -> String {
     let dir = applescript_string(&plan.dir().to_string_lossy());
     let source = applescript_string(&plan.source.to_string_lossy());
@@ -453,6 +455,8 @@ fn write_record(target: &Path) {
 /// cancelled is whether the user cancelled macOS's password prompt.
 struct Ran {
     ok: bool,
+    // Only macOS asks for a password, which the user can cancel.
+    #[cfg_attr(not(unix), allow(dead_code))]
     cancelled: bool,
     error: String,
 }
