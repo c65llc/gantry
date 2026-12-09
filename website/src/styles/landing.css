@@ -227,6 +227,16 @@ h3 { font-size: clamp(1.25rem, 2.3vw, 1.9rem); line-height: 1.15; letter-spacing
 .site-footer nav { margin-left: auto; }
 .parent { color: var(--soft); border-left: 1px solid var(--dark-rule); padding-left: 1.5rem; }
 
+/* The header's navigation takes a row of its own once the logo, six links
+   and the button no longer fit on one line. */
+@media (max-width: 57rem) {
+  .site-header { flex-wrap: wrap; padding-block: .85rem; gap: .7rem 1rem; }
+  .site-header nav { order: 1; width: 100%; min-height: 2.1rem; }
+  .site-header .brand img { width: 8.5rem; }
+  .site-header nav { margin-left: 0; }
+  .site-header .button { margin-left: auto; }
+  .site-header nav { flex-wrap: wrap; row-gap: .5rem; }
+}
 @media (max-width: 48rem) {
   .hero-grid, .workflow, .fidelity-intro, .fidelity-grid { grid-template-columns: 1fr; }
   .fidelity h2 em { display: inline; }
@@ -235,13 +245,7 @@ h3 { font-size: clamp(1.25rem, 2.3vw, 1.9rem); line-height: 1.15; letter-spacing
   .blueprint { width: min(100%, 33rem); margin-inline: auto; }
   .feature-grid { grid-template-columns: 1fr; }
   .desktop-break { display: none; }
-  .site-header { flex-wrap: wrap; padding-block: .85rem; gap: .7rem 1rem; }
-  .site-header nav { order: 1; width: 100%; min-height: 2.1rem; }
-  .site-header .brand img { width: 8.5rem; }
-  .site-header nav { margin-left: 0; }
   .feature-grid article + article { border-left: 0; border-top: 1px solid var(--light-rule); padding: 1.25rem 0 0; }
-  .site-header .button { margin-left: auto; }
-  .site-header nav { flex-wrap: wrap; row-gap: .5rem; }
 }
 @media (max-width: 27rem) {
   h1 { font-size: clamp(2.35rem, 10vw, 2.85rem); }

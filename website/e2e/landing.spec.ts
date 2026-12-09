@@ -105,7 +105,7 @@ test("the copy button copies every quick start command and says so", async ({ pa
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(COMMANDS.join("\n"));
 });
 
-for (const width of [320, 375, 768, 1024, 1440]) {
+for (const width of [320, 375, 768, 800, 850, 900, 1024, 1440]) {
   for (const path of ["/", "/getting-started/install/"]) {
     test(`${path} has no horizontal scroll at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
