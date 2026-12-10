@@ -155,7 +155,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 20a739750e8f38fe85e38faacd0214a14739b61a
+          ref: 671851da7a9d0fec8b5b97a824114fd07c8906c0
           path: .ci-tools/starboard
           persist-credentials: false
       # The history rules compare with the pull request's base, or on a push

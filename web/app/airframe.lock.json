@@ -4,7 +4,7 @@
   "extends": {
     "name": "app-design",
     "repo": "https://github.com/c65llc/airframe",
-    "commit": "29a0a33236be1c4569b6d92716500f1d0027cbfb",
+    "commit": "7428ac5e401fcd3f158fae2b30cae4a7dc2bfc9f",
     "path": "app-design"
   },
   "tokens": [
@@ -499,6 +499,11 @@
       "tier": "primitive"
     },
     {
+      "name": "orange-700",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "pane-w",
       "type": "dimension",
       "tier": "semantic",
@@ -525,12 +530,22 @@
       "tier": "primitive"
     },
     {
+      "name": "red-300",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "red-400",
       "type": "color",
       "tier": "primitive"
     },
     {
       "name": "red-600",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "red-700",
       "type": "color",
       "tier": "primitive"
     },
@@ -736,12 +751,27 @@
       "tier": "semantic"
     },
     {
+      "name": "status-error-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
       "name": "status-ok",
       "type": "color",
       "tier": "semantic"
     },
     {
+      "name": "status-ok-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
       "name": "status-warn",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "status-warn-text",
       "type": "color",
       "tier": "semantic"
     },
