@@ -164,7 +164,7 @@ vscode-package: build wasm ## Package web/vscode as gantry-vscode-$(VERSION).vsi
 # before any cargo command. The Rust is pinned in Cargo.lock: --locked.
 DESKTOP_CRATE := web/desktop/src-tauri/Cargo.toml
 
-# The gantry CLI the app carries (bundle.externalBin), which the tray's
+# The gantry CLI the app carries (bundle.externalBin), which File →
 # Install Command Line Tools… puts on PATH, built for this machine at
 # VERSION.
 desktop-cli: ## Build the CLI the desktop app carries into web/desktop/src-tauri/binaries

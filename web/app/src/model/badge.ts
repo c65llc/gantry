@@ -2,14 +2,14 @@
 // Copyright 2026 C65 LLC
 
 // The desktop app's badge: how many defects of the most severe level are
-// open, which Rust shows on the dock or taskbar icon and in the tray's
-// tooltip (web/desktop/src-tauri/src/tray.rs).
+// open, which Rust shows on the dock or taskbar icon and, on Windows and
+// Linux, in the window title (web/desktop/src-tauri/src/badge.rs).
 
 import type { Model } from "@c65llc/gantry-core";
 
 import { DONE } from "./defects.ts";
 
-/** The longest tooltip Rust takes, in characters: tray.rs's TOOLTIP_MAX. */
+/** The longest tooltip Rust takes, in characters: badge.rs's TOOLTIP_MAX. */
 export const TOOLTIP_MAX = 200;
 
 /** What the page sends set_badge: a count (0 clears the badge) and plain text for the tooltip. */

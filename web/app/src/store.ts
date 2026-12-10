@@ -184,8 +184,8 @@ if (desktop) {
     .catch((err: unknown) => console.warn("Gantry could not listen for drops onto the window:", err));
 }
 
-// The tray: the badge follows the model (or says why there is none), and a
-// recent checkout chosen in the tray's menu opens like one chosen in the app.
+// The badge follows the model (or says why there is none), and a recent
+// checkout chosen in File → Open Recent opens like one chosen in the app.
 if (desktop) {
   let sent: Promise<unknown> = Promise.resolve();
   let last = "";
@@ -208,7 +208,7 @@ if (desktop) {
   });
   void tauriHost()
     .then((m) => m.onOpenRecent(m.tauriBridge(), (path) => void openDesktopRecent(path)))
-    .catch((err: unknown) => console.warn("Gantry could not listen for the tray's recent checkouts:", err));
+    .catch((err: unknown) => console.warn("Gantry could not listen for the menu's recent checkouts:", err));
 }
 
 /**
