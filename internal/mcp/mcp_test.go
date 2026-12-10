@@ -153,7 +153,7 @@ var readTools = []string{
 }
 
 // writeTools are the tools a read-only session leaves out, in order.
-var writeTools = []string{"gantry_defect_new", "gantry_defect_close", "gantry_ruling_amend", "gantry_evidence_add"}
+var writeTools = []string{"gantry_ruling_new", "gantry_defect_new", "gantry_defect_close", "gantry_ruling_amend", "gantry_evidence_add"}
 
 // --- protocol ---------------------------------------------------------------
 

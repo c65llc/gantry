@@ -64,7 +64,7 @@ for want in \
 	'/schema/v1/ruling.json differs from internal/schema/ruling.schema.json' \
 	'/schema/v1/ruling.json differs from `gantry schema ruling`' \
 	'/schema/v1/ruling.json is not JSON' \
-	"/app/* CSP connect-src is \"'self' https://evil.example\", not the app's \"'self'\"" \
+	"CSP allows https://evil.example: the app allows only the Agent panel's providers, in connect-src" \
 	"/app/* CSP has script-src-attr, which the app's own CSP (its meta tag) does not"; do
 	if grep -qF -- "$want" "$TMP/out"; then pass "names: $want"; else fail "does not name: $want: $(cat "$TMP/out")"; fi
 done

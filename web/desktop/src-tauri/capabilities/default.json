@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the app's own commands, and listening for its events. No fs, shell or dialog permission: the page reaches files only through the commands, under a root the user opened.",
+  "description": "The main window: the app's own commands, and listening for its events. No fs, shell or dialog permission: the page reaches files only through the commands, under a root the user opened. The agent panel's commands save, check and delete a provider key in the OS keychain and send a provider request with it (src/agent.rs); the page never reads a key. agent_audit logs the panel's audit line for each tool call to stderr. The acp_* commands run the user's own coding agent (a preset, or the command they typed in the panel, kept in the app's config folder; never a command from a project) in the open project's folder over the Agent Client Protocol (src/acp.rs), and send its progress and permission requests as agent-update, agent-permission and agent-exit.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -18,6 +18,18 @@
     "allow-git-head",
     "allow-refresh",
     "allow-set-badge",
-    "allow-set-watch-folder"
+    "allow-set-watch-folder",
+    "allow-agent-key-status",
+    "allow-agent-key-set",
+    "allow-agent-key-delete",
+    "allow-agent-request",
+    "allow-agent-audit",
+    "allow-acp-agents",
+    "allow-acp-set-custom",
+    "allow-acp-start",
+    "allow-acp-prompt",
+    "allow-acp-permission",
+    "allow-acp-cancel",
+    "allow-acp-stop"
   ]
 }

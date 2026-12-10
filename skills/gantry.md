@@ -27,7 +27,7 @@ Gantry keeps a product's UI rulings, defects, design passes and platform primers
 2. **Prefer the MCP tools when they are connected.** If the `gantry` MCP server is available, use its typed tools for the same reads and edits, and fall back to the commands below when it is not.
    - `gantry_ruling_for_platform` returns a ruling, its cell for a platform (and app), the primer lines its defects brought and its open defects in one call. It does the reads of steps 3 to 6.
    - `gantry_query` and `gantry_show` find and read a record; `gantry_show` also returns `recordVersion`. `gantry_lint` checks the project, `gantry_evidence_list` lists the frames and `gantry_evidence_get` shows one.
-   - `gantry_defect_new`, `gantry_defect_close`, `gantry_ruling_amend` and `gantry_evidence_add` write. Call one with `preview: true` first, read what it would write and the lint it would leave, then call it again without. Pass the `recordVersion` you read as `baseVersion` to a close or an amend, so an edit made on a stale read is refused.
+   - `gantry_ruling_new`, `gantry_defect_new`, `gantry_defect_close`, `gantry_ruling_amend` and `gantry_evidence_add` write. Call one with `preview: true` first, read what it would write and the lint it would leave, then call it again without. Pass the `recordVersion` you read as `baseVersion` to a close or an amend, so an edit made on a stale read is refused.
    - A write returns the lint for the files it touched, formatted as `gantry fmt` would leave them.
 
 3. **Read the ruling for the pattern.** Name the pattern, then look it up:

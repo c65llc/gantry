@@ -7,7 +7,7 @@ ingestion (drop a screenshot on the window, or point it at a folder that
 screenshots land in) and a badge for open blocking defects. It runs the same
 core as the CLI, compiled to WebAssembly in the window, so what it lints and
 writes is what `gantry` lints and writes. Nothing leaves your machine: there
-is no account, no server and no telemetry.
+is no account, no server and no telemetry. Only if you set up the [Agent panel](agent-panel.md) does the app send anything: the project's files go to the AI provider or coding agent you chose, as the agent reads them.
 
 It runs on macOS (Apple silicon), Windows (x64) and Linux (x64).
 

@@ -202,8 +202,8 @@ core as the CLI, so instead of grepping Markdown, the agent can:
   project with `gantry_lint` and `gantry_rules`;
 - look at a screenshot with `gantry_evidence_get`, which returns the image
   itself, after `gantry_evidence_list` says which frames are on disk;
-- file a defect, close one, amend a ruling and record a screenshot with
-  `gantry_defect_new`, `gantry_defect_close`, `gantry_ruling_amend` and
+- start a ruling, file a defect, close one, amend a ruling and record a
+  screenshot with `gantry_ruling_new`, `gantry_defect_new`, `gantry_defect_close`, `gantry_ruling_amend` and
   `gantry_evidence_add` (an amendment cites the frames that justify it in its
   `evidence` argument, as `gantry amend --evidence` does), previewing each change first (`preview: true` writes
   nothing and shows the files and the lint they would give). A write puts the

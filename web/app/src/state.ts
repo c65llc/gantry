@@ -102,6 +102,27 @@ function headText(data: string): string {
   return headDecoder.decode(Uint8Array.from(bin.slice(0, HEAD_BYTES), (c) => c.charCodeAt(0)));
 }
 
+/**
+ * leaves reports whether writing out over files changes exactly what want
+ * says (path to text, null for absent) and nothing else.
+ */
+function leaves(files: Files, out: Record<string, string | null>, want: Record<string, string | null>): boolean {
+  const now = (p: string) => (Object.hasOwn(files, p) ? (files[p] as string) : null);
+  const after = (p: string) => (Object.hasOwn(out, p) ? (out[p] ?? null) : now(p));
+  return (
+    Object.entries(want).every(([p, text]) => after(p) === text) &&
+    Object.keys(out).every((p) => Object.hasOwn(want, p) || after(p) === now(p))
+  );
+}
+
+/** StaleEditError is an edit refused because its files moved on from what it expected. */
+export class StaleEditError extends Error {
+  constructor() {
+    super("The files changed since the agent read them.");
+    this.name = "StaleEditError";
+  }
+}
+
 export function createState(core: StateCore) {
   const host = signal<Host | null>(null);
   const files = signal<Files>({});
@@ -516,14 +537,31 @@ export function createState(core: StateCore) {
    * moved on disk since it was read (a file that did is reloaded, never
    * overwritten), writes them, and lints and models the result. It gives
    * the outcome and the IDs of the records core created, which a re-read
-   * (see change) can make other than a preview's.
+   * (see change) can make other than a preview's. Given expected (path to
+   * text, null for absent), the edit runs only on files that still hold
+   * exactly that, checked after any re-read, and otherwise rejects with
+   * StaleEditError and writes nothing: an agent's proposal replays only
+   * onto the files it was made from. Given want too (the proposal's
+   * changes), it writes only if the edit leaves exactly those: a reload
+   * meanwhile (another gantry.yaml, say) could make the same edits land
+   * elsewhere or read otherwise, and that is refused the same way.
    */
-  async function edit(ops: EditOp[]): Promise<{ outcome: EditOutcome; created: string[] }> {
+  async function edit(
+    ops: EditOp[],
+    expected?: Record<string, string | null>,
+    want?: Record<string, string | null>,
+  ): Promise<{ outcome: EditOutcome; created: string[] }> {
     let created: string[] = [];
     // A host that writes only what core made for it (Host.edit) runs the edit itself.
     const h = host.value;
     const run = (f: Files) => (h?.edit ? h.edit(f, ops) : core.edit(f, ops));
     const outcome = await change(async (f) => {
+      if (expected && Object.entries(expected).some(([p, text]) => (Object.hasOwn(f, p) ? f[p] : null) !== text)) {
+        throw new StaleEditError();
+      }
+      // A host that keeps what its edit made (Host.edit) would hold a refused
+      // replay, so the replay is first tried on core alone, which keeps nothing.
+      if (want && !leaves(f, (await core.edit(f, ops)).files, want)) throw new StaleEditError();
       const res = await run(f);
       created = res.created;
       return res.files;
@@ -532,8 +570,12 @@ export function createState(core: StateCore) {
   }
 
   /** apply is edit's outcome alone. */
-  async function apply(ops: EditOp[]): Promise<EditOutcome> {
-    return (await edit(ops)).outcome;
+  async function apply(
+    ops: EditOp[],
+    expected?: Record<string, string | null>,
+    want?: Record<string, string | null>,
+  ): Promise<EditOutcome> {
+    return (await edit(ops, expected, want)).outcome;
   }
 
   /**

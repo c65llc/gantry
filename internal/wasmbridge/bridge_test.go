@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c65llc/gantry/core"
+	"github.com/c65llc/gantry/internal/mcp"
 )
 
 // minimal is examples/minimal as Files.
@@ -62,8 +63,30 @@ func wire(t *testing.T, v any, err error) string {
 	return string(b)
 }
 
+func TestAgentFunctionsMatchTheMCPPackage(t *testing.T) {
+	f := minimal(t)
+	ok, value, msg := call(t, "agentTools", map[string]any{})
+	require.True(t, ok, msg)
+	want, err := json.Marshal(mcp.AgentTools())
+	require.NoError(t, err)
+	assert.JSONEq(t, string(want), string(value))
+
+	args := json.RawMessage(`{"ref":"safe-area"}`)
+	res, err := mcp.AgentCall(f, "gantry_show", args)
+	require.NoError(t, err)
+	want, err = json.Marshal(res)
+	require.NoError(t, err)
+	ok, value, msg = call(t, "agentCall", map[string]any{"files": f, "name": "gantry_show", "args": args})
+	require.True(t, ok, msg)
+	assert.JSONEq(t, sansAudit(t, string(want)), sansAudit(t, string(value)))
+
+	ok, _, msg = call(t, "agentCall", map[string]any{"files": f, "name": "gantry_evidence_add"})
+	assert.False(t, ok)
+	assert.Contains(t, msg, "unknown tool")
+}
+
 func TestNames(t *testing.T) {
-	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture"}, Names)
+	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall"}, Names)
 }
 
 func TestNamesMatchFuncs(t *testing.T) {
@@ -76,16 +99,18 @@ func TestNamesMatchFuncs(t *testing.T) {
 func TestCallEveryName(t *testing.T) {
 	f := minimal(t)
 	args := map[string]map[string]any{
-		"scope":    {"files": f},
-		"lint":     {"files": f, "strict": true},
-		"format":   {"files": f},
-		"generate": {"files": f},
-		"model":    {"files": f},
-		"query":    {"files": f, "expr": "rulings"},
-		"edit":     {"files": f, "ops": []core.EditOp{}},
-		"rules":    {},
-		"refs":     {"text": "@ruling:tabs", "defectPrefix": "D-", "markdown": true},
-		"symbols":  {"path": "a.test.ts", "text": "it('x', f)", "platform": "web"},
+		"scope":      {"files": f},
+		"lint":       {"files": f, "strict": true},
+		"format":     {"files": f},
+		"generate":   {"files": f},
+		"model":      {"files": f},
+		"query":      {"files": f, "expr": "rulings"},
+		"edit":       {"files": f, "ops": []core.EditOp{}},
+		"rules":      {},
+		"agentTools": {},
+		"agentCall":  {"files": f, "name": "gantry_lint", "args": map[string]any{}},
+		"refs":       {"text": "@ruling:tabs", "defectPrefix": "D-", "markdown": true},
+		"symbols":    {"path": "a.test.ts", "text": "it('x', f)", "platform": "web"},
 		"capture": {
 			"files":   f,
 			"inputs":  []core.CaptureInput{{Name: "a.png", Data: "iVBORw0KGgo="}},
@@ -212,4 +237,17 @@ func TestUnencodableValueIsAnErrorEnvelope(t *testing.T) {
 	ok, _, msg := call(t, "model", map[string]any{})
 	assert.False(t, ok)
 	assert.Contains(t, msg, "model: encoding the result")
+}
+
+// sansAudit is an agentCall result as JSON without its audit line, which
+// names a random session and a duration, so two calls never match on it.
+func sansAudit(t *testing.T, raw string) string {
+	t.Helper()
+	var v map[string]any
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.Contains(t, v["audit"], "class=read", "each call is audit-logged")
+	delete(v, "audit")
+	b, err := json.Marshal(v)
+	require.NoError(t, err)
+	return string(b)
 }

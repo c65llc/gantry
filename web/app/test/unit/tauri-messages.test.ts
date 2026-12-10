@@ -17,6 +17,7 @@ import {
   checkFilesChanged,
   checkRefusal,
   checkResult,
+  AGENT_COMMANDS,
   COMMANDS,
   inTauri,
   isBaseName,
@@ -148,14 +149,15 @@ describe("checkResult (Rust → page)", () => {
     expect([...COMMANDS].sort()).toEqual(
       ["git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
     );
+    const all = [...COMMANDS, ...AGENT_COMMANDS].sort();
     // build.rs lists the commands each needing a permission; capabilities/default.json grants them.
     const crate = new URL("../../../desktop/src-tauri/", import.meta.url);
     const build = readFileSync(new URL("build.rs", crate), "utf8");
     const listed = [...(build.match(/commands\(&\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    expect(listed.sort()).toEqual([...COMMANDS].sort());
+    expect(listed.sort()).toEqual(all);
     const caps = JSON.parse(readFileSync(new URL("capabilities/default.json", crate), "utf8")) as { permissions: string[] };
     const allowed = caps.permissions.filter((p) => p.startsWith("allow-")).map((p) => p.slice(6).replaceAll("-", "_"));
-    expect(allowed.sort()).toEqual([...COMMANDS].sort());
+    expect(allowed.sort()).toEqual(all);
   });
 
   it("takes set_watch_folder with a root alone, and its answer as a name or nothing", () => {
