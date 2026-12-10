@@ -9,6 +9,7 @@
 import type { ComponentType } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import { AgentPanel } from "./components/AgentPanel.tsx";
 import { OpenHeader, ProjectHeader } from "./components/AppHeader.tsx";
 import { ExternalLink } from "./components/ExternalLink.tsx";
 import { Toasts } from "./components/Toasts.tsx";
@@ -130,6 +131,7 @@ export function App() {
       </a>
       {View ? <ProjectHeader /> : <OpenHeader />}
       {View ? <View route={r} /> : <Open />}
+      {View ? <AgentPanel /> : null}
       <Footer />
       <Toasts />
       {View ? <IngestSlot /> : null}

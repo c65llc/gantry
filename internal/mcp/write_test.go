@@ -168,6 +168,14 @@ func ruleIDs(ds []diag.Diagnostic) []string {
 }
 
 func TestWriteTools(t *testing.T) {
+	t.Run("gantry_ruling_new", func(t *testing.T) {
+		fsys := minimal(t)
+		w := checkPreview(t, fsys, writeOpts, "gantry_ruling_new", map[string]any{"id": "tab-bar", "noun": "Tab bar"})
+		require.Len(t, w.Files, 1)
+		assert.Equal(t, []string{"tab-bar"}, w.Created)
+		assert.Contains(t, string(fsys[w.Files[0]]), "Tab bar")
+	})
+
 	t.Run("gantry_defect_new", func(t *testing.T) {
 		fsys := minimal(t)
 		w := checkPreview(t, fsys, writeOpts, "gantry_defect_new", map[string]any{
@@ -371,6 +379,9 @@ func TestWriteRefusals(t *testing.T) {
 		args map[string]any
 		want string
 	}{
+		{"gantry_ruling_new", map[string]any{"noun": "Tab bar"}, "id is required"},
+		{"gantry_ruling_new", map[string]any{"id": "tab-bar"}, "noun is required"},
+		{"gantry_ruling_new", map[string]any{"id": "tab-bar", "noun": "N", "format": "diff"}, "format shapes a preview"},
 		{"gantry_defect_new", map[string]any{"title": "  "}, "title is required"},
 		{"gantry_defect_new", map[string]any{"title": "T", "format": "diff"}, "format shapes a preview"},
 		{"gantry_defect_new", map[string]any{"title": "T", "preview": true, "format": "patch"}, `format must be "full" or "diff", not "patch"`},

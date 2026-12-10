@@ -21,13 +21,34 @@ import (
 	"io"
 
 	"github.com/c65llc/gantry/core"
+	"github.com/c65llc/gantry/internal/mcp"
 )
 
 // Names are the functions the bridge exposes.
-var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture"}
+var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall"}
 
 // funcs maps each of Names to its decoder and core call.
 var funcs = map[string]func(arg []byte) (any, error){
+	// agentTools and agentCall are the app's agent chat panel's tools: the
+	// MCP server's, run on the files the page holds (internal/mcp/agent.go).
+	"agentTools": func(arg []byte) (any, error) {
+		var a struct{}
+		if err := decode(arg, &a); err != nil {
+			return nil, err
+		}
+		return mcp.AgentTools(), nil
+	},
+	"agentCall": func(arg []byte) (any, error) {
+		var a struct {
+			Files core.Files      `json:"files"`
+			Name  string          `json:"name"`
+			Args  json.RawMessage `json:"args"`
+		}
+		if err := decode(arg, &a); err != nil {
+			return nil, err
+		}
+		return mcp.AgentCall(a.Files, a.Name, a.Args)
+	},
 	"scope":    filesOnly(func(f core.Files) (any, error) { return core.Scope(f) }),
 	"format":   filesOnly(func(f core.Files) (any, error) { return core.Format(f) }),
 	"generate": filesOnly(func(f core.Files) (any, error) { return core.Generate(f) }),

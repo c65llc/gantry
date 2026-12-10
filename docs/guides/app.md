@@ -5,7 +5,7 @@ project's design ledger: its rulings, defects, design passes and evidence.
 It runs the same core as the CLI, compiled to WebAssembly, so it lints and
 writes a project exactly as `gantry` does. Nothing leaves your machine: there
 is no account, no server and no telemetry, and after the first visit it works
-offline.
+offline. Only if you set up the [Agent panel](agent-panel.md) does the app send anything: the project's files go to the AI provider or coding agent you chose, as the agent reads them.
 
 ## Opening a project
 

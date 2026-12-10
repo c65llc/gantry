@@ -152,7 +152,7 @@ export class TauriHost implements Host {
   readonly name: string;
   readonly canWrite = true;
   readonly rootId: number;
-  private readonly bridge: Bridge;
+  readonly bridge: Bridge;
   private readonly core: HostCore;
   paths: readonly string[] = [];
   private content = DEFAULT_CONTENT;

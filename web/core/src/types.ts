@@ -452,3 +452,42 @@ export interface TestSymbol {
   bare: string;
   line: number;
 }
+
+/** One tool the agent chat panel offers a model (internal/mcp AgentTool): the MCP server's own. */
+export interface AgentTool {
+  name: string;
+  title: string;
+  description: string;
+  /** The JSON Schema of the tool's arguments. */
+  inputSchema: Record<string, unknown>;
+  /** The tool changes files; its changes are proposals the user applies. */
+  writes: boolean;
+}
+
+/** What the panel tells a model: the server's instructions, the fence rule and the tools. */
+export interface AgentCatalog {
+  instructions: string;
+  fenceRule: string;
+  tools: AgentTool[];
+}
+
+/** One item of an MCP tool result: text, or an image as base64 data. */
+export interface AgentContent {
+  type: "text" | "image";
+  text?: string;
+  data?: string;
+  mimeType?: string;
+}
+
+/**
+ * One tool call run on the files the page holds: the MCP result the model
+ * sees and the files the call would change (null: removed). Nothing is
+ * written; the panel shows the changes for the user to apply.
+ */
+export interface AgentResult {
+  content: AgentContent[];
+  isError: boolean;
+  changes: Record<string, string | null>;
+  /** The edits the call made, in order: the app applies the changes by replaying them through its own edit. */
+  ops?: EditOp[];
+}

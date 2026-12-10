@@ -273,6 +273,17 @@ call is refused with an error starting `conflict:`, and nothing is written:
 read the record again and redo the edit. Without `baseVersion` there is no
 check. Only `gantry_defect_close` and `gantry_ruling_amend` take it.
 
+### `gantry_ruling_new`
+
+| Argument | |
+| --- | --- |
+| `id` | The ruling ID, kebab-case, such as `tab-bar`. Required. |
+| `noun` | What the pattern is called, such as `Tab bar`. Required. |
+| `preview`, `format` | As above. |
+
+Starts a draft ruling with an empty rule for each of the project's
+platforms, as `gantry new ruling` does; fill it in by amending it.
+
 ### `gantry_defect_new`
 
 | Argument | |

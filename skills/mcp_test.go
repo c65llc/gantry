@@ -100,7 +100,7 @@ func TestReferenceDocumentsEveryTool(t *testing.T) {
 	for _, n := range headed {
 		assert.Contains(t, want, n, "docs/reference/mcp.md documents %s, which the server does not have", n)
 	}
-	assert.Len(t, want, 11)
+	assert.Len(t, want, 12)
 }
 
 // TestGuideNamesTheSkills: the guide's table lists every skill the release

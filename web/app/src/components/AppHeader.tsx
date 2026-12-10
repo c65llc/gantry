@@ -8,6 +8,7 @@
 import type { LintResult } from "@c65llc/gantry-core";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { agentAvailable, agentOpen } from "../agent/store.ts";
 import { DELETED_LIST, ReadonlyHost } from "../host/readonly.ts";
 import { hrefFor, route } from "../router.ts";
 import type { RouteName } from "../router.ts";
@@ -229,6 +230,16 @@ export function ProjectHeader() {
         {host?.kind === "tauri" ? (
           <button type="button" class="button button--small" onClick={() => void chooseWatchFolder()}>
             Watch folder…
+          </button>
+        ) : null}
+        {agentAvailable(host?.kind) ? (
+          <button
+            type="button"
+            class="button button--small agent-toggle"
+            aria-expanded={agentOpen.value}
+            onClick={() => (agentOpen.value = !agentOpen.value)}
+          >
+            Agent
           </button>
         ) : null}
         <a class={`pill pill--${summary.tone}`} href={hrefFor({ name: "lint" })} aria-label={summary.label}>

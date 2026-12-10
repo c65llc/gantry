@@ -7,6 +7,8 @@
 
 import type { FnName, FromWorker, ToWorker } from "./protocol.ts";
 import type {
+  AgentCatalog,
+  AgentResult,
   CaptureInput,
   CaptureOptions,
   CaptureResult,
@@ -76,6 +78,14 @@ export interface GantryCore {
    */
   capture(files: Files, inputs: CaptureInput[], options: CaptureOptions, head: Head): Promise<CaptureResult>;
   /** Stops the worker and rejects what is in flight; a later call starts a new one. */
+  /** The agent chat panel's tools: the MCP server's, less gantry_evidence_add (no blobs or git in the page). */
+  agentTools(): Promise<AgentCatalog>;
+  /**
+   * Runs one of agentTools' tools on files, as the MCP server would on a
+   * folder, and returns its result, the files it would change and the
+   * edits it made. Nothing is written.
+   */
+  agentCall(files: Files, name: string, args: unknown): Promise<AgentResult>;
   close(): void;
 }
 
@@ -245,6 +255,8 @@ export function createClient(spawn: TransportFactory, opts: ClientOptions = {}):
     refs: (text, defectPrefix, markdown) => call("refs", { text, defectPrefix, markdown }),
     symbols: (path, text, platform) => call("symbols", { path, text, platform }),
     capture: (files, inputs, options, head) => call("capture", { files, inputs, options, head }),
+    agentTools: () => call("agentTools", {}),
+    agentCall: (files, name, args) => call("agentCall", { files, name, args: args ?? {} }),
     close: () => stop(new Error("gantry core closed")),
   };
 }

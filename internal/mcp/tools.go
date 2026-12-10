@@ -22,7 +22,6 @@ import (
 	"github.com/c65llc/gantry/internal/capture"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/evidence"
-	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/project"
@@ -139,6 +138,15 @@ var tools = []tool{
 			"frame": str("The frame ID, as gantry_evidence_list lists it."),
 		}),
 		run: evidenceGet,
+	},
+	{
+		name: "gantry_ruling_new", title: "Start a ruling", write: true,
+		description: "Start a ruling for a UI pattern, as gantry new ruling does: a draft with the project's platforms and an empty rule for each, ready to be filled in by amending it." + writeResultDoc,
+		input: object([]string{"id", "noun"}, writeProps(map[string]any{
+			"id":   str("The ruling ID, kebab-case, such as tab-bar."),
+			"noun": str("What the pattern is called, such as Tab bar."),
+		})),
+		run: rulingNew,
 	},
 	{
 		name: "gantry_defect_new", title: "File a defect", write: true,
@@ -805,6 +813,9 @@ func (s *server) edit(p *project.Project, op core.EditOp, preview bool, format, 
 				return toolResult{audit: audit{preview: preview}}, err
 			}
 		}
+		if s.ops != nil {
+			*s.ops = append(*s.ops, op)
+		}
 	}
 	return s.report(c, after, current, preview, format)
 }
@@ -827,6 +838,32 @@ func editError(err error, what string) error {
 
 // The scaffold parsers' errors quote only the caller's argument and the
 // grammar, so they reach the model as they are.
+
+func rulingNew(s *server, raw json.RawMessage) (toolResult, error) {
+	var a struct {
+		ID      string `json:"id"`
+		Noun    string `json:"noun"`
+		Preview bool   `json:"preview"`
+		Format  string `json:"format"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return toolResult{}, err
+	}
+	if err := checkFormat(a.Preview, a.Format); err != nil {
+		return toolResult{}, err
+	}
+	if strings.TrimSpace(a.ID) == "" {
+		return toolResult{}, required("id", "the ruling's kebab-case ID")
+	}
+	if strings.TrimSpace(a.Noun) == "" {
+		return toolResult{}, required("noun", "what the pattern is called")
+	}
+	p, err := s.load()
+	if err != nil {
+		return toolResult{}, err
+	}
+	return s.edit(p, core.EditOp{Op: "new-ruling", ID: a.ID, Noun: a.Noun}, a.Preview, a.Format, "the new ruling")
+}
 
 func defectNew(s *server, raw json.RawMessage) (toolResult, error) {
 	var a struct {
@@ -968,10 +1005,10 @@ func rulingAmend(s *server, raw json.RawMessage) (toolResult, error) {
 // head is the commit a new frame is stamped with: Options.Head, or none.
 func (s *server) head() (string, bool, error) {
 	if s.opts.Head == nil {
-		return "", false, hostexec.ErrNotWorkTree
+		return "", false, evidence.ErrNotWorkTree
 	}
 	sha, dirty, err := s.opts.Head()
-	if err != nil && !errors.Is(err, hostexec.ErrNotWorkTree) && !errors.Is(err, hostexec.ErrNoCommits) {
+	if err != nil && !errors.Is(err, evidence.ErrNotWorkTree) && !errors.Is(err, evidence.ErrNoCommits) {
 		err = headError{err}
 	}
 	return sha, dirty, err

@@ -17,11 +17,26 @@ access confined to the project folder the user opened.
   answer. Core runs in the page's worker, as in the PWA. The host writes
   only a change equal to a `core.edit` or `core.capture` result it computed
   from its own read, as the VS Code panel does.
-- **Rust** (`src-tauri/src/`) does file I/O, updates (`update.rs`) and
-  installs the command line tools (`cli.rs`), and nothing else. It runs no
-  process but an update's installer and, for the command line tools,
-  `osascript` (macOS) or Windows PowerShell; never git: a checkout's own git config can make git run programs of its
+- **Rust** (`src-tauri/src/`) does file I/O, updates (`update.rs`),
+  installs the command line tools (`cli.rs`), sends the agent panel's
+  provider requests (`agent.rs`) and runs its local agent (`acp.rs`), and
+  nothing else. It runs no process but an update's installer, for the
+  command line tools `osascript` (macOS) or Windows PowerShell, and the
+  user's own coding agent; never git: a checkout's own git config can make git run programs of its
   choosing.
+  - `agent.rs`: the agent panel's provider keys, in the OS keychain
+    (`keyring`), and its requests: the page sends each without a key, and
+    Rust adds the key saved for that origin and sends it with `reqwest`.
+    Only the provider's own API path and three page headers are allowed,
+    over https or to this machine, so the page can't send a key elsewhere.
+  - `acp.rs`: the agent panel's local agent: a preset (Claude Code, Codex,
+    Gemini CLI) or the command the user typed, kept in the app's config
+    folder and never read from a project, run through the login shell in
+    the project's folder. Rust is its Agent Client Protocol client (JSON
+    lines on stdio), offers it no file system or terminal, hands it the
+    bundled `gantry` CLI as its MCP server, and passes its progress and
+    permission requests to the page (agent-update, agent-permission,
+    agent-exit).
   - `confine.rs`: the one guard every path goes through. A path is
     project-relative, written with `/`; `..`, absolute paths, backslashes,
     drive and verbatim prefixes, symbolic links that lead out of the root,

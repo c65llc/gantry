@@ -1,0 +1,759 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+//! The agent panel's local agents: the user's own coding agent (Claude
+//! Code, Codex, Gemini CLI, or any command that speaks the Agent Client
+//! Protocol), run on their own sign-in in the open project's folder, and
+//! given the `gantry` CLI the app carries as its MCP server. The app is
+//! the ACP client: it sends the user's messages (session/prompt), passes the
+//! agent's progress to the page (agent-update), and asks the user, in the
+//! panel, before each tool call the agent asks permission for
+//! (agent-permission). It offers no file system or terminal of its own, so
+//! the agent works through its own tools and Gantry's.
+//!
+//! What runs is chosen only here: one of PRESETS, or the command line the
+//! user typed in the panel's settings, kept in this app's config folder.
+//! Nothing in a project names a command, so opening a cloned repository
+//! cannot make the app run anything.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::{Arc, Mutex};
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::Refusal;
+
+/// The ACP protocol version the app speaks.
+pub const PROTOCOL_VERSION: u64 = 1;
+
+/// An agent the panel offers: its id, its name, and the command line that
+/// starts it speaking ACP on stdin and stdout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Preset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub command: &'static str,
+}
+
+/// PRESETS are the agents most people have, as the ACP registry starts them.
+pub const PRESETS: [Preset; 3] = [
+    Preset {
+        id: "claude",
+        name: "Claude Code",
+        command: "npx -y --package=@agentclientprotocol/claude-agent-acp -- claude-agent-acp",
+    },
+    Preset {
+        id: "codex",
+        name: "Codex",
+        command: "npx -y --package=@agentclientprotocol/codex-acp -- codex-acp",
+    },
+    Preset {
+        id: "gemini",
+        name: "Gemini CLI",
+        command: "gemini --acp",
+    },
+];
+
+/// The id of the agent the user typed the command for.
+pub const CUSTOM: &str = "custom";
+
+/// The longest custom command line kept.
+const MAX_COMMAND: usize = 1024;
+/// The stderr lines kept, to say why an agent stopped.
+const STDERR_LINES: usize = 20;
+
+fn refusal(message: String) -> Refusal {
+    Refusal::new("AgentError", message)
+}
+
+/// settings_file is where the custom command is kept.
+pub fn settings_file() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("gantry").join("agent.json"))
+}
+
+/// load_custom is the custom command in file, or "" when there is none.
+pub fn load_custom(file: Option<&Path>) -> String {
+    file.and_then(|f| std::fs::read(f).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| v.get("custom").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// check_custom refuses a command line that is empty-but-not-cleared, too
+/// long or spans lines.
+pub fn check_custom(command: &str) -> Result<(), Refusal> {
+    if command.len() > MAX_COMMAND || command.chars().any(char::is_control) {
+        return Err(refusal(
+            "The command must be one line, at most 1024 characters.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// save_custom keeps command in file ("" clears it).
+pub fn save_custom(file: Option<&Path>, command: &str) -> Result<(), Refusal> {
+    check_custom(command)?;
+    let file =
+        file.ok_or_else(|| refusal("This system gives the app no settings folder.".into()))?;
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| refusal(format!("Could not save the command: {e}")))?;
+    }
+    let text = serde_json::to_vec_pretty(&json!({ "custom": command.trim() }))
+        .map_err(|e| refusal(format!("Could not save the command: {e}")))?;
+    std::fs::write(file, text).map_err(|e| refusal(format!("Could not save the command: {e}")))
+}
+
+/// command_for is the command line agent_id names: a preset's, or custom.
+pub fn command_for(agent_id: &str, custom: &str) -> Result<String, Refusal> {
+    if agent_id == CUSTOM {
+        if custom.trim().is_empty() {
+            return Err(refusal(
+                "No command is set for your own agent: type it in the agent's settings.".into(),
+            ));
+        }
+        return Ok(custom.trim().to_string());
+    }
+    PRESETS
+        .iter()
+        .find(|p| p.id == agent_id)
+        .map(|p| p.command.to_string())
+        .ok_or_else(|| refusal(format!("{agent_id:?} is not an agent the panel knows.")))
+}
+
+/// shell is how command_line runs: through the user's login shell, so the
+/// agent finds what their terminal finds (an app opened from the Finder
+/// has a bare PATH), or cmd on Windows.
+pub fn shell(command_line: &str, os: &str, user_shell: Option<&str>) -> (String, Vec<String>) {
+    if os == "windows" {
+        return (
+            "cmd".into(),
+            vec!["/D".into(), "/C".into(), command_line.into()],
+        );
+    }
+    let sh = user_shell
+        .filter(|s| s.starts_with('/'))
+        .unwrap_or("/bin/sh");
+    (
+        sh.into(),
+        vec!["-l".into(), "-c".into(), format!("exec {command_line}")],
+    )
+}
+
+/// mcp_servers is what session/new hands the agent: Gantry's own MCP
+/// server, the CLI the app carries, on the project at root.
+pub fn mcp_servers(cli: Option<&Path>, root: &Path) -> Value {
+    match cli {
+        Some(cli) => json!([{
+            "name": "gantry",
+            "command": cli.to_string_lossy(),
+            "args": ["--dir", root.to_string_lossy(), "mcp"],
+            "env": [],
+        }]),
+        None => json!([]),
+    }
+}
+
+/// bundled_cli is the `gantry` CLI beside the app's executable, if it is there.
+pub fn bundled_cli() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let cli = exe
+        .parent()?
+        .join(crate::cli::exe_name(std::env::consts::OS));
+    cli.is_file().then_some(cli)
+}
+
+/// What the agent sends that the page must hear of.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Incoming {
+    /// A session/update notification's update.
+    Update(Value),
+    /// A session/request_permission request, answered by permission_reply.
+    Permission { id: Value, params: Value },
+    /// The agent's output ended: it exited or closed stdout.
+    Closed,
+}
+
+type Pending = Arc<Mutex<BTreeMap<u64, Sender<Result<Value, String>>>>>;
+
+/// Conn is one JSON-RPC connection to an agent: newline-delimited messages
+/// on its stdin and stdout.
+pub struct Conn {
+    writer: Mutex<Box<dyn Write + Send>>,
+    pending: Pending,
+    next: AtomicU64,
+}
+
+impl Conn {
+    pub fn new(writer: Box<dyn Write + Send>) -> Arc<Self> {
+        Arc::new(Self {
+            writer: Mutex::new(writer),
+            pending: Arc::default(),
+            next: AtomicU64::new(1),
+        })
+    }
+
+    fn send(&self, msg: &Value) -> Result<(), String> {
+        let mut line = serde_json::to_vec(msg).map_err(|e| e.to_string())?;
+        line.push(b'\n');
+        let mut w = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+        w.write_all(&line)
+            .and_then(|()| w.flush())
+            .map_err(|e| e.to_string())
+    }
+
+    /// request sends method and waits for its answer.
+    pub fn request(&self, method: &str, params: Value) -> Result<Value, String> {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, tx);
+        if let Err(e) =
+            self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
+        {
+            self.pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+            return Err(format!("could not write to the agent: {e}"));
+        }
+        rx.recv()
+            .unwrap_or_else(|_| Err("the agent stopped before answering".into()))
+    }
+
+    pub fn notify(&self, method: &str, params: Value) -> Result<(), String> {
+        self.send(&json!({"jsonrpc": "2.0", "method": method, "params": params}))
+    }
+
+    pub fn respond(&self, id: Value, result: Value) -> Result<(), String> {
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    }
+
+    fn respond_error(&self, id: Value, code: i64, message: &str) -> Result<(), String> {
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}))
+    }
+
+    /// fail_all answers every request in flight with why the agent stopped.
+    fn fail_all(&self, why: &str) {
+        let waiting = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
+        for tx in waiting.into_values() {
+            let _ = tx.send(Err(why.to_string()));
+        }
+    }
+
+    /// read reads the agent's messages from reader until it ends, settling
+    /// answers to requests, refusing requests the app does not serve, and
+    /// handing the rest to on.
+    pub fn read(&self, reader: impl BufRead, on: &dyn Fn(Incoming)) {
+        for line in reader.lines() {
+            let Ok(line) = line else { break };
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                continue; // not a message: an agent's stray output
+            };
+            let method = msg.get("method").and_then(Value::as_str);
+            let id = msg.get("id").cloned();
+            match (method, id) {
+                (None, Some(id)) => {
+                    let Some(n) = id.as_u64() else { continue };
+                    let tx = self
+                        .pending
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&n);
+                    if let Some(tx) = tx {
+                        let answer = match msg.get("error") {
+                            Some(err) => Err(err
+                                .get("message")
+                                .and_then(Value::as_str)
+                                .unwrap_or("the agent refused")
+                                .to_string()),
+                            None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
+                        };
+                        let _ = tx.send(answer);
+                    }
+                }
+                (Some("session/request_permission"), Some(id)) => on(Incoming::Permission {
+                    id,
+                    params: msg.get("params").cloned().unwrap_or(Value::Null),
+                }),
+                (Some(_), Some(id)) => {
+                    // The app offers no file system or terminal, so it serves
+                    // nothing else the agent asks for.
+                    let _ = self.respond_error(id, -32601, "the client does not offer this method");
+                }
+                (Some("session/update"), None) => {
+                    if let Some(update) = msg.get("params").and_then(|p| p.get("update")) {
+                        on(Incoming::Update(update.clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.fail_all("the agent stopped");
+        on(Incoming::Closed);
+    }
+}
+
+/// initialize_params says the app is a client with no file system or terminal.
+pub fn initialize_params() -> Value {
+    json!({
+        "protocolVersion": PROTOCOL_VERSION,
+        "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
+        "clientInfo": {"name": "gantry", "version": env!("CARGO_PKG_VERSION")},
+    })
+}
+
+/// permission_result is the answer to a permission request: the option the
+/// user chose, or cancelled when they chose none.
+pub fn permission_result(option_id: Option<&str>) -> Value {
+    match option_id {
+        Some(id) => json!({"outcome": {"outcome": "selected", "optionId": id}}),
+        None => json!({"outcome": {"outcome": "cancelled"}}),
+    }
+}
+
+/// A running agent.
+struct Running {
+    conn: Arc<Conn>,
+    child: Child,
+    session_id: String,
+    stderr: Arc<Mutex<VecDeque<String>>>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Acp is the panel's local agent: at most one runs.
+pub struct Acp {
+    running: Mutex<Option<Running>>,
+    settings: Option<PathBuf>,
+}
+
+/// What the panel lists: the presets, and the custom command if one is set.
+#[derive(Debug, Clone, Serialize)]
+pub struct Agents {
+    pub presets: Vec<Preset>,
+    pub custom: String,
+}
+
+impl Acp {
+    pub fn new(settings: Option<PathBuf>) -> Self {
+        Self {
+            running: Mutex::new(None),
+            settings,
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Running>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn agents(&self) -> Agents {
+        Agents {
+            presets: PRESETS.to_vec(),
+            custom: load_custom(self.settings.as_deref()),
+        }
+    }
+
+    pub fn set_custom(&self, command: &str) -> Result<(), Refusal> {
+        save_custom(self.settings.as_deref(), command)
+    }
+
+    /// start stops any agent running, starts agent_id in root and opens a
+    /// session there, sending what it says to on.
+    pub fn start(
+        &self,
+        agent_id: &str,
+        root: &Path,
+        on: Arc<dyn Fn(Incoming) + Send + Sync>,
+    ) -> Result<(), Refusal> {
+        self.stop();
+        let line = command_for(agent_id, &load_custom(self.settings.as_deref()))?;
+        let (program, args) = shell(
+            &line,
+            std::env::consts::OS,
+            std::env::var("SHELL").ok().as_deref(),
+        );
+        let mut cmd = Command::new(program);
+        cmd.args(args)
+            .current_dir(root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| refusal(format!("Could not start {line}: {e}.")))?;
+        let stdin: ChildStdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| refusal("The agent has no input.".into()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| refusal("The agent has no output.".into()))?;
+        let stderr_pipe = child.stderr.take();
+        let conn = Conn::new(Box::new(stdin));
+        let stderr: Arc<Mutex<VecDeque<String>>> = Arc::default();
+        if let Some(pipe) = stderr_pipe {
+            let tail = stderr.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                    let mut t = tail.lock().unwrap_or_else(|e| e.into_inner());
+                    if t.len() == STDERR_LINES {
+                        t.pop_front();
+                    }
+                    t.push_back(line);
+                }
+            });
+        }
+        let reader = conn.clone();
+        std::thread::spawn(move || reader.read(BufReader::new(stdout), &*on));
+        let why = |e: String, stderr: &Mutex<VecDeque<String>>| {
+            let tail: Vec<String> = stderr
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .cloned()
+                .collect();
+            refusal(format!(
+                "The agent did not start ({e}). Check that `{line}` runs in your terminal and that you are signed in to it.{}",
+                if tail.is_empty() { String::new() } else { format!("\n\n{}", tail.join("\n")) }
+            ))
+        };
+        let mut running = Running {
+            conn: conn.clone(),
+            child,
+            session_id: String::new(),
+            stderr: stderr.clone(),
+        };
+        conn.request("initialize", initialize_params())
+            .map_err(|e| why(e, &stderr))?;
+        let session = conn
+            .request(
+                "session/new",
+                json!({"cwd": root.to_string_lossy(), "mcpServers": mcp_servers(bundled_cli().as_deref(), root)}),
+            )
+            .map_err(|e| why(e, &stderr))?;
+        running.session_id = session
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| refusal("The agent opened no session.".into()))?
+            .to_string();
+        *self.lock() = Some(running);
+        Ok(())
+    }
+
+    fn conn_and_session(&self) -> Result<(Arc<Conn>, String), Refusal> {
+        let guard = self.lock();
+        let r = guard
+            .as_ref()
+            .ok_or_else(|| refusal("No agent is running: start one from the panel.".into()))?;
+        Ok((r.conn.clone(), r.session_id.clone()))
+    }
+
+    /// prompt sends the user's message and waits for the turn to end,
+    /// returning why it ended (end_turn, cancelled, refusal…).
+    pub fn prompt(&self, text: &str) -> Result<String, Refusal> {
+        let (conn, session) = self.conn_and_session()?;
+        let res = conn
+            .request(
+                "session/prompt",
+                json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]}),
+            )
+            .map_err(|e| {
+                let tail = self
+                    .lock()
+                    .as_ref()
+                    .map(|r| {
+                        r.stderr
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .iter()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .unwrap_or_default();
+                refusal(if tail.is_empty() {
+                    format!("The agent stopped: {e}.")
+                } else {
+                    format!("The agent stopped: {e}.\n\n{tail}")
+                })
+            })?;
+        Ok(res
+            .get("stopReason")
+            .and_then(Value::as_str)
+            .unwrap_or("end_turn")
+            .to_string())
+    }
+
+    /// permission_reply answers the agent's permission request id.
+    pub fn permission_reply(&self, id: Value, option_id: Option<&str>) -> Result<(), Refusal> {
+        let (conn, _) = self.conn_and_session()?;
+        conn.respond(id, permission_result(option_id))
+            .map_err(|e| refusal(format!("Could not answer the agent: {e}")))
+    }
+
+    /// cancel asks the agent to stop its turn.
+    pub fn cancel(&self) -> Result<(), Refusal> {
+        let (conn, session) = self.conn_and_session()?;
+        conn.notify("session/cancel", json!({"sessionId": session}))
+            .map_err(|e| refusal(format!("Could not reach the agent: {e}")))
+    }
+
+    /// stop ends the agent, if one runs.
+    pub fn stop(&self) {
+        let old = self.lock().take();
+        if let Some(r) = old {
+            r.conn.fail_all("the agent was stopped");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testdir::TestDir;
+    use std::io::Cursor;
+
+    #[test]
+    fn presets_and_custom_resolve_to_command_lines() {
+        assert_eq!(command_for("gemini", "").unwrap(), "gemini --acp");
+        assert!(command_for("claude", "")
+            .unwrap()
+            .contains("claude-agent-acp"));
+        assert!(command_for("nope", "").is_err());
+        assert!(command_for(CUSTOM, "  ").is_err());
+        assert_eq!(
+            command_for(CUSTOM, " my-agent acp ").unwrap(),
+            "my-agent acp"
+        );
+    }
+
+    #[test]
+    fn the_custom_command_is_kept_in_the_apps_own_settings() {
+        let dir = TestDir::new();
+        let file = dir.path().join("sub").join("agent.json");
+        assert_eq!(load_custom(Some(&file)), "");
+        save_custom(Some(&file), " goose acp ").unwrap();
+        assert_eq!(load_custom(Some(&file)), "goose acp");
+        assert!(save_custom(Some(&file), "a\nb").is_err());
+        assert!(save_custom(Some(&file), &"x".repeat(MAX_COMMAND + 1)).is_err());
+        assert!(save_custom(None, "x").is_err());
+        let acp = Acp::new(Some(file));
+        assert_eq!(acp.agents().custom, "goose acp");
+        assert_eq!(acp.agents().presets.len(), PRESETS.len());
+        acp.set_custom("").unwrap();
+        assert_eq!(acp.agents().custom, "");
+    }
+
+    #[test]
+    fn commands_run_through_the_login_shell_or_cmd() {
+        assert_eq!(
+            shell("gemini --acp", "macos", Some("/bin/zsh")),
+            (
+                "/bin/zsh".into(),
+                vec!["-l".into(), "-c".into(), "exec gemini --acp".into()]
+            )
+        );
+        assert_eq!(shell("x", "linux", Some("zsh")).0, "/bin/sh");
+        assert_eq!(shell("x", "linux", None).0, "/bin/sh");
+        assert_eq!(
+            shell("x y", "windows", None),
+            ("cmd".into(), vec!["/D".into(), "/C".into(), "x y".into()])
+        );
+    }
+
+    #[test]
+    fn the_agent_gets_gantrys_mcp_server_on_the_project() {
+        let v = mcp_servers(Some(Path::new("/app/gantry")), Path::new("/p"));
+        assert_eq!(
+            v,
+            json!([{"name": "gantry", "command": "/app/gantry", "args": ["--dir", "/p", "mcp"], "env": []}])
+        );
+        assert_eq!(mcp_servers(None, Path::new("/p")), json!([]));
+    }
+
+    #[test]
+    fn initialize_offers_no_file_system_or_terminal() {
+        let p = initialize_params();
+        assert_eq!(p["protocolVersion"], 1);
+        assert_eq!(p["clientCapabilities"]["terminal"], false);
+        assert_eq!(p["clientCapabilities"]["fs"]["writeTextFile"], false);
+        assert_eq!(
+            permission_result(Some("allow")),
+            json!({"outcome": {"outcome": "selected", "optionId": "allow"}})
+        );
+        assert_eq!(
+            permission_result(None),
+            json!({"outcome": {"outcome": "cancelled"}})
+        );
+    }
+
+    /// Shared is a writer whose bytes the test can read back.
+    #[derive(Clone, Default)]
+    struct Shared(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Shared {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Shared {
+        fn lines(&self) -> Vec<Value> {
+            String::from_utf8(self.0.lock().unwrap().clone())
+                .unwrap()
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect()
+        }
+    }
+
+    #[test]
+    fn read_settles_answers_and_passes_on_updates_and_permissions() {
+        let out = Shared::default();
+        let conn = Conn::new(Box::new(out.clone()));
+        let waiter = {
+            let c = conn.clone();
+            std::thread::spawn(move || c.request("session/prompt", json!({"x": 1})))
+        };
+        let failing = {
+            let c = conn.clone();
+            std::thread::spawn(move || c.request("session/new", json!({})))
+        };
+        // Wait until both requests are written, to know their ids.
+        while out.lines().len() < 2 {
+            std::thread::yield_now();
+        }
+        let sent = out.lines();
+        let id_of = |m: &str| sent.iter().find(|v| v["method"] == m).unwrap()["id"].clone();
+        let input = [
+            "not json".to_string(),
+            json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "hi"}}}}).to_string(),
+            json!({"jsonrpc": "2.0", "id": "p1", "method": "session/request_permission", "params": {"options": []}}).to_string(),
+            json!({"jsonrpc": "2.0", "id": 9, "method": "fs/write_text_file", "params": {}}).to_string(),
+            json!({"jsonrpc": "2.0", "id": id_of("session/prompt"), "result": {"stopReason": "end_turn"}}).to_string(),
+            json!({"jsonrpc": "2.0", "id": id_of("session/new"), "error": {"code": 1, "message": "auth required"}}).to_string(),
+        ]
+        .join("\n");
+        let seen = Mutex::new(Vec::new());
+        conn.read(Cursor::new(input), &|m| seen.lock().unwrap().push(m));
+        assert_eq!(
+            waiter.join().unwrap().unwrap(),
+            json!({"stopReason": "end_turn"})
+        );
+        assert_eq!(failing.join().unwrap().unwrap_err(), "auth required");
+        let seen = seen.into_inner().unwrap();
+        assert_eq!(seen.len(), 3);
+        assert!(
+            matches!(&seen[0], Incoming::Update(u) if u["sessionUpdate"] == "agent_message_chunk")
+        );
+        assert!(matches!(&seen[1], Incoming::Permission { id, .. } if id == "p1"));
+        assert_eq!(seen[2], Incoming::Closed);
+        let refused = out.lines().into_iter().find(|v| v["id"] == 9).unwrap();
+        assert_eq!(refused["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn requests_in_flight_fail_when_the_agent_ends() {
+        let conn = Conn::new(Box::new(Shared::default()));
+        let c = conn.clone();
+        let waiter = std::thread::spawn(move || c.request("session/prompt", json!({})));
+        while conn.pending.lock().unwrap().is_empty() {
+            std::thread::yield_now();
+        }
+        conn.read(Cursor::new(""), &|_| {});
+        assert_eq!(waiter.join().unwrap().unwrap_err(), "the agent stopped");
+    }
+
+    #[test]
+    fn without_a_running_agent_calls_say_so() {
+        let acp = Acp::new(None);
+        assert!(acp
+            .prompt("hi")
+            .unwrap_err()
+            .message
+            .contains("No agent is running"));
+        assert!(acp.cancel().is_err());
+        assert!(acp.permission_reply(json!(1), None).is_err());
+        acp.stop();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fake_agent_starts_answers_a_prompt_and_stops() {
+        // A shell script that speaks just enough ACP: it answers initialize,
+        // session/new and session/prompt (ids 1, 2, 3) in order, sending an
+        // update before the prompt's answer.
+        let dir = TestDir::new();
+        let script = dir.path().join("agent.sh");
+        std::fs::write(
+            &script,
+            r#"read a; echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+read b; echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}'
+read c; echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ok"}}}}'
+echo '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
+read d
+"#,
+        )
+        .unwrap();
+        let settings = dir.path().join("agent.json");
+        save_custom(Some(&settings), &format!("sh {}", script.display())).unwrap();
+        let acp = Acp::new(Some(settings));
+        let seen: Arc<Mutex<Vec<Incoming>>> = Arc::default();
+        let s = seen.clone();
+        acp.start(
+            CUSTOM,
+            dir.path(),
+            Arc::new(move |m| s.lock().unwrap().push(m)),
+        )
+        .unwrap();
+        assert_eq!(acp.prompt("hello").unwrap(), "end_turn");
+        assert!(seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|m| matches!(m, Incoming::Update(u) if u["content"]["text"] == "ok")));
+        acp.cancel().unwrap();
+        acp.stop();
+        assert!(acp.prompt("again").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_agent_that_fails_to_start_says_why() {
+        let dir = TestDir::new();
+        let settings = dir.path().join("agent.json");
+        save_custom(Some(&settings), "echo signed out >&2; exit 1").unwrap();
+        let acp = Acp::new(Some(settings));
+        let err = acp.start(CUSTOM, dir.path(), Arc::new(|_| {})).unwrap_err();
+        assert!(
+            err.message.contains("The agent did not start"),
+            "{}",
+            err.message
+        );
+    }
+}

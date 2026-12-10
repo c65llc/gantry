@@ -20,6 +20,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod acp;
+mod agent;
 mod cli;
 mod confine;
 mod fsops;
@@ -891,6 +893,125 @@ impl<R: Runtime> Assets<R> for Empty {
     }
 }
 
+/// agent_key_status says whether a key is saved for base_url's origin.
+#[tauri::command]
+async fn agent_key_status(agent: tauri::State<'_, agent::Agent>, base_url: String) -> Reply<bool> {
+    agent.has_key(&base_url)
+}
+
+/// agent_key_set saves key in the keychain for base_url's origin.
+#[tauri::command]
+async fn agent_key_set(
+    agent: tauri::State<'_, agent::Agent>,
+    base_url: String,
+    key: String,
+) -> Reply<()> {
+    agent.set_key(&base_url, &key)
+}
+
+#[tauri::command]
+async fn agent_key_delete(agent: tauri::State<'_, agent::Agent>, base_url: String) -> Reply<()> {
+    agent.delete_key(&base_url)
+}
+
+/// agent_request sends the panel's request with the saved key added.
+#[tauri::command]
+async fn agent_request(
+    agent: tauri::State<'_, agent::Agent>,
+    request: agent::AgentRequest,
+) -> Reply<agent::AgentResponse> {
+    agent.send(&request).await
+}
+
+/// The events a local agent sends the page: its progress (a session/update's
+/// update), a permission it asks for, and that it ended.
+const AGENT_UPDATE: &str = "agent-update";
+const AGENT_PERMISSION: &str = "agent-permission";
+const AGENT_EXIT: &str = "agent-exit";
+
+/// acp_sink passes what the local agent says to the page as events.
+fn acp_sink<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Arc<dyn Fn(acp::Incoming) + Send + Sync> {
+    use tauri::Emitter;
+    let app = app.clone();
+    Arc::new(move |m| {
+        let sent = match m {
+            acp::Incoming::Update(u) => app.emit(AGENT_UPDATE, u),
+            acp::Incoming::Permission { id, params } => app.emit(
+                AGENT_PERMISSION,
+                serde_json::json!({"id": id, "request": params}),
+            ),
+            acp::Incoming::Closed => app.emit(AGENT_EXIT, ()),
+        };
+        if let Err(e) = sent {
+            eprintln!("starboard: could not send the agent's news: {e}");
+        }
+    })
+}
+
+/// blocking runs f off the async runtime: talking to an agent waits on it.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Reply<T> + Send + 'static) -> Reply<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| Refusal::new("AgentError", format!("The agent's task failed: {e}")))?
+}
+
+/// acp_agents lists the local agents the panel offers.
+#[tauri::command]
+async fn acp_agents(acp: tauri::State<'_, Arc<acp::Acp>>) -> Reply<acp::Agents> {
+    Ok(acp.agents())
+}
+
+/// acp_set_custom keeps the command line of the user's own agent.
+#[tauri::command]
+async fn acp_set_custom(acp: tauri::State<'_, Arc<acp::Acp>>, command: String) -> Reply<()> {
+    acp.set_custom(&command)
+}
+
+/// acp_start starts agent_id in the folder of root_id and opens a session.
+#[tauri::command]
+async fn acp_start<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+    acp: tauri::State<'_, Arc<acp::Acp>>,
+    agent_id: String,
+    root_id: u32,
+) -> Reply<()> {
+    let root = desktop.root(root_id)?;
+    let acp = acp.inner().clone();
+    let on = acp_sink(&app);
+    blocking(move || acp.start(&agent_id, &root, on)).await
+}
+
+/// acp_prompt sends the user's message and waits for the agent's turn to end.
+#[tauri::command]
+async fn acp_prompt(acp: tauri::State<'_, Arc<acp::Acp>>, text: String) -> Reply<String> {
+    let acp = acp.inner().clone();
+    blocking(move || acp.prompt(&text)).await
+}
+
+/// acp_permission answers a permission request: option_id, or none to refuse all.
+#[tauri::command]
+async fn acp_permission(
+    acp: tauri::State<'_, Arc<acp::Acp>>,
+    id: serde_json::Value,
+    option_id: Option<String>,
+) -> Reply<()> {
+    acp.permission_reply(id, option_id.as_deref())
+}
+
+#[tauri::command]
+async fn acp_cancel(acp: tauri::State<'_, Arc<acp::Acp>>) -> Reply<()> {
+    acp.cancel()
+}
+
+#[tauri::command]
+async fn acp_stop(acp: tauri::State<'_, Arc<acp::Acp>>) -> Reply<()> {
+    acp.stop();
+    Ok(())
+}
+
 fn main() {
     let mut context = tauri::generate_context!();
     let inner = context.set_assets(Box::new(Empty));
@@ -900,6 +1021,8 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(navigate::plugin())
         .setup(|app| {
+            app.manage(agent::Agent::new(Box::new(agent::Keychain)));
+            app.manage(Arc::new(acp::Acp::new(acp::settings_file())));
             app.manage(Desktop::new(recents::recents_file()));
             app.manage(IntakeQueue::start());
             tray::build(app.handle())?;
@@ -925,7 +1048,18 @@ fn main() {
             git_head,
             refresh,
             set_watch_folder,
-            tray::set_badge
+            tray::set_badge,
+            agent_key_status,
+            agent_key_set,
+            agent_key_delete,
+            agent_request,
+            acp_agents,
+            acp_set_custom,
+            acp_start,
+            acp_prompt,
+            acp_permission,
+            acp_cancel,
+            acp_stop
         ])
         .run(context)
         .expect("error while running Gantry");
