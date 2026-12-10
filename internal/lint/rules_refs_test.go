@@ -118,6 +118,37 @@ func TestScreenRegionResolves(t *testing.T) {
 	assert.Empty(t, only(res, "sibling-unchecked"), "screens are checked, not unchecked")
 }
 
+func TestWidgetRefResolves(t *testing.T) {
+	m := starboard(clean())
+	m["docs/flows/screens.yaml"] = append(m["docs/flows/screens.yaml"],
+		"widgets:\n  price-card:\n    title: Price card\n    layout:\n      - region: card\n        children:\n          - {region: choose}\n"...)
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar",
+		"ok @widget:price-card and @widget:price-card#choose\n"+
+			"bad @widget:price-card#nope and @widget:ghost and @screen:price-card\n"))
+	res := lintFS(t, m)
+	var msgs []string
+	for _, d := range only(res, "ref-unresolved") {
+		msgs = append(msgs, d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@widget:price-card#nope does not resolve: widget price-card has no region #nope",
+		"@widget:ghost does not resolve: there is no widget ghost in Starboard's docs/flows/screens.yaml",
+		"@screen:price-card does not resolve: there is no screen price-card",
+	}, msgs)
+	assert.Empty(t, only(res, "sibling-unchecked"))
+}
+
+func TestSiblingUncheckedCountsWidgets(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@screen:x.y @widget:price-card\n"))
+	res := lintFS(t, m)
+	got := only(res, "sibling-unchecked")
+	require.Len(t, got, 1)
+	assert.Equal(t, "2 @screen/@widget refs unchecked (no starboard.yaml)", got[0].Message)
+	assert.Equal(t, "starboard", got[0].Subject)
+	assert.Equal(t, 2, row(t, res, "sibling-unchecked").Examined)
+}
+
 func TestSiblingUncheckedIsInfoOnce(t *testing.T) {
 	m := clean()
 	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar",

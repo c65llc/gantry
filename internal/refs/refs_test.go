@@ -21,13 +21,13 @@ func TestFind(t *testing.T) {
 }
 
 func TestFindKinds(t *testing.T) {
-	text := "@ruling:a @defect:D-0042 @pass:037 @evidence:037-ios-01 @component:tab-bar @token:accent-ink @nope:x @ruling:"
+	text := "@ruling:a @defect:D-0042 @pass:037 @evidence:037-ios-01 @widget:price-card @component:tab-bar @token:accent-ink @nope:x @ruling:"
 	var kinds []string
 	for _, r := range Find([]byte(text), "D-") {
 		kinds = append(kinds, r.Kind+"="+r.ID)
 	}
 	assert.Equal(t, []string{
-		"ruling=a", "defect=D-0042", "pass=037", "evidence=037-ios-01", "component=tab-bar", "token=accent-ink",
+		"ruling=a", "defect=D-0042", "pass=037", "evidence=037-ios-01", "widget=price-card", "component=tab-bar", "token=accent-ink",
 	}, kinds)
 }
 

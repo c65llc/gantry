@@ -13,7 +13,7 @@ import type { Model } from "@c65llc/gantry-core";
 import { hrefFor } from "./router.ts";
 
 /** The record kinds a typed reference may name, as internal/refs lists them. */
-export const REF_KINDS = ["ruling", "defect", "pass", "evidence", "screen", "component", "token"] as const;
+export const REF_KINDS = ["ruling", "defect", "pass", "evidence", "screen", "widget", "component", "token"] as const;
 
 export type RefKind = (typeof REF_KINDS)[number];
 

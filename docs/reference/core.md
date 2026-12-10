@@ -300,7 +300,7 @@ listing includes the two findings the CLI reports while reading `--base`,
 
 The references in any text, in the order they appear, found as lint finds
 them in a record: `@ruling`, `@defect`, `@pass`, `@evidence`, `@screen`,
-`@component` and `@token` references, and bare defect IDs. An editor uses
+`@widget`, `@component` and `@token` references, and bare defect IDs. An editor uses
 it to find the references in a record or in a source file's comments.
 
 - Arguments: `{"text": string, "defectPrefix": string, "markdown": boolean}`.

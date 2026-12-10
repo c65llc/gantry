@@ -77,7 +77,7 @@ func legacySubject(e Entry) string {
 	case "sibling-unchecked":
 		_, refs, _ := strings.Cut(e.Message, " ")
 		switch {
-		case strings.HasPrefix(refs, "@screen refs unchecked "):
+		case strings.HasPrefix(refs, "@screen refs unchecked "), strings.HasPrefix(refs, "@screen/@widget refs unchecked "):
 			return "starboard"
 		case strings.HasPrefix(refs, "@component/@token refs unchecked "):
 			return "airframe"

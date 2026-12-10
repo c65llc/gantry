@@ -9,7 +9,7 @@ default: info
 
 ## What it catches
 
-@screen, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.
+@screen, @widget, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.
 
 ## Why
 
@@ -25,6 +25,8 @@ Add the sibling tool's configuration to the project, or accept the notice. It is
 info sibling-unchecked: 3 @screen refs unchecked (no starboard.yaml)
 info sibling-unchecked: 2 @component/@token refs unchecked (no airframe.yaml)
 ```
+
+When any of the Starboard references is a `@widget`, the first line reads `@screen/@widget refs unchecked`, counting both.
 
 With `airframe.yaml` present, both kinds resolve (`content` defaults to `design-system`):
 
