@@ -22,7 +22,7 @@ var refsRules = []Rule{
 	correctness(diag.RungRefs, primerSectionDuplicate, "Two headings in one primer declare the same section ID.", rulePrimerSectionDuplicate),
 	correctness(diag.RungRefs, linkUnresolved, "A relative Markdown link in a record or generated page points at a path that does not exist.", ruleLinkUnresolved),
 	correctness(diag.RungRefs, primerLineDrift, "A legacy ❌/✅ bullet in a primer body disagrees with a structured line whose wrong text matches.", rulePrimerLineDrift),
-	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence or @screen reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen region its screen lacks.", ruleRefUnresolved),
+	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen or @widget region its screen or widget lacks.", ruleRefUnresolved),
 	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
 	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),
 	correctness(diag.RungRefs, "unruled-without-stub", "A defect of class unruled cites no ruling with status proposed.", ruleUnruledWithoutStub),
@@ -34,7 +34,7 @@ var refsRules = []Rule{
 	},
 	{
 		ID: "sibling-unchecked", Rung: diag.RungRefs, Default: diag.Info, Run: ruleSiblingUnchecked,
-		Summary: "@screen, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.",
+		Summary: "@screen, @widget, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.",
 	},
 	{
 		ID: "sibling-unreadable", Rung: diag.RungRefs, Default: diag.Info,
@@ -187,7 +187,7 @@ const (
 // sibling is which sibling tool owns c's kind.
 func sibling(c cite) int {
 	switch c.Kind {
-	case "screen":
+	case "screen", "widget":
 		return siblingStarboard
 	case "component", "token":
 		return siblingAirframe
@@ -253,6 +253,14 @@ func missing(p *project.Project, c cite) string {
 		case c.Fragment != "" && !regions[c.Fragment]:
 			return fmt.Sprintf("screen %s has no region #%s", c.ID, c.Fragment)
 		}
+	case "widget":
+		regions, ok := p.Siblings.Widgets[c.ID]
+		switch {
+		case !ok:
+			return "there is no widget " + c.ID + " in Starboard's " + p.Siblings.ScreensFile
+		case c.Fragment != "" && !regions[c.Fragment]:
+			return fmt.Sprintf("widget %s has no region #%s", c.ID, c.Fragment)
+		}
 	}
 	return ""
 }
@@ -296,23 +304,32 @@ func ruleRefUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int) 
 // ruleSiblingUnchecked reports, once per sibling, how many references it
 // could not check. It is info: the references are kept, never called clean.
 func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
-	var screens, airframe int
+	var screens, widgets, airframe int
 	for _, c := range citations(p) {
 		if unchecked(p, c) {
-			if sibling(c) == siblingStarboard {
+			switch {
+			case c.Kind == "widget":
+				widgets++
+			case sibling(c) == siblingStarboard:
 				screens++
-			} else {
+			default:
 				airframe++
 			}
 		}
 	}
 	var out []diag.Diagnostic
-	if screens > 0 {
+	if screens+widgets > 0 {
 		why := "no starboard.yaml"
 		if exists(p, "starboard.yaml") {
 			why = "no Starboard screens registry"
 		}
-		d := finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @screen refs unchecked (%s)", screens, why))
+		// A project citing no widget keeps the message it always had, so a
+		// baseline entry for it still matches.
+		kinds := "@screen"
+		if widgets > 0 {
+			kinds = "@screen/@widget"
+		}
+		d := finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d %s refs unchecked (%s)", screens+widgets, kinds, why))
 		d.Subject = "starboard"
 		out = append(out, d)
 	}
@@ -325,7 +342,7 @@ func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, in
 		d.Subject = "airframe"
 		out = append(out, d)
 	}
-	return out, screens + airframe
+	return out, screens + widgets + airframe
 }
 
 // exists reports whether name is a file in the project.

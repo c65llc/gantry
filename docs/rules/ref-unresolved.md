@@ -9,7 +9,7 @@ default: error
 
 ## What it catches
 
-An @ruling, @defect (or bare defect ID), @pass, @evidence or @screen reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen region its screen lacks.
+An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen or @widget region its screen or widget lacks.
 
 ## Why
 

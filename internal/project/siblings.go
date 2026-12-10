@@ -29,6 +29,9 @@ import (
 // content directory has no tokens, which is not the same as not knowing.
 type Siblings struct {
 	Screens map[string]map[string]bool
+	// Widgets maps each Starboard widget ID to the names of its regions;
+	// it is set, perhaps empty, whenever Screens is.
+	Widgets map[string]map[string]bool
 	// ScreensFile is the Starboard registry Screens was read from, and
 	// Comps the design comp of each of its screens that names one.
 	ScreensFile string
@@ -116,7 +119,7 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 	if err != nil {
 		return unreadable(name, "the Starboard registry", err.Error()), nil
 	}
-	p.Siblings.Screens, p.Siblings.ScreensFile = sc.regions, name
+	p.Siblings.Screens, p.Siblings.Widgets, p.Siblings.ScreensFile = sc.regions, sc.widgets, name
 	p.Siblings.Comps, p.Siblings.Statuses, p.Siblings.Files = sc.comps, sc.statuses, sc.files
 	return nil, nil
 }
@@ -542,6 +545,9 @@ func parseScreens(data []byte) (starboardScreens, error) {
 			Layout   []region
 			Layouts  map[string][]region
 		}
+		Widgets map[string]struct {
+			Layout []region
+		}
 	}
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return starboardScreens{}, err
@@ -569,12 +575,19 @@ func parseScreens(data []byte) (starboardScreens, error) {
 			comps[id] = Comp{All: s.Comp.All, Per: s.Comp.Per, Area: s.Area, Shipped: s.Status == nil || s.Status.Shipped, Fidelity: s.Fidelity}
 		}
 	}
-	return starboardScreens{out, comps, statuses, files}, nil
+	widgets := make(map[string]map[string]bool, len(doc.Widgets))
+	for id, w := range doc.Widgets {
+		names := map[string]bool{}
+		collect(names, w.Layout)
+		widgets[id] = names
+	}
+	return starboardScreens{out, widgets, comps, statuses, files}, nil
 }
 
 // starboardScreens is what Gantry reads of screens.yaml.
 type starboardScreens struct {
 	regions  map[string]map[string]bool
+	widgets  map[string]map[string]bool
 	comps    map[string]Comp
 	statuses map[string]Status
 	files    map[string]map[string][]string

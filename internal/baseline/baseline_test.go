@@ -52,6 +52,7 @@ func TestLegacySubjects(t *testing.T) {
 		{"ruling-retired-referenced", "", "cites ruling tabs, which is retired", "tabs"},
 		{"ruling-cell-blank", "cells", "no cell for ios; write the answer, or n/a: <reason>", "cells.ios"},
 		{"sibling-unchecked", "", "1 @screen refs unchecked (no starboard.yaml)", "starboard"},
+		{"sibling-unchecked", "", "2 @screen/@widget refs unchecked (no starboard.yaml)", "starboard"},
 		{"sibling-unchecked", "", "2 @component/@token refs unchecked (no airframe.yaml)", "airframe"},
 	} {
 		t.Run(tc.rule+"/"+tc.subject, func(t *testing.T) {

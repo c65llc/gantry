@@ -244,10 +244,18 @@ func TestLoadSiblingsStarboard(t *testing.T) {
       web-wide:
         - name: sidebar
   trip.empty: {}
+widgets:
+  price-card:
+    layout:
+      - region: card
+        children:
+          - {region: choose}
+        item: {region: row}
 `)
 	p, ds, err := Load(m)
 	require.NoError(t, err)
 	assert.Empty(t, ds)
+	assert.Equal(t, map[string]map[string]bool{"price-card": {"card": true, "choose": true, "row": true}}, p.Siblings.Widgets)
 	require.NotNil(t, p.Siblings.Screens)
 	assert.True(t, p.Siblings.Screens["trip.timeline"]["add"])
 	assert.True(t, p.Siblings.Screens["trip.timeline"]["row"], "item regions count")

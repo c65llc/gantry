@@ -26,7 +26,7 @@ type Ref struct {
 
 // Refs returns the references in text in the order they appear, as lint
 // finds them in a record's prose: @ruling, @defect, @pass, @evidence,
-// @screen, @component and @token references, and bare defect IDs, the
+// @screen, @widget, @component and @token references, and bare defect IDs, the
 // defectPrefix followed by digits (and an optional letter b to z). An
 // empty defectPrefix finds no bare IDs. markdown says whether text is
 // Markdown, a record file: then its code spans and fenced code blocks are

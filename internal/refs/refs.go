@@ -11,7 +11,7 @@ import (
 )
 
 // Ref is one reference found in a text. Kind is the record kind (ruling,
-// defect, pass, evidence, screen, component or token), ID names the record,
+// defect, pass, evidence, screen, widget, component or token), ID names the record,
 // Fragment is what follows a "#" and Offset is the byte offset in the text
 // where the reference starts.
 type Ref struct {
@@ -23,7 +23,7 @@ type Ref struct {
 // underscore, so a sentence's closing "." or "," is not part of it.
 const name = `[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?`
 
-var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|component|token):(` + name + `)(?:#(` + name + `))?`)
+var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|widget|component|token):(` + name + `)(?:#(` + name + `))?`)
 
 // Find returns the references in text in the order they appear. Code spans
 // and fenced code blocks are ignored. A bare defect ID is the defect prefix

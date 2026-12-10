@@ -439,7 +439,7 @@ export interface Ref {
 }
 
 /** The record kinds a reference can name. */
-export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "component" | "token";
+export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "widget" | "component" | "token";
 
 /**
  * core.Symbol: one test declared in a test file. name is the symbol an
