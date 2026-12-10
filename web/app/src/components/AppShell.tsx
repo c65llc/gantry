@@ -21,7 +21,7 @@ import type { RecentEntry } from "../host/fsaccess.ts";
 import { ReadonlyHost } from "../host/readonly.ts";
 import { hrefFor, route } from "../router.ts";
 import type { Route, RouteName } from "../router.ts";
-import { aboutOpen, closeProject, inspectorSlot, paneOpen, paneShows, sidebarOpen, sidebarSlot, togglePane } from "../shell.ts";
+import { aboutOpen, closeProject, inspectorSlot, NARROW_WINDOW, paneOpen, paneShows, sidebarOpen, sidebarSlot, togglePane } from "../shell.ts";
 import { app, chooseWatchFolder, cliSetup, desktop, desktopRecents, openDesktopFolder, openDesktopRecent, openInPlace, openRecent } from "../store.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { Icon } from "./icons.tsx";
@@ -311,6 +311,14 @@ export function AppShell({ children, inProject, externalLinks }: Props) {
   // The Agent tab exists only where the agent is offered; elsewhere the pane is the inspector's alone.
   const tab = shows === "agent" && agentOffered ? "agent" : "inspector";
   const sidebar = sidebarOpen.value;
+  // Crossing the narrow breakpoint hides the sidebar (it would cover the toolbar) or shows it again.
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const narrow = matchMedia(NARROW_WINDOW);
+    const change = () => (sidebarOpen.value = !narrow.matches);
+    narrow.addEventListener("change", change);
+    return () => narrow.removeEventListener("change", change);
+  }, []);
   const classes = ["window", inProject ? "window--project" : "window--start", sidebar ? "" : "window--no-sidebar", inProject && shows ? "window--pane" : ""]
     .filter(Boolean)
     .join(" ");
@@ -320,9 +328,12 @@ export function AppShell({ children, inProject, externalLinks }: Props) {
         class="skip-link"
         href="#main"
         onClick={(e) => {
-          // #main is not a route: stay on the view and move focus into it.
+          // The hash is the router's: going to #main would leave the view. Focus the content instead.
           e.preventDefault();
-          document.getElementById("main")?.focus();
+          const main = document.getElementById("main");
+          if (!main) return;
+          if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+          main.focus();
         }}
       >
         Skip to content

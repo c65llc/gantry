@@ -14,8 +14,18 @@ import { ReadonlyHost } from "./host/readonly.ts";
 import { navigate } from "./router.ts";
 import { app } from "./store.ts";
 
-/** The sidebar (source list) shows. */
-export const sidebarOpen = signal(true);
+/** A window this narrow (app.css's breakpoint) draws the sidebar over the content, so it starts hidden. */
+export const NARROW_WINDOW = "(max-width: 860px)";
+
+/** isNarrowWindow says whether the window is at or under NARROW_WINDOW; false where there is no matchMedia. */
+export const isNarrowWindow = (): boolean => typeof matchMedia === "function" && matchMedia(NARROW_WINDOW).matches;
+
+/**
+ * The sidebar (source list) shows. On a narrow window it is an overlay
+ * over the toolbar's start, so it starts hidden there (@ruling:chrome-sidebar:
+ * it collapses on narrow windows) and is shown from the toolbar.
+ */
+export const sidebarOpen = signal(!isNarrowWindow());
 
 /** The right pane shows; agentOpen (agent/store.ts) says whether on its Agent tab or its Inspector. */
 export const paneOpen = signal(true);

@@ -2,7 +2,7 @@
 /* Copyright 2026 C65 LLC */
 
 /* The agent chat panel: the right pane's Agent tab, docked beside the
-   view (not over it), so the canvas and the palette stay usable. */
+   view (not over it), so the canvas and the library stay usable. */
 
 .agent-panel {
   flex: 1;
@@ -159,9 +159,13 @@
   color: var(--color-ok);
 }
 
+/* A deleted line reads in the label colour (status-error on fill-quiet is
+   under 4.5:1); the red is an edge mark, so the colour is not the only cue
+   besides the line's own "-". */
 .agent-diff__line--del {
   background: var(--color-error-bg);
-  color: var(--status-error);
+  color: var(--label-primary);
+  box-shadow: inset 3px 0 0 var(--status-error);
 }
 
 .agent-diff__line--fold {

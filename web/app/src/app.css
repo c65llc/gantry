@@ -171,8 +171,11 @@ code {
   border-bottom: 1px solid var(--separator);
 }
 
+/* The start screen has no toolbar of its own: the row is the window's
+   ground, not a band (it is a drag region in the desktop app). */
 .window--start .window-toolbar {
   border-bottom: 0;
+  background: transparent;
 }
 
 .window--no-sidebar .window-toolbar {
@@ -1261,11 +1264,4 @@ code {
 
 .search-field input::placeholder {
   color: var(--label-secondary);
-}
-
-/* The start screen's toolbar is only the drag region: no band of its own
-   over the content (the toolbar's material differs from the window's in
-   dark). */
-.window--start .window-toolbar {
-  background: transparent;
 }
