@@ -7,6 +7,10 @@
 package config
 
 import (
+	"fmt"
+	"io/fs"
+	"path"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -89,6 +93,22 @@ type Config struct {
 	Citations []string
 	// RetiredPaths maps migration stub paths to their replacements.
 	RetiredPaths map[string]string
+	// Airframe is the folders whose airframe.yaml @token and @component
+	// references resolve against, cleaned, as written; nil when gantry.yaml
+	// names none (AirframeRoots is then the root alone).
+	Airframe []string
+}
+
+// AirframeRoot is the default Airframe project folder: the project root.
+const AirframeRoot = "."
+
+// AirframeRoots is the folders whose airframe.yaml @token and @component
+// references resolve against: Airframe as written, or the root alone.
+func (c *Config) AirframeRoots() []string {
+	if len(c.Airframe) == 0 {
+		return []string{AirframeRoot}
+	}
+	return c.Airframe
 }
 
 // raw is gantry.yaml as written, decoded once the schema has passed it.
@@ -106,6 +126,7 @@ type raw struct {
 		Pass struct{ Width int }
 	}
 	Appearances []string
+	Airframe    []string
 	Rulings     struct{ Owners, Required []string }
 	Defects     struct {
 		Severities []string
@@ -154,6 +175,7 @@ func Load(data []byte) (*Config, []diag.Diagnostic) {
 		return nil, []diag.Diagnostic{problem("config-invalid", yamlschema.Line(err), "", yamlschema.Message(err))}
 	}
 	ds = append(validate(root, generic), reservedCore(root)...)
+	ds = append(ds, airframeRoots(root)...)
 	if len(ds) > 0 {
 		diag.Sort(ds)
 		return nil, ds
@@ -195,6 +217,26 @@ func reservedCore(root *yaml.Node) []diag.Diagnostic {
 	return nil
 }
 
+// airframeRoots reports an airframe entry that is not a folder inside the
+// project, written with /.
+func airframeRoots(root *yaml.Node) []diag.Diagnostic {
+	list := yamlschema.Child(root, "airframe")
+	if list == nil || list.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var ds []diag.Diagnostic
+	for i, n := range list.Content {
+		if n.Kind != yaml.ScalarNode {
+			continue // the schema reports it
+		}
+		if dir := path.Clean(n.Value); strings.Contains(n.Value, `\`) || !fs.ValidPath(dir) {
+			ds = append(ds, problem("config-invalid", n.Line, fmt.Sprintf("airframe[%d]", i),
+				fmt.Sprintf("airframe[%d]: %s must be a folder inside the project, relative to its root and written with /", i, n.Value)))
+		}
+	}
+	return ds
+}
+
 // or returns v, or def when v is empty.
 func or[T comparable](v, def T) T {
 	var zero T
@@ -234,6 +276,9 @@ func build(root *yaml.Node, r *raw) *Config {
 		Rules:                map[string]diag.Severity{},
 		Citations:            r.Lint.Citations,
 		RetiredPaths:         r.Lint.RetiredPaths,
+	}
+	for _, dir := range r.Airframe {
+		c.Airframe = append(c.Airframe, path.Clean(dir))
 	}
 	for name, p := range r.Platforms {
 		c.Platforms[name] = Platform{Label: or(p.Label, name), Tests: p.Tests}

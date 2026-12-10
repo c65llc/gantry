@@ -120,6 +120,26 @@ func TestScopeListsAirframe(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"a.tokens.json", "airframe.yaml", "components/c.yaml", "gantry.yaml", "src/b.tokens.json"}, res.Read)
 	})
+	t.Run("another Airframe project", func(t *testing.T) {
+		files := Files{
+			"gantry.yaml": "version: 1\nplatforms: {web: {}}\nairframe: [., web/app]\n", "airframe.yaml": "version: 1\n",
+			"design-system/a.tokens.json": "", "web/app/airframe.yaml": "", "web/app/airframe.lock.json": "",
+			"web/app/tokens/b.tokens.json": "", "web/app/x/components/c.yaml": "", "web/app/src/main.ts": "",
+			"web/other/d.tokens.json": "",
+		}
+		res, err := Scope(files)
+		require.NoError(t, err)
+		assert.Equal(t, []string{
+			"airframe.yaml", "design-system/a.tokens.json", "gantry.yaml", "web/app/airframe.lock.json",
+			"web/app/airframe.yaml", "web/app/tokens/b.tokens.json", "web/app/x/components/c.yaml",
+		}, res.Read, "with no contents for its airframe.yaml, every token and component file under the folder")
+
+		files["web/app/airframe.yaml"] = "content: tokens\n"
+		res, err = Scope(files)
+		require.NoError(t, err)
+		assert.NotContains(t, res.Read, "web/app/x/components/c.yaml", "with them, its content directory's")
+		assert.Contains(t, res.Read, "web/app/tokens/b.tokens.json")
+	})
 	t.Run("airframe.yaml not listed", func(t *testing.T) {
 		res, err := Scope(Files{"gantry.yaml": "version: 1\n", "design-system/a.tokens.json": ""})
 		require.NoError(t, err)

@@ -172,3 +172,28 @@ func bare(name string) string {
 	}
 	return name
 }
+
+func TestHasMatchesALoopTitle(t *testing.T) {
+	src := "for (const scheme of [\"light\", \"dark\"]) {\n" +
+		"  test(`a row reads in ${scheme}`, () => {});\n" +
+		"}\n" +
+		"describe(`at ${w} px`, () => { it(`fits ${n} cards`, () => {}); });\n" +
+		"test(\"plain\", () => {});\n" +
+		"test(\"costs ${\", () => {});\n"
+	idx, err := Build(project.MemFS{"a.spec.ts": []byte(src)}, map[string][]string{"web": {"**/*.ts"}})
+	require.NoError(t, err)
+	for _, ref := range []string{
+		"a row reads in light", "a row reads in dark", "a row reads in ${scheme}",
+		"at 375 px › fits 3 cards", "fits 3 cards", "plain", "costs ${",
+	} {
+		assert.True(t, idx.Has("web", ref), ref)
+	}
+	for _, ref := range []string{
+		"a row reads in ", "a row reads", "b row reads in dark", "a row reads",
+		"at 375 px › fits 3 rows", "plainer", "costs $5",
+	} {
+		assert.False(t, idx.Has("web", ref), ref)
+	}
+	assert.False(t, idx.Has("ios", "plain"), "another platform's tests")
+	assert.False(t, Index(nil).Has("web", "plain"))
+}

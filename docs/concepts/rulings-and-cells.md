@@ -58,7 +58,9 @@ declares) and `geometry-fn`. A manual checklist is not an assertion.
 
 Lint resolves each assertion by searching that platform's `tests` globs for
 the symbol ([`assertion-unresolved`](../rules/assertion-unresolved.md)). It never runs the tests: that is your
-CI's job.
+CI's job. A TypeScript test titled with a template literal, as a test written
+in a loop over light and dark is, is named with each `${…}` filled in:
+`` test(`the bar is clear in ${scheme}`, …) `` is `the bar is clear in dark`.
 
 ## Amendments
 
@@ -76,6 +78,30 @@ Each amendment says what it replaces, as `<ruling>:<pass>:<section>`, or
 (`scope`). The pass and section are free text, since a project's older
 passes may predate Gantry. With `lint --base`, a ruling whose front matter
 changed with no new amendment is [`ruling-edited-without-amendment`](../rules/ruling-edited-without-amendment.md).
+
+The command above appends an amendment to the ruling's front matter; you
+change the cell it is about in the same edit. Written by hand, it has the
+same fields, with `--replaces ruling:pass:section` as a mapping:
+
+```yaml
+cells:
+  ios: "A bottom tab bar of five destinations; New is a prominent control to its right."
+amendments:
+  - date: 2026-09-15          # the day it was ruled, YYYY-MM-DD
+    pass: "037"               # the pass that ruled it (quoted: it is text)
+    by: design                # who ruled it
+    summary: New is a prominent control to the right of the bar.
+    change: answer            # answer, scope, or none (reviewed and upheld)
+    replaces: {ruling: mobile-tab-bar, pass: "034", section: Rule 4}   # or none
+    assertions:               # optional: what holds the new answer
+      - {kind: ui-test, ref: TabBarUITests.testNewBesideTheBar, platform: ios}
+```
+
+Amendments are appended, oldest first, and never edited: a later change is
+another amendment. The edit to the cell and the new entry land in the same
+commit, so a branch compared with its base (`gantry lint --base
+origin/main`, as this repository's `make design-check` and CI run it) sees
+both.
 
 An amendment may also accept a screen's drift from its design comp:
 `accepts: {screen: trip.timeline, score: 0.22}` (`gantry amend --accepts

@@ -31,6 +31,13 @@
       "description": "The appearances a surface is captured in.",
       "$ref": "#/$defs/stringList"
     },
+    "airframe": {
+      "description": "The Airframe projects @token and @component references resolve against: each a folder, relative to the project root and written with /, that holds an airframe.yaml. Default: [.], the root's.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/string" },
+      "minItems": 1,
+      "uniqueItems": true
+    },
     "ids": {
       "description": "How record IDs are formatted.",
       "type": "object",

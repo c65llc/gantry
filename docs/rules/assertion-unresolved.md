@@ -19,6 +19,12 @@ An assertion is the test, check or function that keeps a ruling true. A ruling t
 
 Correct the symbol, move the test back into the platform's `tests` globs, or point the assertion at the test that replaced it. A `gate-check` must name a check its gate declares in gantry.yaml.
 
+A TypeScript test written in a loop has a template literal for its title,
+such as `` test(`the toolbar is clear in ${scheme}`, …) ``. Each `${…}`
+stands for any text, so the assertion can name the test as it runs,
+`the toolbar is clear in dark`, or by its title as written. Gantry does not
+know the loop's values: `the toolbar is clear in sepia` resolves too.
+
 ## Example
 
 ```yaml

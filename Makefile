@@ -97,10 +97,24 @@ app-chrome-check: ## Check the app's chrome tokens: lint, and web/app/src/genera
 	$(AIRFRAME_APP) --root web/app lint --strict
 	$(AIRFRAME_APP) --root web/app build --check
 
-design-check: build app-chrome-check ## Check the design system, screen registry and rulings in this repository
+# GANTRY_BASE is what gantry lint's history rules compare with (--base),
+# such as ruling-edited-without-amendment: origin/main by default, the
+# pull request's base or the push's previous commit in CI. A base this
+# checkout does not have (a shallow clone, a new branch's first push) is
+# said and skipped rather than failing as base-unavailable.
+GANTRY_BASE ?= origin/main
+
+design-check: build app-chrome-check ## Check the design system, screen registry and rulings in this repository (history rules against GANTRY_BASE)
 	airframe lint --strict
 	starboard lint --strict
-	./bin/gantry lint --strict
+	@base='$(GANTRY_BASE)'; \
+	if [ -n "$$base" ] && git rev-parse --verify --quiet "$$base^{commit}" >/dev/null; then \
+	  echo "./bin/gantry lint --strict --base $$base"; \
+	  ./bin/gantry lint --strict --base "$$base"; \
+	else \
+	  echo "design-check: no base $${base:-given} in this checkout, so gantry lint runs without --base (the history rules are skipped)"; \
+	  ./bin/gantry lint --strict; \
+	fi
 
 WASM_DIST := web/core/dist
 
