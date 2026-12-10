@@ -363,9 +363,37 @@ struct Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
+        end_tree(self.child.id());
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// end_tree ends the process pid leads and everything it started: a
+/// preset's child is npx, or a shell, and the agent is its descendant.
+/// On Unix the agent runs in its own process group (see start); on
+/// Windows taskkill ends the tree.
+fn end_tree(pid: u32) {
+    #[cfg(unix)]
+    let mut cmd = {
+        let mut c = Command::new("kill");
+        c.args(["-TERM", "--", &format!("-{pid}")]);
+        c
+    };
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut c = Command::new("taskkill");
+        c.args(["/T", "/F", "/PID", &pid.to_string()])
+            .creation_flags(CREATE_NO_WINDOW);
+        c
+    };
+    let _ = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// Acp is the panel's local agent: at most one runs.
@@ -434,6 +462,12 @@ impl Acp {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        // Its own group, so stopping it ends what it started too.
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
         }
         let mut child = cmd
             .spawn()
@@ -847,6 +881,55 @@ read d
             seen.lock().unwrap().is_empty(),
             "the stopped agent's exit reached the page"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stopping_an_agent_ends_what_it_started() {
+        // The agent starts a background child that would outlive a plain kill,
+        // writing its pid first.
+        let dir = TestDir::new();
+        let pidfile = dir.path().join("child.pid");
+        let script = dir.path().join("agent.sh");
+        std::fs::write(
+            &script,
+            format!(
+                r#"sleep 30 & echo $! > {}
+read a; echo '{{"jsonrpc":"2.0","id":1,"result":{{"protocolVersion":1}}}}'
+read b; echo '{{"jsonrpc":"2.0","id":2,"result":{{"sessionId":"s1"}}}}'
+wait
+"#,
+                pidfile.display()
+            ),
+        )
+        .unwrap();
+        let settings = dir.path().join("agent.json");
+        save_custom(Some(&settings), &format!("sh {}", script.display())).unwrap();
+        let acp = Acp::new(Some(settings));
+        acp.start(CUSTOM, dir.path(), Arc::new(|_| {})).unwrap();
+        let pid = std::fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .to_string();
+        // Alive and not a zombie (one nobody has reaped yet is gone too).
+        let alive = |pid: &str| {
+            Command::new("ps")
+                .args(["-o", "stat=", "-p", pid])
+                .output()
+                .is_ok_and(|o| {
+                    let stat = String::from_utf8_lossy(&o.stdout);
+                    !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+                })
+        };
+        assert!(alive(&pid));
+        acp.stop();
+        for _ in 0..50 {
+            if !alive(&pid) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("the agent's child {pid} outlived stop");
     }
 
     #[cfg(unix)]
