@@ -7,7 +7,8 @@
 // (src/components/Footer.astro) links Gantry's two siblings by their sites,
 // always in that order; the landing page's footer navigation
 // (src/pages/index.astro) links the same two sites. e2e/footer.spec.ts
-// checks both.
+// checks both. Below the list, one link opens uijig.com's end-to-end
+// walkthrough of the three tools on one project.
 ---
 
 <nav class="uijig-siblings" aria-label="Sibling tools">
@@ -16,6 +17,9 @@
     <li><a href="https://airframe.uijig.com/">Airframe</a> <span>design systems</span></li>
   </ul>
 </nav>
+<p class="uijig-suite">
+  <a href="https://uijig.com/walkthroughs/end-to-end/">See all three tools on one project</a>
+</p>
 
 <style>
   .uijig-siblings ul {
@@ -38,7 +42,18 @@
     color: inherit;
     font-weight: 600;
   }
-  .uijig-siblings a:hover {
+  .uijig-suite {
+    margin: 0.5rem 0 0;
+    text-align: center;
+  }
+  .uijig-suite a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    color: inherit;
+  }
+  .uijig-siblings a:hover,
+  .uijig-suite a:hover {
     color: var(--sl-color-white);
   }
 </style>
