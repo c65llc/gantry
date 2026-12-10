@@ -285,8 +285,9 @@ describe("session", () => {
               { type: "image", mimeType: "image/svg+xml", data: "x" },
             ],
             isError: false,
-            changes: { [REG]: `${f[REG] ?? ""}  ${id}\n` },
+            changes: { [REG]: `${f[REG] ?? ""}  ${id}\n`, ...(id.startsWith("gen-") ? { "out/big.css": `/* ${id} */` } : {}) },
             ...(id.startsWith("op-") ? { ops: [{ op: "new-ruling" as const, id }] } : {}),
+            ...(id.startsWith("gen-") ? { generated: ["out/big.css"] } : {}),
           });
         },
       },
@@ -327,7 +328,7 @@ describe("session", () => {
     const t = setup([use("a"), use("b"), say("Added a and b.")]);
     await t.session.send("add two screens");
     expect(t.writes).toEqual([]);
-    expect(t.session.pending.value).toEqual({ before: { [REG]: "screens:\n" }, after: { [REG]: "screens:\n  a\n  b\n" }, ops: [] });
+    expect(t.session.pending.value).toEqual({ before: { [REG]: "screens:\n" }, after: { [REG]: "screens:\n  a\n  b\n" }, ops: [], generated: [] });
     expect(t.seen[1]?.[REG]).toBe("screens:\n  a\n");
     expect(t.session.entries.value.map((e) => e.kind)).toEqual(["user", "tool", "tool", "assistant"]);
     const system = (t.sent[0]?.body as { system: string }).system;
@@ -400,7 +401,7 @@ describe("session", () => {
     // As if the change had also created a file.
     const p = t.session.pending.value;
     if (!p) throw new Error("no proposal");
-    t.session.pending.value = { before: { ...p.before, "new.yaml": null }, after: { ...p.after, "new.yaml": "x\n" }, ops: [] };
+    t.session.pending.value = { before: { ...p.before, "new.yaml": null }, after: { ...p.after, "new.yaml": "x\n" }, ops: [], generated: [] };
     await t.session.applyPending();
     expect(t.files()["new.yaml"]).toBe("x\n");
     await t.session.undoApplied();
@@ -572,6 +573,55 @@ describe("session", () => {
     s.stop(); // not busy: a no-op
     s.reset();
     expect(s.entries.value).toEqual([]);
+  });
+
+  it("checks only the sources: an output the app does not hold is overwritten, and undo leaves it", async () => {
+    const t = setup([use("gen-a"), say("ok")], false);
+    await t.session.send("rebuild");
+    expect(t.session.pending.value?.generated).toEqual(["out/big.css"]);
+    // The output exists on disk, but the app left it out (it is too large to hold).
+    t.setFiles({ ...t.files(), "out/big.css": "on disk" });
+    await t.session.applyPending();
+    expect(t.writes[0]?.expected).toEqual({ [REG]: "screens:\n" });
+    expect(t.files()["out/big.css"]).toBe("/* gen-a */");
+    await t.session.undoApplied();
+    expect(t.writes[1]?.expected).toEqual({ [REG]: "screens:\n  gen-a\n" });
+    expect(t.writes[1]?.changes).toEqual({ [REG]: "screens:\n" });
+  });
+
+  it("a stopped run that fails late leaves the newer chat's history alone", async () => {
+    const waits: { resolve: (v: ProviderResponse) => void; reject: (e: Error) => void }[] = [];
+    const sent: ProviderRequest[] = [];
+    const s = createSession({
+      core: { agentTools: () => Promise.resolve(catalog), agentCall: () => Promise.reject(new Error("never")) },
+      files: () => ({}),
+      apply: () => Promise.resolve("saved" as const),
+      transport: (req) => {
+        sent.push(req);
+        return new Promise((resolve, reject) => waits.push({ resolve, reject }));
+      },
+      provider: () => ({ kind: "anthropic", baseUrl: "https://x", model: "m" }),
+      projectName: () => "p",
+    });
+    const tick = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    const old = s.send("first");
+    await tick();
+    s.stop();
+    const next = s.send("second");
+    await tick();
+    waits[1]?.resolve({ status: 200, body: say("hi") });
+    await next;
+    waits[0]?.reject(new Error("network down"));
+    await old;
+    const last = s.send("third");
+    await tick();
+    waits[2]?.resolve({ status: 200, body: say("ok") });
+    await last;
+    const body = sent[2]?.body as { messages: unknown[] };
+    // The chat still begins with "second": the late failure did not start it afresh.
+    expect(JSON.stringify(body.messages[0])).toContain("second");
   });
 
   it("toolText names images instead of sending them", () => {

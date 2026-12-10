@@ -41,12 +41,24 @@ export interface Pending {
    * them to apply the changes.
    */
   ops: unknown[];
+  /**
+   * The changed files that are build outputs, where core names them
+   * (Airframe's agentCall): the app overwrites those unchecked, as its own
+   * edits do, since it may not hold them (it leaves out a large one).
+   */
+  generated: string[];
 }
 
 /** A change the user applied, which undo can take back while the files still hold it. */
 export interface Applied {
   before: Record<string, string | null>;
   after: Record<string, string | null>;
+  generated: string[];
+}
+
+/** without is files less the paths named. */
+function without(files: Record<string, string | null>, paths: string[]): Record<string, string | null> {
+  return Object.fromEntries(Object.entries(files).filter(([p]) => !paths.includes(p)));
 }
 
 export interface SessionDeps {
@@ -139,9 +151,11 @@ export function createSession(deps: SessionDeps) {
   function merge(result: AgentResult, base: Files): void {
     const paths = Object.keys(result.changes);
     if (paths.length === 0) return;
-    const was = pending.value ?? { before: {}, after: {}, ops: [] };
+    const was = pending.value ?? { before: {}, after: {}, ops: [], generated: [] };
     const made = (result as { ops?: unknown }).ops;
     const ops = Array.isArray(made) ? [...was.ops, ...(made as unknown[])] : was.ops;
+    const outputs = (result as { generated?: unknown }).generated;
+    const generated = new Set([...was.generated, ...(Array.isArray(outputs) ? outputs.filter((p): p is string => typeof p === "string") : [])]);
     const before = new Map(Object.entries(was.before));
     const after = new Map(Object.entries(was.after));
     for (const path of paths) {
@@ -161,6 +175,7 @@ export function createSession(deps: SessionDeps) {
             before: Object.fromEntries(before),
             after: Object.fromEntries(after),
             ops,
+            generated: [...generated].filter((p) => after.has(p)).sort(),
           }
         : null;
   }
@@ -248,7 +263,8 @@ export function createSession(deps: SessionDeps) {
       if (gen === generation) push({ kind: "note", tone: "error", text: describe(err) });
       // The history may now end on a message the provider will not accept
       // twice (a user turn with no answer), so the next message starts afresh.
-      conversation = null;
+      // A run that Stop or New chat overtook leaves the newer chat alone.
+      if (gen === generation) conversation = null;
     } finally {
       if (gen === generation) busy.value = false;
     }
@@ -261,15 +277,16 @@ export function createSession(deps: SessionDeps) {
     const mine = chat;
     saving.value = true;
     try {
-      const outcome = await deps.apply(p.after, p.before, p.ops);
+      // Outputs are rebuilt from the sources, so only the sources are checked.
+      const outcome = await deps.apply(p.after, without(p.before, p.generated), p.ops);
       if (mine !== chat) return;
-      const why = notMade(outcome) ?? unread(outcome, deps.files(), p.after);
+      const why = notMade(outcome) ?? unread(outcome, deps.files(), without(p.after, p.generated));
       if (why) {
         push({ kind: "note", tone: "error", text: `Not applied: ${why} Discard the changes and ask the agent again.` });
         return;
       }
       batch(() => {
-        applied.value = deps.canUndo === false ? null : { before: p.before, after: p.after };
+        applied.value = deps.canUndo === false ? null : { before: p.before, after: p.after, generated: p.generated };
         // A newer proposal, made while this one saved, stays.
         if (pending.value === p) pending.value = null;
       });
@@ -309,13 +326,13 @@ export function createSession(deps: SessionDeps) {
     // Files the change created stay where the app never deletes.
     const kept = deps.canDelete === false ? Object.keys(a.before).filter((p) => a.before[p] === null) : [];
     const back = Object.fromEntries(Object.entries(a.before).filter(([p]) => !kept.includes(p)));
-    const expected = Object.fromEntries(Object.entries(a.after).filter(([p]) => !kept.includes(p)));
+    const expected = without(a.after, [...kept, ...a.generated]);
     const mine = chat;
     saving.value = true;
     try {
       const outcome = await deps.apply(back, expected, []);
       if (mine !== chat) return;
-      const why = notMade(outcome) ?? unread(outcome, deps.files(), back);
+      const why = notMade(outcome) ?? unread(outcome, deps.files(), without(back, a.generated));
       if (why) {
         push({ kind: "note", tone: "error", text: `Could not undo: ${why}` });
         return;

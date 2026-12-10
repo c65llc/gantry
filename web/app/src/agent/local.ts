@@ -122,6 +122,23 @@ export function createLocalSession(deps: LocalDeps) {
   // chat counts New chats, project changes and stops; startQueue keeps starts in order.
   let chat = 0;
   let startQueue: Promise<void> = Promise.resolve();
+  // waiting holds permission requests behind the one shown, oldest first.
+  let waiting: PermissionAsk[] = [];
+
+  /** ask shows a permission request, or queues it behind the one shown. */
+  function ask(next: PermissionAsk): void {
+    if (permission.value) waiting.push(next);
+    else permission.value = next;
+  }
+
+  /** dropAsks clears every request; refuse also tells the agent no to each. */
+  function dropAsks(refuse: boolean): void {
+    const all = permission.value ? [permission.value, ...waiting] : waiting;
+    waiting = [];
+    permission.value = null;
+    if (refuse)
+      for (const a of all) void call("acp_permission", { id: a.id, optionId: null }).catch(() => undefined);
+  }
 
   const push = (e: LocalEntry) => {
     entries.value = [...entries.value, e];
@@ -169,14 +186,14 @@ export function createLocalSession(deps: LocalDeps) {
         if (running.value) update(payload);
       }),
       deps.bridge.listen(AGENT_PERMISSION, ({ payload }) => {
-        const ask = parsePermission(payload);
-        if (ask && running.value) permission.value = ask;
+        const asked = parsePermission(payload);
+        if (asked && running.value) ask(asked);
       }),
       deps.bridge.listen(AGENT_EXIT, () => {
         if (!running.value) return;
         batch(() => {
           running.value = null;
-          permission.value = null;
+          dropAsks(false);
         });
         push({ kind: "note", tone: "info", text: "The agent stopped. Your next message starts it again." });
       }),
@@ -253,18 +270,18 @@ export function createLocalSession(deps: LocalDeps) {
       if (mine === chat)
         batch(() => {
           busy.value = false;
-          permission.value = null;
+          dropAsks(true);
         });
     }
   }
 
   /** answer replies to the permission request shown: an option, or null to refuse. */
   async function answer(optionId: string | null): Promise<void> {
-    const ask = permission.value;
-    if (!ask) return;
-    permission.value = null;
+    const shown = permission.value;
+    if (!shown) return;
+    permission.value = waiting.shift() ?? null;
     try {
-      await call("acp_permission", { id: ask.id, optionId });
+      await call("acp_permission", { id: shown.id, optionId });
     } catch (err) {
       push({ kind: "note", tone: "error", text: asError(err).message });
     }
@@ -273,7 +290,7 @@ export function createLocalSession(deps: LocalDeps) {
   /** stop asks the agent to end its turn. */
   function stop(): void {
     if (!busy.value) return;
-    if (permission.value) void answer(null);
+    dropAsks(true);
     // The run in progress is over: a start still under way stops its agent
     // and never sends the message, and a prompt's late end adds nothing.
     chat++;
@@ -281,10 +298,7 @@ export function createLocalSession(deps: LocalDeps) {
     // A turn is cancelled; an agent still starting is stopped, since Rust
     // cannot cancel a turn it has not begun and a start may hang.
     void call(running.value ? "acp_cancel" : "acp_stop").catch(() => undefined);
-    batch(() => {
-      busy.value = false;
-      permission.value = null;
-    });
+    busy.value = false;
     push({ kind: "note", tone: "info", text: "Stopped." });
   }
 
@@ -296,7 +310,7 @@ export function createLocalSession(deps: LocalDeps) {
     batch(() => {
       entries.value = [];
       busy.value = false;
-      permission.value = null;
+      dropAsks(false);
       running.value = null;
     });
     if (was) void call("acp_stop").catch(() => undefined);

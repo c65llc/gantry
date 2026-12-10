@@ -119,6 +119,27 @@ describe("local agents", () => {
     expect(s.entries.value.at(-1)).toEqual({ kind: "note", tone: "info", text: "Stopped." });
   });
 
+  it("queues permission requests that come together, and refuses the rest when the turn ends", async () => {
+    let release: (v: string) => void = () => undefined;
+    const fake = fakeBridge({ acp_prompt: () => new Promise<string>((r) => (release = r)) });
+    const s = createLocalSession({ bridge: fake.bridge, rootId: () => 1 });
+    const sent = s.send("codex", "go");
+    await new Promise((r) => setTimeout(r, 0));
+    const asking = (id: string) => ({ id, request: { toolCall: { title: id }, options: [] } });
+    fake.emit(AGENT_PERMISSION, asking("a"));
+    fake.emit(AGENT_PERMISSION, asking("b"));
+    fake.emit(AGENT_PERMISSION, asking("c"));
+    expect(s.permission.value?.title).toBe("a");
+    await s.answer("ok");
+    expect(fake.calls.at(-1)).toEqual({ cmd: "acp_permission", args: { id: "a", optionId: "ok" } });
+    expect(s.permission.value?.title).toBe("b");
+    release("end_turn");
+    await sent;
+    expect(s.permission.value).toBeNull();
+    const refused = fake.calls.filter((c) => c.cmd === "acp_permission" && c.args["optionId"] === null).map((c) => c.args["id"]);
+    expect(refused).toEqual(["b", "c"]);
+  });
+
   it("stops a start that a new project overtook, and never prompts it", async () => {
     let finish: () => void = () => undefined;
     let root = 1;
