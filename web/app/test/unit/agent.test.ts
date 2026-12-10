@@ -594,6 +594,34 @@ describe("session", () => {
     expect(t.writes[1]?.changes).toEqual({ [REG]: "screens:\n" });
   });
 
+  it("a conversation that finishes starting after Stop does not replace the newer chat's", async () => {
+    const catalogs: ((c: AgentCatalog) => void)[] = [];
+    const sent: ProviderRequest[] = [];
+    const s = createSession({
+      core: { agentTools: () => new Promise<AgentCatalog>((r) => catalogs.push(r)), agentCall: () => Promise.reject(new Error("never")) },
+      files: () => ({}),
+      apply: () => Promise.resolve("saved" as const),
+      transport: (req) => {
+        sent.push(req);
+        return Promise.resolve({ status: 200, body: say(`answer ${sent.length}`) });
+      },
+      provider: () => ({ kind: "anthropic", baseUrl: "https://x", model: "m" }),
+      projectName: () => "p",
+    });
+    const old = s.send("first");
+    await Promise.resolve();
+    s.stop();
+    const next = s.send("second");
+    await Promise.resolve();
+    catalogs[1]?.(catalog);
+    await next;
+    catalogs[0]?.(catalog);
+    await old;
+    await s.send("third");
+    const body = sent.at(-1)?.body as { messages: unknown[] };
+    expect(JSON.stringify(body.messages[0])).toContain("second");
+  });
+
   it("a stopped run that fails late leaves the newer chat's history alone", async () => {
     const waits: { resolve: (v: ProviderResponse) => void; reject: (e: Error) => void }[] = [];
     const sent: ProviderRequest[] = [];

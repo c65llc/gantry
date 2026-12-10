@@ -188,9 +188,13 @@ export function createSession(deps: SessionDeps) {
         : null;
   }
 
-  async function begin(): Promise<Conversation> {
+  /** begin is the chat's conversation, started on first use; null when Stop or New chat came while it started. */
+  async function begin(gen: number): Promise<Conversation | null> {
     if (conversation) return conversation;
     const catalog = await deps.core.agentTools();
+    // A newer chat may have started its own meanwhile: this one must not replace it.
+    if (gen !== generation) return null;
+    if (conversation) return conversation;
     const p = deps.provider();
     conversation = startConversation({
       ...p,
@@ -214,8 +218,8 @@ export function createSession(deps: SessionDeps) {
     busy.value = true;
     push({ kind: "user", text: message });
     try {
-      const conv = await begin();
-      if (gen !== generation) return;
+      const conv = await begin(gen);
+      if (!conv || gen !== generation) return;
       conv.addUser(message);
       for (let step = 0; ; step++) {
         if (step >= MAX_STEPS) {
