@@ -140,7 +140,15 @@ xcrun stapler staple "$app"
 # 4. The dmg: a writable copy, grown for the signatures, with the signed app
 # in place of the unsigned one; its .DS_Store (the window layout) is kept.
 hdiutil convert "$dmg" -quiet -format UDRW -o "$work/rw.dmg"
-sectors=$(hdiutil resize -limits "$work/rw.dmg" | awk 'NR == 1 { print $2 }')
+# -limits prints "min cur max" in sectors, on some macOS versions under a
+# header row: take the current size from the numeric row.
+sectors=$(hdiutil resize -limits "$work/rw.dmg" | awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ { cur = $2 } END { print cur }')
+case $sectors in
+  "" | *[!0-9]*)
+    echo "sign-macos-bundle: could not read the dmg's size from hdiutil resize -limits" >&2
+    exit 1
+    ;;
+esac
 hdiutil resize -quiet -sectors $((sectors + 131072)) "$work/rw.dmg"
 mkdir "$work/mnt"
 hdiutil attach -quiet -nobrowse -noverify -noautoopen -mountpoint "$work/mnt" "$work/rw.dmg"
