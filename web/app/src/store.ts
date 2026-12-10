@@ -14,6 +14,7 @@ import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Host, ScopeFn } from "./host/host.ts";
 import { createMemoryHost } from "./host/memory.ts";
 import { DELETED_LIST, fromDirectoryInput, fromDrop, ReadonlyHost } from "./host/readonly.ts";
+import type { CliSetup } from "./components/CliPrompt.tsx";
 import type { Bridge, TauriHost } from "./host/tauri.ts";
 import { inTauri } from "./host/tauri-messages.ts";
 import type { RecentCheckout } from "./host/tauri-messages.ts";
@@ -154,6 +155,21 @@ export async function chooseWatchFolder(): Promise<void> {
     app.notices.value = describe(err);
   }
 }
+
+/**
+ * cliSetup is the desktop app's offer of the `gantry` command for the start
+ * screen (src-tauri/src/cli.rs: cli_offer, cli_install, cli-changed); null
+ * outside the desktop app.
+ */
+export const cliSetup: CliSetup | null = desktop
+  ? {
+      offered: async () => (await (await tauriHost()).tauriBridge().invoke("cli_offer")) === true,
+      install: async () => {
+        await (await tauriHost()).tauriBridge().invoke("cli_install");
+      },
+      onInstalled: async (handler) => (await tauriHost()).tauriBridge().listen("cli-changed", () => handler()),
+    }
+  : null;
 
 /** desktopRecents is the desktop app's recent checkouts, newest first. */
 export const desktopRecents = async (): Promise<RecentCheckout[]> => {

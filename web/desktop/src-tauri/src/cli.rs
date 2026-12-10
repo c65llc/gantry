@@ -36,7 +36,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Emitter, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// The File menu's entry Install Command Line Tools….
@@ -672,6 +672,41 @@ fn tell<R: Runtime>(app: &AppHandle<R>, kind: MessageDialogKind, text: impl Into
         .show(|_| {});
 }
 
+/// CLI_CHANGED is the event the page hears once the CLI is installed, so
+/// the start screen's offer to install it goes away.
+pub const CLI_CHANGED: &str = "cli-changed";
+
+/// offer is whether the start screen offers to install the CLI: when the
+/// app can install it (it carries the CLI, on a system it installs on) and
+/// it is not in place yet. An app running from its disk image or a
+/// temporary copy offers too, as the menu item does, and says what to do.
+pub fn offer(plan: Result<&Plan, &Refuse>, bundled: bool, existing: Existing) -> bool {
+    match plan {
+        Err(Refuse::NotInApplications) => true,
+        Err(_) => false,
+        Ok(_) => bundled && existing != Existing::Same,
+    }
+}
+
+/// cli_offer is offer for this app, for the page.
+#[tauri::command]
+pub fn cli_offer() -> bool {
+    match plan_here() {
+        Ok(plan) => {
+            let existing = existing(&plan, record_file().as_deref());
+            offer(Ok(&plan), plan.source.is_file(), existing)
+        }
+        Err(why) => offer(Err(&why), false, Existing::None),
+    }
+}
+
+/// cli_install is the start screen's Install Command Line Tools…: the same
+/// as the menu's.
+#[tauri::command]
+pub fn cli_install<R: Runtime>(app: AppHandle<R>) {
+    install(&app);
+}
+
 /// install is the File menu's Install Command Line Tools…: it says why it cannot,
 /// or asks, then installs on a thread of its own and says how it went.
 pub fn install<R: Runtime>(app: &AppHandle<R>) {
@@ -706,6 +741,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
                 Ok(true) => {
                     let os = std::env::consts::OS;
                     let on = on_path(plan.dir(), terminal_path(os).as_deref(), os);
+                    let _ = app.emit(CLI_CHANGED, ());
                     tell(
                         &app,
                         MessageDialogKind::Info,
@@ -1062,5 +1098,28 @@ mod tests {
         let term = std::env::join_paths(all).unwrap();
         assert!(on_path(Path::new("/usr/local/bin"), Some(&term), "macos"));
         assert!(system_paths(&dir.join("none"), &dir.join("none.d")).is_empty());
+    }
+
+    #[test]
+    fn the_start_screen_offers_the_cli_until_it_is_in_place() {
+        let plan = Plan {
+            method: Method::Link,
+            source: "/a/x".into(),
+            target: "/opt/bin/x".into(),
+        };
+        assert!(offer(Ok(&plan), true, Existing::None));
+        assert!(offer(Ok(&plan), true, Existing::Ours));
+        assert!(offer(Ok(&plan), true, Existing::Other));
+        assert!(!offer(Ok(&plan), true, Existing::Same));
+        // A build without the CLI (a dev build) has nothing to offer.
+        assert!(!offer(Ok(&plan), false, Existing::None));
+        // From the disk image it offers, and the menu's answer says to move the app.
+        assert!(offer(
+            Err(&Refuse::NotInApplications),
+            false,
+            Existing::None
+        ));
+        assert!(!offer(Err(&Refuse::Unsupported), false, Existing::None));
+        assert!(!offer(Err(&Refuse::NoFolder), false, Existing::None));
     }
 }

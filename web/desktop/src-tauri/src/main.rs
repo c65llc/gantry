@@ -1077,7 +1077,9 @@ fn main() {
             acp_prompt,
             acp_permission,
             acp_cancel,
-            acp_stop
+            acp_stop,
+            cli::cli_offer,
+            cli::cli_install
         ])
         .run(context)
         .expect("error while running Gantry");
