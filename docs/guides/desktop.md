@@ -118,14 +118,15 @@ each release carries `gantry_<version>_<os>_<arch>` archives, and
 
 ## Open a project
 
-Choose **Open folder…** and pick the project's folder, the one that holds
+Choose **Open Folder…** and pick the project's folder, the one that holds
 `gantry.yaml`. The native dialog is the only way in: the app can read and write
 only inside a folder you chose there, or one from the recent list that you
 chose before. Projects you open are remembered under **Recent** (the last ten),
 and under **File → Open Recent**.
 
-**Try the example** opens `examples/reference-slice`, bundled with the app, in
-memory.
+**Open Example Project** opens `examples/reference-slice`, bundled with the
+app, in memory. **File → Close Project** (Shift+Cmd/Ctrl+W), or Close
+Project in the toolbar's project menu, goes back to the start screen.
 
 Writes stay inside the project's content directory, which the app reads
 from `gantry.yaml` itself: with `content: .` the content directory is the
@@ -195,9 +196,16 @@ At zero the badge clears and the title is **Gantry** again.
 ## Menus
 
 Gantry has no menu-bar or tray icon; everything is in its window's menus.
-**File** has **Open Recent**, **Check for Updates…** and **Install Command
-Line Tools…**, as in Starboard. Quit is in the **Gantry** menu on macOS and
-in **File** on Windows and Linux. Closing the window quits the app.
+**File** has **Open Recent**, **Close Project** (Shift+Cmd/Ctrl+W, back to
+the start screen), **Check for Updates…** and **Install Command Line
+Tools…**, as in Starboard. **About Gantry** (the **Gantry** menu on macOS,
+**Help** on Windows and Linux) is the native About panel, with the version,
+copyright, license and website: the window itself shows no version. Quit is
+in the **Gantry** menu on macOS and in **File** on Windows and Linux.
+Closing the window quits the app.
+
+On macOS the window uses the overlay title bar: the traffic lights sit over
+the app's sidebar, and the toolbar is the title bar you drag the window by.
 
 ## What the app never does
 

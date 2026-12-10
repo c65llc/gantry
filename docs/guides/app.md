@@ -9,17 +9,18 @@ offline. Only if you set up the [Agent panel](agent-panel.md) does the app send 
 
 ## Opening a project
 
-The Open screen offers three ways in:
+The start screen (the app's icon, name and tagline, then **Open a project**)
+offers three ways in:
 
-- **Open folder…** (Chromium browsers: Chrome, Edge, Brave, Arc) asks for
+- **Open Folder…** (Chromium browsers: Chrome, Edge, Brave, Arc) asks for
   the project folder, the one that holds `gantry.yaml`, and opens it to
   edit in place. The folder is remembered under **Recent**. After a reload
   the browser asks for permission again, so a remembered folder shows
-  **Reconnect folder**. Click it and allow access.
-- **Open folder (view only)** (Safari and Firefox, which cannot write to a
+  **Reconnect folder** in the sidebar's Recent. Click it and allow access.
+- **Open Folder (View Only)…** (Safari and Firefox, which cannot write to a
   folder) reads a snapshot of the folder. You can also drop the folder on
   the page. See [Editing, and view-only browsers](#editing-and-view-only-browsers).
-- **Try the example** opens `examples/reference-slice`, which is bundled
+- **Open Example Project** opens `examples/reference-slice`, which is bundled
   with the app, in memory. Changes to it are kept only until you leave.
 
 The app picks between these by feature detection, never by browser name.
@@ -38,21 +39,28 @@ its rules. The CLI skips symlinked `.gitignore` files. Use a regular
 
 ## The five views
 
-The header has tabs for each view, and a lint summary such as
-`0 errors · 0 warnings` that leads to the lint panel.
+A project opens in one window: a sidebar on the left holds the current
+view's lists and filters, one toolbar holds the project menu (the project's
+name: Open Folder…, Recent, About, Close Project), the Ledger, Defects and
+Compare switcher, a problems indicator (a glyph and a count) that leads to
+the lint panel, and the Agent and Inspector toggles, and a right pane shows
+the Inspector or the Agent. **Close Project** goes back to the start
+screen. The version is in **About Gantry**, in the project menu.
 
 - **Ledger:** every ruling, and a ruling × platform matrix whose cells show
-  each answer's state: ruled, n/a, missing assertion, or open defect. Filter
-  it by status or app, and show superseded rulings if you want them. Below the matrix, **Passes** lists the design
-  passes, and **New pass** starts one.
+  each answer's state: ruled, n/a, missing assertion, or open defect. The
+  sidebar filters it by status or app, with a search field, and lists the
+  design passes, with **New pass** to start one; show superseded rulings
+  from the subbar. The selected row's ruling shows below the table and in
+  the inspector.
 - **Ruling:** one ruling. It shows the current answer and the cell for
   each platform, then the amendments, newest first. The **evidence strip**
   is an appearance × platform grid of frames for the latest pass, with a
   slider back through earlier passes. **Amend this ruling** opens a form:
   it previews the change as a diff before it writes, and it refuses what
   `gantry amend` would refuse.
-- **Defects:** a board grouped by status, filtered by platform, class and
-  severity. **New defect** files one. **Close** asks for the defect's owed
+- **Defects:** a board grouped by status, filtered from the sidebar by
+  platform, class and severity. **New defect** files one. **Close** asks for the defect's owed
   items (an assertion, a primer line, a gate check or a ruling amendment),
   and the defect will not close until they resolve.
 - **Pass:** a pass's frame grid by platform, appearance and app. Select a
@@ -82,7 +90,7 @@ straight away.
 
 In **Safari and Firefox**, the folder opens **view only**: the browser
 handed over a copy it cannot write back. Changes still work, and the app
-shows them, but it queues them as a download. The header shows
+shows them, but it queues them as a download. The toolbar shows
 **Not saved to disk (N)**, and its panel lists the files changed and the
 files to delete. **Download N changed files** gives the changes:
 
@@ -93,7 +101,7 @@ files to delete. **Download N changed files** gives the changes:
   `.gantry-deleted.txt`, delete the files that list names, then the list
   itself.
 
-Until your next edit the header offers **Downloaded — download again**, in
+Until your next edit the toolbar offers **Downloaded — download again**, in
 case the browser blocked or lost the download.
 
 ## Evidence: states and pulling

@@ -11,7 +11,8 @@ file it would touch, and apply or discard it.
 
 ## Set it up
 
-1. Open a project and choose **Agent** in the header.
+1. Open a project and choose **Agent** (✦) in the toolbar. The panel docks
+   in the right pane, beside the Inspector.
 2. Pick a provider: **Anthropic**, or **OpenAI or compatible** for OpenAI,
    OpenRouter, or a model server on your own machine (Ollama, LM Studio) at
    `http://localhost`.
