@@ -18,6 +18,7 @@ import {
   checkRefusal,
   checkResult,
   AGENT_COMMANDS,
+  CLI_COMMANDS,
   COMMANDS,
   inTauri,
   isBaseName,
@@ -149,7 +150,7 @@ describe("checkResult (Rust → page)", () => {
     expect([...COMMANDS].sort()).toEqual(
       ["git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
     );
-    const all = [...COMMANDS, ...AGENT_COMMANDS].sort();
+    const all = [...COMMANDS, ...AGENT_COMMANDS, ...CLI_COMMANDS].sort();
     // build.rs lists the commands each needing a permission; capabilities/default.json grants them.
     const crate = new URL("../../../desktop/src-tauri/", import.meta.url);
     const build = readFileSync(new URL("build.rs", crate), "utf8");

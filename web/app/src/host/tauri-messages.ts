@@ -170,6 +170,12 @@ export const AGENT_COMMANDS: readonly string[] = [
   "acp_stop",
 ];
 
+/**
+ * The start screen's offer of the command line tool (components/CliPrompt.tsx,
+ * through store.ts's cliSetup), so they are not in COMMANDS either.
+ */
+export const CLI_COMMANDS: readonly string[] = ["cli_offer", "cli_install"];
+
 /** The most characters of tooltip set_badge takes: Rust's TOOLTIP_MAX. */
 export const MAX_TOOLTIP = 200;
 
