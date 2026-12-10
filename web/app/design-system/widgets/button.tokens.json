@@ -1,0 +1,50 @@
+{
+  "button": {
+    "face": {
+      "border": {
+        "$type": "color",
+        "$value": "{border-control}",
+        "$description": "The border of region face in widget button.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "button"
+          }
+        }
+      },
+      "radius": {
+        "$type": "dimension",
+        "$value": "{radius-md}",
+        "$description": "The radius of region face in widget button.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "button"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{bg-control}",
+        "$description": "The surface of region face in widget button.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "button"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{label-primary}",
+        "$description": "The text of region face in widget button.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "button"
+          }
+        }
+      }
+    }
+  }
+}

@@ -10,7 +10,7 @@ GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint 2>/dev/null),$(shell go e
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-cli desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check design-check site site-test
+.PHONY: help ci test cover lint wasm-vet wasm web-install web-test web-e2e web-e2e-run vscode-test vscode-package desktop-cli desktop-app desktop-test desktop-build desktop-bundle fmt-check tidy-check spdx build examples-check app-chrome-check design-check site site-test
 
 help: ## Show this help message
 	@echo "Available targets:"
@@ -88,7 +88,16 @@ examples-check: build ## Lint --strict and generate --check every project under 
 		./bin/gantry --dir "$$d" generate --check; \
 	done
 
-design-check: build ## Check the design system, screen registry and rulings in this repository
+# The app's chrome (web/app/airframe.yaml) extends Airframe's app-design base
+# by path, which needs extends.path (c65llc/airframe#103): pinned to that
+# change's commit until it is released, then to the release.
+AIRFRAME_APP := go run github.com/c65llc/airframe/cmd/airframe@04e4828cf7ab79bd536008825dd7e374b05b4d5e
+
+app-chrome-check: ## Check the app's chrome tokens: lint, and web/app/src/generated/chrome.css current
+	$(AIRFRAME_APP) --root web/app lint --strict
+	$(AIRFRAME_APP) --root web/app build --check
+
+design-check: build app-chrome-check ## Check the design system, screen registry and rulings in this repository
 	airframe lint --strict
 	starboard lint --strict
 	./bin/gantry lint --strict

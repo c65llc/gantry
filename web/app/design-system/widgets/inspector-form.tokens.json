@@ -1,0 +1,39 @@
+{
+  "inspector-form": {
+    "form": {
+      "border": {
+        "$type": "color",
+        "$value": "{separator}",
+        "$description": "The border of region form in widget inspector-form.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "inspector-form"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{bg-window}",
+        "$description": "The surface of region form in widget inspector-form.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "inspector-form"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{label-secondary}",
+        "$description": "The text of region form in widget inspector-form.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "inspector-form"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "group-box": {
+    "frame": {
+      "border": {
+        "$type": "color",
+        "$value": "{separator}",
+        "$description": "The border of region frame in widget group-box.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "group-box"
+          }
+        }
+      },
+      "radius": {
+        "$type": "dimension",
+        "$value": "{radius-lg}",
+        "$description": "The radius of region frame in widget group-box.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "group-box"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{bg-window}",
+        "$description": "The surface of region frame in widget group-box.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "group-box"
+          }
+        }
+      }
+    }
+  }
+}

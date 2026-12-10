@@ -1,0 +1,42 @@
+{
+  "brand-icon-size": {
+    "$type": "dimension",
+    "$value": "{dim.72}",
+    "$description": "The app icon at the top of the start screen. Start screen only: project windows carry no branding (@ruling:chrome-brand-on-start-only).",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "brand-icon-radius": {
+    "$type": "dimension",
+    "$value": "{dim.16}",
+    "$description": "The app icon's corner radius on the start screen.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "brand-name-size": {
+    "$type": "dimension",
+    "$value": "{app.dim.26}",
+    "$description": "The app name beside the icon on the start screen.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "brand-tagline-size": {
+    "$type": "dimension",
+    "$value": "{app.dim.14}",
+    "$description": "The tagline under the app name on the start screen.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  }
+}
