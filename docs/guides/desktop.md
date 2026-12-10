@@ -55,17 +55,16 @@ how you know the file is the one the release built.
   ./Gantry_<version>_amd64.AppImage
   ```
 
-  The AppImage carries its own WebKitGTK 4.1 and AppIndicator libraries,
-  so it needs neither installed. Whether the tray icon shows depends on your
-  desktop: GNOME shows it only with an AppIndicator extension.
+  The AppImage carries its own WebKitGTK 4.1 libraries, so it needs
+  nothing else installed.
 
 To update, install the next release over the old one. The app does not
 check for updates.
 
 ## Updates
 
-Once installed, the app keeps itself up to date. At launch, and from the
-tray menu's **Check for Updates…**, it looks at the newest release on
+Once installed, the app keeps itself up to date. At launch, and from
+**File → Check for Updates…**, it looks at the newest release on
 GitHub. When there is a newer one, it asks whether to download it; once
 the download is verified, it asks again before it closes to install it, so
 save any unsaved work first. On Windows the release's own installer runs;
@@ -81,8 +80,8 @@ itself needs one last download by hand.
 ## Command line tools
 
 The app carries the `gantry` command, so installing the app is all it
-takes to get the command line too. Choose **Install Command Line Tools…**
-in the tray menu, confirm, then open a new terminal window and run:
+takes to get the command line too. Choose **File → Install Command Line
+Tools…**, confirm, then open a new terminal window and run:
 
 ```bash
 gantry version
@@ -119,7 +118,7 @@ Choose **Open folder…** and pick the project's folder, the one that holds
 `gantry.yaml`. The native dialog is the only way in: the app can read and write
 only inside a folder you chose there, or one from the recent list that you
 chose before. Projects you open are remembered under **Recent** (the last ten),
-and in the tray menu's **Recent** submenu.
+and under **File → Open Recent**.
 
 **Try the example** opens `examples/reference-slice`, bundled with the app, in
 memory.
@@ -179,18 +178,22 @@ that matters, add the evidence with the CLI, which checks it.
 ## The badge
 
 The app shows how many open defects are at your most severe level (`blocking`
-in both profiles). The count follows what you do and what changes on disk. The
-tray menu has **Open Gantry**, **Recent** and **Quit**. What each OS shows
-for the count:
+in both profiles). The count follows what you do and what changes on disk. What
+each OS shows for the count:
 
-- **macOS:** the number on the Dock icon, and a tooltip on the tray icon.
-- **Windows:** a small red mark on the taskbar button (it carries no number)
-  and a tooltip on the tray icon that says how many.
-- **Linux:** the count in the tray icon's title, and a tooltip where the
-  desktop shows one. There is no Dock badge, and some AppIndicator desktops
-  show no tooltip.
+- **macOS:** the number on the Dock icon.
+- **Windows:** a small red mark on the taskbar button (it carries no number),
+  and the window's title says how many.
+- **Linux:** the window's title says how many. There is no Dock badge.
 
-At zero the badge clears.
+At zero the badge clears and the title is **Gantry** again.
+
+## Menus
+
+Gantry has no menu-bar or tray icon; everything is in its window's menus.
+**File** has **Open Recent**, **Check for Updates…** and **Install Command
+Line Tools…**, as in Starboard. Quit is in the **Gantry** menu on macOS and
+in **File** on Windows and Linux. Closing the window quits the app.
 
 ## What the app never does
 

@@ -80,8 +80,8 @@ access confined to the project folder the user opened.
     project watcher also emits at least every 2 s while changes keep
     coming, and on Linux registers folder by folder so `.git` and
     `node_modules` are never watched at all.
-  - `update.rs`: updates (`tauri-plugin-updater`). At launch and from the
-    tray menu's **Check for Updates…**, it reads the newest release's
+  - `update.rs`: updates (`tauri-plugin-updater`). At launch and from
+    **File → Check for Updates…** (`menu.rs`), it reads the newest release's
     `latest.json` on GitHub and, if it names a newer version, asks in a
     native dialog before downloading anything. The download is kept only
     if its signature checks against the public key in `tauri.conf.json`
@@ -95,7 +95,7 @@ access confined to the project folder the user opened.
     AppImage do not check, and `GANTRY_NO_UPDATE_CHECK=1` turns the launch
     check off. The signing side is in `docs/releasing.md` (Desktop
     updates).
-  - `cli.rs`: the tray menu's **Install Command Line Tools…**. The app
+  - `cli.rs`: **File → Install Command Line Tools…**. The app
     carries the `gantry` CLI beside its own executable
     (`bundle.externalBin`, built by `make desktop-cli` into
     `src-tauri/binaries/`, named for the Rust target triple as Tauri
@@ -110,6 +110,14 @@ access confined to the project folder the user opened.
     app carries a different one. Anything at the target the app did not
     install is replaced only when the user confirms. The page has no part
     in it.
+  - `menu.rs`: the native menu, Tauri's standard one with **Open Recent**,
+    **Check for Updates…** and **Install Command Line Tools…** at the top
+    of File (a File of its own, ending in Quit, on Linux), as in Starboard.
+    The app has no tray icon. A recent checkout chosen there sends the page
+    `open-recent {path}`, which it opens through `open_recent`.
+  - `badge.rs`: the count of open blocking defects: the Dock badge on
+    macOS, a taskbar overlay on Windows, and on Windows and Linux the
+    window title.
   - `main.rs`: the commands. A page names a root only by the id
     `open_dialog` (the native folder dialog) or `open_recent` (a path
     already in the recents) gave it.

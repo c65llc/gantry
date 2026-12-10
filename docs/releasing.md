@@ -291,7 +291,7 @@ release (`code --install-extension`).
 ## Desktop updates
 
 The desktop app updates itself (`web/desktop/src-tauri/src/update.rs`): at
-launch and from the tray menu's **Check for Updates…** it reads
+launch and from **File → Check for Updates…** it reads
 `https://github.com/c65llc/gantry/releases/latest/download/latest.json`,
 which is the newest stable release's (a pre-release is never "latest"), and
 asks before it downloads anything and again, once the download is verified,
