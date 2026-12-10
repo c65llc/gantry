@@ -461,6 +461,19 @@ describe("session", () => {
     expect(t.session.applied.value).not.toBeNull();
   });
 
+  it("starts no turn while an apply saves, so the next proposal starts from what it wrote", async () => {
+    const t = setup([use("a"), say("ok"), use("b"), say("ok")]);
+    await t.session.send("add a");
+    const saving = t.session.applyPending();
+    expect(t.session.saving.value).toBe(true);
+    await t.session.send("add b");
+    expect(t.sent).toHaveLength(2);
+    await saving;
+    expect(t.session.saving.value).toBe(false);
+    await t.session.send("add b");
+    expect(t.session.pending.value?.before).toEqual({ [REG]: "screens:\n  a\n" });
+  });
+
   it("an undo that finds the files changed says so", async () => {
     const t = setup([use("a"), say("ok")]);
     await t.session.send("add");

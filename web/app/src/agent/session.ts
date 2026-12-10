@@ -114,6 +114,9 @@ export function createSession(deps: SessionDeps) {
   const busy = signal(false);
   const pending = signal<Pending | null>(null);
   const applied = signal<Applied | null>(null);
+  // An apply or undo is saving: no turn starts until it ends, so the next
+  // proposal starts from what it wrote.
+  const saving = signal(false);
   let conversation: Conversation | null = null;
   // Bumped by stop and reset, so a run that is waiting on the model or a
   // tool drops what comes back instead of adding it to a newer chat.
@@ -183,7 +186,7 @@ export function createSession(deps: SessionDeps) {
   /** send gives the agent the user's message and runs its turns until it stops. */
   async function send(text: string): Promise<void> {
     const message = text.trim();
-    if (!message || busy.value) return;
+    if (!message || busy.value || saving.value) return;
     const gen = generation;
     busy.value = true;
     push({ kind: "user", text: message });
@@ -254,8 +257,9 @@ export function createSession(deps: SessionDeps) {
   /** applyPending writes the agent's changes, if the files still hold what they were made from. */
   async function applyPending(): Promise<void> {
     const p = pending.value;
-    if (!p) return;
+    if (!p || busy.value || saving.value) return;
     const mine = chat;
+    saving.value = true;
     try {
       const outcome = await deps.apply(p.after, p.before, p.ops);
       if (mine !== chat) return;
@@ -281,6 +285,8 @@ export function createSession(deps: SessionDeps) {
         tone: "error",
         text: `Not applied: ${describe(err)} Discard the changes and ask the agent again.`,
       });
+    } finally {
+      if (mine === chat) saving.value = false;
     }
   }
 
@@ -299,12 +305,13 @@ export function createSession(deps: SessionDeps) {
   /** undoApplied writes back what the last applied change replaced, if the files still hold that change. */
   async function undoApplied(): Promise<void> {
     const a = applied.value;
-    if (!a) return;
+    if (!a || busy.value || saving.value) return;
     // Files the change created stay where the app never deletes.
     const kept = deps.canDelete === false ? Object.keys(a.before).filter((p) => a.before[p] === null) : [];
     const back = Object.fromEntries(Object.entries(a.before).filter(([p]) => !kept.includes(p)));
     const expected = Object.fromEntries(Object.entries(a.after).filter(([p]) => !kept.includes(p)));
     const mine = chat;
+    saving.value = true;
     try {
       const outcome = await deps.apply(back, expected, []);
       if (mine !== chat) return;
@@ -328,6 +335,8 @@ export function createSession(deps: SessionDeps) {
         tone: "error",
         text: `Could not undo: ${describe(err)}`,
       });
+    } finally {
+      if (mine === chat) saving.value = false;
     }
   }
 
@@ -350,12 +359,14 @@ export function createSession(deps: SessionDeps) {
       busy.value = false;
       pending.value = null;
       applied.value = null;
+      saving.value = false;
     });
   }
 
   return {
     entries,
     busy,
+    saving,
     pending,
     applied,
     send,

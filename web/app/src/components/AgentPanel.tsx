@@ -369,6 +369,8 @@ export function AgentPanel() {
   const localId = localChoice.choice.value.agentId;
   const entries: readonly (Entry | LocalEntry)[] = local ? local.entries.value : agent.entries.value;
   const busy = local ? local.busy.value : agent.busy.value;
+  // While an apply or undo saves, nothing else starts.
+  const blocked = busy || (!local && agent.saving.value);
   const ask = local?.permission.value ?? null;
   const pending = local ? null : agent.pending.value;
   const applied = local ? null : agent.applied.value;
@@ -388,7 +390,7 @@ export function AgentPanel() {
   if (!agentOpen.value) return null;
 
   const send = () => {
-    if (!draft.trim() || busy) return;
+    if (!draft.trim() || blocked) return;
     if (local) void local.send(localId, draft);
     else void agent.send(draft);
     setDraft("");
@@ -441,11 +443,11 @@ export function AgentPanel() {
             </ol>
           </div>
           {local && ask ? <PermissionCard ask={ask} session={local} /> : null}
-          {pending ? <PendingCard pending={pending} busy={busy} /> : null}
+          {pending ? <PendingCard pending={pending} busy={blocked} /> : null}
           {applied && !pending ? (
             <div class="agent-applied">
               <span>Changes applied.</span>
-              <button type="button" class="button button--small" disabled={busy} onClick={() => void agent.undoApplied()}>
+              <button type="button" class="button button--small" disabled={blocked} onClick={() => void agent.undoApplied()}>
                 Undo
               </button>
             </div>
@@ -479,7 +481,7 @@ export function AgentPanel() {
                 Stop
               </button>
             ) : (
-              <button type="submit" class="button button--small button--primary" disabled={!draft.trim()}>
+              <button type="submit" class="button button--small button--primary" disabled={!draft.trim() || blocked}>
                 Send
               </button>
             )}
