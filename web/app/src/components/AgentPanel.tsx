@@ -42,6 +42,8 @@ function Settings({ onDone }: { onDone: () => void }) {
     local ? (localChoice.chosen.value || agentKeyReady.value === true ? localChoice.choice.value.mode : "local") : "api",
   );
   const [agentId, setAgentId] = useState(localChoice.choice.value.agentId);
+  // The user picked an agent in this form, so the late suggestion below keeps their pick.
+  const picked = useRef(false);
   const [agents, setAgents] = useState<LocalAgentList | null>(null);
   const [custom, setCustom] = useState("");
   useEffect(() => {
@@ -54,7 +56,7 @@ function Settings({ onDone }: { onDone: () => void }) {
         setCustom(l.custom);
         // Suggest the first agent this computer has, until the user picks one.
         const ready = firstReady(l);
-        if (!localChoice.chosen.value && ready) setAgentId(ready);
+        if (!localChoice.chosen.value && !picked.current && ready) setAgentId(ready);
       },
       (err: unknown) => live && setProblem(err instanceof Error ? err.message : String(err)),
     );
@@ -149,7 +151,13 @@ function Settings({ onDone }: { onDone: () => void }) {
         <>
           <label class="agent-field">
             <span>Coding agent</span>
-            <select value={agentId} onChange={(e) => setAgentId(e.currentTarget.value)}>
+            <select
+              value={agentId}
+              onChange={(e) => {
+                picked.current = true;
+                setAgentId(e.currentTarget.value);
+              }}
+            >
               {(agents?.presets ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
