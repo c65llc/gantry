@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the app's own commands, and listening for its events. No fs, shell or dialog permission: the page reaches files only through the commands, under a root the user opened. The agent panel's commands save, check and delete a provider key in the OS keychain and send a provider request with it (src/agent.rs); the page never reads a key. agent_audit logs the panel's audit line for each tool call to stderr. The acp_* commands run the user's own coding agent (a preset, or the command they typed in the panel, kept in the app's config folder; never a command from a project) in the open project's folder over the Agent Client Protocol (src/acp.rs), and send its progress and permission requests as agent-update, agent-permission and agent-exit.",
+  "description": "The main window: the app's own commands, and listening for its events. No fs, shell or dialog permission: the page reaches files only through the commands, under a root the user opened. The agent panel's commands save, check and delete a provider key in the OS keychain and send a provider request with it (src/agent.rs); the page never reads a key. agent_audit logs the panel's audit line for each tool call to stderr. The acp_* commands run the user's own coding agent (a preset, or the command they typed in the panel, kept in the app's config folder; never a command from a project) in the open project's folder over the Agent Client Protocol (src/acp.rs), and send its progress and permission requests as agent-update, agent-permission and agent-exit. cli_offer says whether the start screen offers to install the CLI, and cli_install runs Install Command Line Tools\u2026 (src/cli.rs), which asks first in the app's own dialog and sends cli-changed once done. cli_offer says whether the start screen offers to install the CLI, and cli_install runs Install Command Line Tools… (src/cli.rs), which asks first in the app's own dialog and sends cli-changed once done.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -30,6 +30,8 @@
     "allow-acp-prompt",
     "allow-acp-permission",
     "allow-acp-cancel",
-    "allow-acp-stop"
+    "allow-acp-stop",
+    "allow-cli-offer",
+    "allow-cli-install"
   ]
 }

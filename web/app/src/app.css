@@ -326,6 +326,34 @@ a.pill--ok:hover {
   margin-top: var(--space-2);
 }
 
+/* The desktop start screen's offer of the CLI (CliPrompt): plain, so it sits in any layout. */
+.cli-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.cli-prompt h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.cli-prompt p {
+  margin: 0;
+  color: var(--color-secondary);
+}
+
+.cli-prompt__actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
 .open__hint {
   margin: 0;
   font-size: var(--text-sm);

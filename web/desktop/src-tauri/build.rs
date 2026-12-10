@@ -32,6 +32,8 @@ fn main() {
             "acp_permission",
             "acp_cancel",
             "acp_stop",
+            "cli_offer",
+            "cli_install",
         ]),
     ))
     .expect("failed to run tauri-build");
