@@ -97,7 +97,7 @@ export function parsePermission(payload: unknown): PermissionAsk | null {
   };
 }
 
-/** Overtaken marks a start that a New chat or another project overtook. */
+/** Overtaken marks a start that a New chat, another project or Stop overtook. */
 class Overtaken extends Error {}
 
 /** blockText is the text of an ACP content block, or "" for anything else. */
@@ -119,7 +119,7 @@ export function createLocalSession(deps: LocalDeps) {
   const running = signal<string | null>(null);
   let listening: Promise<void> | null = null;
   let starting: Promise<void> | null = null;
-  // chat counts New chats and project changes; startQueue keeps starts in order.
+  // chat counts New chats, project changes and stops; startQueue keeps starts in order.
   let chat = 0;
   let startQueue: Promise<void> = Promise.resolve();
 
@@ -274,7 +274,16 @@ export function createLocalSession(deps: LocalDeps) {
   function stop(): void {
     if (!busy.value) return;
     if (permission.value) void answer(null);
+    // The run in progress is over: a start still under way stops its agent
+    // and never sends the message, and a prompt's late end adds nothing.
+    chat++;
+    starting = null;
     void call("acp_cancel").catch(() => undefined);
+    batch(() => {
+      busy.value = false;
+      permission.value = null;
+    });
+    push({ kind: "note", tone: "info", text: "Stopped." });
   }
 
   /** reset ends the agent and starts a new chat. */

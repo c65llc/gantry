@@ -138,6 +138,22 @@ describe("local agents", () => {
     expect(s.entries.value.filter((e) => e.kind === "user").map((e) => (e.kind === "user" ? e.text : ""))).toEqual(["new project"]);
   });
 
+  it("Stop during a start stops the agent once it is up and never sends the message", async () => {
+    let finish: () => void = () => undefined;
+    const fake = fakeBridge({ acp_start: () => new Promise<void>((r) => (finish = r)), acp_prompt: () => "end_turn" });
+    const s = createLocalSession({ bridge: fake.bridge, rootId: () => 1 });
+    const sent = s.send("claude", "edit things");
+    await new Promise((r) => setTimeout(r, 0));
+    s.stop();
+    expect(s.busy.value).toBe(false);
+    finish();
+    await sent;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fake.calls.map((c) => c.cmd)).toEqual(["acp_start", "acp_cancel", "acp_stop"]);
+    expect(s.running.value).toBeNull();
+    expect(s.entries.value.at(-1)).toEqual({ kind: "note", tone: "info", text: "Stopped." });
+  });
+
   it("says why the agent did not start, and that it stopped", async () => {
     const fake = fakeBridge({
       acp_start: () => {
