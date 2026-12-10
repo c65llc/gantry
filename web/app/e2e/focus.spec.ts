@@ -14,9 +14,9 @@ test.describe("Focus", () => {
     await page.getByRole("link", { name: "Ledger" }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "Ledger" })).toBeVisible();
     const url = page.url();
-    // The skip link is first in the tab order: one step back from the header's first link.
+    // The skip link is first in the tab order: one step back from the sidebar's first button.
     const skip = page.getByRole("link", { name: "Skip to content" });
-    await page.getByRole("banner").getByRole("link").first().focus();
+    await page.getByRole("button", { name: "Hide sidebar" }).focus();
     // WebKit on macOS tabs to links only with Option held.
     await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Shift+Tab" : "Shift+Tab");
     await expect(skip).toBeFocused();

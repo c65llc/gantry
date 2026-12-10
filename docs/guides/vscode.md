@@ -90,7 +90,7 @@ with LF line ends, as the CLI writes it, whatever `files.eol` says.
 
 **Open in Gantry**, in a reference's hover card and on a test's lens, opens
 a ruling or a pass in a panel of its own, titled with its ID: the web app's
-Ruling and Pass views, with the lint summary in the header. The panel reads
+Ruling and Pass views, with the lint summary in a small header. The panel reads
 the project as the editor holds it, unsaved buffers included, so it never
 disagrees with the Problems panel. An amendment, a defect or a pass filed in
 it is written as the commands write. If you have typed in a buffer since the

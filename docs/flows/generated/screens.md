@@ -27,7 +27,10 @@ Comp:
 
 Fidelity: not judged
 
-Navigates to: none.
+Navigates to:
+
+- `app.ledger`
+- `app.open`
 
 Reached from:
 
@@ -104,3 +107,208 @@ Reached from: none.
 Used in flows:
 
 - [Recover from a missing page and open the web app](../flows/open-the-web-app.md)
+
+## app
+
+### About Gantry (`app.about`)
+
+- Purpose: Say which version this is, its license and where its docs and source live; the main window never shows them.
+- Presentation: dialog
+- Status: shipped
+- Platforms: web
+
+![app.about on web-narrow](wireframes/app.about.web-narrow.svg)
+![app.about on web-wide](wireframes/app.about.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/App.tsx](../../../web/app/src/App.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.project-window`
+
+Reached from:
+
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.project-window`
+
+Used in flows:
+
+- [Find the version, then close the project](../flows/about-and-close.md)
+
+### Compare (`app.compare`)
+
+- Purpose: Put two captured frames side by side, or one over the other, on the canvas grey.
+- Presentation: tab
+- Status: shipped
+- Platforms: web
+
+![app.compare on web-narrow](wireframes/app.compare.web-narrow.svg)
+![app.compare on web-wide](wireframes/app.compare.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/views/Compare.tsx](../../../web/app/src/views/Compare.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.about`
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.open`
+
+Reached from:
+
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.project-window`
+
+Used in flows:
+
+- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+
+### Defects (`app.defects`)
+
+- Purpose: See every defect by state, filtered from the sidebar by platform, class and severity.
+- Presentation: tab
+- Status: shipped
+- Platforms: web
+
+![app.defects on web-narrow](wireframes/app.defects.web-narrow.svg)
+![app.defects on web-wide](wireframes/app.defects.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/views/Defects.tsx](../../../web/app/src/views/Defects.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.about`
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.open`
+
+Reached from:
+
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.project-window`
+
+Used in flows:
+
+- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+
+### Ledger (`app.ledger`)
+
+- Purpose: Read the rulings and each one's state on every platform, filtered from the sidebar, with the selected ruling below and in the inspector.
+- Presentation: tab
+- Status: shipped
+- Platforms: web
+
+![app.ledger on web-narrow](wireframes/app.ledger.web-narrow.svg)
+![app.ledger on web-wide](wireframes/app.ledger.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/views/Ledger.tsx](../../../web/app/src/views/Ledger.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.about`
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.open`
+
+Reached from:
+
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.open`
+- `app.project-window`
+- `site.app`
+
+Used in flows:
+
+- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+
+### Start screen (`app.open`)
+
+- Purpose: Open a local project or the bundled example; the only screen that shows the app's icon, name and tagline.
+- Presentation: root
+- Status: shipped
+- Platforms: web
+
+![app.open on web-narrow](wireframes/app.open.web-narrow.svg)
+![app.open on web-wide](wireframes/app.open.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/views/Open.tsx](../../../web/app/src/views/Open.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.ledger`
+
+Reached from:
+
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.project-window`
+- `site.app`
+
+Used in flows:
+
+- [Find the version, then close the project](../flows/about-and-close.md)
+- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+
+### Project window (`app.project-window`)
+
+- Purpose: The window every open project's views share; a sidebar, one toolbar with no app name or brand, and a right pane for the inspector and the agent.
+- Presentation: window
+- Status: shipped
+- Platforms: web
+
+![app.project-window on web-narrow](wireframes/app.project-window.web-narrow.svg)
+![app.project-window on web-wide](wireframes/app.project-window.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/App.tsx](../../../web/app/src/App.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.about`
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.open`
+
+Reached from:
+
+- `app.about`
+
+Used in flows:
+
+- [Find the version, then close the project](../flows/about-and-close.md)

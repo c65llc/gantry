@@ -164,8 +164,8 @@ export default defineConfig({
         start_url: base,
         scope: base,
         display: "standalone",
-        background_color: "#F6F6F3",
-        theme_color: "#101E30",
+        background_color: "#ffffff",
+        theme_color: "#ffffff",
         icons: [
           { src: "gantry-icon.svg", sizes: "any", type: "image/svg+xml" },
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
@@ -174,9 +174,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The app, the WebAssembly core, and the Latin fonts; other
-        // scripts' font subsets load on demand from this origin.
-        globPatterns: ["**/*.{js,css,html,svg,png,webmanifest,wasm}", "assets/*-latin-*.woff2"],
+        // The app and the WebAssembly core; the chrome uses the system's
+        // own fonts (@ruling:chrome-system-fonts), so none ship.
+        globPatterns: ["**/*.{js,css,html,svg,png,webmanifest,wasm}"],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: `${base}index.html`,

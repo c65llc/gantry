@@ -1,0 +1,63 @@
+{
+  "window-toolbar": {
+    "bar": {
+      "border": {
+        "$type": "color",
+        "$value": "{separator}",
+        "$description": "The border of region bar in widget window-toolbar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "window-toolbar"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{bg-toolbar}",
+        "$description": "The surface of region bar in widget window-toolbar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "window-toolbar"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{label-secondary}",
+        "$description": "The text of region bar in widget window-toolbar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "window-toolbar"
+          }
+        }
+      }
+    },
+    "views": {
+      "radius": {
+        "$type": "dimension",
+        "$value": "{radius-md}",
+        "$description": "The radius of region views in widget window-toolbar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "window-toolbar"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{fill-quiet}",
+        "$description": "The surface of region views in widget window-toolbar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "window-toolbar"
+          }
+        }
+      }
+    }
+  }
+}

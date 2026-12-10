@@ -3,5 +3,5 @@ content: docs/design
 platforms:
   web:
     label: Web
-    tests: ["website/e2e/*.spec.ts"]
+    tests: ["website/e2e/*.spec.ts", "web/app/e2e/*.spec.ts", "web/app/test/unit/*.test.ts"]
 appearances: [light]

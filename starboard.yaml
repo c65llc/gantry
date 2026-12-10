@@ -5,6 +5,18 @@ platforms:
     formFactors: [web-narrow, web-wide]
     roots: [website/src/pages, web/app/src]
     screenFiles: ["*.astro", "App.tsx"]
-areas: [site]
+areas: [site, app]
+design:
+  path: web/app
+  contract: design-system/generated/tokens.json
+  tokens:
+    surface: bg-window
+    text: label-primary
+    border: separator
+    accent: accent
+    spacing: space-2
+    radius: radius-sm
+    font: font-ui
+    text-size: text-body
 capture:
   command: node scripts/capture.mjs

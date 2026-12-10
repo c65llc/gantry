@@ -1,0 +1,39 @@
+{
+  "sidebar": {
+    "column": {
+      "border": {
+        "$type": "color",
+        "$value": "{separator}",
+        "$description": "The border of region column in widget sidebar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "sidebar"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{bg-sidebar}",
+        "$description": "The surface of region column in widget sidebar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "sidebar"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{label-primary}",
+        "$description": "The text of region column in widget sidebar.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "sidebar"
+          }
+        }
+      }
+    }
+  }
+}

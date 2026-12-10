@@ -1,0 +1,39 @@
+{
+  "segmented": {
+    "track": {
+      "radius": {
+        "$type": "dimension",
+        "$value": "{radius-md}",
+        "$description": "The radius of region track in widget segmented.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "segmented"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{fill-quiet}",
+        "$description": "The surface of region track in widget segmented.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "segmented"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{label-primary}",
+        "$description": "The text of region track in widget segmented.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "segmented"
+          }
+        }
+      }
+    }
+  }
+}

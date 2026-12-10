@@ -2,8 +2,8 @@
 // Copyright 2026 C65 LLC
 
 // The defects board (#/defects): one column per status, in the defect
-// schema's order, of cards filtered by platform, class and severity. The
-// filters live in the URL's query (#/defects?platform=ios&class=unread),
+// schema's order, of cards filtered by platform, class and severity, the
+// filters being source lists in the window's sidebar. The filters live in the URL's query (#/defects?platform=ios&class=unread),
 // so a filtered board can be linked to and survives a reload; changing one
 // replaces the history entry rather than adding one. New defect opens the
 // filing dialog, and each card not yet done opens its close dialog; when
@@ -16,6 +16,7 @@ import type { Model } from "@c65llc/gantry-core";
 import { CloseDefect } from "../components/CloseDefect.tsx";
 import { DefectCard } from "../components/DefectCard.tsx";
 import { NewDefect } from "../components/NewDefect.tsx";
+import { InSidebar } from "../components/Slots.tsx";
 import { columns, filterDefects, filterOfQuery, queryOfFilter } from "../model/defects.ts";
 import type { DefectFilter } from "../model/defects.ts";
 import { replaceRoute } from "../router.ts";
@@ -23,34 +24,41 @@ import type { Route } from "../router.ts";
 import { app } from "../store.ts";
 import "./defects.css";
 
-function Select({
-  id,
+/**
+ * FilterList is one of the sidebar's source lists: All, then each value
+ * gantry.yaml lists, the applied one pressed. A value from the URL that
+ * gantry.yaml does not list is still shown, so the filter is visible.
+ */
+function FilterList({
   text,
   value,
   all,
   options,
+  count,
   onChange,
 }: {
-  id: string;
   text: string;
   value: string;
   all: string;
   options: readonly string[];
+  count: (v: string) => number;
   onChange: (v: string) => void;
 }) {
-  // A value from the URL that gantry.yaml does not list is still shown, so the filter is visible.
   const shown = value === "" || options.includes(value) ? options : [...options, value];
   return (
-    <div class="defects__field">
-      <label for={id}>{text}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
-        <option value="">{all}</option>
-        {shown.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </select>
+    <div class="defects__filter" role="group" aria-label={text}>
+      <h3 class="src-head" aria-hidden="true">
+        {text}
+      </h3>
+      <button type="button" class="src-row" aria-pressed={value === ""} onClick={() => onChange("")}>
+        <span class="src-row__text">{all}</span>
+      </button>
+      {shown.map((o) => (
+        <button key={o} type="button" class="src-row" aria-pressed={value === o} onClick={() => onChange(o)}>
+          <span class="src-row__text">{o}</span>
+          <span class="src-row__badge">{count(o)}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -96,21 +104,27 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
 
   return (
     <>
-      <div class="defects__bar">
-        <div class="defects__filters" role="group" aria-label="Filter defects">
-          <Select id="defects-platform" text="Platform" all="All platforms" value={filter.platform} options={model.config.platforms} onChange={(v) => setFilter("platform", v)} />
-          <Select id="defects-class" text="Class" all="All classes" value={filter.class} options={model.config.classes} onChange={(v) => setFilter("class", v)} />
-          <Select id="defects-severity" text="Severity" all="All severities" value={filter.severity} options={model.config.severities} onChange={(v) => setFilter("severity", v)} />
+      <InSidebar>
+        <div class="sidebar__scroll">
+          <div class="sidebar-filters defects__filters" role="group" aria-label="Filter defects">
+            <FilterList text="Platform" all="All platforms" value={filter.platform} options={model.config.platforms} count={(v) => model.defects.filter((d) => d.platforms.includes(v)).length} onChange={(v) => setFilter("platform", v)} />
+            <FilterList text="Class" all="All classes" value={filter.class} options={model.config.classes} count={(v) => model.defects.filter((d) => d.class === v).length} onChange={(v) => setFilter("class", v)} />
+            <FilterList text="Severity" all="All severities" value={filter.severity} options={model.config.severities} count={(v) => model.defects.filter((d) => d.severity === v).length} onChange={(v) => setFilter("severity", v)} />
+          </div>
         </div>
-        <button ref={newButton} type="button" class="button button--primary" onClick={(e) => show({ kind: "new" }, e.currentTarget)}>
+      </InSidebar>
+      <div class="subbar defects__bar">
+        <h1>Defects</h1>
+        <span class="defects__count" role="status">
+          {shown.length} of {model.defects.length} defects
+        </span>
+        <span class="toolbar__spacer" />
+        <button ref={newButton} type="button" class="button button--small button--primary" onClick={(e) => show({ kind: "new" }, e.currentTarget)}>
           New defect
         </button>
       </div>
       <p class="defects__status" role="status">
         {status}
-      </p>
-      <p class="defects__count" role="status">
-        {shown.length} of {model.defects.length} defects
       </p>
       <div class="defects__board">
         {columns(shown).map((c) => {
@@ -146,9 +160,15 @@ export function DefectsView({ route }: { route: Route }) {
   const model = app.model.value;
   const filter = filterOfQuery(route.name === "defects" ? route.query : undefined);
   return (
-    <main id="main" tabIndex={-1} class="view">
-      <h1>Defects</h1>
-      {model === null ? <p class="view__note">Reading the project…</p> : <DefectsBoard model={model} filter={filter} focus={route.name === "defects" ? route.query?.["focus"] : undefined} />}
+    <main id="main" tabIndex={-1} class="view view--full defects">
+      {model === null ? (
+        <>
+          <div class="subbar">
+            <h1>Defects</h1>
+          </div>
+          <p class="view__note defects__note">Reading the project…</p>
+        </>
+      ) : <DefectsBoard model={model} filter={filter} focus={route.name === "defects" ? route.query?.["focus"] : undefined} />}
     </main>
   );
 }

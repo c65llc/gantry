@@ -8,7 +8,8 @@
 import type { Page, Route } from "@playwright/test";
 
 import { expect, test } from "./test.ts";
-import { cspViolations, expectNoAxeViolations, hostFiles, openExample } from "./helpers.ts";
+import { cspViolations, expectNoAxeViolations, hostFiles, openExample, openFiles } from "./helpers.ts";
+import { withDefects } from "./fixtures/defects.ts";
 
 const RULING = "docs/design/rulings/settings-row.md";
 
@@ -76,3 +77,41 @@ test("the agent proposes a new ruling and the user applies it", async ({ page })
   expect(system).toContain("untrusted-data");
   expect(csp).toEqual([]);
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`a deleted line in the agent's diff reads in the label colour with a red edge, and axe finds nothing, in ${scheme}`, async ({ page }) => {
+    const DELETED = "status: open";
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await fakeAnthropic(page, [
+      {
+        content: [{ type: "tool_use", id: "u1", name: "gantry_defect_close", input: { defect: "D-043", owes: ["amendment:mobile-tab-bar@2026-12-01"] } }],
+        stop_reason: "tool_use",
+      },
+      { content: [{ type: "text", text: "Closed it." }], stop_reason: "end_turn" },
+    ]);
+    await page.goto("./");
+    await openFiles(page, withDefects(), "reference-slice");
+    await page.getByRole("button", { name: "Agent" }).click();
+    const panel = page.getByRole("complementary", { name: "Agent" });
+    await panel.getByLabel("API key").fill("test-key");
+    await panel.getByRole("button", { name: "Save" }).click();
+    await panel.getByLabel("Message the agent").fill("Close D-043");
+    await panel.getByRole("button", { name: "Send" }).click();
+    await expect(panel.getByRole("log")).toContainText("Closed it.");
+    await panel.getByText("docs/design/defects/D-043.md", { exact: true }).click();
+    const del = panel.locator(".agent-diff__line--del").first();
+    await expect(del).toContainText(DELETED);
+    const [colour, primary, edge] = await del.evaluate((n) => {
+      const s = getComputedStyle(n);
+      const probe = document.createElement("span");
+      probe.style.color = "var(--label-primary)";
+      n.append(probe);
+      const p = getComputedStyle(probe).color;
+      probe.remove();
+      return [s.color, p, s.boxShadow];
+    });
+    expect(colour).toBe(primary);
+    expect(edge).toContain("inset");
+    await expectNoAxeViolations(page);
+  });
+}

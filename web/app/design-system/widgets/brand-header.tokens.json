@@ -1,0 +1,54 @@
+{
+  "brand-header": {
+    "brand": {
+      "font": {
+        "$type": "fontFamily",
+        "$value": "{font-ui}",
+        "$description": "The font of region brand in widget brand-header.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "brand-header"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{label-primary}",
+        "$description": "The text of region brand in widget brand-header.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "brand-header"
+          }
+        }
+      }
+    },
+    "icon": {
+      "radius": {
+        "$type": "dimension",
+        "$value": "{brand-icon-radius}",
+        "$description": "The radius of region icon in widget brand-header.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "brand-header"
+          }
+        }
+      }
+    },
+    "tagline": {
+      "text": {
+        "$type": "color",
+        "$value": "{label-secondary}",
+        "$description": "The text of region tagline in widget brand-header.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "brand-header"
+          }
+        }
+      }
+    }
+  }
+}

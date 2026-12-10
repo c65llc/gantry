@@ -48,7 +48,7 @@ test("/app/ loads the app under its own CSP only, its worker scoped to /app/", a
   expect(csp).toContain("worker-src 'self'");
   expect(csp).toContain("img-src 'self' data: blob:");
   expect(csp).not.toContain("cloudflareinsights");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open a Gantry project");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gantry");
 
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
   expect(new URL(scope).pathname).toBe("/app/");
@@ -63,10 +63,10 @@ test("the site's pages do not get the app's policy", async ({ request }) => {
   expect(csp).not.toContain("worker-src");
 });
 
-test("Try the example opens reference-slice and shows its ledger, under the CSP", async ({ page }) => {
+test("Open Example Project opens reference-slice and shows its ledger, under the CSP", async ({ page }) => {
   const violations = await watchCsp(page);
   await page.goto("/app/");
-  await page.getByRole("button", { name: "Try the example" }).click();
+  await page.getByRole("button", { name: "Open Example Project" }).click();
   await expect(page).toHaveURL(/\/app\/#\/ledger$/);
   await expect(page.getByRole("banner")).toContainText("reference-slice");
   await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
@@ -138,7 +138,7 @@ test("/app/ asks Cloudflare not to add the beacon, and its policy blocks it if a
     },
   );
   await page.goto("/app/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open a Gantry project");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gantry");
   await expect.poll(async () => (await violations()).some((v) => v.includes("cloudflareinsights"))).toBe(true);
   expect(fetched).toBe(false);
   expect(await page.evaluate(() => (window as unknown as { __beaconRan?: boolean }).__beaconRan)).toBeUndefined();

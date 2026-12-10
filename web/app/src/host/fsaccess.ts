@@ -192,7 +192,7 @@ export class PermissionDeniedError extends Error {
   constructor(folder: string) {
     super(
       `Gantry was not allowed to open ${folder}. Choose Reconnect folder and allow access, ` +
-        `or use Open folder… to pick it again.`,
+        `or use Open Folder… to pick it again.`,
     );
   }
 }

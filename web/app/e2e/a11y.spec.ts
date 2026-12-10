@@ -54,7 +54,7 @@ const ROUTES = [
 
 async function checkEveryRoute(page: Page): Promise<void> {
   await page.goto("./");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open a Gantry project");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gantry");
   await expectNoAxeViolations(page);
   const { files, blobs } = project();
   await openFiles(page, files, "a11y", blobs);

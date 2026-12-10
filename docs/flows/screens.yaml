@@ -10,8 +10,8 @@ screens:
       web-narrow: docs/flows/comps/site.app.web-narrow.png
       web-wide: docs/flows/comps/site.app.web-wide.png
     layout:
-      - {region: open-project, kind: primary-action, label: Open folder…}
-      - {region: example, kind: action, label: Try the example}
+      - {region: open-project, kind: primary-action, label: Open Folder…, to: app.open}
+      - {region: example, kind: action, label: Open Example Project, to: app.ledger}
   site.home:
     title: Gantry homepage
     area: site
@@ -43,3 +43,268 @@ screens:
     layout:
       - {region: message, kind: text, label: Page not found}
       - {region: home, kind: action, label: Home, to: site.home}
+  app.about:
+    title: About Gantry
+    area: app
+    purpose: Say which version this is, its license and where its docs and source live; the main window never shows them.
+    presentation: dialog
+    files:
+      web: [web/app/src/App.tsx]
+    layout:
+      - {region: icon, kind: media, label: App icon}
+      - {region: name, kind: header, label: Gantry}
+      - {region: version, kind: text, label: Version}
+      - {region: license, kind: text, label: Copyright and license}
+      - region: links
+        kind: nav
+        items:
+          - {label: Documentation}
+          - {label: Source code}
+      - region: ok
+        widget: button
+        set:
+          face: {label: OK, to: app.project-window}
+  app.compare:
+    title: Compare
+    area: app
+    purpose: Put two captured frames side by side, or one over the other, on the canvas grey.
+    presentation: tab
+    files:
+      web: [web/app/src/views/Compare.tsx]
+    layout:
+      - {region: toolbar, widget: window-toolbar}
+      - {region: pickers, kind: form, label: Frames A and B}
+      - {region: frames, kind: media, label: Two frames on the canvas}
+  app.defects:
+    title: Defects
+    area: app
+    purpose: See every defect by state, filtered from the sidebar by platform, class and severity.
+    presentation: tab
+    files:
+      web: [web/app/src/views/Defects.tsx]
+    layout:
+      - {region: toolbar, widget: window-toolbar}
+      - region: filters
+        widget: source-list
+        set:
+          rows: {label: 'Platform, class and severity'}
+      - region: new
+        widget: button
+        set:
+          face: {label: New defect}
+      - region: board
+        kind: list
+        label: Defects by state
+        item: {kind: card, label: A defect}
+  app.ledger:
+    title: Ledger
+    area: app
+    purpose: Read the rulings and each one's state on every platform, filtered from the sidebar, with the selected ruling below and in the inspector.
+    presentation: tab
+    files:
+      web: [web/app/src/views/Ledger.tsx]
+    layout:
+      - {region: toolbar, widget: window-toolbar}
+      - region: filters
+        widget: source-list
+        set:
+          rows: {label: 'Rulings by status, apps and passes'}
+      - {region: table, kind: list, label: Rulings by platform}
+      - {region: detail, kind: text, label: The selected ruling}
+      - region: inspector
+        widget: inspector-form
+        set:
+          form: {label: Ruling}
+  app.open:
+    title: Start screen
+    area: app
+    purpose: Open a local project or the bundled example; the only screen that shows the app's icon, name and tagline.
+    presentation: root
+    files:
+      web: [web/app/src/views/Open.tsx]
+    layout:
+      - region: recent
+        widget: source-list
+        set:
+          rows: {label: Recent projects}
+      - region: start
+        kind: column
+        children:
+          - {region: brand, widget: brand-header}
+          - region: open
+            kind: section
+            label: Open a project
+            children:
+              - region: folder
+                widget: button
+                set:
+                  face: {label: Open Folder…}
+              - region: example
+                widget: button
+                set:
+                  face: {label: Open Example Project, to: app.ledger}
+          - region: cli
+            widget: group-box
+            set:
+              heading: {label: Set up the command line tools}
+  app.project-window:
+    title: Project window
+    area: app
+    purpose: The window every open project's views share; a sidebar, one toolbar with no app name or brand, and a right pane for the inspector and the agent.
+    presentation: window
+    files:
+      web: [web/app/src/App.tsx]
+    layout:
+      - region: window
+        kind: row
+        children:
+          - {region: sidebar, widget: sidebar}
+          - region: main
+            kind: column
+            children:
+              - {region: toolbar, widget: window-toolbar}
+              - {region: view, kind: media, label: The current view}
+          - {region: pane, widget: right-pane}
+widgets:
+  brand-header:
+    title: Brand header
+    purpose: The app icon, name and tagline; on the start screen only.
+    tokens: brand-header
+    layout:
+      - region: brand
+        kind: column
+        style: {text: brand-header-brand-text, font: brand-header-brand-font}
+        children:
+          - {region: icon, kind: media, label: App icon, style: {radius: brand-header-icon-radius}}
+          - {region: name, kind: header, label: Gantry}
+          - region: tagline
+            kind: text
+            label: Design decisions and defects
+            style:
+              text: brand-header-tagline-text
+  button:
+    title: Button
+    purpose: A push button; the primary one is neutral, never a colour accent.
+    tokens: button
+    layout:
+      - region: face
+        kind: action
+        label: Button
+        style:
+          surface: button-face-surface
+          text: button-face-text
+          border: button-face-border
+          radius: button-face-radius
+  group-box:
+    title: Group box
+    purpose: A rounded, hairline box that groups related controls, such as the command line tools' offer.
+    tokens: group-box
+    layout:
+      - region: frame
+        kind: section
+        style:
+          surface: group-box-frame-surface
+          border: group-box-frame-border
+          radius: group-box-frame-radius
+        children:
+          - {region: heading, kind: header, label: Group title}
+          - {region: detail, kind: text, label: What it is for}
+          - {region: action, widget: button}
+  inspector-form:
+    title: Inspector form
+    purpose: Right-aligned labels beside native fields, in the right pane.
+    tokens: inspector-form
+    layout:
+      - region: form
+        kind: section
+        label: Inspector
+        style:
+          surface: inspector-form-form-surface
+          text: inspector-form-form-text
+          border: inspector-form-form-border
+        children:
+          - {region: name, kind: field, label: Name}
+          - {region: purpose, kind: field, label: Purpose}
+          - {region: presentation, widget: segmented}
+  right-pane:
+    title: Right pane
+    purpose: The docked pane at the window's right; it shows the Inspector or the Agent.
+    tokens: right-pane
+    layout:
+      - region: column
+        kind: column
+        style: {surface: right-pane-column-surface, border: right-pane-column-border}
+        children:
+          - region: tabs
+            widget: segmented
+            set:
+              track: {label: Inspector or Agent}
+          - {region: inspector, widget: inspector-form}
+  segmented:
+    title: Segmented control
+    purpose: A grey track of segments with the chosen one raised; the view switcher and every tab set.
+    tokens: segmented
+    layout:
+      - region: track
+        kind: tabs
+        label: Segments
+        style:
+          surface: segmented-track-surface
+          text: segmented-track-text
+          radius: segmented-track-radius
+        items:
+          - {label: First}
+          - {label: Second}
+  sidebar:
+    title: Sidebar
+    purpose: The window's left column, the view's navigator, on the sidebar material.
+    tokens: sidebar
+    layout:
+      - region: column
+        kind: column
+        style:
+          surface: sidebar-column-surface
+          text: sidebar-column-text
+          border: sidebar-column-border
+        children:
+          - {region: hide, kind: action, label: Hide sidebar}
+          - {region: list, widget: source-list}
+  source-list:
+    title: Source list
+    purpose: The sidebar's rows; the selected one is grey, never a colour accent.
+    tokens: source-list
+    layout:
+      - region: rows
+        kind: list
+        label: Items
+        style: {text: source-list-rows-text, radius: source-list-rows-radius}
+        item: {kind: row, label: Item, style: {surface: source-list-rows-item-surface}}
+  window-toolbar:
+    title: Window toolbar
+    purpose: The project window's one toolbar; the project menu, the view switcher, problems and the pane toggles, and no app name or brand.
+    tokens: window-toolbar
+    layout:
+      - region: bar
+        kind: bar
+        style:
+          surface: window-toolbar-bar-surface
+          text: window-toolbar-bar-text
+          border: window-toolbar-bar-border
+        children:
+          - region: project
+            kind: menu
+            label: Project menu
+            items:
+              - {label: Open Folder…}
+              - {label: Close Project, to: app.open}
+              - {label: About Gantry, to: app.about}
+          - region: views
+            kind: tabs
+            style: {surface: window-toolbar-views-surface, radius: window-toolbar-views-radius}
+            items:
+              - {label: Ledger, to: app.ledger}
+              - {label: Defects, to: app.defects}
+              - {label: Compare, to: app.compare}
+          - {region: problems, kind: action, label: Problems}
+          - {region: agent, kind: action, label: Agent}
+          - {region: inspector, kind: action, label: Inspector}

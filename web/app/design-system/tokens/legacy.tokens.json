@@ -1,0 +1,362 @@
+{
+  "color-ground": {
+    "$type": "color",
+    "$value": "{bg-window}",
+    "$description": "Migration alias: the old name for bg-window. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-surface": {
+    "$type": "color",
+    "$value": "{bg-window}",
+    "$description": "Migration alias: the old name for bg-window. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-surface-sunken": {
+    "$type": "color",
+    "$value": "{bg-sidebar}",
+    "$description": "Migration alias: the old name for bg-sidebar. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-ink": {
+    "$type": "color",
+    "$value": "{label-primary}",
+    "$description": "Migration alias: the old name for label-primary. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-secondary": {
+    "$type": "color",
+    "$value": "{label-secondary}",
+    "$description": "Migration alias: the old name for label-secondary. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-muted": {
+    "$type": "color",
+    "$value": "{label-secondary}",
+    "$description": "Migration alias: the old name for label-secondary. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-border": {
+    "$type": "color",
+    "$value": "{separator}",
+    "$description": "Migration alias: the old name for separator. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-border-strong": {
+    "$type": "color",
+    "$value": "{border-control}",
+    "$description": "Migration alias: the old name for border-control. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-divider": {
+    "$type": "color",
+    "$value": "{separator}",
+    "$description": "Migration alias: the old name for separator. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-code": {
+    "$type": "color",
+    "$value": "{fill-quiet}",
+    "$description": "Migration alias: the old name for fill-quiet. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-accent": {
+    "$type": "color",
+    "$value": "{accent}",
+    "$description": "Migration alias: the old name for accent. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-accent-hover": {
+    "$type": "color",
+    "$value": "{accent-hover}",
+    "$description": "Migration alias: the old name for accent-hover. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-on-accent": {
+    "$type": "color",
+    "$value": "{on-accent}",
+    "$description": "Migration alias: the old name for on-accent. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-nav": {
+    "$type": "color",
+    "$value": "{label-primary}",
+    "$description": "Migration alias: the old name for label-primary. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-nav-bg": {
+    "$type": "color",
+    "$value": "{fill-selected}",
+    "$description": "Migration alias: the old name for fill-selected. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-nav-ink": {
+    "$type": "color",
+    "$value": "{label-primary}",
+    "$description": "Migration alias: the old name for label-primary. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-error-bg": {
+    "$type": "color",
+    "$value": "{fill-quiet}",
+    "$description": "Migration alias: the old name for fill-quiet. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-warn-bg": {
+    "$type": "color",
+    "$value": "{fill-quiet}",
+    "$description": "Migration alias: the old name for fill-quiet. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-ok": {
+    "$type": "color",
+    "$value": "{status-ok}",
+    "$description": "Migration alias: the old name for status-ok. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-ok-bg": {
+    "$type": "color",
+    "$value": "{fill-quiet}",
+    "$description": "Migration alias: the old name for fill-quiet. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "color-focus": {
+    "$type": "color",
+    "$value": "{focus-ring}",
+    "$description": "Migration alias: the old name for focus-ring. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "font-sans": {
+    "$type": "fontFamily",
+    "$value": "{font-ui}",
+    "$description": "Migration alias: the old name for font-ui. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-xs": {
+    "$type": "dimension",
+    "$value": "{text-small}",
+    "$description": "Migration alias: the old name for text-small. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-sm": {
+    "$type": "dimension",
+    "$value": "{text-body}",
+    "$description": "Migration alias: the old name for text-body. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-md": {
+    "$type": "dimension",
+    "$value": "{text-body}",
+    "$description": "Migration alias: the old name for text-body. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-lg": {
+    "$type": "dimension",
+    "$value": "{text-title}",
+    "$description": "Migration alias: the old name for text-title. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-display": {
+    "$type": "dimension",
+    "$value": "{text-large}",
+    "$description": "Migration alias: the old name for text-large. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "weight-bold": {
+    "$type": "fontWeight",
+    "$value": "{weight-semibold}",
+    "$description": "Migration alias: the old name for weight-semibold. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "leading-tight": {
+    "$type": "number",
+    "$value": "{leading-body}",
+    "$description": "Migration alias: the old name for leading-body. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-8": {
+    "$type": "dimension",
+    "$value": "{app.dim.32}",
+    "$description": "Migration alias: the old name for app.dim.32. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-10": {
+    "$type": "dimension",
+    "$value": "{app.dim.40}",
+    "$description": "Migration alias: the old name for app.dim.40. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-16": {
+    "$type": "dimension",
+    "$value": "{app.dim.64}",
+    "$description": "Migration alias: the old name for app.dim.64. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "radius-pill": {
+    "$type": "dimension",
+    "$value": "{app.dim.999}",
+    "$description": "Migration alias: the old name for app.dim.999. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "target-min": {
+    "$type": "dimension",
+    "$value": "{control-h}",
+    "$description": "Migration alias: the old name for control-h. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "line-thick": {
+    "$type": "dimension",
+    "$value": "{app.dim.1-5}",
+    "$description": "Migration alias: the old name for app.dim.1-5. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "content-max": {
+    "$type": "dimension",
+    "$value": "{app.dim.880}",
+    "$description": "Migration alias: the old name for app.dim.880. Read the new name in new code; retire this once no view reads it.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  }
+}

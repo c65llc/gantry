@@ -10,6 +10,9 @@
 //! - **Open Recent** is a submenu of the recent checkouts, each of which
 //!   sends the page `open-recent {path}`; the page opens it through
 //!   open_recent, which refuses a path the recent list does not hold;
+//! - **Close Project** (Shift+Cmd/Ctrl+W) sends the page `menu-close`,
+//!   which goes back to the start screen, as the project menu's Close
+//!   Project does (@ruling:chrome-brand-on-start-only);
 //! - **Check for Updates…** runs update.rs's check, which never involves
 //!   the page;
 //! - **Install Command Line Tools…** runs cli.rs's install, which puts the
@@ -17,9 +20,16 @@
 //!
 //! The menu is rebuilt (refresh) whenever the recent list may have changed.
 //! Quit is where each OS keeps it: the Gantry menu on macOS, File elsewhere.
+//!
+//! The About item (in the app menu on macOS, in Help elsewhere) is Tauri's
+//! native About panel, given the version, copyright, license and website
+//! (about_metadata): the version is there, and nowhere in the window
+//! (@ruling:chrome-version-in-about).
 
 use serde::Serialize;
-use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{
+    AboutMetadata, IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
+};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::recents::Recent;
@@ -28,12 +38,22 @@ use crate::Desktop;
 /// The event a recent checkout chosen in Open Recent sends the page.
 pub const OPEN_RECENT: &str = "open-recent";
 
+/// The event File → Close Project sends the page.
+pub const MENU_CLOSE: &str = "menu-close";
+
+/// The About panel's website and copyright.
+pub const WEBSITE: &str = "https://gantry.uijig.com";
+pub const SOURCE: &str = "https://github.com/c65llc/gantry";
+pub const COPYRIGHT: &str = "© 2026 C65 LLC";
+pub const LICENSE: &str = "AGPL-3.0-only";
+
 /// The window the page is in.
 const MAIN_WINDOW: &str = "main";
 
 const ID_OPEN_RECENT: &str = "open-recent";
 const ID_NO_RECENT: &str = "no-recent";
 const ID_RECENT: &str = "recent:";
+const ID_CLOSE_PROJECT: &str = "close-project";
 
 /// The most characters of a recent checkout's name shown in the menu.
 const LABEL_MAX: usize = 48;
@@ -51,6 +71,7 @@ pub enum Entry {
         id: String,
         label: String,
         enabled: bool,
+        accelerator: Option<&'static str>,
     },
     Submenu {
         id: String,
@@ -60,11 +81,12 @@ pub enum Entry {
     Separator,
 }
 
-fn item(id: &str, label: &str, enabled: bool) -> Entry {
+fn item(id: &str, label: &str, enabled: bool, accelerator: Option<&'static str>) -> Entry {
     Entry::Item {
         id: id.to_string(),
         label: label.to_string(),
         enabled,
+        accelerator,
     }
 }
 
@@ -93,15 +115,15 @@ fn recent_path(id: &str) -> Option<&str> {
 
 /// file_entries is what the menu puts at the top of File, for the recent
 /// list given: Open Recent with each recent checkout newest first (or a
-/// disabled line saying there are none), a separator, Check for Updates…,
-/// Install Command Line Tools…, and a separator.
+/// disabled line saying there are none), Close Project, a separator, Check
+/// for Updates…, Install Command Line Tools…, and a separator.
 pub fn file_entries(recents: &[Recent]) -> Vec<Entry> {
     let mut list: Vec<Entry> = recents
         .iter()
-        .map(|r| item(&recent_id(&r.path), &menu_label(&r.name), true))
+        .map(|r| item(&recent_id(&r.path), &menu_label(&r.name), true, None))
         .collect();
     if list.is_empty() {
-        list.push(item(ID_NO_RECENT, "No Recent Projects", false));
+        list.push(item(ID_NO_RECENT, "No Recent Projects", false, None));
     }
     vec![
         Entry::Submenu {
@@ -109,9 +131,20 @@ pub fn file_entries(recents: &[Recent]) -> Vec<Entry> {
             label: "Open Recent".to_string(),
             items: list,
         },
+        item(
+            ID_CLOSE_PROJECT,
+            "Close Project",
+            true,
+            Some("Shift+CmdOrCtrl+W"),
+        ),
         Entry::Separator,
-        item(crate::update::ID_CHECK, "Check for Updates…", true),
-        item(crate::cli::ID_INSTALL, "Install Command Line Tools…", true),
+        item(crate::update::ID_CHECK, "Check for Updates…", true, None),
+        item(
+            crate::cli::ID_INSTALL,
+            "Install Command Line Tools…",
+            true,
+            None,
+        ),
         Entry::Separator,
     ]
 }
@@ -119,12 +152,17 @@ pub fn file_entries(recents: &[Recent]) -> Vec<Entry> {
 /// make is entry built by Tauri.
 fn make<R: Runtime>(app: &AppHandle<R>, entry: &Entry) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
     Ok(match entry {
-        Entry::Item { id, label, enabled } => Box::new(MenuItem::with_id(
+        Entry::Item {
+            id,
+            label,
+            enabled,
+            accelerator,
+        } => Box::new(MenuItem::with_id(
             app,
             id.as_str(),
             label,
             *enabled,
-            None::<&str>,
+            *accelerator,
         )?),
         Entry::Submenu { id, label, items } => {
             let sub = Submenu::with_id(app, id.as_str(), label, true)?;
@@ -137,9 +175,68 @@ fn make<R: Runtime>(app: &AppHandle<R>, entry: &Entry) -> tauri::Result<Box<dyn 
     })
 }
 
-/// build is Tauri's standard menu with file_entries at the top of File.
+/// about_metadata is what the native About panel shows: the app's name and
+/// version, the copyright, the license and the website, with the source's
+/// address as the comment.
+pub fn about_metadata(name: &str, version: &str) -> AboutMetadata<'static> {
+    AboutMetadata {
+        name: Some(name.to_string()),
+        version: Some(version.to_string()),
+        short_version: about_build(),
+        copyright: Some(COPYRIGHT.to_string()),
+        license: Some(LICENSE.to_string()),
+        website: Some(WEBSITE.to_string()),
+        website_label: Some("gantry.uijig.com".to_string()),
+        comments: Some(format!(
+            "Design decisions and defects, as plain files.\nSource: {SOURCE}"
+        )),
+        credits: Some(format!("Source: {SOURCE}")),
+        ..Default::default()
+    }
+}
+
+/// about_build is the About panel's build, shown in brackets after the
+/// version. macOS reads it from the bundle's CFBundleVersion when it is not
+/// given, which Tauri sets to the version itself, so the panel said the
+/// version twice ("1.2.3 (1.2.3)"); an empty build shows none. Elsewhere
+/// muda puts any build in brackets after the version, so there is none.
+fn about_build() -> Option<String> {
+    cfg!(target_os = "macos").then(String::new)
+}
+
+/// is_about reports whether a predefined item labelled text is Tauri's About.
+pub fn is_about(text: &str) -> bool {
+    text.starts_with("About")
+}
+
+/// with_about puts an About with about_metadata in place of Tauri's own
+/// (whose panel has no license or website), wherever Tauri's menu put it:
+/// the app menu on macOS, Help elsewhere.
+fn with_about<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>) -> tauri::Result<()> {
+    let info = app.package_info();
+    let meta = about_metadata(&info.name, &info.version.to_string());
+    for kind in menu.items()? {
+        let Some(sub) = kind.as_submenu() else {
+            continue;
+        };
+        for (at, item) in sub.items()?.iter().enumerate() {
+            if let MenuItemKind::Predefined(p) = item {
+                if is_about(&p.text()?) {
+                    sub.remove(p)?;
+                    let ours = PredefinedMenuItem::about(app, None, Some(meta))?;
+                    return sub.insert(&ours, at);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// build is Tauri's standard menu, its About given about_metadata, with
+/// file_entries at the top of File.
 pub fn build<R: Runtime>(app: &AppHandle<R>, recents: &[Recent]) -> tauri::Result<Menu<R>> {
     let menu = Menu::default(app)?;
+    with_about(app, &menu)?;
     let made = file_entries(recents)
         .iter()
         .map(|e| make(app, e))
@@ -187,9 +284,16 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// on_event runs what a chosen menu entry asks: Check for Updates… runs
-/// update::check, Install Command Line Tools… cli::install, and a recent
-/// checkout is sent to the page as open-recent.
+/// update::check, Install Command Line Tools… cli::install, Close Project
+/// sends the page menu-close, and a recent checkout is sent to the page as
+/// open-recent.
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if id == ID_CLOSE_PROJECT {
+        if let Err(e) = app.emit_to(MAIN_WINDOW, MENU_CLOSE, ()) {
+            eprintln!("gantry: could not emit {MENU_CLOSE}: {e}");
+        }
+        return;
+    }
     if id == crate::update::ID_CHECK {
         crate::update::check(app, true);
         return;
@@ -231,14 +335,16 @@ mod tests {
         items
             .iter()
             .map(|e| match e {
-                Entry::Item { id, label, enabled } => (id.clone(), label.clone(), *enabled),
+                Entry::Item {
+                    id, label, enabled, ..
+                } => (id.clone(), label.clone(), *enabled),
                 other => panic!("not an item: {other:?}"),
             })
             .collect()
     }
 
     #[test]
-    fn file_lists_the_recent_checkouts_then_updates_and_the_command_line_tools() {
+    fn file_lists_the_recent_checkouts_close_project_then_updates_and_the_command_line_tools() {
         let entries = file_entries(&[recent("/w/alpha", "alpha"), recent("/w/beta", "beta")]);
         assert_eq!(
             recent_items(&entries),
@@ -247,17 +353,31 @@ mod tests {
                 ("recent:/w/beta".to_string(), "beta".to_string(), true),
             ]
         );
-        assert_eq!(entries[1], Entry::Separator);
         assert_eq!(
-            entries[2],
-            item(crate::update::ID_CHECK, "Check for Updates…", true)
+            entries[1],
+            item(
+                ID_CLOSE_PROJECT,
+                "Close Project",
+                true,
+                Some("Shift+CmdOrCtrl+W")
+            )
         );
+        assert_eq!(entries[2], Entry::Separator);
         assert_eq!(
             entries[3],
-            item(crate::cli::ID_INSTALL, "Install Command Line Tools…", true)
+            item(crate::update::ID_CHECK, "Check for Updates…", true, None)
         );
-        assert_eq!(entries[4], Entry::Separator);
-        assert_eq!(entries.len(), 5);
+        assert_eq!(
+            entries[4],
+            item(
+                crate::cli::ID_INSTALL,
+                "Install Command Line Tools…",
+                true,
+                None
+            )
+        );
+        assert_eq!(entries[5], Entry::Separator);
+        assert_eq!(entries.len(), 6);
     }
 
     #[test]
@@ -282,12 +402,42 @@ mod tests {
             "recent:",
             ID_OPEN_RECENT,
             ID_NO_RECENT,
+            ID_CLOSE_PROJECT,
             crate::update::ID_CHECK,
             crate::cli::ID_INSTALL,
             "",
         ] {
             assert_eq!(recent_path(none), None, "{none}");
         }
+    }
+
+    /// Close Project goes back to the start screen: the page closes the
+    /// project on menu-close, and no recent checkout opens.
+    #[test]
+    fn close_project_sends_the_page_menu_close() {
+        assert_eq!(MENU_CLOSE, "menu-close");
+        assert_eq!(recent_path(ID_CLOSE_PROJECT), None);
+    }
+
+    /// The version is in About, with the copyright, license and website.
+    #[test]
+    fn about_shows_the_version_copyright_license_and_website() {
+        let meta = about_metadata("Gantry", "1.2.3");
+        assert_eq!(meta.name.as_deref(), Some("Gantry"));
+        assert_eq!(meta.version.as_deref(), Some("1.2.3"));
+        // The version once: no build after it, on macOS an empty one.
+        let build = meta.short_version.clone();
+        if cfg!(target_os = "macos") {
+            assert_eq!(build.as_deref(), Some(""));
+        } else {
+            assert_eq!(build, None);
+        }
+        assert_eq!(meta.copyright.as_deref(), Some("© 2026 C65 LLC"));
+        assert_eq!(meta.license.as_deref(), Some("AGPL-3.0-only"));
+        assert_eq!(meta.website.as_deref(), Some("https://gantry.uijig.com"));
+        assert!(meta.comments.unwrap().contains(SOURCE));
+        assert!(is_about("About Gantry"));
+        assert!(!is_about("Quit Gantry"));
     }
 
     #[test]

@@ -20,7 +20,7 @@ test("the app runs with Object.prototype frozen, as the desktop app's window has
   });
   await page.goto("./");
   expect(await page.evaluate(() => Object.isFrozen(Object.prototype))).toBe(true);
-  await page.getByRole("button", { name: "Try the example" }).click();
+  await page.getByRole("button", { name: "Open Example Project" }).click();
   await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("main").getByRole("table", { name: "Rulings" })).toBeVisible();
   for (const [hash, heading] of [

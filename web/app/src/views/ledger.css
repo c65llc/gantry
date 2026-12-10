@@ -1,157 +1,163 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Copyright 2026 C65 LLC */
 
-/* The ledger: filters, the rulings list, and the ruling × platform matrix. */
+/* The ledger: its subbar, the rulings table with the ruling × platform
+   matrix (26px header, 28px rows, hairlines, no zebra), the selected
+   ruling below it, and the sidebar's filters and passes. Selection is grey
+   (@ruling:chrome-no-accent); a cell's state is its words, and a dot only
+   repeats it, in colour for a warning or an error alone. */
 
-.ledger__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-4);
-}
-
-.ledger__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-}
-
-.ledger__field select {
-  min-height: var(--target-min);
-  padding: 0 var(--space-3);
-  font: inherit;
-  color: var(--color-ink);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+.ledger__count {
+  font-size: var(--text-small);
+  color: var(--label-secondary);
 }
 
 .ledger__check {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--target-min);
-  font-size: var(--text-sm);
+  gap: 6px;
+  font-size: var(--text-small);
 }
 
-.ledger__check input {
-  width: 18px;
-  height: 18px;
-}
-
-.ledger__count {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-secondary);
+.ledger__note {
+  padding: var(--space-4);
 }
 
 .ledger__scroll {
-  overflow-x: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow: auto;
 }
 
 .ledger__table {
   width: 100%;
-  min-width: 760px;
   border-collapse: collapse;
-  font-size: var(--text-sm);
+  font-size: var(--text-body);
 }
 
 .ledger__table th,
 .ledger__table td {
-  padding: var(--space-2) var(--space-3);
+  height: 28px;
+  padding: 0 var(--space-3);
   text-align: left;
   vertical-align: middle;
-  border-bottom: 1px solid var(--color-divider);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--separator);
 }
 
 .ledger__table thead th {
-  font-weight: var(--weight-semibold);
-  color: var(--color-secondary);
-  background: var(--color-surface-sunken);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 26px;
+  font-weight: var(--weight-regular);
+  color: var(--label-secondary);
+  background: var(--bg-window);
+  user-select: none;
 }
 
 .ledger__table tbody th {
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+  font-weight: var(--weight-regular);
 }
 
-/* The ID column stays put while the platforms scroll. */
-.ledger__table th:first-child {
-  position: sticky;
-  left: 0;
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-divider);
+.ledger__row--selected > * {
+  background: var(--fill-selected);
 }
 
-.ledger__table thead th:first-child {
-  background: var(--color-surface-sunken);
+.ledger__row:hover > * {
+  background: var(--fill-hover);
 }
 
-.ledger__table tbody tr:last-child > * {
-  border-bottom: 0;
+.ledger__row--selected:hover > * {
+  background: var(--fill-selected);
 }
 
-/* A cell's state is its text first; colour only repeats it. */
 .ledger__state {
-  display: inline-block;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.ledger__cell--ruled .ledger__state {
-  color: var(--color-ok);
-  background: var(--color-ok-bg);
+.ledger__state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--label-secondary);
 }
 
 .ledger__cell--na .ledger__state {
-  color: var(--color-muted);
-  background: var(--color-surface-sunken);
+  color: var(--label-secondary);
 }
 
-.ledger__cell--missing-assertion .ledger__state {
-  color: var(--color-warn);
-  background: var(--color-warn-bg);
+.ledger__cell--na .ledger__state::before {
+  display: none;
 }
 
-.ledger__cell--open-defect .ledger__state {
-  color: var(--color-error);
-  background: var(--color-error-bg);
+.ledger__cell--missing-assertion .ledger__state::before {
+  background: var(--status-warn);
+}
+
+.ledger__cell--open-defect .ledger__state::before {
+  background: var(--status-error);
 }
 
 .ledger__overrides {
-  display: block;
-  margin-top: var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--color-secondary);
+  margin-left: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--label-secondary);
 }
 
-.ledger__passes {
+/* The selected ruling, under the table. */
+.ledger__detail {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  padding: 14px var(--space-4);
+  border-top: 1px solid var(--separator);
+  user-select: text;
+}
+
+.ledger__detail-title {
+  margin: 0 0 2px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-title);
+  font-weight: var(--weight-semibold);
 }
 
-.ledger__passes h2 {
-  margin: 0;
-  font-size: var(--text-lg);
+.ledger__detail-title code {
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  color: var(--label-secondary);
+}
+
+.ledger__detail-meta {
+  margin: 0 0 10px;
+  font-size: var(--text-small);
+  color: var(--label-secondary);
+}
+
+.ledger__detail-body {
+  max-width: 70ch;
+}
+
+/* The sidebar's passes. */
+.ledger__passes {
+  padding: 0 var(--space-2);
+}
+
+.ledger__passes .sidebar__bottom {
+  position: sticky;
+  bottom: 0;
+  background: var(--sidebar-bg);
 }
 
 .ledger__pass-list {
   margin: 0;
-  padding-left: var(--space-5);
-}
-
-.ledger__pass-date {
-  color: var(--color-secondary);
-  font-size: var(--text-sm);
+  padding: 0;
+  list-style: none;
 }
 
 .ledger__pass-status:empty {
@@ -159,6 +165,7 @@
 }
 
 .ledger__pass-status {
-  margin: 0;
-  font-size: var(--text-sm);
+  margin: var(--space-1) var(--space-2) 0;
+  font-size: var(--text-small);
+  color: var(--label-secondary);
 }

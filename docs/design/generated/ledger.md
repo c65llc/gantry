@@ -8,7 +8,77 @@ One row per pattern. Read its row before changing the UI it names.
 
 | Pattern | Owner | Web | Assertions | Open defects |
 | --- | --- | --- | --- | --- |
+| [Brand on the start screen only](../rulings/chrome-brand-on-start-only.md) | system | ✓ | 2 | - |
+| [Group boxes](../rulings/chrome-group-box.md) | system | ✓ | 1 | - |
+| [Inspector forms](../rulings/chrome-inspector-form.md) | system | ✓ | 1 | - |
+| [No colour accent in the chrome](../rulings/chrome-no-accent.md) | system | ✓ | 1 | - |
+| [No footer](../rulings/chrome-no-footer.md) | system | ✓ | 1 | - |
+| [Push buttons](../rulings/chrome-button.md) | system | ✓ | 2 | - |
+| [Search fields](../rulings/chrome-search-field.md) | system | ✓ | 1 | - |
+| [Segmented controls](../rulings/chrome-segmented-control.md) | system | ✓ | 2 | - |
+| [Selects](../rulings/chrome-select.md) | system | ✓ | 1 | - |
+| [Source lists](../rulings/chrome-source-list.md) | system | ✓ | 1 | - |
+| [System fonts](../rulings/chrome-system-fonts.md) | system | ✓ | 1 | - |
+| [The sidebar](../rulings/chrome-sidebar.md) | system | ✓ | 1 | - |
+| [The window toolbar](../rulings/chrome-toolbar.md) | system | ✓ | 1 | - |
+| [Version in About](../rulings/chrome-version-in-about.md) | system | ✓ | 1 | - |
 | [Website entry points](../rulings/site-entry.md) | system | ✓ | 2 | - |
+
+### Brand on the start screen only
+
+- Web: The app's icon, name and tagline appear on the start screen alone. A project window leads with the project's name; Close Project (Shift+Cmd+W, in the project menu and in the desktop app's File menu) is the way back to the start screen.
+
+### Group boxes
+
+- Web: Related controls that are not a form are grouped in a group box: a rounded hairline box with a title, its text and small buttons, none of them primary.
+
+### Inspector forms
+
+- Web: The inspector is a form in the docked right pane: right-aligned labels in a narrow column beside native fields, grouped under small headings.
+
+### No colour accent in the chrome
+
+- Web: The chrome has no accent hue. The primary button is neutral near-black in light and near-white in dark; selection, focus, the current view and the selected row are grey; links are underlined. Only the error and warning glyphs are red and amber.
+
+### No footer
+
+- Web: No window has a footer or status line of links: the version, the docs and source links and the offline note are in About, and lint lives in the toolbar's problems indicator.
+
+### Push buttons
+
+- Web: A push button is a neutral filled control with a hairline border at the control height; the default action is the primary button, near-black or near-white, never a colour. Small buttons, such as a group box's actions, use the small control height.
+
+### Search fields
+
+- Web: A filter is a filled search field at the top of the sidebar, its label visually hidden and its placeholder saying what it filters.
+
+### Segmented controls
+
+- Web: A set of views or modes is a segmented control: a grey track whose chosen segment is raised, not a row of tabs or pills. The toolbar's view switcher and the right pane's Inspector and Agent tabs are segmented controls.
+
+### Selects
+
+- Web: A choice among fixed values is a native select at the control height, on the control's neutral fill, with the system's chevron.
+
+### Source lists
+
+- Web: A view's list of items (rulings by status, apps, passes, defect filters, recent projects) is a source list in the sidebar: rows of the row height, an icon or a status glyph, a one-line or two-line label, and a grey selected row.
+
+### System fonts
+
+- Web: The chrome is set in the platform's own UI font (San Francisco, Segoe UI, Cantarell or the system-ui fallback) and its own monospace; the app ships no web fonts.
+
+### The sidebar
+
+- Web: The window's left column, on the sidebar material, holds the current view's navigator and can be hidden and shown from the toolbar; it collapses on narrow windows.
+
+### The window toolbar
+
+- Web: The project window has one toolbar, which is also the title bar on macOS: the project menu (the project's name), the view switcher, the unsaved-changes and problems indicators, and the Agent and Inspector toggles. It holds no app name or brand.
+
+### Version in About
+
+- Web: The app's version is in About and nowhere else: the native About panel in the desktop app (the app menu on macOS, Help elsewhere), and About Gantry in the project menu in a browser, which also gives the license and the docs and source.
 
 ### Website entry points
 

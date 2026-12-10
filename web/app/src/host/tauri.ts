@@ -458,3 +458,13 @@ export function onDropped(bridge: Bridge, handle: (dropped: CaptureDropped) => v
     else warn(`Gantry ignored an event from the desktop app: ${got.error}`);
   });
 }
+
+/** The event File → Close Project (⇧⌘W) sends (menu.rs): back to the start screen. */
+export const MENU_CLOSE = "menu-close";
+
+/** onMenuClose runs close for each menu-close (shell.ts closeProject); it gives the way to stop. */
+export function onMenuClose(bridge: Bridge, close: () => unknown): Promise<() => void> {
+  return bridge.listen(MENU_CLOSE, () => {
+    close();
+  });
+}

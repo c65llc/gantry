@@ -1,0 +1,41 @@
+{
+  "source-list": {
+    "rows": {
+      "radius": {
+        "$type": "dimension",
+        "$value": "{radius-md}",
+        "$description": "The radius of region rows in widget source-list.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "source-list"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "{label-primary}",
+        "$description": "The text of region rows in widget source-list.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "source-list"
+          }
+        }
+      }
+    },
+    "rows-item": {
+      "surface": {
+        "$type": "color",
+        "$value": "{fill-selected}",
+        "$description": "The surface of region rows-item in widget source-list.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "source-list"
+          }
+        }
+      }
+    }
+  }
+}

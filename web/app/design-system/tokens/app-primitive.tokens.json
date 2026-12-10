@@ -1,0 +1,110 @@
+{
+  "app": {
+    "dim": {
+      "14": {
+        "$type": "dimension",
+        "$value": {
+          "value": 14,
+          "unit": "px"
+        },
+        "$description": "The start screen's tagline size.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      },
+      "26": {
+        "$type": "dimension",
+        "$value": {
+          "value": 26,
+          "unit": "px"
+        },
+        "$description": "The start screen's app name size.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      },
+      "32": {
+        "$type": "dimension",
+        "$value": {
+          "value": 32,
+          "unit": "px"
+        },
+        "$description": "A migration spacing step (old --space-8).",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      },
+      "40": {
+        "$type": "dimension",
+        "$value": {
+          "value": 40,
+          "unit": "px"
+        },
+        "$description": "A migration spacing step (old --space-10).",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      },
+      "64": {
+        "$type": "dimension",
+        "$value": {
+          "value": 64,
+          "unit": "px"
+        },
+        "$description": "A migration spacing step (old --space-16).",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      },
+      "880": {
+        "$type": "dimension",
+        "$value": {
+          "value": 880,
+          "unit": "px"
+        },
+        "$description": "The old content column width (old --content-max).",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      },
+      "999": {
+        "$type": "dimension",
+        "$value": {
+          "value": 999,
+          "unit": "px"
+        },
+        "$description": "A fully rounded end (old --radius-pill).",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      },
+      "1-5": {
+        "$type": "dimension",
+        "$value": {
+          "value": 1.5,
+          "unit": "px"
+        },
+        "$description": "The old thick line (old --line-thick).",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "primitive"
+          }
+        }
+      }
+    }
+  }
+}

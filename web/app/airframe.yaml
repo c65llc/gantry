@@ -1,0 +1,23 @@
+# The app's chrome: the neutral, native-feeling shell of the web app, the
+# desktop app and (later) the VS Code panels. It extends the shared
+# app-design base in the Airframe repository, pinned at one commit, and adds
+# only the start screen's brand identity and the aliases that keep the old
+# token names working while the views move over. The website's tokens are
+# the repository's root project (../../airframe.yaml), which is untouched.
+version: 1
+content: design-system
+extends:
+  name: app-design
+  repo: https://github.com/c65llc/airframe
+  commit: 29a0a33236be1c4569b6d92716500f1d0027cbfb
+  path: app-design
+modes:
+  appearance: {values: [light, dark], binding: runtime, web: {light: ":root", dark: ["@media (prefers-color-scheme: dark) :root:not([data-theme='light'])", ":root[data-theme='dark']"]}}
+  density: {values: [standard, touch], base: standard, binding: runtime, web: {attr: data-density, also: {touch: "@media (pointer: coarse)"}}}
+  titlebar: {values: [standard, mac-overlay], base: standard, binding: runtime, web: {attr: data-chrome}}
+platforms:
+  web:
+    emit: [css, json]
+    out: {css: src/generated/chrome.css, json: design-system/generated/tokens.json}
+    tokens:
+      exclude: [gray-*, black-*, white-*, red-*, orange-*, amber-*, dim-*, elevation-*, font-system-*, "weight-[0-9]*", ratio-*, app-dim-*]

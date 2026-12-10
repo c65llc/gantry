@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// The shell: header, the current route's view, footer and toasts. Without
-// an open project every route shows Open. Each route inside a project has
-// its view in views. In the desktop app, captures brought in open the
-// Ingest prompt, loaded only then.
+// The page: the window's chrome (AppShell) around the current route's view,
+// and the toasts. Without an open project every route shows the start
+// screen (Open). Each route inside a project has its view in views. In the
+// desktop app, captures brought in open the Ingest prompt, loaded only then.
 
 import type { ComponentType } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import { AgentPanel } from "./components/AgentPanel.tsx";
-import { OpenHeader, ProjectHeader } from "./components/AppHeader.tsx";
-import { ExternalLink } from "./components/ExternalLink.tsx";
+import { AppShell } from "./components/AppShell.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
-import { app, intake } from "./store.ts";
+import { app, desktop, intake } from "./store.ts";
 import { CompareView } from "./views/Compare.tsx";
 import { DefectsView } from "./views/Defects.tsx";
 import { LedgerView } from "./views/Ledger.tsx";
@@ -37,16 +35,6 @@ const views: Record<ProjectRoute, ComponentType<{ route: Route }>> = {
   pass: PassView,
   ruling: RulingView,
 };
-
-function Footer() {
-  return (
-    <footer class="app-footer">
-      <ExternalLink href="https://gantry.uijig.com">Docs</ExternalLink>
-      <ExternalLink href="https://github.com/c65llc/gantry">Source (AGPL-3.0)</ExternalLink>
-      <span>No account, no server, no telemetry.</span>
-    </footer>
-  );
-}
 
 type IngestPrompt = typeof import("./components/Ingest.tsx").Ingest;
 
@@ -73,7 +61,7 @@ function IngestSlot() {
   return (open || waiting) && Prompt ? <Prompt key={session} onClose={close} /> : null;
 }
 
-/** focusMain focuses the view's main landmark; the skip link and a route change use it. */
+/** focusMain focuses the view's main landmark; a route change uses it. */
 function focusMain(): void {
   document.getElementById("main")?.focus();
 }
@@ -111,6 +99,10 @@ function useFocusOnNavigate(r: Route): void {
   }, [key, own]);
 }
 
+/**
+ * App is the whole page. In the desktop app, whose window never leaves the
+ * app, About and the start screen give the docs and source as text.
+ */
 export function App() {
   const r = route.value;
   const inProject = app.host.value !== null && r.name !== "open";
@@ -118,21 +110,9 @@ export function App() {
   useFocusOnNavigate(r);
   return (
     <>
-      <a
-        class="skip-link"
-        href="#main"
-        onClick={(e) => {
-          // #main is not a route: stay on the view and move focus into it.
-          e.preventDefault();
-          focusMain();
-        }}
-      >
-        Skip to content
-      </a>
-      {View ? <ProjectHeader /> : <OpenHeader />}
-      {View ? <View route={r} /> : <Open />}
-      {View ? <AgentPanel /> : null}
-      <Footer />
+      <AppShell inProject={View !== undefined} externalLinks={!desktop}>
+        {View ? <View route={r} /> : <Open externalLinks={!desktop} />}
+      </AppShell>
       <Toasts />
       {View ? <IngestSlot /> : null}
     </>

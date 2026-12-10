@@ -1,66 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// The Midnight header bar: the brand, and inside a project its name, the
-// view tabs, the lint summary, and (on a view-only host) the changes not
-// saved to disk, with "Download N changed files".
+// A view-only host's changes not saved to disk, in the toolbar: a button
+// with their count that opens a popover listing them, with "Download N
+// changed files".
 
-import type { LintResult } from "@c65llc/gantry-core";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { agentAvailable, agentOpen } from "../agent/store.ts";
-import { DELETED_LIST, ReadonlyHost } from "../host/readonly.ts";
-import { hrefFor, route } from "../router.ts";
-import type { RouteName } from "../router.ts";
 import { PENDING_LABEL } from "../copy.ts";
-import { app, chooseWatchFolder, downloadChanges } from "../store.ts";
-
-// The mark on its Midnight tile, as the site's favicon draws it.
-const markUrl = `${import.meta.env.BASE_URL}favicon.svg`;
-
-function Brand() {
-  return (
-    <a class="brand" href={hrefFor({ name: "open" })} aria-label="Gantry home">
-      <img src={markUrl} width={24} height={24} alt="" />
-      <span>Gantry</span>
-    </a>
-  );
-}
-
-/** count is "1 error" or "3 warnings". */
-function count(n: number, one: string): string {
-  return `${n} ${one}${n === 1 ? "" : "s"}`;
-}
-
-export function lintSummary(lint: LintResult | null): { text: string; label: string; tone: string } {
-  if (!lint) return { text: "Linting…", label: "Linting the project", tone: "busy" };
-  const errors = count(lint.errors, "error");
-  const warnings = count(lint.warnings, "warning");
-  const tone = lint.errors > 0 ? "error" : lint.warnings > 0 ? "warn" : "ok";
-  return { text: `${errors} · ${warnings}`, label: `Lint: ${errors}, ${warnings}`, tone };
-}
-
-const tabs: { label: string; to: "ledger" | "defects" | "compare" | "lint"; match: RouteName[] }[] = [
-  { label: "Ledger", to: "ledger", match: ["ledger", "ruling"] },
-  { label: "Defects", to: "defects", match: ["defects"] },
-  { label: "Compare", to: "compare", match: ["compare"] },
-  { label: "Lint", to: "lint", match: ["lint"] },
-];
-
-export function OpenHeader() {
-  return (
-    <header class="app-header">
-      <div class="app-header__start">
-        <Brand />
-      </div>
-      <span class="app-header__meta">{__APP_VERSION__} · works offline</span>
-    </header>
-  );
-}
+import { DELETED_LIST } from "../host/readonly.ts";
+import type { ReadonlyHost } from "../host/readonly.ts";
+import { app, downloadChanges } from "../store.ts";
 
 /**
  * restoreFocus puts focus back on the Not saved to disk button, or, once a
- * download has taken it away, on the current view's tab in the header.
+ * download has taken it away, on the current view's segment in the toolbar.
  */
 function restoreFocus(toggle: HTMLButtonElement | null): void {
   setTimeout(() => {
@@ -81,7 +35,7 @@ function restoreFocus(toggle: HTMLButtonElement | null): void {
  * button stays as "Downloaded — download again" until the next edit, so a
  * download the browser blocked or lost can be had again.
  */
-function Pending({ host }: { host: ReadonlyHost }) {
+export function Pending({ host }: { host: ReadonlyHost }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -115,7 +69,7 @@ function Pending({ host }: { host: ReadonlyHost }) {
       <button
         ref={toggle}
         type="button"
-        class="button button--small pending__toggle"
+        class="tb-btn pending__toggle"
         aria-expanded={open}
         aria-controls={open ? "pending-panel" : undefined}
         onClick={() => setOpen(!open)}
@@ -197,55 +151,5 @@ function Pending({ host }: { host: ReadonlyHost }) {
         </section>
       ) : null}
     </div>
-  );
-}
-
-export function ProjectHeader() {
-  const host = app.host.value;
-  const current = route.value.name;
-  const summary = lintSummary(app.lint.value);
-  return (
-    <header class="app-header">
-      <div class="app-header__start">
-        <Brand />
-        <span class="app-header__sep" aria-hidden="true">
-          /
-        </span>
-        <span class="app-header__project">{host?.name}</span>
-        {host?.kind === "readonly" ? <span class="badge">View only</span> : null}
-        <nav class="project-nav" aria-label="Project">
-          {tabs.map((t) => (
-            <a
-              key={t.to}
-              href={hrefFor({ name: t.to })}
-              aria-current={t.match.includes(current) ? "page" : undefined}
-            >
-              {t.label}
-            </a>
-          ))}
-        </nav>
-      </div>
-      <div class="app-header__end">
-        {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
-        {host?.kind === "tauri" ? (
-          <button type="button" class="button button--small" onClick={() => void chooseWatchFolder()}>
-            Watch folder…
-          </button>
-        ) : null}
-        {agentAvailable(host?.kind) ? (
-          <button
-            type="button"
-            class="button button--small agent-toggle"
-            aria-expanded={agentOpen.value}
-            onClick={() => (agentOpen.value = !agentOpen.value)}
-          >
-            Agent
-          </button>
-        ) : null}
-        <a class={`pill pill--${summary.tone}`} href={hrefFor({ name: "lint" })} aria-label={summary.label}>
-          {summary.text}
-        </a>
-      </div>
-    </header>
   );
 }

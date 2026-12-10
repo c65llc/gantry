@@ -81,11 +81,11 @@ a.finding__row:hover {
 }
 
 .finding__severity--error {
-  color: var(--color-error);
+  color: var(--status-error);
 }
 
 .finding__severity--warn {
-  color: var(--color-warn);
+  color: var(--status-warn);
 }
 
 .finding__rule {

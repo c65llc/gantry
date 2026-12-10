@@ -8,7 +8,7 @@
 import type { Defect, Model } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
-import { onOpenRecent, setBadge } from "../../src/host/tauri.ts";
+import { MENU_CLOSE, onMenuClose, onOpenRecent, setBadge } from "../../src/host/tauri.ts";
 import type { Bridge } from "../../src/host/tauri.ts";
 import { checkArgs, checkOpenRecent, checkResult, OPEN_RECENT } from "../../src/host/tauri-messages.ts";
 import { badgeFor, blockingCount, noBadge, TOOLTIP_MAX } from "../../src/model/badge.ts";
@@ -145,5 +145,29 @@ describe("open-recent", () => {
     send({ payload: { path: 5 } });
     expect(opened).toEqual(["/some/checkout"]);
     expect(warned).toHaveLength(1);
+  });
+});
+
+describe("menu-close", () => {
+  it("File → Close Project (menu-close) closes the project, as the project menu's Close Project does", async () => {
+    let send: (e: { payload: unknown }) => void = () => undefined;
+    const calls: string[] = [];
+    const bridge: Bridge = {
+      invoke: (cmd) => {
+        calls.push(cmd);
+        return Promise.resolve(null);
+      },
+      listen: (event, handler) => {
+        expect(event).toBe(MENU_CLOSE);
+        send = handler;
+        return Promise.resolve(() => undefined);
+      },
+    };
+    let closed = 0;
+    await onMenuClose(bridge, () => (closed += 1));
+    expect(MENU_CLOSE).toBe("menu-close");
+    send({ payload: null });
+    expect(closed).toBe(1);
+    expect(calls).toEqual([]);
   });
 });

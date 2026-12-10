@@ -31,7 +31,7 @@ test("after one load, the app reloads and lints the example with the network off
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open a Gantry project");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gantry");
   await openExample(page);
   await expect(page.getByRole("banner")).toContainText("reference-slice");
 });

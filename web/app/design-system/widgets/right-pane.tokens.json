@@ -1,0 +1,28 @@
+{
+  "right-pane": {
+    "column": {
+      "border": {
+        "$type": "color",
+        "$value": "{separator}",
+        "$description": "The border of region column in widget right-pane.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "right-pane"
+          }
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "{bg-window}",
+        "$description": "The surface of region column in widget right-pane.",
+        "$extensions": {
+          "com.c65llc.airframe": {
+            "tier": "semantic",
+            "widget": "right-pane"
+          }
+        }
+      }
+    }
+  }
+}

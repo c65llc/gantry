@@ -56,7 +56,7 @@ export function lintPill(page: Page, name: RegExp) {
 /** openExample opens reference-slice from the Open screen and waits for its lint. */
 export async function openExample(page: Page): Promise<void> {
   await page.goto("./");
-  await page.getByRole("button", { name: "Try the example" }).click();
+  await page.getByRole("button", { name: "Open Example Project" }).click();
   await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
 }
 
