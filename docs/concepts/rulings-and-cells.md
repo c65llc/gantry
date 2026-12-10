@@ -58,7 +58,9 @@ declares) and `geometry-fn`. A manual checklist is not an assertion.
 
 Lint resolves each assertion by searching that platform's `tests` globs for
 the symbol ([`assertion-unresolved`](../rules/assertion-unresolved.md)). It never runs the tests: that is your
-CI's job.
+CI's job. A TypeScript test titled with a template literal, as a test written
+in a loop over light and dark is, is named with each `${…}` filled in:
+`` test(`the bar is clear in ${scheme}`, …) `` is `the bar is clear in dark`.
 
 ## Amendments
 

@@ -176,7 +176,7 @@ func unresolvedTest(p *project.Project, ctx *Context, a records.Assertion) strin
 	if len(tests) == 0 {
 		return fmt.Sprintf("%s configures no test globs in %s, so %s cannot resolve", a.Platform, config.FileName, a.Ref)
 	}
-	if ctx.Symbols[a.Platform][a.Ref] {
+	if ctx.Symbols.Has(a.Platform, a.Ref) {
 		return ""
 	}
 	return fmt.Sprintf("%s %s is not declared in the %s test files (%s)", a.Kind, a.Ref, a.Platform, strings.Join(tests, ", "))

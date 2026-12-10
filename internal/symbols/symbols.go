@@ -259,3 +259,39 @@ func indentAt(src string, off int) int {
 	}
 	return n
 }
+
+// interpolation is a template literal's ${…} in a test title.
+var interpolation = regexp.MustCompile(`\$\{[^}]*\}`)
+
+// Has reports whether platform's tests declare ref: a symbol equal to it,
+// or one built from a template literal, such as the title
+// `a row in ${scheme}` of a test written in a loop, whose ${…} parts each
+// stand for some text: "a row in dark" names the test as it runs for dark.
+// The literal title, ${scheme} and all, still names it too.
+func (ix Index) Has(platform, ref string) bool {
+	set := ix[platform]
+	if set[ref] {
+		return true
+	}
+	for s := range set {
+		if strings.Contains(s, "${") && templateMatches(s, ref) {
+			return true
+		}
+	}
+	return false
+}
+
+// templateMatches reports whether ref is the title template with each
+// ${…} replaced by some non-empty text.
+func templateMatches(template, ref string) bool {
+	parts := interpolation.Split(template, -1)
+	if len(parts) < 2 {
+		return false
+	}
+	quoted := make([]string, len(parts))
+	for i, p := range parts {
+		quoted[i] = regexp.QuoteMeta(p)
+	}
+	// The parts are quoted, so the pattern always compiles.
+	return regexp.MustCompile(`^` + strings.Join(quoted, `.+`) + `$`).MatchString(ref)
+}
