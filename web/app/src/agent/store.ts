@@ -8,6 +8,7 @@ import type { EditOp } from "@c65llc/gantry-core";
 
 import { getCore } from "../core.ts";
 import { app } from "../store.ts";
+import { StaleEditError } from "../state.ts";
 import { browserKeys, desktopKeys } from "./keys.ts";
 import { createLocalChoice, createLocalSession } from "./local.ts";
 import type { LocalBridge, LocalSession } from "./local.ts";
@@ -88,13 +89,17 @@ export const agent = createSession({
   core: getCore(),
   files: () => app.files.value,
   // The desktop app writes only what its own core.edit made (host/tauri.ts),
-  // so a proposal is applied by replaying the edits the tools made, once
-  // the files still hold what the agent read. A replayed edit is computed
-  // from the files as they are then, so it never writes over a newer one.
-  apply: (_changes, expected, ops) => {
-    const files = app.files.value;
-    const same = Object.entries(expected).every(([p, text]) => (Object.hasOwn(files, p) ? files[p] : null) === text);
-    return same ? app.apply(ops as EditOp[]) : Promise.resolve("refused" as const);
+  // so a proposal is applied by replaying the edits the tools made. The
+  // replay runs only on files that still hold what the agent read, checked
+  // after any re-read the edit makes (a record filed meanwhile would
+  // renumber a new one), so it writes exactly what the proposal showed.
+  apply: async (_changes, expected, ops) => {
+    try {
+      return await app.apply(ops as EditOp[], expected);
+    } catch (err) {
+      if (err instanceof StaleEditError) return "refused";
+      throw err;
+    }
   },
   transport: (req) => agentKeys.value.transport(req),
   provider: () => agentSettings.settings.value,

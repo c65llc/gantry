@@ -102,6 +102,14 @@ function headText(data: string): string {
   return headDecoder.decode(Uint8Array.from(bin.slice(0, HEAD_BYTES), (c) => c.charCodeAt(0)));
 }
 
+/** StaleEditError is an edit refused because its files moved on from what it expected. */
+export class StaleEditError extends Error {
+  constructor() {
+    super("The files changed since the agent read them.");
+    this.name = "StaleEditError";
+  }
+}
+
 export function createState(core: StateCore) {
   const host = signal<Host | null>(null);
   const files = signal<Files>({});
@@ -516,14 +524,21 @@ export function createState(core: StateCore) {
    * moved on disk since it was read (a file that did is reloaded, never
    * overwritten), writes them, and lints and models the result. It gives
    * the outcome and the IDs of the records core created, which a re-read
-   * (see change) can make other than a preview's.
+   * (see change) can make other than a preview's. Given expected (path to
+   * text, null for absent), the edit runs only on files that still hold
+   * exactly that, checked after any re-read, and otherwise rejects with
+   * StaleEditError and writes nothing: an agent's proposal replays only
+   * onto the files it was made from.
    */
-  async function edit(ops: EditOp[]): Promise<{ outcome: EditOutcome; created: string[] }> {
+  async function edit(ops: EditOp[], expected?: Record<string, string | null>): Promise<{ outcome: EditOutcome; created: string[] }> {
     let created: string[] = [];
     // A host that writes only what core made for it (Host.edit) runs the edit itself.
     const h = host.value;
     const run = (f: Files) => (h?.edit ? h.edit(f, ops) : core.edit(f, ops));
     const outcome = await change(async (f) => {
+      if (expected && Object.entries(expected).some(([p, text]) => (Object.hasOwn(f, p) ? f[p] : null) !== text)) {
+        throw new StaleEditError();
+      }
       const res = await run(f);
       created = res.created;
       return res.files;
@@ -532,8 +547,8 @@ export function createState(core: StateCore) {
   }
 
   /** apply is edit's outcome alone. */
-  async function apply(ops: EditOp[]): Promise<EditOutcome> {
-    return (await edit(ops)).outcome;
+  async function apply(ops: EditOp[], expected?: Record<string, string | null>): Promise<EditOutcome> {
+    return (await edit(ops, expected)).outcome;
   }
 
   /**

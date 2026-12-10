@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Host } from "../../src/host/host.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
 import { fromDirectoryInput } from "../../src/host/readonly.ts";
-import { createState, needsRetry, RELOADED_NOTICE } from "../../src/state.ts";
+import { createState, needsRetry, RELOADED_NOTICE, StaleEditError } from "../../src/state.ts";
 import type { StateCore } from "../../src/state.ts";
 
 const RULING = "docs/design/rulings/a.md";
@@ -211,6 +211,19 @@ describe("apply", () => {
     // After the reload, the next edit is based on the new contents and saves.
     expect(await state.apply([setOp(RULING, "# A both\n")])).toBe("saved");
     expect((await host.readAll())[RULING]).toBe("# A both\n");
+  });
+
+  it("an edit given the files it expects runs only on those, and otherwise writes nothing", async () => {
+    const log: string[] = [];
+    const host = createMemoryHost(project, { name: "p" });
+    const state = createState(fakeCore(log));
+    await state.open(spy(host, log));
+    log.length = 0;
+    await expect(state.apply([setOp(RULING, "# A mine\n")], { [RULING]: "# A then\n" })).rejects.toBeInstanceOf(StaleEditError);
+    await expect(state.apply([setOp(RULING, "# A mine\n")], { "docs/design/rulings/new.md": "x" })).rejects.toBeInstanceOf(StaleEditError);
+    expect(log.some((l) => l.startsWith("write") || l === "edit")).toBe(false);
+    expect(await state.apply([setOp(RULING, "# A mine\n")], { [RULING]: "# A\n", "docs/design/rulings/new.md": null })).toBe("saved");
+    expect((await host.readAll())[RULING]).toBe("# A mine\n");
   });
 
   it("treats a file deleted on disk as changed", async () => {
