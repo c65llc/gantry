@@ -68,9 +68,15 @@ export interface SessionDeps {
   /**
    * The app's checked write: saves changes if the files still hold
    * expected, and says how it went (state.ts EditOutcome); it rejects when
-   * they no longer do.
+   * they no longer do. generated names the changes that are build outputs,
+   * which an app may rebuild from the sources as they stand then.
    */
-  apply: (changes: Record<string, string | null>, expected: Record<string, string | null>, ops: unknown[]) => Promise<ApplyOutcome>;
+  apply: (
+    changes: Record<string, string | null>,
+    expected: Record<string, string | null>,
+    ops: unknown[],
+    generated: string[],
+  ) => Promise<ApplyOutcome>;
   transport: Transport;
   provider: () => { kind: ProviderKind; baseUrl: string; model: string };
   /** The project's name, for the system prompt. */
@@ -278,7 +284,7 @@ export function createSession(deps: SessionDeps) {
     saving.value = true;
     try {
       // Outputs are rebuilt from the sources, so only the sources are checked.
-      const outcome = await deps.apply(p.after, without(p.before, p.generated), p.ops);
+      const outcome = await deps.apply(p.after, without(p.before, p.generated), p.ops, p.generated);
       if (mine !== chat) return;
       const why = notMade(outcome) ?? unread(outcome, deps.files(), without(p.after, p.generated));
       if (why) {
@@ -330,7 +336,7 @@ export function createSession(deps: SessionDeps) {
     const mine = chat;
     saving.value = true;
     try {
-      const outcome = await deps.apply(back, expected, []);
+      const outcome = await deps.apply(back, expected, [], a.generated);
       if (mine !== chat) return;
       const why = notMade(outcome) ?? unread(outcome, deps.files(), without(back, a.generated));
       if (why) {
