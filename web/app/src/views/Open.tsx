@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// "Open a project": the mockup's first screen. Where the File System Access
-// API exists (feature detection, never the user agent) the folder opens
-// read-write and is remembered in Recent; elsewhere it opens view-only from
-// a directory picker or a drop, and edits download as files. In the desktop
-// app (web/desktop) the folder opens read-write through the native dialog,
-// and Recent lists the checkouts the app remembers; until the `gantry`
-// command is installed, the start screen also offers it (CliPrompt).
+// "Open a project": the start screen, the only branded screen. Where the
+// File System Access API exists (feature detection, never the user agent)
+// the folder opens read-write and is remembered in Recent; elsewhere it
+// opens view-only from a directory picker or a drop, and edits download as
+// files. In the desktop app (web/desktop) the folder opens read-write
+// through the native dialog, and Recent lists the checkouts the app
+// remembers; until the `gantry` command is installed, the start screen
+// also offers it (CliPrompt). Recent sits in the window's sidebar.
 
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import type { ComponentChildren } from "preact";
+
+import { DOCS, ICON_URL, SOURCE, TAGLINE } from "../components/AppShell.tsx";
 import { CliPrompt } from "../components/CliPrompt.tsx";
+import { Icon } from "../components/icons.tsx";
+import { inShell, InSidebar } from "../components/Slots.tsx";
+import { aboutOpen } from "../shell.ts";
 import { canOpenInPlace, restoreRecent } from "../host/fsaccess.ts";
 import type { RecentEntry } from "../host/fsaccess.ts";
 import type { RecentCheckout } from "../host/tauri-messages.ts";
@@ -32,10 +39,63 @@ import {
 } from "../store.ts";
 
 function FolderIcon() {
+  return <Icon name="folder" />;
+}
+
+/**
+ * Brand is the start screen's identity: the app icon, name and tagline.
+ * Only the start screen carries it (@ruling:chrome-brand-on-start-only).
+ */
+function Brand() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M3 7h6l2 2h10v10H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-    </svg>
+    <header class="brand">
+      <img class="brand__icon" src={ICON_URL} width={72} height={72} alt="" />
+      <div>
+        <h1 class="brand__name">Gantry</h1>
+        <p class="brand__tagline">{TAGLINE}</p>
+      </div>
+    </header>
+  );
+}
+
+/** RecentList is the sidebar's Recent: a source list of two-line rows. */
+function RecentList({ children, count }: { children: ComponentChildren; count: number }) {
+  return (
+    <InSidebar>
+      <section class="recent" aria-labelledby="recent-title">
+        <h2 id="recent-title" class="src-head">
+          Recent
+        </h2>
+        {count > 0 ? <ul class="recent__list">{children}</ul> : <p class="recent__empty">No recent projects.</p>}
+      </section>
+    </InSidebar>
+  );
+}
+
+/**
+ * StartAbout is the browser start screen's caption: the docs, the source
+ * (the AGPL's offer), what Gantry does not do, and About with the version.
+ * The desktop app has these in its Help menu and About panel.
+ */
+function StartAbout({ externalLinks }: { externalLinks: boolean }) {
+  return (
+    <p class="start__about">
+      {externalLinks ? (
+        <>
+          <a href={DOCS}>Docs</a>
+          <a href={SOURCE}>Source (AGPL-3.0)</a>
+        </>
+      ) : (
+        <>
+          <span>Docs: {DOCS}</span>
+          <span>Source (AGPL-3.0): {SOURCE}</span>
+        </>
+      )}
+      <span>No account, no server, no telemetry.</span>
+      <button type="button" class="link-button" onClick={() => (aboutOpen.value = true)}>
+        About
+      </button>
+    </p>
   );
 }
 
@@ -55,51 +115,33 @@ function count(n: number, one: string): string {
 
 function RecentRow({ entry, onOpen }: { entry: RecentEntry; onOpen: (entry: RecentEntry) => void }) {
   const s = entry.summary;
-  const nameId = `recent-${entry.id}`;
-  const lint = s
-    ? s.errors > 0
-      ? { text: `${s.errors} error${s.errors === 1 ? "" : "s"}`, tone: "error" }
-      : s.warnings > 0
-        ? { text: `${s.warnings} warning${s.warnings === 1 ? "" : "s"}`, tone: "warn" }
-        : { text: "Clean", tone: "ok" }
-    : null;
+  const lint = s ? (s.errors > 0 ? count(s.errors, "error") : s.warnings > 0 ? count(s.warnings, "warning") : "Clean") : null;
+  const detail = [s ? `${count(s.rulings, "ruling")} · ${count(s.defects, "defect")}` : null, lint].filter(Boolean).join(" · ");
   return (
     <li class="recent__item">
-      <div class="recent__info">
-        <span class="recent__name" id={nameId}>
-          {entry.name}
-        </span>
-        <span class="recent__meta">
-          {s ? <span>{`${count(s.rulings, "ruling")} · ${count(s.defects, "defect")}`}</span> : null}
-          {lint ? <span class={`pill pill--${lint.tone}`}>{lint.text}</span> : null}
-          <span>{when(entry.openedAt)}</span>
-        </span>
-      </div>
-      {entry.permission === "granted" ? (
-        <button
-          type="button"
-          class="button button--small"
-          aria-label={`Open ${entry.name}`}
-          onClick={() => onOpen(entry)}
-          disabled={opening.value}
-        >
-          Open
-        </button>
-      ) : entry.permission === "prompt" ? (
-        <button
-          type="button"
-          class="button button--small button--primary"
-          aria-label={`Reconnect folder ${entry.name}`}
-          onClick={() => onOpen(entry)}
-          disabled={opening.value}
-        >
-          Reconnect folder
-        </button>
+      {entry.permission === "denied" ? (
+        <div class="src-row src-row--two recent__row" aria-disabled="true">
+          <Icon name="folder" />
+          <span class="src-row__text">
+            <span class="recent__name">{entry.name}</span>
+            <small class="recent__denied">
+              Access to this folder is blocked. Allow it in the browser’s site settings for this page, or use Open Folder… to pick it again.
+            </small>
+          </span>
+        </div>
       ) : (
-        <p class="recent__denied">
-          Access to this folder is blocked. Allow it in the browser’s site settings for this page, or use Open folder…
-          to pick it again.
-        </p>
+        <button type="button" class="src-row src-row--two recent__row" onClick={() => onOpen(entry)} disabled={opening.value}>
+          <Icon name="folder" />
+          <span class="src-row__text">
+            {/* The name heard is the name seen, with what the row does first (WCAG 2.5.3). */}
+            <span class="visually-hidden">{entry.permission === "prompt" ? "Reconnect folder " : "Open "}</span>
+            <span class="recent__name">{entry.name}</span>
+            {entry.permission === "prompt" ? <small aria-hidden="true">Reconnect folder</small> : <small>{detail}</small>}
+          </span>
+          <span class="src-row__badge" aria-hidden="true">
+            {when(entry.openedAt)}
+          </span>
+        </button>
       )}
     </li>
   );
@@ -109,30 +151,115 @@ function RecentRow({ entry, onOpen }: { entry: RecentEntry; onOpen: (entry: Rece
 function DesktopRecentRow({ entry, onOpen }: { entry: RecentCheckout; onOpen: (path: string) => void }) {
   return (
     <li class="recent__item">
-      <div class="recent__info">
-        <span class="recent__name">{entry.name}</span>
-        <span class="recent__meta">
-          <span class="recent__path">{entry.path}</span>
-          <span>{when(entry.openedAt)}</span>
+      <button type="button" class="src-row src-row--two recent__row" title={entry.path} onClick={() => onOpen(entry.path)} disabled={opening.value}>
+        <Icon name="folder" />
+        <span class="src-row__text">
+          <span class="visually-hidden">Open </span>
+          <span class="recent__name">{entry.name}</span>
+          <small class="recent__path">{entry.path}</small>
         </span>
-      </div>
-      <button
-        type="button"
-        class="button button--small"
-        aria-label={`Open ${entry.name}`}
-        onClick={() => onOpen(entry.path)}
-        disabled={opening.value}
-      >
-        Open
+        <span class="src-row__badge" aria-hidden="true">
+          {when(entry.openedAt)}
+        </span>
       </button>
     </li>
   );
 }
 
-export function Open() {
-  const inPlace = desktop || canOpenInPlace();
+/** useMounted is a ref that is true while the component is on screen: an answer after it is gone is dropped. */
+function useMounted() {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return mounted;
+}
+
+/** Status is the start screen's Opening…, what a drop did, and what went wrong opening. */
+function Status() {
+  const error = openError.value;
+  return (
+    <>
+      {opening.value ? (
+        <p class="start__hint" role="status">
+          Opening…
+        </p>
+      ) : null}
+      {dropNotice.value ? (
+        <p class="start__hint" role="status">
+          {dropNotice.value}
+        </p>
+      ) : null}
+      {error ? (
+        <p class="alert" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+export function Open({ externalLinks = true }: { externalLinks?: boolean }) {
+  return desktop ? <DesktopOpen /> : <BrowserOpen externalLinks={externalLinks} />;
+}
+
+/** DesktopOpen is Open in the desktop app: its folder dialog and its recent checkouts, from Rust. */
+function DesktopOpen() {
+  const [recent, setRecent] = useState<RecentCheckout[]>([]);
+  const mounted = useMounted();
+
+  const refreshRecent = () => {
+    desktopRecents()
+      .then((entries) => {
+        if (mounted.current) setRecent(entries);
+      })
+      .catch(() => undefined); // no recents file yet, or none readable: Recent stays empty
+  };
+  useEffect(refreshRecent, []);
+
+  const busy = opening.value;
+  return (
+    <main id="main" tabIndex={-1} class="start">
+      <div class="start__col">
+        <Brand />
+        <section class="start__open" aria-labelledby="open-title">
+          <h2 id="open-title" class="start__title">
+            Open a project
+          </h2>
+          <p class="start__lede">
+            Choose the folder that holds <code>gantry.yaml</code>. Gantry reads and writes the files in place; nothing leaves this device.
+          </p>
+          <div class="start__actions">
+            <button type="button" class="button button--primary" onClick={() => void openDesktopFolder().finally(refreshRecent)} disabled={busy}>
+              <FolderIcon />
+              Open Folder…
+            </button>
+            <button type="button" class="button" onClick={() => void openExample()} disabled={busy}>
+              Open Example Project
+            </button>
+          </div>
+          <Status />
+        </section>
+        {cliSetup ? <CliPrompt setup={cliSetup} /> : null}
+      </div>
+      {inShell.value || recent.length > 0 ? (
+        <RecentList count={recent.length}>
+          {recent.map((entry) => (
+            <DesktopRecentRow key={entry.path} entry={entry} onOpen={(path) => void openDesktopRecent(path).finally(refreshRecent)} />
+          ))}
+        </RecentList>
+      ) : null}
+    </main>
+  );
+}
+
+/** BrowserOpen is Open in a browser: the File System Access API where it exists, else view only. */
+function BrowserOpen({ externalLinks }: { externalLinks: boolean }) {
+  const inPlace = canOpenInPlace();
   const [recent, setRecent] = useState<RecentEntry[]>([]);
-  const [checkouts, setCheckouts] = useState<RecentCheckout[]>([]);
   const [dragging, setDragging] = useState(false);
   // dragenter and dragleave fire on every child the pointer crosses, a
   // child's enter before its parent's leave, so the page counts them and is
@@ -141,23 +268,9 @@ export function Open() {
   const picker = useRef<HTMLInputElement>(null);
   // Recent is read asynchronously; an answer after the screen is gone (a
   // project opened meanwhile) is dropped.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   const refreshRecent = () => {
-    if (desktop) {
-      desktopRecents()
-        .then((entries) => {
-          if (mounted.current) setCheckouts(entries);
-        })
-        .catch(() => undefined); // no recents file yet, or none readable: Recent stays empty
-      return;
-    }
     if (!inPlace) return;
     restoreRecent()
       .then((entries) => {
@@ -173,22 +286,18 @@ export function Open() {
   const reopen = (entry: RecentEntry) => {
     void openRecent(entry).finally(refreshRecent);
   };
-  const reopenCheckout = (path: string) => {
-    void openDesktopRecent(path).finally(refreshRecent);
-  };
 
   useEffect(() => {
     if (picker.current) picker.current.webkitdirectory = true;
   }, []);
 
-  const error = openError.value;
   const busy = opening.value;
 
   return (
     <main
       id="main"
       tabIndex={-1}
-      class={`open${dragging ? " open--dragging" : ""}`}
+      class={`start${dragging ? " start--dragging" : ""}`}
       onDragEnter={() => {
         drags.current++;
         setDragging(true);
@@ -205,39 +314,35 @@ export function Open() {
         e.preventDefault();
         drags.current = 0;
         setDragging(false);
-        // The desktop app opens folders through its dialog alone.
-        if (e.dataTransfer && !desktop) void openDropped(e.dataTransfer.items);
+        if (e.dataTransfer) void openDropped(e.dataTransfer.items);
       }}
     >
-      <div class="open__inner">
-        <section class="open__intro" aria-labelledby="open-title">
-          <h1 id="open-title">Open a Gantry project</h1>
-          <p class="open__lede">
-            Pick the folder that holds <code>gantry.yaml</code>.{" "}
+      <div class="start__col">
+        <Brand />
+        <section class="start__open" aria-labelledby="open-title">
+          <h2 id="open-title" class="start__title">
+            Open a project
+          </h2>
+          <p class="start__lede">
+            Choose the folder that holds <code>gantry.yaml</code>.{" "}
             {inPlace
-              ? "Gantry reads and writes the files in place."
-              : "Gantry reads the files in place; your edits download as files to copy into the project."}{" "}
-            Nothing leaves this device.
+              ? "Gantry reads and writes the files in place; nothing leaves this device."
+              : "This browser opens projects view only: Gantry reads the files in place, and your edits download as files to copy into the project. Nothing leaves this device."}
           </p>
-          <div class="open__actions">
-            {desktop ? (
-              <button type="button" class="button button--primary" onClick={() => void openDesktopFolder().finally(refreshRecent)} disabled={busy}>
-                <FolderIcon />
-                Open folder…
-              </button>
-            ) : inPlace ? (
+          <div class="start__actions">
+            {inPlace ? (
               <button type="button" class="button button--primary" onClick={() => void openInPlace()} disabled={busy}>
                 <FolderIcon />
-                Open folder…
+                Open Folder…
               </button>
             ) : (
               <button type="button" class="button button--primary" onClick={() => picker.current?.click()} disabled={busy}>
                 <FolderIcon />
-                Open folder (view only)
+                Open Folder (View Only)…
               </button>
             )}
             <button type="button" class="button" onClick={() => void openExample()} disabled={busy}>
-              Try the example
+              Open Example Project
             </button>
           </div>
           <input
@@ -250,93 +355,18 @@ export function Open() {
               e.currentTarget.value = "";
             }}
           />
-          {desktop ? null : <p class="open__hint">You can also drop the project folder on this page.</p>}
-          {busy ? (
-            <p class="open__hint" role="status">
-              Opening…
-            </p>
-          ) : null}
-          {dropNotice.value ? (
-            <p class="open__hint" role="status">
-              {dropNotice.value}
-            </p>
-          ) : null}
-          {error ? (
-            <p class="alert" role="alert">
-              {error}
-            </p>
-          ) : null}
+          <p class="start__hint">You can also drop the project folder on this window.</p>
+          <Status />
         </section>
-
-        {cliSetup ? <CliPrompt setup={cliSetup} /> : null}
-
-        {checkouts.length > 0 ? (
-          <section class="recent" aria-labelledby="recent-title">
-            <h2 id="recent-title" class="section-title">
-              Recent
-            </h2>
-            <ul class="recent__list">
-              {checkouts.map((entry) => (
-                <DesktopRecentRow key={entry.path} entry={entry} onOpen={reopenCheckout} />
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {recent.length > 0 ? (
-          <section class="recent" aria-labelledby="recent-title">
-            <h2 id="recent-title" class="section-title">
-              Recent
-            </h2>
-            <ul class="recent__list">
-              {recent.map((entry) => (
-                <RecentRow key={entry.id} entry={entry} onOpen={reopen} />
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        <section class="cards" aria-label="What this browser can do">
-          {desktop ? (
-            <div class="card">
-              <h2>Edits in place</h2>
-              <p>Gantry saves straight to the folder. Every edit goes through the same core as the CLI, and is linted, just like CI.</p>
-            </div>
-          ) : inPlace ? (
-            <>
-              <div class="card">
-                <h2>Edits in place</h2>
-                <p>This browser saves straight to the folder. Every edit goes through the same core as the CLI, and is linted, just like CI.</p>
-              </div>
-              <div class="card">
-                <h2>Safari and Firefox</h2>
-                <p>Read the ledger, lint it and look at its evidence. Edits download as files you copy into the project.</p>
-              </div>
-            </>
-          ) : (
-            <>
-              <div class="card">
-                <h2>View only here</h2>
-                <p>
-                  This browser opens projects to read the ledger, lint it and look at its evidence. Edits download as
-                  files you copy into the project.
-                </p>
-              </div>
-              <div class="card">
-                <h2>Edits in place</h2>
-                <p>Chrome and Edge can save straight to the folder. Every edit goes through the same core as the CLI, and is linted, just like CI.</p>
-              </div>
-            </>
-          )}
-          <div class="card">
-            <h2>Same rules as the CLI</h2>
-            <p>
-              One core, compiled to WebAssembly. What passes here passes <code>gantry lint</code>; the rules that
-              need git are listed as skipped.
-            </p>
-          </div>
-        </section>
+        <StartAbout externalLinks={externalLinks} />
       </div>
+      {inPlace && (inShell.value || recent.length > 0) ? (
+        <RecentList count={recent.length}>
+          {recent.map((entry) => (
+            <RecentRow key={entry.id} entry={entry} onOpen={reopen} />
+          ))}
+        </RecentList>
+      ) : null}
     </main>
   );
 }

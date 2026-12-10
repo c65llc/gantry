@@ -72,7 +72,9 @@ test("two dropped PNGs are recorded as gantry evidence add records them, and a d
   await page.goto("./");
   await openDesktop(page);
   await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("button", { name: "Watch folder…" })).toBeVisible();
+  await page.getByRole("button", { name: /^reference-slice/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Watch Folder…" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await emit(page, "capture-dropped", {
     files: pngs,
@@ -154,6 +156,6 @@ test("a drop with no project open says to open one, and a dropped folder how to 
   await emit(page, "capture-dropped", { files: [{ name: "shot.png", base64: b64(storedPng(1, 1, 0)) }], refused: [] });
   await expect(page.getByRole("status").filter({ hasText: "Open a project, then drop captures." })).toBeVisible();
   await emit(page, "capture-dropped", { files: [], refused: [{ name: "my-app", reason: "is a folder; Gantry records files, so drop the files in it instead" }] });
-  await expect(page.getByRole("status").filter({ hasText: "my-app is a folder: to open one as a project, choose Open folder… and pick it." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "my-app is a folder: to open one as a project, choose Open Folder… and pick it." })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

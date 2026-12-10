@@ -14,9 +14,9 @@ import { render } from "preact";
 import type { EditOp } from "@c65llc/gantry-core";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import "./tokens.css";
+import "./generated/chrome.css";
 import "./app.css";
-import { lintSummary } from "./components/AppHeader.tsx";
+import { lintSummary } from "./components/lint-summary.ts";
 import { Toasts } from "./components/Toasts.tsx";
 import { getChannel } from "./embed/channel.ts";
 import { EDITOR_RELOADED_NOTICE, VscodeHost } from "./host/vscode.ts";

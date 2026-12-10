@@ -52,7 +52,7 @@ test("Chromium lists regular ignore files but omits symlinked ignore files", asy
     await cdp.send("Input.dispatchDragEvent", { type: "dragOver", x: 20, y: 20, data: { items: [], files: [root], dragOperationsMask: 1 } });
     await cdp.send("Input.dispatchDragEvent", { type: "drop", x: 20, y: 20, data: { items: [], files: [root], dragOperationsMask: 1 } });
 
-    await page.getByRole("button", { name: "Open folder…" }).click();
+    await page.getByRole("button", { name: "Open Folder…" }).click();
     await lintPill(page, /^Lint:/).click();
     const findings = page.locator(".finding").filter({ hasText: "retired-path-cited" });
     await expect(findings).toHaveCount(2);

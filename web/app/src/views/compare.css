@@ -3,7 +3,9 @@
 
 /* The Compare view: the frame pickers, the mode switch, two frames side by
    side, and the onion skin. Every image is fitted into the same box with
-   object-fit: contain, centred, so frames of different sizes line up. */
+   object-fit: contain, centred, so frames of different sizes line up. The
+   frames sit on the canvas grey (no chroma), so only the user's own
+   colours show. */
 
 .compare {
   display: flex;
@@ -33,7 +35,7 @@
 .compare__error {
   margin: 0;
   padding: var(--space-3);
-  color: var(--color-error);
+  color: var(--status-error);
   background: var(--color-error-bg);
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
@@ -91,8 +93,8 @@
   place-items: center;
   height: min(70vh, 40rem);
   overflow: hidden;
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
+  background: var(--bg-canvas);
+  border: 1px solid var(--separator);
   border-radius: var(--radius-md);
 }
 

@@ -3,13 +3,14 @@
 
 import { render } from "preact";
 
-import "./tokens.css";
+import "./generated/chrome.css";
 import "./app.css";
 import { App } from "./App.tsx";
 import { startPwa } from "./pwa.ts";
 import { startRouter } from "./router.ts";
+import { closeProject } from "./shell.ts";
 import { checkFailedNotice } from "./state.ts";
-import { app } from "./store.ts";
+import { app, desktop } from "./store.ts";
 
 startRouter();
 startPwa();
@@ -31,6 +32,19 @@ addEventListener("focus", () => {
 // Under browser automation only (Playwright sets navigator.webdriver), a
 // hook lets the e2e tests open fixtures and read the memory host.
 if (navigator.webdriver) void import("./e2e-hook.ts").then((m) => m.install());
+
+if (desktop) {
+  // File → Close Project (⇧⌘W), as the project menu's Close Project: back to the start screen.
+  void import("./host/tauri.ts")
+    .then((m) => m.onMenuClose(m.tauriBridge(), () => closeProject()))
+    .catch((err: unknown) => {
+      console.warn("Gantry could not follow the app's File menu; close the project from the project menu instead.", err);
+    });
+  // macOS draws the window's traffic lights over the page (tauri.conf.json,
+  // the overlay title bar): the chrome leaves room for them (the titlebar
+  // mode, data-chrome).
+  if (/Mac/.test(navigator.platform)) document.documentElement.dataset["chrome"] = "mac-overlay";
+}
 
 const root = document.getElementById("app");
 if (root) render(<App />, root);

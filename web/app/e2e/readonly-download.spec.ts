@@ -70,7 +70,7 @@ async function openViewOnly(page: Page): Promise<void> {
   // Noon local time, so the browser's local date is the golden's whatever its zone.
   await page.clock.setFixedTime(new Date(`${amend.date}T12:00:00`));
   await page.goto("./");
-  await expect(page.getByRole("button", { name: "Open folder (view only)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Folder (View Only)…" })).toBeVisible();
   await page.locator('input[type="file"]').setInputFiles(dir);
   const banner = page.getByRole("banner");
   await expect(banner).toContainText("View only");
@@ -98,7 +98,7 @@ async function amendThroughForm(page: Page): Promise<void> {
   const queued = page.getByRole("status").filter({ hasText: "Amendment queued for download" });
   await expect(queued).toBeVisible();
   // The advice names the header's real control.
-  await expect(queued).toContainText("download it from Not saved to disk in the header");
+  await expect(queued).toContainText("download it from Not saved to disk in the toolbar");
   await expect(page.getByRole("banner").getByRole("button", { name: /^Not saved to disk \(\d+\)$/ })).toBeVisible();
 }
 

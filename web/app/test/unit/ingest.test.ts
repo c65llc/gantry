@@ -62,7 +62,7 @@ describe("the intake", () => {
   it("tells a drop with no project open to open one, and a dropped folder how to open it", () => {
     expect(dropWithoutProject({ files: [{ name: "a.png", base64: b64("A") }], refused: [] })).toBe("Open a project, then drop captures.");
     expect(dropWithoutProject({ files: [], refused: [FOLDER] })).toBe(
-      "shots is a folder: to open one as a project, choose Open folder… and pick it. To record captures, open a project, then drop them.",
+      "shots is a folder: to open one as a project, choose Open Folder… and pick it. To record captures, open a project, then drop them.",
     );
     expect(dropWithoutProject({ files: [], refused: [FOLDER, { ...FOLDER, name: "app" }] })).toMatch(/^shots, app are folders/);
     expect(dropWithoutProject({ files: [], refused: [{ name: "x", reason: "is over 64 MiB" }] })).toBe("Open a project, then drop captures.");

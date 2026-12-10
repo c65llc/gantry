@@ -65,6 +65,22 @@ describe("the start screen's offer of the command line tools", () => {
     expect(card()).toBeNull();
   });
 
+  it("is a group box: a titled section with its text and two small buttons, neither of them primary", async () => {
+    const fake = fakeSetup(false);
+    await act(() => render(h(CliPrompt, { setup: fake.setup }), document.body));
+    await settle();
+    const box = card();
+    expect(box?.tagName).toBe("SECTION");
+    expect(box?.classList.contains("group")).toBe(true);
+    expect(box?.querySelector("h2")?.textContent).toBe("Set up the command line tools");
+    const actions = [...(box?.querySelectorAll("button") ?? [])];
+    expect(actions.map((b) => b.textContent?.trim())).toEqual(["Install Command Line Tools…", "Not now"]);
+    for (const b of actions) {
+      expect(b.classList.contains("button--small")).toBe(true);
+      expect(b.classList.contains("button--primary")).toBe(false);
+    }
+  });
+
   it("shows nothing once the CLI is installed", async () => {
     const fake = fakeSetup(true);
     await act(() => render(h(CliPrompt, { setup: fake.setup }), document.body));

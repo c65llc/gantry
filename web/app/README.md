@@ -4,23 +4,24 @@ Gantry's local-first web app (a PWA), served from `/app/`. It opens a project
 folder and reads and edits its design ledger (rulings, defects, passes and
 evidence), with the same lint and edit results as the CLI, through
 `@c65llc/gantry-core` (the Go core compiled to WebAssembly, in a worker).
-Nothing leaves the device: no server, no telemetry, fonts self-hosted. The
+Nothing leaves the device: no server, no telemetry, no web fonts (the
+chrome uses the system's). The
 user guide is [`docs/guides/app.md`](../../docs/guides/app.md).
 
 - **Chromium** (`showDirectoryPicker`): the folder opens read-write and is
   remembered in Recent (handles in IndexedDB). After a reload the browser
   asks again, so **Reconnect folder** must be clicked.
 - **Safari and Firefox**: the folder opens view only, from the picker or a
-  drop. Edits collect as **Not saved to disk (N)** in the header, whose
+  drop. Edits collect as **Not saved to disk (N)** in the toolbar, whose
   panel lists the files changed and the files to delete. **Download N
   changed files** gives one changed file alone (by its base name, its
   project path shown), or else a zip of project-relative paths (through
   `fflate`) with `.gantry-deleted.txt` listing the files to remove. Until
-  the next edit the header then offers **Downloaded — download again**.
+  the next edit the toolbar then offers **Downloaded — download again**.
 - **Offline**: the service worker (`src/pwa.ts`) precaches the app, the
   core (`core/gantry.wasm`, `core/wasm_exec.js`) and the example after the
   first load.
-- **Try the example** opens `examples/reference-slice`, bundled at build
+- **Open Example Project** opens `examples/reference-slice`, bundled at build
   time, in memory.
 
 The app chooses by feature detection, never by user agent.

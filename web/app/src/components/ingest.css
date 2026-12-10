@@ -17,7 +17,7 @@
 }
 
 .ingest__list--warn {
-  color: var(--color-warn);
+  color: var(--status-warn);
 }
 
 .ingest__size {

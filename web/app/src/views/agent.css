@@ -1,21 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Copyright 2026 C65 LLC */
 
-/* The agent chat panel: a drawer on the right, over the view. */
+/* The agent chat panel: the right pane's Agent tab, docked beside the
+   view (not over it), so the canvas and the palette stay usable. */
 
 .agent-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 40;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  width: min(420px, 100vw);
-  background: var(--color-surface);
-  border-left: 1px solid var(--color-border-strong);
-  box-shadow: -8px 0 24px rgb(0 0 0 / 12%);
-  color: var(--color-ink);
+  background: var(--bg-window);
+  color: var(--label-primary);
 }
 
 .agent-panel__header {
@@ -29,7 +24,8 @@
 
 .agent-panel__title {
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
 }
 
 .agent-panel__model {
@@ -92,7 +88,7 @@
 }
 
 .agent-tool--error {
-  color: var(--color-error);
+  color: var(--status-error);
 }
 
 .agent-note {
@@ -101,7 +97,7 @@
 }
 
 .agent-note--error {
-  color: var(--color-error);
+  color: var(--status-error);
 }
 
 .agent-pending {
@@ -165,7 +161,7 @@
 
 .agent-diff__line--del {
   background: var(--color-error-bg);
-  color: var(--color-error);
+  color: var(--status-error);
 }
 
 .agent-diff__line--fold {
@@ -240,7 +236,7 @@
 
 .agent-problem {
   margin: 0;
-  color: var(--color-error);
+  color: var(--status-error);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }

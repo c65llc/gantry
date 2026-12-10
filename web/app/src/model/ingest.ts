@@ -53,13 +53,13 @@ export function addIntake(held: Intake | null, more: Intake, max = MAX_HELD_BYTE
 /**
  * dropWithoutProject is what the Open screen says of a drop made before a
  * project is open: open one first; and of a dropped folder, that it may be
- * the project, to open with Open folder…. Nothing dropped is kept.
+ * the project, to open with Open Folder…. Nothing dropped is kept.
  */
 export function dropWithoutProject(dropped: Intake): string {
   const folders = dropped.refused.filter((r) => r.reason === FOLDER_REASON).map((r) => r.name);
   if (folders.length > 0) {
     const named = folders.length === 1 ? `${folders[0]} is a folder` : `${folders.join(", ")} are folders`;
-    return `${named}: to open one as a project, choose Open folder… and pick it. To record captures, open a project, then drop them.`;
+    return `${named}: to open one as a project, choose Open Folder… and pick it. To record captures, open a project, then drop them.`;
   }
   return "Open a project, then drop captures.";
 }

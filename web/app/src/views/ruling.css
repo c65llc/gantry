@@ -306,11 +306,11 @@
 }
 
 .frame__placeholder--missing .frame__state {
-  color: var(--color-error);
+  color: var(--status-error);
 }
 
 .frame__placeholder--pointer .frame__state {
-  color: var(--color-warn);
+  color: var(--status-warn);
 }
 
 .frame__size,
@@ -481,7 +481,7 @@
 .amend__error {
   margin: 0;
   padding: var(--space-3);
-  color: var(--color-error);
+  color: var(--status-error);
   background: var(--color-error-bg);
   border-radius: var(--radius-md);
 }
@@ -523,7 +523,7 @@
 }
 
 .amend__line--del {
-  color: var(--color-error);
+  color: var(--status-error);
   background: var(--color-error-bg);
 }
 
