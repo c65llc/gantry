@@ -19,12 +19,12 @@
 #
 # Usage: scripts/sign-macos-bundle.sh APP DMG TARBALL
 # APP is the bundle's name without .app (Starboard). The credentials come
-# from the environment, never from arguments:
+# from the environment, never from arguments (the team ID is read from the
+# certificate):
 #   MACOS_DEVELOPER_ID_CERT_BASE64    the Developer ID Application .p12, base64
 #   MACOS_DEVELOPER_ID_CERT_PASSWORD  its password
 #   MACOS_NOTARY_APPLE_ID             the Apple ID notarytool signs in with
 #   MACOS_NOTARY_APP_PASSWORD         that Apple ID's app-specific password
-#   APPLE_TEAM_ID                     the team the certificate belongs to
 set -eu
 
 if [ "$#" -ne 3 ]; then
@@ -37,7 +37,7 @@ tarball=$3
 
 missing=0
 for v in MACOS_DEVELOPER_ID_CERT_BASE64 MACOS_DEVELOPER_ID_CERT_PASSWORD \
-  MACOS_NOTARY_APPLE_ID MACOS_NOTARY_APP_PASSWORD APPLE_TEAM_ID; do
+  MACOS_NOTARY_APPLE_ID MACOS_NOTARY_APP_PASSWORD; do
   eval "val=\${$v:-}"
   if [ -z "$val" ]; then
     echo "sign-macos-bundle: the $v secret is not set (docs/releasing.md)" >&2
@@ -79,10 +79,12 @@ if [ -z "$identity" ]; then
   echo "sign-macos-bundle: MACOS_DEVELOPER_ID_CERT_BASE64 holds no valid Developer ID Application identity" >&2
   exit 1
 fi
-case $identity in
-  *"($APPLE_TEAM_ID)") ;;
-  *)
-    echo "sign-macos-bundle: the certificate's identity is not team APPLE_TEAM_ID's" >&2
+# The identity ends in the team ID: "Developer ID Application: Name (TEAMID)".
+team=${identity##*(}
+team=${team%)}
+case $team in
+  "" | *[!A-Z0-9]*)
+    echo "sign-macos-bundle: no team ID in the identity '$identity'" >&2
     exit 1
     ;;
 esac
@@ -98,7 +100,7 @@ notarise() {
   xcrun notarytool submit "$1" \
     --apple-id "$MACOS_NOTARY_APPLE_ID" \
     --password "$MACOS_NOTARY_APP_PASSWORD" \
-    --team-id "$APPLE_TEAM_ID" \
+    --team-id "$team" \
     --wait --timeout 45m --output-format json > "$out" || true
   status=$(plutil -extract status raw -o - "$out" 2>/dev/null || echo unknown)
   id=$(plutil -extract id raw -o - "$out" 2>/dev/null || echo "")
@@ -109,7 +111,7 @@ notarise() {
       xcrun notarytool log "$id" \
         --apple-id "$MACOS_NOTARY_APPLE_ID" \
         --password "$MACOS_NOTARY_APP_PASSWORD" \
-        --team-id "$APPLE_TEAM_ID" >&2 || true
+        --team-id "$team" >&2 || true
     fi
     exit 1
   fi

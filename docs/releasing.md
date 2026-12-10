@@ -315,12 +315,12 @@ version `latest.json` announces (`requireSignedVersion`). Development builds
   ID Application certificate, with the hardened runtime and a secure
   timestamp, notarises both with Apple and staples the tickets
   (`scripts/sign-macos-bundle.sh`); the updater's signature then covers the
-  file exactly as published. It reads five organization secrets, which must
+  file exactly as published. It reads four organization secrets, which must
   list this repository under **Repository access**:
   `MACOS_DEVELOPER_ID_CERT_BASE64` (the certificate and key as a base64
-  `.p12`), `MACOS_DEVELOPER_ID_CERT_PASSWORD`, `MACOS_NOTARY_APPLE_ID`,
-  `MACOS_NOTARY_APP_PASSWORD` (an app-specific password for that Apple ID)
-  and `APPLE_TEAM_ID`. A release without them, or whose notarisation Apple
+  `.p12`), `MACOS_DEVELOPER_ID_CERT_PASSWORD`, `MACOS_NOTARY_APPLE_ID`
+  and `MACOS_NOTARY_APP_PASSWORD` (an app-specific password for that Apple
+  ID); the team ID comes from the certificate. A release without them, or whose notarisation Apple
   rejects (the job prints Apple's log), fails there, before anything is
   published. The Windows bundle is not code signed yet; when it is, that
   also happens before `desktop-sign`.

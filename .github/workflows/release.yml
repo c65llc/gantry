@@ -253,7 +253,7 @@ jobs:
   # desktop-bundle, on its artifact, so the certificate and the notary
   # credentials (the MACOS_DEVELOPER_ID_CERT_BASE64,
   # MACOS_DEVELOPER_ID_CERT_PASSWORD, MACOS_NOTARY_APPLE_ID,
-  # MACOS_NOTARY_APP_PASSWORD and APPLE_TEAM_ID secrets) never sit beside a
+  # MACOS_NOTARY_APP_PASSWORD secrets) never sit beside a
   # build: this job installs and builds nothing, and runs only that script
   # and Apple's tools. It publishes the signed bundles as desktop-dmg, with
   # their SHA-256, for desktop-sign and release.
@@ -284,7 +284,6 @@ jobs:
           MACOS_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_CERT_PASSWORD }}
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
           MACOS_NOTARY_APP_PASSWORD: ${{ secrets.MACOS_NOTARY_APP_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
