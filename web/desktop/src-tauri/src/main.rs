@@ -12,7 +12,7 @@
 //! installs the command line tools (cli.rs), osascript (macOS) or PowerShell
 //! (Windows) (git.rs reads the commit
 //! from files; update.rs checks GitHub for a newer release at launch and
-//! from the tray menu, and installs it only when the user says yes and its
+//! from the File menu (menu.rs), and installs it only when the user says yes and its
 //! signature checks out). Captures come
 //! in from outside the roots only as the user brings them: dropped onto the
 //! window (intake.rs), or settling in the watch folder they chose for the
@@ -22,14 +22,15 @@
 
 mod acp;
 mod agent;
+mod badge;
 mod cli;
 mod confine;
 mod fsops;
 mod git;
 mod intake;
+mod menu;
 mod navigate;
 mod recents;
-mod tray;
 mod update;
 mod watch;
 
@@ -620,7 +621,7 @@ fn sink<R: Runtime>(app: &tauri::AppHandle<R>) -> Sink {
 /// opened starts watching the root just opened, and gives it to the page.
 fn opened<R: Runtime>(app: &tauri::AppHandle<R>, desktop: &Desktop, o: Opened) -> Reply<Opened> {
     desktop.watch(o.root_id, &sink(app))?;
-    tray::refresh_menu(app);
+    menu::refresh(app);
     Ok(o)
 }
 
@@ -1042,11 +1043,15 @@ fn main() {
             app.manage(Arc::new(acp::Acp::new(acp::settings_file())));
             app.manage(Desktop::new(recents::recents_file()));
             app.manage(IntakeQueue::start());
-            tray::build(app.handle())?;
+            // Without the menu the app still opens: the page does all it does.
+            if let Err(e) = menu::install(app.handle()) {
+                eprintln!("gantry: could not set the menu: {e}");
+            }
             update::check(app.handle(), false);
             cli::refresh();
             Ok(())
         })
+        .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 on_drop(window, paths.clone());
@@ -1065,7 +1070,7 @@ fn main() {
             git_head,
             refresh,
             set_watch_folder,
-            tray::set_badge,
+            badge::set_badge,
             agent_key_status,
             agent_key_set,
             agent_key_delete,

@@ -29,7 +29,7 @@ export const CAPTURE_DROPPED = "capture-dropped";
 /** The event a file settled in the project's watch folder comes in as (Rust's watch.rs). */
 export const CAPTURE_READY = "capture-ready";
 
-/** The event a click on a recent checkout in the tray's menu sends, with its path (Rust's tray.rs). */
+/** The event a click on a recent checkout in File → Open Recent sends, with its path (Rust's menu.rs). */
 export const OPEN_RECENT = "open-recent";
 
 /** The most bytes read_head may ask for: Rust's MAX_HEAD_BYTES. */
@@ -112,7 +112,7 @@ export interface Args {
   refresh: { rootId: number };
   /** Rust asks the user for the folder through its own dialog: the page names none. */
   set_watch_folder: { rootId: number };
-  /** The dock, taskbar and tray badge: count 0 clears it; the tooltip is plain text of at most MAX_TOOLTIP characters. */
+  /** The dock or taskbar badge (and the window title on Windows and Linux): count 0 clears it; the tooltip is plain text of at most MAX_TOOLTIP characters. */
   set_badge: { count: number; tooltip: string };
 }
 

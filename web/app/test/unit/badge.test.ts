@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// The tray badge's model: the open defects of the most severe level (the
+// The desktop badge's model: the open defects of the most severe level (the
 // first severity gantry.yaml lists, `blocking` in both profiles), and what
 // the page tells the desktop app about them.
 

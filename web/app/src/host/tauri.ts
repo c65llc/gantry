@@ -427,14 +427,14 @@ export function recentCheckouts(bridge: Bridge): Promise<RecentCheckout[]> {
   return call(bridge, "recents", {});
 }
 
-/** setBadge sets the dock, taskbar or tray badge: the count of blocking defects (0 clears it) and a plain-text tooltip. */
+/** setBadge sets the dock or taskbar badge (and, on Windows and Linux, the window title): the count of blocking defects (0 clears it) and a plain-text tooltip. */
 export async function setBadge(bridge: Bridge, count: number, tooltip: string): Promise<void> {
   await call(bridge, "set_badge", { count, tooltip });
 }
 
 /**
  * onOpenRecent calls handle with the path of each recent checkout chosen
- * in the tray's menu (the open-recent event), for the page to open with
+ * in File → Open Recent (the open-recent event), for the page to open with
  * openRecentCheckout; Rust opens nothing a recent list does not name. It
  * gives the way to stop.
  */

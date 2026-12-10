@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-//! Updates (tauri-plugin-updater). At launch, and from the tray menu's
+//! Updates (tauri-plugin-updater). At launch, and from the File menu's
 //! Check for Updates…, the app reads the newest release's `latest.json` on
 //! GitHub (tauri.conf.json's `plugins.updater.endpoints`). If it names a newer
 //! version, a native dialog asks before anything is downloaded; on yes, the
@@ -33,14 +33,14 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
-/// The tray menu entry Check for Updates….
+/// The File menu entry Check for Updates….
 pub const ID_CHECK: &str = "check-updates";
 
 /// The app's name, as the dialogs say it.
 const APP: &str = "Gantry";
 
 /// Where the user checks again, as the dialogs say it.
-const CHECK_AGAIN: &str = "the tray menu's Check for Updates…";
+const CHECK_AGAIN: &str = "the File menu's Check for Updates…";
 
 /// Where every release can be downloaded by hand.
 const RELEASES: &str = "https://github.com/c65llc/gantry/releases";
@@ -316,7 +316,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("try again from the tray menu's Check for Updates…"),
+            text.contains("try again from the File menu's Check for Updates…"),
             "{text}"
         );
         assert!(text.contains(RELEASES), "{text}");
