@@ -32,6 +32,9 @@ const colourOf = (el: Locator, prop: string) =>
     return [...ctx.getImageData(0, 0, 1, 1).data].join(",");
   }, prop);
 
+/** widthInFrame is the window's width as an animation frame sees it: by then that frame has evaluated the media queries. */
+const widthInFrame = (page: Page) => page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(() => resolve(innerWidth))));
+
 /** projectMenu opens the toolbar's project menu, the open project's name. */
 async function projectMenu(page: Page): Promise<Locator> {
   await page.getByRole("banner").getByRole("button", { name: /^reference-slice/ }).click();
@@ -204,7 +207,8 @@ test("the start screen's toolbar row is the window's ground, not a band, in dark
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.goto("./");
-    await expect(page.getByRole("button", { name: "Open Folder…" })).toBeVisible();
+    // Open Example Project, not Open Folder…: that is Open Folder (View Only)… where there is no showDirectoryPicker (WebKit).
+    await expect(page.getByRole("button", { name: "Open Example Project" })).toBeVisible();
     expect(await style(page.locator(".window--start .window-toolbar"), "background-color")).toBe("rgba(0, 0, 0, 0)");
   }
 });
@@ -221,6 +225,10 @@ test("on a narrow window the sidebar starts hidden, so the project menu is not u
   await expect(sidebar).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 700 });
   await expect(sidebar).toBeVisible();
+  // The page must render a frame at the wide size before narrowing again: media queries are
+  // evaluated (and their change events fired) once a frame, so WebKit, which may render none
+  // between the two resizes, never sees the window cross the breakpoint.
+  await expect.poll(() => widthInFrame(page)).toBe(1280);
   await page.setViewportSize({ width: 800, height: 700 });
   await expect(sidebar).toBeHidden();
 });
