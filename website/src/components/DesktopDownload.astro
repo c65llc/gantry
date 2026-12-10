@@ -4,7 +4,8 @@
 //
 // The landing page's Download section: one card per OS, each with a direct
 // download of the release the site was built for and the steps to install
-// it, unsigned apps included, then the in-app step that puts the
+// it (the macOS app is signed and notarised; Windows and Linux are not
+// signed yet), then the in-app step that puts the
 // command line tool on PATH. A small script marks the visitor's OS and
 // moves its card first; without it every card still shows, in order.
 // GitHub Releases stays one secondary link. Once installed, the app updates
@@ -50,14 +51,8 @@ const appImage = linux.file.replace('@@', '*');
         <a class="button download-button" href={href(mac.file)} download>Download for macOS</a>
         <ol class="download-steps">
           <li>Open the downloaded <code>.dmg</code> and drag {app} to Applications.</li>
-          <li>Open {app}. macOS says <strong>“{app}” Not Opened</strong>, because the app is not notarised yet: choose <strong>Done</strong>.</li>
-          <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll to <strong>Security</strong> and choose <strong>Open Anyway</strong> next to {app}. Confirm with your password or Touch ID.</li>
-          <li>Choose <strong>Open Anyway</strong> once more. From then on {app} opens straight away.</li>
+          <li>Open {app}. macOS checks it once and asks whether to open an app downloaded from the internet: choose <strong>Open</strong>.</li>
         </ol>
-        <p class="download-aside">
-          If macOS says the app <strong>is damaged</strong>, clear the download flag once in Terminal:
-          <code class="download-command">xattr -dr com.apple.quarantine /Applications/{app}.app</code>
-        </p>
       </li>
       <li class="download-card" data-os="windows">
         <h3>Windows</h3>

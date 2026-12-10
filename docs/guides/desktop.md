@@ -38,28 +38,14 @@ The release's other desktop files, `Gantry_<version>_aarch64.app.tar.gz`,
 the `.sig` files and `latest.json`, are for the app's own updates (below);
 there is nothing to do with them by hand.
 
-**The bundles are unsigned.** Signing and notarization need certificates that
-the maintainer holds, and are not part of the release pipeline. Each OS warns
-about an unsigned app; the checksum above is how you know the file is the one
-the release built.
+**The macOS app is signed and notarised.** It carries a Developer ID
+signature and Apple's notarisation ticket. The Windows and Linux bundles are
+not code signed yet, so those OSes warn about them; the checksum above is
+how you know the file is the one the release built.
 
 - **macOS.** Open the `.dmg` and drag Gantry to Applications, then open it.
-  Since macOS 15 (Sequoia) the right-click **Open** route is gone. The first
-  time, macOS shows **“Gantry” Not Opened** (“Apple could not verify
-  “Gantry” is free of malware…”); choose **Done**. Then open **System
-  Settings → Privacy & Security**, scroll to **Security**, where it says
-  “Gantry” was blocked to protect your Mac, and choose **Open Anyway**.
-  Confirm with your password or Touch ID, then choose **Open Anyway** once
-  more in the dialog that follows. macOS remembers this; later launches open
-  straight away.
-
-  If macOS says the app **is damaged and can’t be opened**, or you prefer
-  the terminal, clear the quarantine flag once instead:
-
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/Gantry.app
-  ```
-
+  macOS checks it once and asks whether to open an app downloaded from the
+  internet; choose **Open**. Later launches open straight away.
 - **Windows.** Run the installer. SmartScreen says "Windows protected your
   PC": choose **More info**, then **Run anyway**.
 - **Linux.** Make the file executable and run it:

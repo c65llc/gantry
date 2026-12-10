@@ -14,7 +14,7 @@
 # is a pre-release (contains `-`) or a higher stable release exists in that
 # series (floating tags never move backward).
 # Job `desktop-bundle` (read-only token, a macOS, a Windows and a Linux
-# runner) builds the desktop app's unsigned bundles at the tag's version, and
+# runner) builds the desktop app's bundles at the tag's version, and
 # uploads each as an artifact (the macOS leg also the .app as
 # Gantry_<version>_aarch64.app.tar.gz, the updater's). Job `desktop-sign`
 # (read-only token; the only job with the updater's signing secrets, and it
@@ -130,8 +130,9 @@ jobs:
   # which ever runs beside the write token. The version comes from the tag
   # through tauri's --config override (make desktop-bundle), so nothing is
   # committed to bump it. Each leg stages its bundle under the name the
-  # release publishes. All are unsigned: signing needs certificates the
-  # maintainer holds, and is not part of the pipeline. The macOS bundle is
+  # release publishes. The macOS app and dmg go on to
+  # desktop-notarize, which signs and notarises them with the Developer ID;
+  # the Windows and Linux bundles are not code signed. The macOS bundle is
   # aarch64 only: GitHub retired its Intel macOS runners.
   desktop-bundle:
     name: desktop-bundle (${{ matrix.os }})
@@ -237,10 +238,70 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-${{ matrix.kind }}
+          # The macOS leg's bundles go to desktop-notarize, which publishes the
+          # signed ones as desktop-dmg; the other legs' are final.
+          name: ${{ matrix.kind == 'dmg' && 'unsigned-dmg' || format('desktop-{0}', matrix.kind) }}
           path: |
             web/desktop/bundles/Gantry_*
             web/desktop/bundles/leg-*.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  # Signs the macOS app and dmg with the Developer ID, notarises both with
+  # Apple and staples the tickets (scripts/sign-macos-bundle.sh), so a
+  # downloaded app opens without a Gatekeeper prompt. It runs after
+  # desktop-bundle, on its artifact, so the certificate and the notary
+  # credentials (the MACOS_DEVELOPER_ID_CERT_BASE64,
+  # MACOS_DEVELOPER_ID_CERT_PASSWORD, MACOS_NOTARY_APPLE_ID,
+  # MACOS_NOTARY_APP_PASSWORD secrets) never sit beside a
+  # build: this job installs and builds nothing, and runs only that script
+  # and Apple's tools. It publishes the signed bundles as desktop-dmg, with
+  # their SHA-256, for desktop-sign and release.
+  desktop-notarize:
+    needs: desktop-bundle
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-dmg
+          path: web/desktop/bundles
+
+      - name: The bundles are the ones the macOS leg built
+        working-directory: web/desktop/bundles
+        run: shasum -a 256 -c leg-dmg.sha256
+
+      - name: Sign, notarise and staple the app and the dmg
+        env:
+          TAG: ${{ github.ref_name }}
+          MACOS_DEVELOPER_ID_CERT_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_CERT_BASE64 }}
+          MACOS_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_CERT_PASSWORD }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_APP_PASSWORD: ${{ secrets.MACOS_NOTARY_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          b=web/desktop/bundles
+          sh scripts/sign-macos-bundle.sh Gantry "$b/Gantry_${version}_aarch64.dmg" "$b/Gantry_${version}_aarch64.app.tar.gz"
+          sh scripts/check-desktop-bundles.sh "$version" "$b" dmg
+          sh scripts/check-desktop-bundles.sh "$version" "$b" app
+          sh scripts/check-desktop-cli.sh "$version" dmg "$b/Gantry_${version}_aarch64.dmg"
+          # The signed bundles' SHA-256, in place of the unsigned ones'.
+          cd "$b"
+          shasum -a 256 Gantry_* > leg-dmg.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-dmg
+          path: |
+            web/desktop/bundles/Gantry_*
+            web/desktop/bundles/leg-dmg.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -255,7 +316,7 @@ jobs:
   # secret that does not match the key the app trusts fails here, not on
   # users' machines. Release attaches the .sig files and latest.json.
   desktop-sign:
-    needs: desktop-bundle
+    needs: [desktop-bundle, desktop-notarize]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -351,7 +412,7 @@ jobs:
   # credentials; the token reaches GoReleaser through env and git only in the
   # final push.
   release:
-    needs: [verify, vscode-package, desktop-bundle, desktop-sign]
+    needs: [verify, vscode-package, desktop-bundle, desktop-notarize, desktop-sign]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
