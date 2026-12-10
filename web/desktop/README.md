@@ -67,7 +67,7 @@ access confined to the project folder the user opened.
     open. The project watcher (`.git` and `node_modules` aside) emits
     `files-changed` after 300 ms of quiet, passing over the paths the
     app's own write just wrote. The watch folder, chosen per project with
-    **Watch folder…** (`set_watch_folder`, the native dialog: the page
+    **Watch Folder…** (in the project menu; `set_watch_folder`, the native dialog: the page
     names no path) and kept by the project's path in
     `<config dir>/gantry/watch.json`, emits `capture-ready {rootId, files,
     refused}` for a file once its size and modified time are unchanged at
@@ -111,10 +111,19 @@ access confined to the project folder the user opened.
     install is replaced only when the user confirms. The page has no part
     in it.
   - `menu.rs`: the native menu, Tauri's standard one with **Open Recent**,
-    **Check for Updates…** and **Install Command Line Tools…** at the top
+    **Close Project**, **Check for Updates…** and **Install Command Line Tools…** at the top
     of File (a File of its own, ending in Quit, on Linux), as in Starboard.
     The app has no tray icon. A recent checkout chosen there sends the page
     `open-recent {path}`, which it opens through `open_recent`.
+    **File → Close Project** (Shift+Cmd/Ctrl+W) sends `menu-close`, which
+    goes back to the start screen. About (the app menu on macOS, Help
+    elsewhere) is the native About panel, with the version, copyright,
+    license and website: the window itself shows no version.
+  - `tauri.conf.json`: on macOS the window has the overlay title bar
+    (`titleBarStyle: Overlay`, `hiddenTitle`; other platforms ignore both):
+    the traffic lights sit over the page's sidebar, the toolbar is the
+    drag region (`core:window:allow-start-dragging`), and the page sets
+    `data-chrome="mac-overlay"` to leave room for them.
   - `badge.rs`: the count of open blocking defects: the Dock badge on
     macOS, a taskbar overlay on Windows, and on Windows and Linux the
     window title.
