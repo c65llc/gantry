@@ -137,15 +137,26 @@ pub fn find_programs(names: &[&str]) -> Option<Vec<String>> {
         .as_deref()
         .filter(|s| s.starts_with('/'))
         .unwrap_or("/bin/sh");
-    let child = Command::new(sh)
-        .args(["-l", "-c", &find_script(names)])
+    let script = find_script(names);
+    run_finding(sh, &["-l", "-c", &script], FIND_WITHIN).map(|out| found_in(&out, names))
+}
+
+/// run_finding runs program with args in a process group of its own and
+/// returns what it printed, or None when it did not start or finish within
+/// the time given. On a timeout it ends the whole group, so a command a
+/// slow startup file started does not live on holding the output open.
+fn run_finding(program: &str, args: &[&str], within: Duration) -> Option<String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
-    let Ok(mut child) = child else {
-        return None;
-    };
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd.spawn().ok()?;
     let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill();
         let _ = child.wait();
@@ -157,10 +168,13 @@ pub fn find_programs(names: &[&str]) -> Option<Vec<String>> {
         let _ = std::io::Read::read_to_string(&mut stdout, &mut out);
         let _ = tx.send(out);
     });
-    let out = rx.recv_timeout(FIND_WITHIN).ok();
+    let out = rx.recv_timeout(within).ok();
+    if out.is_none() {
+        end_tree(child.id());
+    }
     let _ = child.kill();
     let _ = child.wait();
-    out.map(|out| found_in(&out, names))
+    out
 }
 
 /// The id of the agent the user typed the command for.
@@ -774,6 +788,23 @@ mod tests {
         for p in PRESETS {
             assert!(LOOKED_FOR.contains(&p.program));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_finding_that_hangs_ends_with_what_it_started() {
+        let started = std::time::Instant::now();
+        let out = run_finding(
+            "/bin/sh",
+            &["-c", "sleep 30 & echo sh; wait"],
+            Duration::from_millis(500),
+        );
+        assert_eq!(out, None);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            run_finding("/bin/sh", &["-c", "echo sh"], Duration::from_secs(5)),
+            Some("sh\n".to_string())
+        );
     }
 
     #[cfg(unix)]
