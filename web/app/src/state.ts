@@ -559,8 +559,10 @@ export function createState(core: StateCore) {
       if (expected && Object.entries(expected).some(([p, text]) => (Object.hasOwn(f, p) ? f[p] : null) !== text)) {
         throw new StaleEditError();
       }
+      // A host that keeps what its edit made (Host.edit) would hold a refused
+      // replay, so the replay is first tried on core alone, which keeps nothing.
+      if (want && !leaves(f, (await core.edit(f, ops)).files, want)) throw new StaleEditError();
       const res = await run(f);
-      if (want && !leaves(f, res.files, want)) throw new StaleEditError();
       created = res.created;
       return res.files;
     }, ops);

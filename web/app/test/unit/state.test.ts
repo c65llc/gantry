@@ -241,6 +241,25 @@ describe("apply", () => {
     expect((await host.readAll())[RULING]).toBe("# A mine\n");
   });
 
+  it("a replay refused for its changes never reaches a host that keeps its edits", async () => {
+    const kept: EditOp[][] = [];
+    const core = fakeCore();
+    const host = createMemoryHost(project, { name: "p" });
+    const keeping = Object.assign(Object.create(host) as Host, {
+      edit: (f: Files, ops: EditOp[]) => {
+        kept.push(ops);
+        return core.edit(f, ops);
+      },
+    });
+    const state = createState(core);
+    await state.open(keeping);
+    const want = { [RULING]: "# A mine\n" };
+    await expect(state.apply([setOp(RULING, "# A other\n")], { [RULING]: "# A\n" }, want)).rejects.toBeInstanceOf(StaleEditError);
+    expect(kept).toEqual([]);
+    expect(await state.apply([setOp(RULING, "# A mine\n")], { [RULING]: "# A\n" }, want)).toBe("saved");
+    expect(kept).toHaveLength(1);
+  });
+
   it("treats a file deleted on disk as changed", async () => {
     const host = createMemoryHost(project, { name: "p" });
     const state = createState(fakeCore());
