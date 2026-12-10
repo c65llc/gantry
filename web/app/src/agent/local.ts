@@ -278,7 +278,9 @@ export function createLocalSession(deps: LocalDeps) {
     // and never sends the message, and a prompt's late end adds nothing.
     chat++;
     starting = null;
-    void call("acp_cancel").catch(() => undefined);
+    // A turn is cancelled; an agent still starting is stopped, since Rust
+    // cannot cancel a turn it has not begun and a start may hang.
+    void call(running.value ? "acp_cancel" : "acp_stop").catch(() => undefined);
     batch(() => {
       busy.value = false;
       permission.value = null;
@@ -289,8 +291,8 @@ export function createLocalSession(deps: LocalDeps) {
   /** reset ends the agent and starts a new chat. */
   function reset(): void {
     chat++;
+    const was = running.value !== null || starting !== null;
     starting = null;
-    const was = running.value;
     batch(() => {
       entries.value = [];
       busy.value = false;

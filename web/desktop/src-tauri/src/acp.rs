@@ -21,8 +21,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -31,6 +32,11 @@ use crate::Refusal;
 
 /// The ACP protocol version the app speaks.
 pub const PROTOCOL_VERSION: u64 = 1;
+
+/// How long an agent may take to answer initialize and session/new. The
+/// first run of an npx adapter downloads it, so this is generous; Stop and
+/// New chat end a start sooner.
+const HANDSHAKE: Duration = Duration::from_secs(300);
 
 /// An agent the panel offers: its id, its name, and the command line that
 /// starts it speaking ACP on stdin and stdout.
@@ -210,6 +216,16 @@ impl Conn {
 
     /// request sends method and waits for its answer.
     pub fn request(&self, method: &str, params: Value) -> Result<Value, String> {
+        self.request_within(method, params, None)
+    }
+
+    /// request_within is request, giving up after limit when one is given.
+    pub fn request_within(
+        &self,
+        method: &str,
+        params: Value,
+        limit: Option<Duration>,
+    ) -> Result<Value, String> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = channel();
         self.pending
@@ -225,8 +241,24 @@ impl Conn {
                 .remove(&id);
             return Err(format!("could not write to the agent: {e}"));
         }
-        rx.recv()
-            .unwrap_or_else(|_| Err("the agent stopped before answering".into()))
+        let stopped = || Err("the agent stopped before answering".to_string());
+        match limit {
+            None => rx.recv().unwrap_or_else(|_| stopped()),
+            Some(limit) => match rx.recv_timeout(limit) {
+                Ok(answer) => answer,
+                Err(RecvTimeoutError::Timeout) => {
+                    self.pending
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&id);
+                    Err(format!(
+                        "it did not answer {method} within {} seconds",
+                        limit.as_secs()
+                    ))
+                }
+                Err(RecvTimeoutError::Disconnected) => stopped(),
+            },
+        }
     }
 
     pub fn notify(&self, method: &str, params: Value) -> Result<(), String> {
@@ -320,11 +352,12 @@ pub fn permission_result(option_id: Option<&str>) -> Value {
     }
 }
 
-/// A running agent.
+/// A running agent, or one still starting (session_id empty).
 struct Running {
     conn: Arc<Conn>,
     child: Child,
     session_id: String,
+    generation: u64,
     stderr: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -339,6 +372,8 @@ impl Drop for Running {
 pub struct Acp {
     running: Mutex<Option<Running>>,
     settings: Option<PathBuf>,
+    /// Counts starts and stops, so what an agent it replaced says is dropped.
+    generation: Arc<AtomicU64>,
 }
 
 /// What the panel lists: the presets, and the custom command if one is set.
@@ -353,6 +388,7 @@ impl Acp {
         Self {
             running: Mutex::new(None),
             settings,
+            generation: Arc::default(),
         }
     }
 
@@ -380,6 +416,7 @@ impl Acp {
         on: Arc<dyn Fn(Incoming) + Send + Sync>,
     ) -> Result<(), Refusal> {
         self.stop();
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let line = command_for(agent_id, &load_custom(self.settings.as_deref()))?;
         let (program, args) = shell(
             &line,
@@ -425,7 +462,16 @@ impl Acp {
             });
         }
         let reader = conn.clone();
-        std::thread::spawn(move || reader.read(BufReader::new(stdout), &*on));
+        // Only the agent this start made reaches the page: a replaced one's
+        // late updates or exit would land on its successor's chat.
+        let current = self.generation.clone();
+        std::thread::spawn(move || {
+            reader.read(BufReader::new(stdout), &|m| {
+                if current.load(Ordering::SeqCst) == generation {
+                    on(m);
+                }
+            });
+        });
         let why = |e: String, stderr: &Mutex<VecDeque<String>>| {
             let tail: Vec<String> = stderr
                 .lock()
@@ -438,33 +484,56 @@ impl Acp {
                 if tail.is_empty() { String::new() } else { format!("\n\n{}", tail.join("\n")) }
             ))
         };
-        let mut running = Running {
+        // Kept from the first, so stop can end a start that hangs.
+        *self.lock() = Some(Running {
             conn: conn.clone(),
             child,
             session_id: String::new(),
+            generation,
             stderr: stderr.clone(),
+        });
+        let handshake = || -> Result<String, Refusal> {
+            conn.request_within("initialize", initialize_params(), Some(HANDSHAKE))
+                .map_err(|e| why(e, &stderr))?;
+            let session = conn
+                .request_within(
+                    "session/new",
+                    json!({"cwd": root.to_string_lossy(), "mcpServers": mcp_servers(bundled_cli().as_deref(), root)}),
+                    Some(HANDSHAKE),
+                )
+                .map_err(|e| why(e, &stderr))?;
+            session
+                .get("sessionId")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_string)
+                .ok_or_else(|| refusal("The agent opened no session.".into()))
         };
-        conn.request("initialize", initialize_params())
-            .map_err(|e| why(e, &stderr))?;
-        let session = conn
-            .request(
-                "session/new",
-                json!({"cwd": root.to_string_lossy(), "mcpServers": mcp_servers(bundled_cli().as_deref(), root)}),
-            )
-            .map_err(|e| why(e, &stderr))?;
-        running.session_id = session
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| refusal("The agent opened no session.".into()))?
-            .to_string();
-        *self.lock() = Some(running);
-        Ok(())
+        let outcome = handshake();
+        let mut guard = self.lock();
+        let ours = guard.as_ref().is_some_and(|r| r.generation == generation);
+        match outcome {
+            Ok(id) if ours => {
+                if let Some(r) = guard.as_mut() {
+                    r.session_id = id;
+                }
+                Ok(())
+            }
+            Ok(_) => Err(refusal("The agent was stopped while it started.".into())),
+            Err(e) => {
+                if ours {
+                    *guard = None; // dropping it ends the process
+                }
+                Err(e)
+            }
+        }
     }
 
     fn conn_and_session(&self) -> Result<(Arc<Conn>, String), Refusal> {
         let guard = self.lock();
         let r = guard
             .as_ref()
+            .filter(|r| !r.session_id.is_empty())
             .ok_or_else(|| refusal("No agent is running: start one from the panel.".into()))?;
         Ok((r.conn.clone(), r.session_id.clone()))
     }
@@ -519,8 +588,9 @@ impl Acp {
             .map_err(|e| refusal(format!("Could not reach the agent: {e}")))
     }
 
-    /// stop ends the agent, if one runs.
+    /// stop ends the agent, if one runs or is starting.
     pub fn stop(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
         let old = self.lock().take();
         if let Some(r) = old {
             r.conn.fail_all("the agent was stopped");
@@ -740,6 +810,43 @@ read d
         acp.cancel().unwrap();
         acp.stop();
         assert!(acp.prompt("again").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stop_ends_a_start_that_hangs_and_drops_what_the_old_agent_says() {
+        // An agent that reads initialize and never answers.
+        let dir = TestDir::new();
+        let settings = dir.path().join("agent.json");
+        let script = dir.path().join("hang.sh");
+        std::fs::write(&script, "read a\nsleep 30\n").unwrap();
+        save_custom(Some(&settings), &format!("sh {}", script.display())).unwrap();
+        let acp = Arc::new(Acp::new(Some(settings)));
+        let seen: Arc<Mutex<Vec<Incoming>>> = Arc::default();
+        let s = seen.clone();
+        let a = acp.clone();
+        let dir_path = dir.path().to_path_buf();
+        let starting = std::thread::spawn(move || {
+            a.start(
+                CUSTOM,
+                &dir_path,
+                Arc::new(move |m| s.lock().unwrap().push(m)),
+            )
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        acp.stop();
+        let err = starting.join().unwrap().unwrap_err();
+        assert!(
+            err.message.contains("did not start") || err.message.contains("stopped"),
+            "{}",
+            err.message
+        );
+        assert!(acp.prompt("hi").is_err());
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "the stopped agent's exit reached the page"
+        );
     }
 
     #[cfg(unix)]

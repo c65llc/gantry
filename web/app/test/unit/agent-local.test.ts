@@ -132,7 +132,8 @@ describe("local agents", () => {
     finish();
     await Promise.all([first, second]);
     const cmds = fake.calls.map((c) => (c.cmd === "acp_start" ? `start ${String(c.args["rootId"])}` : c.cmd === "acp_prompt" ? `prompt ${String(c.args["text"])}` : c.cmd));
-    expect(cmds).toEqual(["start 1", "acp_stop", "start 2", "prompt new project"]);
+    // reset stops the start under way; once it ends anyway, it stops its agent itself.
+    expect(cmds).toEqual(["start 1", "acp_stop", "acp_stop", "start 2", "prompt new project"]);
     expect(s.running.value).toBe("claude");
     expect(s.busy.value).toBe(false);
     expect(s.entries.value.filter((e) => e.kind === "user").map((e) => (e.kind === "user" ? e.text : ""))).toEqual(["new project"]);
@@ -149,7 +150,7 @@ describe("local agents", () => {
     finish();
     await sent;
     await new Promise((r) => setTimeout(r, 0));
-    expect(fake.calls.map((c) => c.cmd)).toEqual(["acp_start", "acp_cancel", "acp_stop"]);
+    expect(fake.calls.map((c) => c.cmd)).toEqual(["acp_start", "acp_stop", "acp_stop"]);
     expect(s.running.value).toBeNull();
     expect(s.entries.value.at(-1)).toEqual({ kind: "note", tone: "info", text: "Stopped." });
   });
