@@ -40,7 +40,7 @@ describe("local agents", () => {
   it("reads Rust's agent list, and refuses what is not one", () => {
     const gemini = { id: "gemini", name: "Gemini CLI", command: "gemini --acp", program: "gemini" };
     expect(parseAgentList({ presets: [gemini, { id: "" }], custom: "x", found: ["gemini", 3] })).toEqual({ presets: [gemini], custom: "x", found: ["gemini"] });
-    expect(parseAgentList({ presets: [], custom: "" }).found).toEqual([]);
+    expect(parseAgentList({ presets: [], custom: "" }).found).toBeNull();
     expect(() => parseAgentList(null)).toThrow();
   });
 
@@ -56,6 +56,9 @@ describe("local agents", () => {
     expect(firstReady(list(["codex", "npx"]))).toBe("codex");
     expect(firstReady(list(["claude", "gemini"]))).toBe("gemini");
     expect(firstReady(list([]))).toBeNull();
+    const unknown = { presets: [claude, codex, gemini], custom: "", found: null };
+    expect(presetProblem(unknown, claude)).toBeNull();
+    expect(firstReady(unknown)).toBe("claude");
   });
 
   it("reads a permission request, with the tool's input as text", () => {

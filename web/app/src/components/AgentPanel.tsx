@@ -167,6 +167,11 @@ function Settings({ onDone }: { onDone: () => void }) {
               <option value={CUSTOM_AGENT}>Another agent (type its command)</option>
             </select>
           </label>
+          {agents && agents.found === null ? (
+            <p class="agent-hint">
+              The app could not ask your terminal which agents are installed, so it lists them all. Open these settings again to check again.
+            </p>
+          ) : null}
           {(() => {
             const preset = agents?.presets.find((p) => p.id === agentId);
             const why = agents && preset ? presetProblem(agents, preset) : null;

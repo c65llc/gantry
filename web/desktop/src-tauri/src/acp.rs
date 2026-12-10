@@ -116,8 +116,9 @@ pub fn on_path(names: &[&str], path: &std::ffi::OsStr, exts: &[String]) -> Vec<S
 
 /// find_programs says which of names the user's terminal would find: the
 /// login shell's PATH (an app opened from the Finder has a bare one), or
-/// the app's own on Windows. A shell that does not answer finds nothing.
-pub fn find_programs(names: &[&str]) -> Vec<String> {
+/// the app's own on Windows. None when the shell did not start or answer
+/// in time, so the panel does not take that for "not installed".
+pub fn find_programs(names: &[&str]) -> Option<Vec<String>> {
     if cfg!(windows) {
         let exts: Vec<String> = std::env::var("PATHEXT")
             .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into())
@@ -125,9 +126,11 @@ pub fn find_programs(names: &[&str]) -> Vec<String> {
             .filter(|e| !e.is_empty())
             .map(|e| e.to_ascii_lowercase())
             .collect();
-        return std::env::var_os("PATH")
-            .map(|p| on_path(names, &p, &exts))
-            .unwrap_or_default();
+        return Some(
+            std::env::var_os("PATH")
+                .map(|p| on_path(names, &p, &exts))
+                .unwrap_or_default(),
+        );
     }
     let user_shell = std::env::var("SHELL").ok();
     let sh = user_shell
@@ -141,10 +144,12 @@ pub fn find_programs(names: &[&str]) -> Vec<String> {
         .stderr(Stdio::null())
         .spawn();
     let Ok(mut child) = child else {
-        return Vec::new();
+        return None;
     };
     let Some(mut stdout) = child.stdout.take() else {
-        return Vec::new();
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
     };
     let (tx, rx) = channel();
     std::thread::spawn(move || {
@@ -152,10 +157,10 @@ pub fn find_programs(names: &[&str]) -> Vec<String> {
         let _ = std::io::Read::read_to_string(&mut stdout, &mut out);
         let _ = tx.send(out);
     });
-    let out = rx.recv_timeout(FIND_WITHIN).unwrap_or_default();
+    let out = rx.recv_timeout(FIND_WITHIN).ok();
     let _ = child.kill();
     let _ = child.wait();
-    found_in(&out, names)
+    out.map(|out| found_in(&out, names))
 }
 
 /// The id of the agent the user typed the command for.
@@ -501,8 +506,8 @@ pub struct Acp {
 pub struct Agents {
     pub presets: Vec<Preset>,
     pub custom: String,
-    /// Which of LOOKED_FOR the user's terminal finds.
-    pub found: Vec<String>,
+    /// Which of LOOKED_FOR the user's terminal finds; None when it could not be asked.
+    pub found: Option<Vec<String>>,
 }
 
 impl Acp {
@@ -776,7 +781,7 @@ mod tests {
     fn the_login_shell_finds_what_is_on_its_path() {
         assert_eq!(
             find_programs(&["sh", "no-such-agent-here"]),
-            vec!["sh".to_string()]
+            Some(vec!["sh".to_string()])
         );
     }
 

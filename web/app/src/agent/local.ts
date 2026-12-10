@@ -25,12 +25,14 @@ export interface LocalAgentList {
   presets: LocalPreset[];
   /** The command line of the user's own agent, "" when none is set. */
   custom: string;
-  /** The programs the user's terminal finds, of each preset's and npx. */
-  found: string[];
+  /** The programs the user's terminal finds, of each preset's and npx; null when it could not be asked. */
+  found: string[] | null;
 }
 
 /** presetProblem says why preset would not start here; null when it should. */
 export function presetProblem(list: LocalAgentList, preset: LocalPreset): string | null {
+  // Not knowing is not "not installed": the agent may well start.
+  if (list.found === null) return null;
   if (preset.program && !list.found.includes(preset.program)) {
     return `The app did not find ${preset.program} on your terminal's PATH. Install ${preset.name} and sign in to it in a terminal, then open these settings again.`;
   }
@@ -99,7 +101,7 @@ export function parseAgentList(v: unknown): LocalAgentList {
   const presets = v["presets"]
     .filter(isRecord)
     .map((p) => ({ id: str(p["id"]), name: str(p["name"]), command: str(p["command"]), program: str(p["program"]) }));
-  const found = Array.isArray(v["found"]) ? v["found"].filter((f): f is string => typeof f === "string") : [];
+  const found = Array.isArray(v["found"]) ? v["found"].filter((f): f is string => typeof f === "string") : null;
   return { presets: presets.filter((p) => p.id && p.name), custom: str(v["custom"]), found };
 }
 
