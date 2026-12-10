@@ -102,6 +102,19 @@ function headText(data: string): string {
   return headDecoder.decode(Uint8Array.from(bin.slice(0, HEAD_BYTES), (c) => c.charCodeAt(0)));
 }
 
+/**
+ * leaves reports whether writing out over files changes exactly what want
+ * says (path to text, null for absent) and nothing else.
+ */
+function leaves(files: Files, out: Record<string, string | null>, want: Record<string, string | null>): boolean {
+  const now = (p: string) => (Object.hasOwn(files, p) ? (files[p] as string) : null);
+  const after = (p: string) => (Object.hasOwn(out, p) ? (out[p] ?? null) : now(p));
+  return (
+    Object.entries(want).every(([p, text]) => after(p) === text) &&
+    Object.keys(out).every((p) => Object.hasOwn(want, p) || after(p) === now(p))
+  );
+}
+
 /** StaleEditError is an edit refused because its files moved on from what it expected. */
 export class StaleEditError extends Error {
   constructor() {
@@ -528,9 +541,16 @@ export function createState(core: StateCore) {
    * text, null for absent), the edit runs only on files that still hold
    * exactly that, checked after any re-read, and otherwise rejects with
    * StaleEditError and writes nothing: an agent's proposal replays only
-   * onto the files it was made from.
+   * onto the files it was made from. Given want too (the proposal's
+   * changes), it writes only if the edit leaves exactly those: a reload
+   * meanwhile (another gantry.yaml, say) could make the same edits land
+   * elsewhere or read otherwise, and that is refused the same way.
    */
-  async function edit(ops: EditOp[], expected?: Record<string, string | null>): Promise<{ outcome: EditOutcome; created: string[] }> {
+  async function edit(
+    ops: EditOp[],
+    expected?: Record<string, string | null>,
+    want?: Record<string, string | null>,
+  ): Promise<{ outcome: EditOutcome; created: string[] }> {
     let created: string[] = [];
     // A host that writes only what core made for it (Host.edit) runs the edit itself.
     const h = host.value;
@@ -540,6 +560,7 @@ export function createState(core: StateCore) {
         throw new StaleEditError();
       }
       const res = await run(f);
+      if (want && !leaves(f, res.files, want)) throw new StaleEditError();
       created = res.created;
       return res.files;
     }, ops);
@@ -547,8 +568,12 @@ export function createState(core: StateCore) {
   }
 
   /** apply is edit's outcome alone. */
-  async function apply(ops: EditOp[], expected?: Record<string, string | null>): Promise<EditOutcome> {
-    return (await edit(ops, expected)).outcome;
+  async function apply(
+    ops: EditOp[],
+    expected?: Record<string, string | null>,
+    want?: Record<string, string | null>,
+  ): Promise<EditOutcome> {
+    return (await edit(ops, expected, want)).outcome;
   }
 
   /**

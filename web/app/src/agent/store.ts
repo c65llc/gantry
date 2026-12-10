@@ -92,10 +92,11 @@ export const agent = createSession({
   // so a proposal is applied by replaying the edits the tools made. The
   // replay runs only on files that still hold what the agent read, checked
   // after any re-read the edit makes (a record filed meanwhile would
-  // renumber a new one), so it writes exactly what the proposal showed.
-  apply: async (_changes, expected, ops) => {
+  // renumber a new one), and writes only if the replay leaves exactly the
+  // changes the proposal showed.
+  apply: async (changes, expected, ops) => {
     try {
-      return await app.apply(ops as EditOp[], expected);
+      return await app.apply(ops as EditOp[], expected, changes);
     } catch (err) {
       if (err instanceof StaleEditError) return "refused";
       throw err;

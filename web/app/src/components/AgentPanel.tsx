@@ -94,6 +94,8 @@ function Settings({ onDone }: { onDone: () => void }) {
           if (!custom.trim()) throw new Error("Type the command that starts your agent in ACP mode.");
           await local.setCustom(custom.trim());
         }
+        // An API run still under way would go on calling tools behind the local chat.
+        agent.stop();
         local.reset();
         localChoice.save({ mode: "local", agentId });
         onDone();

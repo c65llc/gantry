@@ -226,6 +226,21 @@ describe("apply", () => {
     expect((await host.readAll())[RULING]).toBe("# A mine\n");
   });
 
+  it("an edit given the changes it must leave writes nothing when it would leave others", async () => {
+    const log: string[] = [];
+    const host = createMemoryHost(project, { name: "p" });
+    const state = createState(fakeCore(log));
+    await state.open(spy(host, log));
+    log.length = 0;
+    const want = { [RULING]: "# A mine\n" };
+    // The same edit now makes other text, or touches a file the proposal did not show.
+    await expect(state.apply([setOp(RULING, "# A other\n")], { [RULING]: "# A\n" }, want)).rejects.toBeInstanceOf(StaleEditError);
+    await expect(state.apply([setOp(RULING, "# A mine\n"), setOp(OTHER, "# B new\n")], { [RULING]: "# A\n" }, want)).rejects.toBeInstanceOf(StaleEditError);
+    expect(log.some((l) => l.startsWith("write"))).toBe(false);
+    expect(await state.apply([setOp(RULING, "# A mine\n")], { [RULING]: "# A\n" }, want)).toBe("saved");
+    expect((await host.readAll())[RULING]).toBe("# A mine\n");
+  });
+
   it("treats a file deleted on disk as changed", async () => {
     const host = createMemoryHost(project, { name: "p" });
     const state = createState(fakeCore());
