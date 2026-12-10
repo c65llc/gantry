@@ -92,6 +92,10 @@ for (const path of PAGES.filter((p) => p !== "/")) {
     for (const [name, href] of SIBLINGS) {
       await expect(links.filter({ hasText: name })).toHaveAttribute("href", href);
     }
+    await expect(page.getByRole("link", { name: "See all three tools on one project" })).toHaveAttribute(
+      "href",
+      "https://uijig.com/walkthroughs/end-to-end/",
+    );
   });
 }
 
