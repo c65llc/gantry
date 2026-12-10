@@ -119,6 +119,25 @@ describe("local agents", () => {
     expect(s.entries.value.at(-1)).toEqual({ kind: "note", tone: "info", text: "Stopped." });
   });
 
+  it("stops a start that a new project overtook, and never prompts it", async () => {
+    let finish: () => void = () => undefined;
+    let root = 1;
+    const fake = fakeBridge({ acp_start: (a) => (a["rootId"] === 1 ? new Promise<void>((r) => (finish = r)) : null), acp_prompt: () => "end_turn" });
+    const s = createLocalSession({ bridge: fake.bridge, rootId: () => root });
+    const first = s.send("claude", "old project");
+    await new Promise((r) => setTimeout(r, 0));
+    root = 2;
+    s.reset();
+    const second = s.send("claude", "new project");
+    finish();
+    await Promise.all([first, second]);
+    const cmds = fake.calls.map((c) => (c.cmd === "acp_start" ? `start ${String(c.args["rootId"])}` : c.cmd === "acp_prompt" ? `prompt ${String(c.args["text"])}` : c.cmd));
+    expect(cmds).toEqual(["start 1", "acp_stop", "start 2", "prompt new project"]);
+    expect(s.running.value).toBe("claude");
+    expect(s.busy.value).toBe(false);
+    expect(s.entries.value.filter((e) => e.kind === "user").map((e) => (e.kind === "user" ? e.text : ""))).toEqual(["new project"]);
+  });
+
   it("says why the agent did not start, and that it stopped", async () => {
     const fake = fakeBridge({
       acp_start: () => {

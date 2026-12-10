@@ -97,6 +97,9 @@ export function parsePermission(payload: unknown): PermissionAsk | null {
   };
 }
 
+/** Overtaken marks a start that a New chat or another project overtook. */
+class Overtaken extends Error {}
+
 /** blockText is the text of an ACP content block, or "" for anything else. */
 function blockText(content: unknown): string {
   return isRecord(content) && content["type"] === "text" ? str(content["text"]) : "";
@@ -116,6 +119,9 @@ export function createLocalSession(deps: LocalDeps) {
   const running = signal<string | null>(null);
   let listening: Promise<void> | null = null;
   let starting: Promise<void> | null = null;
+  // chat counts New chats and project changes; startQueue keeps starts in order.
+  let chat = 0;
+  let startQueue: Promise<void> = Promise.resolve();
 
   const push = (e: LocalEntry) => {
     entries.value = [...entries.value, e];
@@ -194,39 +200,61 @@ export function createLocalSession(deps: LocalDeps) {
     await call("acp_set_custom", { command });
   }
 
-  /** start runs agentId in the project's folder, unless it already runs. */
-  async function start(agentId: string): Promise<void> {
-    if (running.value === agentId) return;
-    const rootId = deps.rootId();
-    if (rootId === null) throw new Error("Open a project folder first: the agent works in it.");
-    await listen();
-    push({ kind: "note", tone: "info", text: "Starting the agent…" });
-    await call("acp_start", { agentId, rootId });
-    running.value = agentId;
+  /**
+   * start runs agentId in the project's folder, unless it already runs.
+   * Starts queue one behind another, and a start that a New chat or another
+   * project overtook stops its agent before the next one begins.
+   */
+  function start(agentId: string, mine: number): Promise<void> {
+    const run = startQueue.then(async () => {
+      if (mine !== chat) throw new Overtaken();
+      if (running.value === agentId) return;
+      const rootId = deps.rootId();
+      if (rootId === null) throw new Error("Open a project folder first: the agent works in it.");
+      await listen();
+      push({ kind: "note", tone: "info", text: "Starting the agent…" });
+      await call("acp_start", { agentId, rootId });
+      if (mine !== chat) {
+        await call("acp_stop").catch(() => undefined);
+        throw new Overtaken();
+      }
+      running.value = agentId;
+    });
+    startQueue = run.catch(() => undefined);
+    return run;
   }
 
   /** send gives the agent the user's message and waits for its turn to end. */
   async function send(agentId: string, text: string): Promise<void> {
     const message = text.trim();
     if (!message || busy.value) return;
+    const mine = chat;
     busy.value = true;
     push({ kind: "user", text: message });
     try {
-      starting ??= start(agentId).finally(() => (starting = null));
+      if (!starting) {
+        const s: Promise<void> = start(agentId, mine).finally(() => {
+          if (starting === s) starting = null;
+        });
+        starting = s;
+      }
       await starting;
+      if (mine !== chat) return;
       const reason = await call("acp_prompt", { text: message });
+      if (mine !== chat) return;
       if (reason === "max_tokens" || reason === "max_turn_requests")
         push({ kind: "note", tone: "info", text: "The agent stopped at its limit. Send another message to let it go on." });
       else if (reason === "refusal") push({ kind: "note", tone: "error", text: "The agent declined this request." });
       else if (reason === "cancelled") push({ kind: "note", tone: "info", text: "Stopped." });
     } catch (err) {
-      const e = asError(err);
-      push({ kind: "note", tone: "error", text: e.message });
+      if (mine !== chat || err instanceof Overtaken) return;
+      push({ kind: "note", tone: "error", text: asError(err).message });
     } finally {
-      batch(() => {
-        busy.value = false;
-        permission.value = null;
-      });
+      if (mine === chat)
+        batch(() => {
+          busy.value = false;
+          permission.value = null;
+        });
     }
   }
 
@@ -251,6 +279,8 @@ export function createLocalSession(deps: LocalDeps) {
 
   /** reset ends the agent and starts a new chat. */
   function reset(): void {
+    chat++;
+    starting = null;
     const was = running.value;
     batch(() => {
       entries.value = [];

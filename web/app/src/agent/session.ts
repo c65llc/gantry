@@ -107,6 +107,8 @@ export function createSession(deps: SessionDeps) {
   // Bumped by stop and reset, so a run that is waiting on the model or a
   // tool drops what comes back instead of adding it to a newer chat.
   let generation = 0;
+  // chat counts New chats, so a slow apply or undo leaves a newer chat alone.
+  let chat = 0;
 
   const push = (e: Entry) => {
     entries.value = [...entries.value, e];
@@ -242,8 +244,10 @@ export function createSession(deps: SessionDeps) {
   async function applyPending(): Promise<void> {
     const p = pending.value;
     if (!p) return;
+    const mine = chat;
     try {
       const outcome = await deps.apply(p.after, p.before, p.ops);
+      if (mine !== chat) return;
       const why = notMade(outcome);
       if (why) {
         push({ kind: "note", tone: "error", text: `Not applied: ${why} Discard the changes and ask the agent again.` });
@@ -251,7 +255,8 @@ export function createSession(deps: SessionDeps) {
       }
       batch(() => {
         applied.value = deps.canUndo === false ? null : { before: p.before, after: p.after };
-        pending.value = null;
+        // A newer proposal, made while this one saved, stays.
+        if (pending.value === p) pending.value = null;
       });
       push({
         kind: "note",
@@ -259,6 +264,7 @@ export function createSession(deps: SessionDeps) {
         text: `Applied the agent's changes to ${count(Object.keys(p.after).length)}.${madeNote(outcome)}`,
       });
     } catch (err) {
+      if (mine !== chat) return;
       push({
         kind: "note",
         tone: "error",
@@ -287,14 +293,17 @@ export function createSession(deps: SessionDeps) {
     const kept = deps.canDelete === false ? Object.keys(a.before).filter((p) => a.before[p] === null) : [];
     const back = Object.fromEntries(Object.entries(a.before).filter(([p]) => !kept.includes(p)));
     const expected = Object.fromEntries(Object.entries(a.after).filter(([p]) => !kept.includes(p)));
+    const mine = chat;
     try {
       const outcome = await deps.apply(back, expected, []);
+      if (mine !== chat) return;
       const why = notMade(outcome);
       if (why) {
         push({ kind: "note", tone: "error", text: `Could not undo: ${why}` });
         return;
       }
-      applied.value = null;
+      // A change applied while this undo saved stays undoable.
+      if (applied.value === a) applied.value = null;
       push({
         kind: "note",
         tone: "info",
@@ -302,6 +311,7 @@ export function createSession(deps: SessionDeps) {
       });
       conversation?.addUser("(The user undid the changes of yours they had applied.)");
     } catch (err) {
+      if (mine !== chat) return;
       push({
         kind: "note",
         tone: "error",
@@ -322,6 +332,7 @@ export function createSession(deps: SessionDeps) {
   /** reset starts a new chat, dropping the pending changes. */
   function reset(): void {
     generation++;
+    chat++;
     conversation = null;
     batch(() => {
       entries.value = [];

@@ -421,6 +421,26 @@ describe("session", () => {
     expect(t.session.applied.value).toBeNull();
   });
 
+  it("an apply or undo that ends after New chat leaves the new chat alone", async () => {
+    const t = setup([use("a"), say("ok")]);
+    await t.session.send("add");
+    const saving = t.session.applyPending();
+    t.session.reset();
+    await saving;
+    expect(t.writes).toHaveLength(1);
+    expect(t.session.entries.value).toEqual([]);
+    expect(t.session.applied.value).toBeNull();
+
+    const u = setup([use("b"), say("ok")]);
+    await u.session.send("add");
+    await u.session.applyPending();
+    const undoing = u.session.undoApplied();
+    u.session.reset();
+    await undoing;
+    expect(u.writes).toHaveLength(2);
+    expect(u.session.entries.value).toEqual([]);
+  });
+
   it("an undo that finds the files changed says so", async () => {
     const t = setup([use("a"), say("ok")]);
     await t.session.send("add");
