@@ -83,6 +83,17 @@ function notMade(outcome: ApplyOutcome): string | null {
   return null;
 }
 
+/**
+ * unread is why a failed write was never made: the app keeps a write it
+ * could not save, but one whose files it could not read first is dropped,
+ * so the files do not hold it.
+ */
+function unread(outcome: ApplyOutcome, files: Files, changes: Record<string, string | null>): string | null {
+  if (outcome !== "failed") return null;
+  const holds = Object.entries(changes).every(([p, text]) => (Object.hasOwn(files, p) ? files[p] : null) === text);
+  return holds ? null : "the app could not read the files to check them, so nothing was written.";
+}
+
 /** madeNote is what to add when a write was made but not saved to disk. */
 function madeNote(outcome: ApplyOutcome): string {
   if (outcome === "failed") return " They are not saved yet: see the app's notice, then save again.";
@@ -248,7 +259,7 @@ export function createSession(deps: SessionDeps) {
     try {
       const outcome = await deps.apply(p.after, p.before, p.ops);
       if (mine !== chat) return;
-      const why = notMade(outcome);
+      const why = notMade(outcome) ?? unread(outcome, deps.files(), p.after);
       if (why) {
         push({ kind: "note", tone: "error", text: `Not applied: ${why} Discard the changes and ask the agent again.` });
         return;
@@ -297,7 +308,7 @@ export function createSession(deps: SessionDeps) {
     try {
       const outcome = await deps.apply(back, expected, []);
       if (mine !== chat) return;
-      const why = notMade(outcome);
+      const why = notMade(outcome) ?? unread(outcome, deps.files(), back);
       if (why) {
         push({ kind: "note", tone: "error", text: `Could not undo: ${why}` });
         return;

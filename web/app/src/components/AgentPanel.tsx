@@ -104,7 +104,11 @@ function Settings({ onDone }: { onDone: () => void }) {
       if (!key.trim() && !(external && saved)) throw new Error("Paste an API key from your provider.");
       if (key.trim()) await agentKeys.value.saveKey(url, key.trim(), remember);
       agentSettings.save({ kind, baseUrl: url, model: model.trim() });
-      if (local) localChoice.save({ ...localChoice.choice.value, mode: "api" });
+      // A local agent left running would go on editing files behind the API chat.
+      if (local) {
+        local.reset();
+        localChoice.save({ ...localChoice.choice.value, mode: "api" });
+      }
       agent.reset();
       await refreshKeyReady();
       onDone();

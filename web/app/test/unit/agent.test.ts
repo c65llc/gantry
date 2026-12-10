@@ -268,6 +268,8 @@ describe("session", () => {
     let outcome: ApplyOutcome = "saved";
     const applied: unknown[][] = [];
     let during: (() => void) | null = null;
+    // unreadable: the app fails before taking the write in, as when it cannot read the files.
+    let unreadable = false;
     const { transport, sent } = scripted(bodies);
     const session = createSession({
       core: {
@@ -292,6 +294,7 @@ describe("session", () => {
       apply: (changes, expected, ops) => {
         applied.push(ops);
         for (const [p, t] of Object.entries(expected)) if ((files[p] ?? null) !== t) return Promise.reject(new Error("the files changed since"));
+        if (unreadable) return Promise.resolve("failed" as const);
         writes.push({ changes, expected });
         if (outcome === "reloaded" || outcome === "discarded") return Promise.resolve(outcome);
         files = Object.fromEntries(Object.entries({ ...files, ...changes }).filter((e): e is [string, string] => e[1] !== null));
@@ -313,6 +316,7 @@ describe("session", () => {
       setOutcome: (o: ApplyOutcome) => (outcome = o),
       applied,
       setDuring: (fn: (() => void) | null) => (during = fn),
+      setUnreadable: (v: boolean) => (unreadable = v),
     };
   }
 
@@ -439,6 +443,22 @@ describe("session", () => {
     await undoing;
     expect(u.writes).toHaveLength(2);
     expect(u.session.entries.value).toEqual([]);
+  });
+
+  it("keeps the proposal when the app could not read the files to apply it", async () => {
+    const t = setup([use("a"), say("ok")]);
+    await t.session.send("add");
+    t.setUnreadable(true);
+    await t.session.applyPending();
+    expect(t.session.pending.value).not.toBeNull();
+    expect(t.session.applied.value).toBeNull();
+    expect(t.session.entries.value.at(-1)).toMatchObject({ kind: "note", tone: "error", text: expect.stringContaining("could not read") });
+    t.setUnreadable(false);
+    await t.session.applyPending();
+    expect(t.session.pending.value).toBeNull();
+    t.setUnreadable(true);
+    await t.session.undoApplied();
+    expect(t.session.applied.value).not.toBeNull();
   });
 
   it("an undo that finds the files changed says so", async () => {
