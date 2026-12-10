@@ -119,8 +119,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Full history: design-check runs gantry lint --base, whose history
+      # rules load the project at the base and at its merge-base with HEAD.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -152,13 +155,23 @@ jobs:
           ref: f4595b6e0dc00d906508d4d6623f71ebf658c944
           path: .ci-tools/starboard
           persist-credentials: false
+      # The history rules compare with the pull request's base, or on a push
+      # with the commit before it (none on a new branch's first push, where
+      # make design-check says so and skips them).
       - name: Check Gantry's design system, screens and rulings
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           design_bin="$RUNNER_TEMP/design-bin"
           mkdir -p "$design_bin"
           go build -C .ci-tools/airframe -mod=readonly -o "$design_bin/airframe" ./cmd/airframe
           go build -C .ci-tools/starboard -mod=readonly -o "$design_bin/starboard" ./cmd/starboard
-          PATH="$design_bin:$PATH" make design-check
+          base="$PR_BASE"
+          if [ "$EVENT" != pull_request ]; then base="$PUSH_BEFORE"; fi
+          case "$base" in *[!0]*) ;; *) base="" ;; esac
+          PATH="$design_bin:$PATH" make design-check GANTRY_BASE="$base"
       - name: go.mod and go.sum are tidy and committed
         run: make tidy-check
 
