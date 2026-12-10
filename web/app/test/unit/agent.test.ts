@@ -271,7 +271,9 @@ describe("session", () => {
     // unreadable: the app fails before taking the write in, as when it cannot read the files.
     let unreadable = false;
     const { transport, sent } = scripted(bodies);
+    const audits: string[] = [];
     const session = createSession({
+      audit: (line) => audits.push(line),
       core: {
         agentTools: () => Promise.resolve(catalog),
         agentCall: (f: Files, name: string, args: unknown): Promise<AgentResult> => {
@@ -285,6 +287,7 @@ describe("session", () => {
               { type: "image", mimeType: "image/svg+xml", data: "x" },
             ],
             isError: false,
+            audit: `tool=${name} id=${id}`,
             changes: { [REG]: `${f[REG] ?? ""}  ${id}\n`, ...(id.startsWith("gen-") ? { "out/big.css": `/* ${id} */` } : {}) },
             ...(id.startsWith("op-") ? { ops: [{ op: "new-ruling" as const, id }] } : {}),
             ...(id.startsWith("gen-") ? { generated: ["out/big.css"] } : {}),
@@ -309,6 +312,7 @@ describe("session", () => {
     });
     return {
       session,
+      audits,
       sent,
       writes,
       seen,
@@ -328,6 +332,7 @@ describe("session", () => {
     const t = setup([use("a"), use("b"), say("Added a and b.")]);
     await t.session.send("add two screens");
     expect(t.writes).toEqual([]);
+    expect(t.audits).toEqual([`tool=${tool.name} id=a`, `tool=${tool.name} id=b`]);
     expect(t.session.pending.value).toEqual({ before: { [REG]: "screens:\n" }, after: { [REG]: "screens:\n  a\n  b\n" }, ops: [], generated: [] });
     expect(t.seen[1]?.[REG]).toBe("screens:\n  a\n");
     expect(t.session.entries.value.map((e) => e.kind)).toEqual(["user", "tool", "tool", "assistant"]);
@@ -663,10 +668,12 @@ describe("key backends", () => {
     await keys.saveKey("https://api.openai.com/v1", "sk", false);
     const req = { kind: "openai" as const, baseUrl: "https://api.openai.com/v1", path: "/chat/completions", headers: {}, body: {} };
     expect(await keys.transport(req)).toEqual({ status: 200, body: { ok: 1 } });
+    keys.audit("tool=x class=read");
     expect(calls).toEqual([
       ["agent_key_status", { baseUrl: "https://api.openai.com/v1" }],
       ["agent_key_set", { baseUrl: "https://api.openai.com/v1", key: "sk" }],
       ["agent_request", { request: req }],
+      ["agent_audit", { line: "tool=x class=read" }],
     ]);
     fail = true;
     await expect(keys.transport(req)).rejects.toThrow("No API key is saved for https://x.com");

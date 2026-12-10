@@ -122,6 +122,10 @@ export function createLocalSession(deps: LocalDeps) {
   // chat counts New chats, project changes and stops; startQueue keeps starts in order.
   let chat = 0;
   let startQueue: Promise<void> = Promise.resolve();
+  // turn is the prompt the agent is answering; draining is set while one
+  // that Stop cancelled has not yet ended, and what it still says is dropped.
+  let turn: Promise<unknown> | null = null;
+  let draining = false;
   // waiting holds permission requests behind the one shown, oldest first.
   let waiting: PermissionAsk[] = [];
 
@@ -183,11 +187,13 @@ export function createLocalSession(deps: LocalDeps) {
   function listen(): Promise<void> {
     listening ??= Promise.all([
       deps.bridge.listen(AGENT_UPDATE, ({ payload }) => {
-        if (running.value) update(payload);
+        if (running.value && !draining) update(payload);
       }),
       deps.bridge.listen(AGENT_PERMISSION, ({ payload }) => {
         const asked = parsePermission(payload);
-        if (asked && running.value) ask(asked);
+        if (!asked || !running.value) return;
+        if (draining) void call("acp_permission", { id: asked.id, optionId: null }).catch(() => undefined);
+        else ask(asked);
       }),
       deps.bridge.listen(AGENT_EXIT, () => {
         if (!running.value) return;
@@ -257,7 +263,20 @@ export function createLocalSession(deps: LocalDeps) {
       }
       await starting;
       if (mine !== chat) return;
-      const reason = await call("acp_prompt", { text: message });
+      // A turn Stop cancelled ends before the next begins, so nothing it
+      // still says lands in this one.
+      const before = turn;
+      if (before) await before.catch(() => undefined);
+      if (mine !== chat) return;
+      const prompt = call("acp_prompt", { text: message });
+      turn = prompt;
+      const settle = () => {
+        if (turn !== prompt) return;
+        turn = null;
+        draining = false;
+      };
+      void prompt.then(settle, settle);
+      const reason = await prompt;
       if (mine !== chat) return;
       if (reason === "max_tokens" || reason === "max_turn_requests")
         push({ kind: "note", tone: "info", text: "The agent stopped at its limit. Send another message to let it go on." });
@@ -295,6 +314,7 @@ export function createLocalSession(deps: LocalDeps) {
     // and never sends the message, and a prompt's late end adds nothing.
     chat++;
     starting = null;
+    if (running.value && turn) draining = true;
     // A turn is cancelled; an agent still starting is stopped, since Rust
     // cannot cancel a turn it has not begun and a start may hang.
     void call(running.value ? "acp_cancel" : "acp_stop").catch(() => undefined);
@@ -307,6 +327,8 @@ export function createLocalSession(deps: LocalDeps) {
     chat++;
     const was = running.value !== null || starting !== null;
     starting = null;
+    turn = null;
+    draining = false;
     batch(() => {
       entries.value = [];
       busy.value = false;

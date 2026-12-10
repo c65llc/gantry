@@ -24,6 +24,7 @@ fn main() {
             "agent_key_set",
             "agent_key_delete",
             "agent_request",
+            "agent_audit",
             "acp_agents",
             "acp_set_custom",
             "acp_start",

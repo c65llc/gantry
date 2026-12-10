@@ -19,6 +19,8 @@ export interface KeyBackend {
   hasKey(baseUrl: string): Promise<boolean>;
   /** Saves key for baseUrl; remember is the browser's choice to keep it past the tab. */
   saveKey(baseUrl: string, key: string, remember: boolean): Promise<void>;
+  /** Logs a tool call's audit line: the browser's console, or the desktop app's stderr. */
+  audit(line: string): void;
 }
 
 /** browserKeys keeps the key in the page, in memory or (when asked) local storage. */
@@ -31,6 +33,7 @@ export function browserKeys(settings: AgentSettingsStore, doFetch?: typeof fetch
       settings.saveKey(key, remember);
       return Promise.resolve();
     },
+    audit: (line) => console.info(line),
   };
 }
 
@@ -70,5 +73,6 @@ export function desktopKeys(bridge: Invoker): KeyBackend {
     saveKey: async (baseUrl, key) => {
       await call(bridge, "agent_key_set", { baseUrl: checkBaseUrl(baseUrl), key });
     },
+    audit: (line) => void call(bridge, "agent_audit", { line }).catch(() => console.info(line)),
   };
 }

@@ -78,6 +78,8 @@ export interface SessionDeps {
     generated: string[],
   ) => Promise<ApplyOutcome>;
   transport: Transport;
+  /** Logs the audit line core gives for each tool call (AgentResult.audit). */
+  audit?: (line: string) => void;
   provider: () => { kind: ProviderKind; baseUrl: string; model: string };
   /** The project's name, for the system prompt. */
   projectName: () => string;
@@ -248,6 +250,8 @@ export function createSession(deps: SessionDeps) {
           const project = deps.files();
           const base = working();
           const result = await deps.core.agentCall(base, call.name, call.input);
+          const line = (result as { audit?: unknown }).audit;
+          if (typeof line === "string" && line !== "") deps.audit?.(line);
           if (gen !== generation) return;
           merge(result, project);
           push({

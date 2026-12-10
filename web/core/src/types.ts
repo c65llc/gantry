@@ -490,4 +490,6 @@ export interface AgentResult {
   changes: Record<string, string | null>;
   /** The edits the call made, in order: the app applies the changes by replaying them through its own edit. */
   ops?: EditOp[];
+  /** The call's audit line, as the MCP server logs one. */
+  audit?: string;
 }

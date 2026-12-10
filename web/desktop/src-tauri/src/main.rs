@@ -914,6 +914,23 @@ async fn agent_key_delete(agent: tauri::State<'_, agent::Agent>, base_url: Strin
     agent.delete_key(&base_url)
 }
 
+/// agent_audit logs the audit line of one of the panel's tool calls to
+/// stderr, as the MCP server logs its own: on one line, with no control
+/// characters, cut at MAX_AUDIT_LINE characters.
+#[tauri::command]
+fn agent_audit(line: String) {
+    eprintln!("{}", audit_line(&line));
+}
+
+const MAX_AUDIT_LINE: usize = 4096;
+
+fn audit_line(line: &str) -> String {
+    line.chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_AUDIT_LINE)
+        .collect()
+}
+
 /// agent_request sends the panel's request with the saved key added.
 #[tauri::command]
 async fn agent_request(
@@ -1053,6 +1070,7 @@ fn main() {
             agent_key_set,
             agent_key_delete,
             agent_request,
+            agent_audit,
             acp_agents,
             acp_set_custom,
             acp_start,
@@ -1114,6 +1132,18 @@ pub mod testdir {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_audit_line_stays_one_line() {
+        assert_eq!(
+            super::audit_line("tool=x\nforged=1\r\u{1b}[2J"),
+            "tool=xforged=1[2J"
+        );
+        assert_eq!(
+            super::audit_line(&"a".repeat(5000)).len(),
+            super::MAX_AUDIT_LINE
+        );
+    }
+
     use super::*;
     use crate::testdir::TestDir;
 

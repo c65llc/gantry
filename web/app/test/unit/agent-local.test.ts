@@ -140,6 +140,33 @@ describe("local agents", () => {
     expect(refused).toEqual(["b", "c"]);
   });
 
+  it("after Stop, the next message waits for the cancelled turn to end, and drops what it still says", async () => {
+    const ends: ((v: string) => void)[] = [];
+    const fake = fakeBridge({ acp_prompt: () => new Promise<string>((r) => ends.push(r)) });
+    const s = createLocalSession({ bridge: fake.bridge, rootId: () => 1 });
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const first = s.send("codex", "one");
+    await tick();
+    s.stop();
+    const second = s.send("codex", "two");
+    await tick();
+    expect(fake.calls.map((c) => c.cmd)).toEqual(["acp_start", "acp_prompt", "acp_cancel"]);
+    // The cancelled turn still talks and asks: neither reaches the new one.
+    fake.emit(AGENT_UPDATE, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "late" } });
+    fake.emit(AGENT_PERMISSION, { id: "old", request: { toolCall: { title: "Old" }, options: [] } });
+    expect(s.permission.value).toBeNull();
+    expect(fake.calls.at(-1)).toEqual({ cmd: "acp_permission", args: { id: "old", optionId: null } });
+    ends[0]?.("cancelled");
+    await first;
+    await tick();
+    expect(fake.calls.filter((c) => c.cmd === "acp_prompt")).toHaveLength(2);
+    fake.emit(AGENT_UPDATE, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "fresh" } });
+    ends[1]?.("end_turn");
+    await second;
+    const said = s.entries.value.filter((e) => e.kind === "assistant").map((e) => (e as { text: string }).text);
+    expect(said).toEqual(["fresh"]);
+  });
+
   it("stops a start that a new project overtook, and never prompts it", async () => {
     let finish: () => void = () => undefined;
     let root = 1;

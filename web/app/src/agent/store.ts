@@ -88,6 +88,7 @@ export const agentOpen = signal(false);
 export const agent = createSession({
   core: getCore(),
   files: () => app.files.value,
+  audit: (line) => agentKeys.value.audit(line),
   // The desktop app writes only what its own core.edit made (host/tauri.ts),
   // so a proposal is applied by replaying the edits the tools made. The
   // replay runs only on files that still hold what the agent read, checked

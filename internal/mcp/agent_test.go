@@ -80,6 +80,9 @@ func TestAgentCallReturnsWritesAsChangesWithoutTouchingTheFiles(t *testing.T) {
 	r = agentCall(t, files, "gantry_ruling_new", map[string]any{"id": "tab-bar", "noun": "Tab bar", "preview": true})
 	assert.Empty(t, r.Changes)
 	assert.Empty(t, r.Ops, "a preview makes no edit to replay")
+	// The call is audit-logged as the MCP server logs one.
+	assert.Regexp(t, `tool=gantry_\w+ class=write`, r.Audit)
+	assert.Contains(t, r.Audit, "outcome=ok")
 }
 
 func TestAgentCallReportsToolErrorsAsResults(t *testing.T) {
