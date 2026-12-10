@@ -45,6 +45,9 @@ pub struct Preset {
     pub id: &'static str,
     pub name: &'static str,
     pub command: &'static str,
+    /// The program the user installs and signs in to, which the panel looks
+    /// for to say whether the agent is on this computer.
+    pub program: &'static str,
 }
 
 /// PRESETS are the agents most people have, as the ACP registry starts them.
@@ -53,18 +56,126 @@ pub const PRESETS: [Preset; 3] = [
         id: "claude",
         name: "Claude Code",
         command: "npx -y --package=@agentclientprotocol/claude-agent-acp -- claude-agent-acp",
+        program: "claude",
     },
     Preset {
         id: "codex",
         name: "Codex",
         command: "npx -y --package=@agentclientprotocol/codex-acp -- codex-acp",
+        program: "codex",
     },
     Preset {
         id: "gemini",
         name: "Gemini CLI",
         command: "gemini --acp",
+        program: "gemini",
     },
 ];
+
+/// The programs looked for: each preset's, and npx, which starts the
+/// Claude Code and Codex adapters.
+pub const LOOKED_FOR: [&str; 4] = ["claude", "codex", "gemini", "npx"];
+
+/// How long the login shell may take to say which programs it finds.
+const FIND_WITHIN: Duration = Duration::from_secs(8);
+
+/// find_script is the line the login shell runs to print each of names it
+/// finds, one to a line. The login shell only sets PATH; the loop runs in
+/// /bin/sh, since a login shell may be fish, which has its own syntax.
+pub fn find_script(names: &[&str]) -> String {
+    format!(
+        "exec /bin/sh -c 'for p in {}; do command -v \"$p\" >/dev/null 2>&1 && echo \"$p\"; done'",
+        names.join(" ")
+    )
+}
+
+/// found_in keeps the names among wanted that the shell printed.
+pub fn found_in(out: &str, wanted: &[&str]) -> Vec<String> {
+    let said: Vec<&str> = out.lines().map(str::trim).collect();
+    wanted
+        .iter()
+        .filter(|w| said.contains(w))
+        .map(|w| w.to_string())
+        .collect()
+}
+
+/// on_path says which of names are files in one of the folders of path,
+/// trying each of exts (Windows's PATHEXT) after the bare name.
+pub fn on_path(names: &[&str], path: &std::ffi::OsStr, exts: &[String]) -> Vec<String> {
+    let dirs: Vec<PathBuf> = std::env::split_paths(path).collect();
+    names
+        .iter()
+        .filter(|n| {
+            dirs.iter().any(|d| {
+                d.join(n).is_file() || exts.iter().any(|e| d.join(format!("{n}{e}")).is_file())
+            })
+        })
+        .map(|n| n.to_string())
+        .collect()
+}
+
+/// find_programs says which of names the user's terminal would find: the
+/// login shell's PATH (an app opened from the Finder has a bare one), or
+/// the app's own on Windows. None when the shell did not start or answer
+/// in time, so the panel does not take that for "not installed".
+pub fn find_programs(names: &[&str]) -> Option<Vec<String>> {
+    if cfg!(windows) {
+        let exts: Vec<String> = std::env::var("PATHEXT")
+            .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into())
+            .split(';')
+            .filter(|e| !e.is_empty())
+            .map(|e| e.to_ascii_lowercase())
+            .collect();
+        return Some(
+            std::env::var_os("PATH")
+                .map(|p| on_path(names, &p, &exts))
+                .unwrap_or_default(),
+        );
+    }
+    let user_shell = std::env::var("SHELL").ok();
+    let sh = user_shell
+        .as_deref()
+        .filter(|s| s.starts_with('/'))
+        .unwrap_or("/bin/sh");
+    let script = find_script(names);
+    run_finding(sh, &["-l", "-c", &script], FIND_WITHIN).map(|out| found_in(&out, names))
+}
+
+/// run_finding runs program with args in a process group of its own and
+/// returns what it printed, or None when it did not start or finish within
+/// the time given. On a timeout it ends the whole group, so a command a
+/// slow startup file started does not live on holding the output open.
+fn run_finding(program: &str, args: &[&str], within: Duration) -> Option<String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let Some(mut stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let mut out = String::new();
+        let _ = std::io::Read::read_to_string(&mut stdout, &mut out);
+        let _ = tx.send(out);
+    });
+    let out = rx.recv_timeout(within).ok();
+    if out.is_none() {
+        end_tree(child.id());
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    out
+}
 
 /// The id of the agent the user typed the command for.
 pub const CUSTOM: &str = "custom";
@@ -409,6 +520,8 @@ pub struct Acp {
 pub struct Agents {
     pub presets: Vec<Preset>,
     pub custom: String,
+    /// Which of LOOKED_FOR the user's terminal finds; None when it could not be asked.
+    pub found: Option<Vec<String>>,
 }
 
 impl Acp {
@@ -428,6 +541,7 @@ impl Acp {
         Agents {
             presets: PRESETS.to_vec(),
             custom: load_custom(self.settings.as_deref()),
+            found: find_programs(&LOOKED_FOR),
         }
     }
 
@@ -649,6 +763,56 @@ mod tests {
         assert_eq!(
             command_for(CUSTOM, " my-agent acp ").unwrap(),
             "my-agent acp"
+        );
+    }
+
+    #[test]
+    fn the_panel_learns_which_agents_the_terminal_finds() {
+        let script = find_script(&LOOKED_FOR);
+        assert!(script.contains("claude codex gemini npx"));
+        assert!(script.starts_with("exec /bin/sh -c '"));
+        assert_eq!(
+            found_in("npx\nclaude\nstray\n", &LOOKED_FOR),
+            vec!["claude".to_string(), "npx".to_string()]
+        );
+        let dir = std::env::temp_dir().join(format!("acp-find-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("codex"), "").unwrap();
+        std::fs::write(dir.join("gemini.cmd"), "").unwrap();
+        let path = std::env::join_paths([dir.clone()]).unwrap();
+        assert_eq!(
+            on_path(&LOOKED_FOR, &path, &[".cmd".into()]),
+            vec!["codex".to_string(), "gemini".to_string()]
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        for p in PRESETS {
+            assert!(LOOKED_FOR.contains(&p.program));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_finding_that_hangs_ends_with_what_it_started() {
+        let started = std::time::Instant::now();
+        let out = run_finding(
+            "/bin/sh",
+            &["-c", "sleep 30 & echo sh; wait"],
+            Duration::from_millis(500),
+        );
+        assert_eq!(out, None);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            run_finding("/bin/sh", &["-c", "echo sh"], Duration::from_secs(5)),
+            Some("sh\n".to_string())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_login_shell_finds_what_is_on_its_path() {
+        assert_eq!(
+            find_programs(&["sh", "no-such-agent-here"]),
+            Some(vec!["sh".to_string()])
         );
     }
 

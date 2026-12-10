@@ -9,9 +9,11 @@ import {
   AGENT_UPDATE,
   createLocalChoice,
   createLocalSession,
+  firstReady,
   parseAgentList,
   parseChoice,
   parsePermission,
+  presetProblem,
 } from "../../src/agent/local.ts";
 import type { LocalBridge } from "../../src/agent/local.ts";
 
@@ -36,11 +38,27 @@ function fakeBridge(answers: Record<string, (args: Record<string, unknown>) => u
 
 describe("local agents", () => {
   it("reads Rust's agent list, and refuses what is not one", () => {
-    expect(parseAgentList({ presets: [{ id: "gemini", name: "Gemini CLI", command: "gemini --acp" }, { id: "" }], custom: "x" })).toEqual({
-      presets: [{ id: "gemini", name: "Gemini CLI", command: "gemini --acp" }],
-      custom: "x",
-    });
+    const gemini = { id: "gemini", name: "Gemini CLI", command: "gemini --acp", program: "gemini" };
+    expect(parseAgentList({ presets: [gemini, { id: "" }], custom: "x", found: ["gemini", 3] })).toEqual({ presets: [gemini], custom: "x", found: ["gemini"] });
+    expect(parseAgentList({ presets: [], custom: "" }).found).toBeNull();
     expect(() => parseAgentList(null)).toThrow();
+  });
+
+  it("says which presets would not start, and suggests the first that would", () => {
+    const claude = { id: "claude", name: "Claude Code", command: "npx -y --package=a -- claude-agent-acp", program: "claude" };
+    const codex = { id: "codex", name: "Codex", command: "npx -y --package=b -- codex-acp", program: "codex" };
+    const gemini = { id: "gemini", name: "Gemini CLI", command: "gemini --acp", program: "gemini" };
+    const list = (found: string[]) => ({ presets: [claude, codex, gemini], custom: "", found });
+    expect(presetProblem(list(["claude", "npx"]), claude)).toBeNull();
+    expect(presetProblem(list(["npx"]), claude)).toMatch(/did not find claude/);
+    expect(presetProblem(list(["claude"]), claude)).toMatch(/Node\.js/);
+    expect(presetProblem(list(["gemini"]), gemini)).toBeNull();
+    expect(firstReady(list(["codex", "npx"]))).toBe("codex");
+    expect(firstReady(list(["claude", "gemini"]))).toBe("gemini");
+    expect(firstReady(list([]))).toBeNull();
+    const unknown = { presets: [claude, codex, gemini], custom: "", found: null };
+    expect(presetProblem(unknown, claude)).toBeNull();
+    expect(firstReady(unknown)).toBe("claude");
   });
 
   it("reads a permission request, with the tool's input as text", () => {
@@ -65,8 +83,12 @@ describe("local agents", () => {
     expect(parseChoice('{"mode":"local","agentId":"codex"}')).toEqual({ mode: "local", agentId: "codex" });
     const stored = new Map<string, string>();
     const store = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) };
-    createLocalChoice(store).save({ mode: "local", agentId: "gemini" });
+    const fresh = createLocalChoice(store);
+    expect(fresh.chosen.value).toBe(false);
+    fresh.save({ mode: "local", agentId: "gemini" });
+    expect(fresh.chosen.value).toBe(true);
     expect(createLocalChoice(store).choice.value).toEqual({ mode: "local", agentId: "gemini" });
+    expect(createLocalChoice(store).chosen.value).toBe(true);
   });
 
   it("starts the agent in the project, streams its reply and shows its tool calls", async () => {
