@@ -251,3 +251,28 @@ func TestLoadReportsEveryProblemSorted(t *testing.T) {
 	lines := []int{ds[0].Line, ds[1].Line, ds[2].Line}
 	assert.Equal(t, []int{4, 5, 6}, lines)
 }
+
+func TestLoadAirframeRoots(t *testing.T) {
+	cfg, ds := Load([]byte("version: 1\nplatforms: {web: {}}\n"))
+	require.Empty(t, ds)
+	assert.Nil(t, cfg.Airframe)
+	assert.Equal(t, []string{"."}, cfg.AirframeRoots(), "the root's airframe.yaml by default")
+
+	cfg, ds = Load([]byte("version: 1\nplatforms: {web: {}}\nairframe: [., web/app/]\n"))
+	require.Empty(t, ds)
+	assert.Equal(t, []string{".", "web/app"}, cfg.Airframe, "cleaned")
+	assert.Equal(t, []string{".", "web/app"}, cfg.AirframeRoots())
+
+	for name, src := range map[string]string{
+		"escaping":  "version: 1\nplatforms: {web: {}}\nairframe: [../other]\n",
+		"absolute":  "version: 1\nplatforms: {web: {}}\nairframe: [/srv/app]\n",
+		"backslash": "version: 1\nplatforms: {web: {}}\nairframe: ['web\\app']\n",
+		"empty":     "version: 1\nplatforms: {web: {}}\nairframe: []\n",
+		"not list":  "version: 1\nplatforms: {web: {}}\nairframe: web/app\n",
+	} {
+		cfg, ds := Load([]byte(src))
+		assert.Nil(t, cfg, name)
+		require.NotEmpty(t, ds, name)
+		assert.Equal(t, "config-invalid", ds[0].Rule, name)
+	}
+}

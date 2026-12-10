@@ -44,6 +44,22 @@ the repository:
   listing the base's token names; each is a known token too, a retired one
   as much as a retired app token.
 
+A repository can hold more than one Airframe project, such as the
+website's tokens at the root and an app's chrome tokens in `web/app`.
+`gantry.yaml` names each folder that holds an `airframe.yaml`, relative to
+the project root; the default is the root's alone:
+
+```yaml
+airframe: [., web/app]
+```
+
+`@token` and `@component` references then resolve against all of them,
+each read as above from its own `content` directory and its own
+`airframe.lock.json`, and an unresolved one names every content directory
+it was looked for in (`design-system or web/app/design-system`). A folder
+listed there with no `airframe.yaml` is
+[`sibling-unreadable`](../rules/sibling-unreadable.md), and the others still resolve.
+
 A reference that does not resolve is [`ref-unresolved`](../rules/ref-unresolved.md), the same as for a
 Gantry record, and a dotted token name gets the hyphenated suggestion. From
 `examples/reference-slice`, with two refs broken:

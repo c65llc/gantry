@@ -9,7 +9,7 @@ default: info
 
 ## What it catches
 
-A sibling's file cannot be read: starboard.yaml or screens.yaml (so @screen references go unchecked), airframe.yaml (so @component and @token references go unchecked), or one Airframe token or component file, or airframe.lock.json (its names are left out).
+A sibling's file cannot be read: starboard.yaml or screens.yaml (so @screen references go unchecked), airframe.yaml (so @component and @token references go unchecked; for a folder gantry.yaml's airframe list names, also when it is missing), or one Airframe token or component file, or airframe.lock.json (its names are left out).
 
 ## Why
 

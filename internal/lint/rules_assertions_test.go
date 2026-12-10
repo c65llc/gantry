@@ -239,3 +239,18 @@ func TestMissingAssertionsKeyReportedOnce(t *testing.T) {
 	assert.Empty(t, only(res, "ruling-field-missing"))
 	assert.Equal(t, 1, row(t, res, "ruling-field-missing").Examined)
 }
+
+func TestAssertionResolvesALoopTitle(t *testing.T) {
+	cfg := strings.Replace(assertConfig, "  web: {}\n", "  web:\n    tests: [\"web/**/*.ts\"]\n", 1)
+	a := assertionList("{kind: ui-test, ref: RailIOSTests.testPlacesLeads, platform: ios}",
+		"{kind: ui-test, ref: \"the rail reads in dark\", platform: web}",
+		"{kind: ui-test, ref: \"the rail reads in sepia mode\", platform: web}")
+	fsys := assertFS(cfg, assertRuling("ruled", bothCells, a))
+	fsys["web/rail.spec.ts"] = []byte("for (const s of [\"light\", \"dark\"]) {\n  test(`the rail reads in ${s}`, () => {});\n}\n")
+	got := only(lintWithSymbols(t, fsys), "assertion-unresolved")
+	require.Len(t, got, 0, "${s} stands for any text (gantry cannot know the loop's values), so both refs name the loop's test")
+
+	fsys["web/rail.spec.ts"] = []byte("test(`the rail reads in light`, () => {});\n")
+	got = only(lintWithSymbols(t, fsys), "assertion-unresolved")
+	require.Len(t, got, 2, "a plain title matches only itself")
+}

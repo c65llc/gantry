@@ -16,6 +16,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 )
 
@@ -44,18 +45,21 @@ type Siblings struct {
 	Airframe   bool
 	Tokens     map[string]bool
 	Components map[string]bool
-	// AirframeDir is Airframe's content directory once airframe.yaml was
-	// read; AirframeWhy is what is wrong with airframe.yaml when it could
-	// not be.
-	AirframeDir string
-	AirframeWhy string
+	// AirframeDirs are the content directories of the Airframe projects
+	// whose airframe.yaml was read, in gantry.yaml's order, and AirframeDir
+	// says them in a sentence ("design-system", or "design-system or
+	// web/app/design-system"). AirframeWhy is what is wrong with the first
+	// airframe.yaml that could not be read.
+	AirframeDirs []string
+	AirframeDir  string
+	AirframeWhy  string
 	// AirframeUnreadable is how many Airframe files were left out because
 	// they could not be read, airframe.lock.json among them.
 	AirframeUnreadable int
 }
 
-// AirframeLock is the lock Airframe's build writes at the project root when
-// its airframe.yaml extends a base design system: the names of the base's
+// AirframeLock is the lock Airframe's build writes beside airframe.yaml when
+// it extends a base design system: the names of the base's
 // tokens, which the app's own token files no longer hold.
 const AirframeLock = "airframe.lock.json"
 
@@ -124,28 +128,73 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 	return nil, nil
 }
 
-// loadAirframe reads Airframe's token names and component IDs from the
-// content directory airframe.yaml names, and the base token names its lock
-// lists. Each token file that cannot be read, each component file, and the
-// lock, is one info naming it; its names are left out and the rest still
-// load.
+// loadAirframe reads Airframe's token names and component IDs from each
+// Airframe project gantry.yaml names (the root's alone by default): the
+// content directory its airframe.yaml names, and the base token names its
+// lock lists. Each token file that cannot be read, each component file, and
+// each lock, is one info naming it; its names are left out and the rest
+// still load. A folder gantry.yaml names with no airframe.yaml is one too.
 func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
-	cfg, err := fs.ReadFile(p.FS, "airframe.yaml")
+	roots := []string{config.AirframeRoot}
+	if p.Config != nil {
+		roots = p.Config.AirframeRoots()
+	}
+	named := p.Config != nil && len(p.Config.Airframe) > 0
+	var ds []diag.Diagnostic
+	var tokens, components map[string]bool
+	for _, root := range roots {
+		more, t, c, err := p.loadAirframeAt(root, named)
+		if err != nil {
+			return nil, err
+		}
+		ds = append(ds, more...)
+		if t != nil {
+			tokens, components = union(tokens, t), union(components, c)
+		}
+	}
+	p.Siblings.Tokens, p.Siblings.Components = tokens, components
+	return ds, nil
+}
+
+// union adds b's keys to a, making a when it is nil.
+func union(a, b map[string]bool) map[string]bool {
+	if a == nil {
+		a = map[string]bool{}
+	}
+	for k := range b {
+		a[k] = true
+	}
+	return a
+}
+
+// loadAirframeAt reads the Airframe project in folder root: its tokens and
+// components, nil when it has no airframe.yaml or that cannot be read.
+// named is whether gantry.yaml names the folder, so that a missing
+// airframe.yaml is worth an info.
+func (p *Project) loadAirframeAt(root string, named bool) (ds []diag.Diagnostic, tokens, components map[string]bool, err error) {
+	cfgName := path.Join(root, "airframe.yaml")
+	cfg, err := fs.ReadFile(p.FS, cfgName)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		if named {
+			p.Siblings.AirframeUnreadable++
+			return unreadable(cfgName, "the Airframe project gantry.yaml names", "there is no "+cfgName), nil, nil, nil
+		}
+		return nil, nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	p.Siblings.Airframe = true
 	content, why := AirframeContent(cfg)
 	if why != "" {
-		p.Siblings.AirframeWhy = why
-		return unreadable("airframe.yaml", "airframe.yaml", why), nil
+		p.Siblings.AirframeWhy = cmp.Or(p.Siblings.AirframeWhy, why)
+		p.Siblings.AirframeUnreadable++
+		return unreadable(cfgName, cfgName, why), nil, nil, nil
 	}
-	p.Siblings.AirframeDir = content
-	var ds []diag.Diagnostic
-	components, tokenSet := map[string]bool{}, map[string]bool{}
+	content = path.Join(root, content)
+	p.Siblings.AirframeDirs = append(p.Siblings.AirframeDirs, content)
+	p.Siblings.AirframeDir = strings.Join(p.Siblings.AirframeDirs, " or ")
+	components, tokens = map[string]bool{}, map[string]bool{}
 	// A read error below airframe.yaml is the file's (or directory's) own
 	// sibling-unreadable, never a failed load.
 	leave := func(name, why string) {
@@ -178,7 +227,7 @@ func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
 			var names []string
 			names, why = tokenNames(data)
 			for _, n := range names {
-				tokenSet[n] = true
+				tokens[n] = true
 			}
 		} else if why == "" {
 			var doc any
@@ -193,30 +242,30 @@ func (p *Project) loadAirframe() ([]diag.Diagnostic, error) {
 		}
 		return nil
 	})
-	if names, why, ok := lockTokens(p.FS); why != "" {
-		ds = append(ds, unreadable(AirframeLock, "the Airframe lock", why)...)
+	lock := path.Join(root, AirframeLock)
+	if names, why, ok := lockTokens(p.FS, lock); why != "" {
+		ds = append(ds, unreadable(lock, "the Airframe lock", why)...)
 		p.Siblings.AirframeUnreadable++
 	} else if ok {
 		for _, n := range names {
-			tokenSet[n] = true
+			tokens[n] = true
 		}
 	}
-	p.Siblings.Tokens, p.Siblings.Components = tokenSet, components
-	return ds, nil
+	return ds, tokens, components, nil
 }
 
-// lockTokens is the name of every base token airframe.lock.json lists, each
+// lockTokens is the name of every base token the lock at name lists, each
 // a known token as an app token is: a retired one too, since a retired app
 // token is still read. ok is false when there is no lock. why says what is
 // wrong when the lock cannot be read, is not the lock's JSON shape, or has a
 // version this Gantry does not read; names is then nil. Fields other than
 // version and each token's name are not read, so a lock that adds some
 // still loads.
-func lockTokens(fsys fs.FS) (names []string, why string, ok bool) {
-	if _, err := fs.Stat(fsys, AirframeLock); errors.Is(err, fs.ErrNotExist) {
+func lockTokens(fsys fs.FS, name string) (names []string, why string, ok bool) {
+	if _, err := fs.Stat(fsys, name); errors.Is(err, fs.ErrNotExist) {
 		return nil, "", false
 	}
-	data, why := readAirframeFile(fsys, AirframeLock)
+	data, why := readAirframeFile(fsys, name)
 	if why != "" {
 		return nil, why, true
 	}

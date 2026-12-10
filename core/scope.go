@@ -40,7 +40,8 @@ const (
 // .gitattributes, every file under the content directory but its evidence
 // blobs, every file a test or citation glob matches but a blob, starboard.yaml and its screens
 // registry, and airframe.yaml with the token and component files under its
-// content directory and its airframe.lock.json, each when present. Heads is the blob path of
+// content directory and its airframe.lock.json, each when present, for each
+// Airframe project gantry.yaml names (airframeScope). Heads is the blob path of
 // every evidence manifest frame whose blob is in the listing, sorted: a
 // host reads only the first evidence.HeadSize bytes of each, which is all
 // core reads, to tell a Git LFS pointer from the real file.
@@ -74,7 +75,7 @@ func Scope(f Files) (ScopeResult, error) {
 	}
 	res := ScopeResult{Content: config.DefaultContent, Read: []string{}, Heads: []string{}}
 	read := map[string]bool{config.FileName: true}
-	for _, name := range []string{baseline.File, gitAttributes, airframeFile, starboardFile} {
+	for _, name := range []string{baseline.File, gitAttributes, starboardFile} {
 		if _, ok := f[name]; ok {
 			read[name] = true
 		}
@@ -87,20 +88,16 @@ func Scope(f Files) (ScopeResult, error) {
 		}
 	}
 
-	if data, ok := f[airframeFile]; ok {
-		if content, why := project.AirframeContent([]byte(data)); why == "" {
-			for name := range f {
-				if project.IsAirframeSource(content, name) {
-					read[name] = true
-				}
-			}
-			if _, ok := f[project.AirframeLock]; ok {
-				read[project.AirframeLock] = true
-			}
-		}
+	cfg, _ := config.Load([]byte(f[config.FileName]))
+	airframeRoots := []string{config.AirframeRoot}
+	if cfg != nil {
+		airframeRoots = cfg.AirframeRoots()
+	}
+	for _, root := range airframeRoots {
+		airframeScope(f, root, read)
 	}
 
-	if cfg, _ := config.Load([]byte(f[config.FileName])); cfg != nil {
+	if cfg != nil {
 		content := path.Clean(cfg.Content)
 		valid := fs.ValidPath(content) && !strings.Contains(content, `\`)
 		if valid {
@@ -139,6 +136,51 @@ func Scope(f Files) (ScopeResult, error) {
 	slices.Sort(res.Ignore)
 	res.Read = append(res.Read, slices.Sorted(maps.Keys(read))...)
 	return res, nil
+}
+
+// airframeScope adds to read the files of the Airframe project in folder
+// root that f has: its airframe.yaml, the token and component files under
+// the content directory it names, and its lock. A host lists only the
+// root's airframe.yaml with its contents; for another folder's, whose
+// contents f may not have, every token and component file under the folder
+// is read, a superset of its content directory's.
+func airframeScope(f Files, root string, read map[string]bool) {
+	cfgName := path.Join(root, airframeFile)
+	data, ok := f[cfgName]
+	if !ok {
+		return
+	}
+	read[cfgName] = true
+	source := func(name string) bool {
+		// Any content directory under root: its token files, and its components/.
+		if !under(name, root) || strings.Contains("/"+name, "/node_modules/") || strings.Contains("/"+name, "/.git/") {
+			return false
+		}
+		return (strings.HasSuffix(name, ".tokens.json") ||
+			path.Base(path.Dir(name)) == "components" && strings.HasSuffix(name, ".yaml") && path.Base(name) != ".yaml")
+	}
+	if data != "" || root == config.AirframeRoot {
+		dir, why := project.AirframeContent([]byte(data))
+		if why != "" {
+			return
+		}
+		content := path.Join(root, dir)
+		source = func(name string) bool { return project.IsAirframeSource(content, name) }
+	}
+	for name := range f {
+		if source(name) {
+			read[name] = true
+		}
+	}
+	if lock := path.Join(root, project.AirframeLock); hasFile(f, lock) {
+		read[lock] = true
+	}
+}
+
+// hasFile reports whether f lists name.
+func hasFile(f Files, name string) bool {
+	_, ok := f[name]
+	return ok
 }
 
 // heads is the blob path of every frame of the manifest under content
