@@ -52,12 +52,20 @@ follows.
 
 ## Your own coding agent (desktop app)
 
-In the desktop app, **Settings** offers a second kind of agent: **your
+Only the desktop app can start a program on your computer, so this kind
+is not offered in the browser; the browser's settings say so. In the
+desktop app, **Settings** offers it first: **Claude Code, Codex or another
 coding agent on this computer**. Pick Claude Code, Codex or Gemini CLI,
 or type the command of any agent that speaks the
 [Agent Client Protocol](https://agentclientprotocol.com). The app runs it
 in the open project's folder through your login shell, so it finds what
 your terminal finds and uses your own sign-in; no API key is needed.
+
+The list marks an agent **(not found)** when your terminal's `PATH` has no
+`claude`, `codex` or `gemini`, and says what is missing. Claude Code and
+Codex run through an adapter that `npx` starts, so they also need Node.js.
+Until you choose, the app picks the first agent it finds. Install the CLI
+and sign in to it in a terminal once before you use it here.
 
 | Agent | Command the app runs |
 |-------|----------------------|

@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { agent, agentKeyReady, agentKeys, agentOpen, agentSettings, localAgent, localChoice, refreshKeyReady, usingLocal } from "../agent/store.ts";
-import { CUSTOM_AGENT } from "../agent/local.ts";
+import { CUSTOM_AGENT, firstReady, presetProblem } from "../agent/local.ts";
 import type { LocalAgentList, LocalEntry, LocalSession, PermissionAsk } from "../agent/local.ts";
 import { diffLines } from "../agent/linediff.ts";
 import { checkBaseUrl } from "../agent/transport.ts";
@@ -37,7 +37,10 @@ function Settings({ onDone }: { onDone: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const local = localAgent.value;
-  const [mode, setMode] = useState(local ? localChoice.choice.value.mode : "api");
+  // Until the user chooses, the desktop suggests their own coding agent, unless a key is already set up.
+  const [mode, setMode] = useState(
+    local ? (localChoice.chosen.value || agentKeyReady.value === true ? localChoice.choice.value.mode : "local") : "api",
+  );
   const [agentId, setAgentId] = useState(localChoice.choice.value.agentId);
   const [agents, setAgents] = useState<LocalAgentList | null>(null);
   const [custom, setCustom] = useState("");
@@ -49,6 +52,9 @@ function Settings({ onDone }: { onDone: () => void }) {
         if (!live) return;
         setAgents(l);
         setCustom(l.custom);
+        // Suggest the first agent this computer has, until the user picks one.
+        const ready = firstReady(l);
+        if (!localChoice.chosen.value && ready) setAgentId(ready);
       },
       (err: unknown) => live && setProblem(err instanceof Error ? err.message : String(err)),
     );
@@ -131,7 +137,7 @@ function Settings({ onDone }: { onDone: () => void }) {
           <legend>Agent</legend>
           <label class="agent-check">
             <input type="radio" name="agent-mode" checked={mode === "local"} onChange={() => setMode("local")} />
-            <span>Your coding agent on this computer</span>
+            <span>Claude Code, Codex or another coding agent on this computer</span>
           </label>
           <label class="agent-check">
             <input type="radio" name="agent-mode" checked={mode === "api"} onChange={() => setMode("api")} />
@@ -147,11 +153,17 @@ function Settings({ onDone }: { onDone: () => void }) {
               {(agents?.presets ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
+                  {agents && presetProblem(agents, p) ? " (not found)" : ""}
                 </option>
               ))}
               <option value={CUSTOM_AGENT}>Another agent (type its command)</option>
             </select>
           </label>
+          {(() => {
+            const preset = agents?.presets.find((p) => p.id === agentId);
+            const why = agents && preset ? presetProblem(agents, preset) : null;
+            return why ? <p class="agent-problem">{why}</p> : null;
+          })()}
           {agentId === CUSTOM_AGENT ? (
             <label class="agent-field">
               <span>Command</span>
@@ -173,6 +185,15 @@ function Settings({ onDone }: { onDone: () => void }) {
         </>
       ) : (
         <>
+          {local ? null : (
+            <p class="agent-hint">
+              To use Claude Code, Codex or Gemini CLI from this computer instead of an API key, open the project in the{" "}
+              <a href="https://gantry.uijig.com/#download" target="_blank" rel="noreferrer">
+                Gantry desktop app
+              </a>
+              . A browser page cannot start programs on your computer.
+            </p>
+          )}
           <label class="agent-field">
             <span>Provider</span>
             <select value={kind} onChange={(e) => changeKind(e.currentTarget.value as ProviderKind)}>

@@ -978,7 +978,9 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Reply<T> + Send + 'stat
 /// acp_agents lists the local agents the panel offers.
 #[tauri::command]
 async fn acp_agents(acp: tauri::State<'_, Arc<acp::Acp>>) -> Reply<acp::Agents> {
-    Ok(acp.agents())
+    let acp = acp.inner().clone();
+    // Asking the login shell takes a moment, so it runs off the main thread.
+    blocking(move || Ok(acp.agents())).await
 }
 
 /// acp_set_custom keeps the command line of the user's own agent.

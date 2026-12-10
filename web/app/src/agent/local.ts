@@ -17,12 +17,32 @@ export interface LocalPreset {
   id: string;
   name: string;
   command: string;
+  /** The program the user installs and signs in to, such as claude. */
+  program: string;
 }
 
 export interface LocalAgentList {
   presets: LocalPreset[];
   /** The command line of the user's own agent, "" when none is set. */
   custom: string;
+  /** The programs the user's terminal finds, of each preset's and npx. */
+  found: string[];
+}
+
+/** presetProblem says why preset would not start here; null when it should. */
+export function presetProblem(list: LocalAgentList, preset: LocalPreset): string | null {
+  if (preset.program && !list.found.includes(preset.program)) {
+    return `The app did not find ${preset.program} on your terminal's PATH. Install ${preset.name} and sign in to it in a terminal, then open these settings again.`;
+  }
+  if (preset.command.startsWith("npx ") && !list.found.includes("npx")) {
+    return `${preset.name} runs here through an adapter that npx starts, and the app did not find npx on your terminal's PATH. Install Node.js, then open these settings again.`;
+  }
+  return null;
+}
+
+/** firstReady is the id of the first preset that should start here; null when none. */
+export function firstReady(list: LocalAgentList): string | null {
+  return list.presets.find((p) => presetProblem(list, p) === null)?.id ?? null;
 }
 
 /** The id of the user's own agent. */
@@ -76,8 +96,11 @@ function asError(err: unknown): Error {
 /** parseAgentList checks Rust's answer to acp_agents. */
 export function parseAgentList(v: unknown): LocalAgentList {
   if (!isRecord(v) || !Array.isArray(v["presets"])) throw new Error("The desktop app listed no agents.");
-  const presets = v["presets"].filter(isRecord).map((p) => ({ id: str(p["id"]), name: str(p["name"]), command: str(p["command"]) }));
-  return { presets: presets.filter((p) => p.id && p.name), custom: str(v["custom"]) };
+  const presets = v["presets"]
+    .filter(isRecord)
+    .map((p) => ({ id: str(p["id"]), name: str(p["name"]), command: str(p["command"]), program: str(p["program"]) }));
+  const found = Array.isArray(v["found"]) ? v["found"].filter((f): f is string => typeof f === "string") : [];
+  return { presets: presets.filter((p) => p.id && p.name), custom: str(v["custom"]), found };
 }
 
 /** parsePermission reads an agent-permission event; null when it is not one. */
@@ -365,10 +388,14 @@ export function parseChoice(raw: string | null): LocalChoice {
 type Store = Pick<Storage, "getItem" | "setItem">;
 
 export function createLocalChoice(store: Store | null) {
-  const choice = signal<LocalChoice>(parseChoice(store?.getItem(CHOICE_KEY) ?? null));
+  const raw = store?.getItem(CHOICE_KEY) ?? null;
+  const choice = signal<LocalChoice>(parseChoice(raw));
+  /** The user has saved a choice, so the panel keeps it rather than suggest one. */
+  const chosen = signal(raw !== null);
   function save(next: LocalChoice): void {
     choice.value = next;
+    chosen.value = true;
     store?.setItem(CHOICE_KEY, JSON.stringify(next));
   }
-  return { choice, save };
+  return { choice, chosen, save };
 }
