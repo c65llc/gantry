@@ -120,10 +120,15 @@ access confined to the project folder the user opened.
     elsewhere) is the native About panel, with the version, copyright,
     license and website: the window itself shows no version.
   - `tauri.conf.json`: on macOS the window has the overlay title bar
-    (`titleBarStyle: Overlay`, `hiddenTitle`; other platforms ignore both):
-    the traffic lights sit over the page's sidebar, the toolbar is the
-    drag region (`core:window:allow-start-dragging`), and the page sets
-    `data-chrome="mac-overlay"` to leave room for them.
+    (`titleBarStyle: Overlay`, `hiddenTitle`, and `trafficLightPosition`
+    to centre the traffic lights in the 52px toolbar; other platforms
+    ignore all three): the traffic lights sit over the page's sidebar, the
+    toolbar is the drag region and zooms on a double-click
+    (`core:window:allow-start-dragging`,
+    `core:window:allow-internal-toggle-maximize`), and the page sets
+    `data-chrome="mac-overlay"` to leave room for them, but for in full
+    screen, where macOS hides them (`core:window:allow-is-fullscreen`,
+    web/app's `src/host/window-chrome.ts`).
   - `badge.rs`: the count of open blocking defects: the Dock badge on
     macOS, a taskbar overlay on Windows, and on Windows and Linux the
     window title.

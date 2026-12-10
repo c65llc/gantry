@@ -21,7 +21,7 @@ import type { RecentEntry } from "../host/fsaccess.ts";
 import { ReadonlyHost } from "../host/readonly.ts";
 import { hrefFor, route } from "../router.ts";
 import type { Route, RouteName } from "../router.ts";
-import { aboutOpen, closeProject, inspectorSlot, NARROW_WINDOW, paneOpen, paneShows, sidebarOpen, sidebarSlot, togglePane } from "../shell.ts";
+import { aboutOpen, closeProject, inspectorSlot, isNarrowWindow, NARROW_WINDOW, paneOpen, paneShows, sidebarOpen, sidebarSlot, togglePane } from "../shell.ts";
 import { app, chooseWatchFolder, cliSetup, desktop, desktopRecents, openDesktopFolder, openDesktopRecent, openInPlace, openRecent } from "../store.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { Icon } from "./icons.tsx";
@@ -310,14 +310,21 @@ export function AppShell({ children, inProject, externalLinks }: Props) {
   const agentOffered = agentAvailable(host?.kind);
   // The Agent tab exists only where the agent is offered; elsewhere the pane is the inspector's alone.
   const tab = shows === "agent" && agentOffered ? "agent" : "inspector";
-  const sidebar = sidebarOpen.value;
+  const [narrow, setNarrow] = useState(isNarrowWindow);
+  // The start screen's sidebar is its Recent list: on a wide window it shows
+  // whether or not the project hid its navigator, and on a narrow one it is
+  // shown and hidden from the toolbar, as a project's is.
+  const sidebar = sidebarOpen.value || (!inProject && !narrow);
   // Crossing the narrow breakpoint hides the sidebar (it would cover the toolbar) or shows it again.
   useEffect(() => {
     if (typeof matchMedia !== "function") return;
-    const narrow = matchMedia(NARROW_WINDOW);
-    const change = () => (sidebarOpen.value = !narrow.matches);
-    narrow.addEventListener("change", change);
-    return () => narrow.removeEventListener("change", change);
+    const query = matchMedia(NARROW_WINDOW);
+    const change = () => {
+      setNarrow(query.matches);
+      sidebarOpen.value = !query.matches;
+    };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
   }, []);
   const classes = ["window", inProject ? "window--project" : "window--start", sidebar ? "" : "window--no-sidebar", inProject && shows ? "window--pane" : ""]
     .filter(Boolean)
@@ -340,7 +347,7 @@ export function AppShell({ children, inProject, externalLinks }: Props) {
       </a>
       <aside class="sidebar" aria-label={inProject ? "Navigator" : "Recent projects"} hidden={!sidebar}>
         <div class="sidebar__top" data-tauri-drag-region>
-          {inProject ? (
+          {inProject || narrow ? (
             <button type="button" class="tb-btn" aria-label="Hide sidebar" title="Hide sidebar" onClick={() => (sidebarOpen.value = false)}>
               <Icon name="sidebar" />
             </button>
@@ -349,13 +356,13 @@ export function AppShell({ children, inProject, externalLinks }: Props) {
         <div class="sidebar__slot" ref={sidebarRef} />
       </aside>
       <header class="window-toolbar" data-tauri-drag-region>
+        {sidebar ? null : (
+          <button type="button" class="tb-btn" aria-label="Show sidebar" title="Show sidebar" onClick={() => (sidebarOpen.value = true)}>
+            <Icon name="sidebar" />
+          </button>
+        )}
         {inProject && host ? (
           <>
-            {sidebar ? null : (
-              <button type="button" class="tb-btn" aria-label="Show sidebar" title="Show sidebar" onClick={() => (sidebarOpen.value = true)}>
-                <Icon name="sidebar" />
-              </button>
-            )}
             <ProjectMenu name={host.name} subtitle={subtitleFor(r, host.kind === "readonly")} externalLinks={externalLinks} />
             <div class="toolbar__spacer" data-tauri-drag-region />
             <nav class="segmented view-switcher" aria-label="Project">

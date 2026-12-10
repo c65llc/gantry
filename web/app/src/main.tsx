@@ -42,8 +42,15 @@ if (desktop) {
     });
   // macOS draws the window's traffic lights over the page (tauri.conf.json,
   // the overlay title bar): the chrome leaves room for them (the titlebar
-  // mode, data-chrome).
-  if (/Mac/.test(navigator.platform)) document.documentElement.dataset["chrome"] = "mac-overlay";
+  // mode, data-chrome), but for in full screen, where macOS hides them.
+  if (/Mac/.test(navigator.platform)) {
+    document.documentElement.dataset["chrome"] = "mac-overlay";
+    void import("./host/window-chrome.ts")
+      .then((m) => m.followMacChrome(m.tauriWindow(), document.documentElement))
+      .catch((err: unknown) => {
+        console.warn("Gantry could not follow the window into full screen; the toolbar keeps room for the window's buttons there.", err);
+      });
+  }
 }
 
 const root = document.getElementById("app");

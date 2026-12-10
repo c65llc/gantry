@@ -182,6 +182,7 @@ pub fn about_metadata(name: &str, version: &str) -> AboutMetadata<'static> {
     AboutMetadata {
         name: Some(name.to_string()),
         version: Some(version.to_string()),
+        short_version: about_build(),
         copyright: Some(COPYRIGHT.to_string()),
         license: Some(LICENSE.to_string()),
         website: Some(WEBSITE.to_string()),
@@ -192,6 +193,15 @@ pub fn about_metadata(name: &str, version: &str) -> AboutMetadata<'static> {
         credits: Some(format!("Source: {SOURCE}")),
         ..Default::default()
     }
+}
+
+/// about_build is the About panel's build, shown in brackets after the
+/// version. macOS reads it from the bundle's CFBundleVersion when it is not
+/// given, which Tauri sets to the version itself, so the panel said the
+/// version twice ("1.2.3 (1.2.3)"); an empty build shows none. Elsewhere
+/// muda puts any build in brackets after the version, so there is none.
+fn about_build() -> Option<String> {
+    cfg!(target_os = "macos").then(String::new)
 }
 
 /// is_about reports whether a predefined item labelled text is Tauri's About.
@@ -415,6 +425,13 @@ mod tests {
         let meta = about_metadata("Gantry", "1.2.3");
         assert_eq!(meta.name.as_deref(), Some("Gantry"));
         assert_eq!(meta.version.as_deref(), Some("1.2.3"));
+        // The version once: no build after it, on macOS an empty one.
+        let build = meta.short_version.clone();
+        if cfg!(target_os = "macos") {
+            assert_eq!(build.as_deref(), Some(""));
+        } else {
+            assert_eq!(build, None);
+        }
         assert_eq!(meta.copyright.as_deref(), Some("© 2026 C65 LLC"));
         assert_eq!(meta.license.as_deref(), Some("AGPL-3.0-only"));
         assert_eq!(meta.website.as_deref(), Some("https://gantry.uijig.com"));

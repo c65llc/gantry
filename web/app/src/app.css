@@ -172,10 +172,19 @@ code {
 }
 
 /* The start screen has no toolbar of its own: the row is the window's
-   ground, not a band (it is a drag region in the desktop app). */
+   ground, not a band (it is a drag region in the desktop app). The content
+   runs under it, so the row lets the pointer through but for its one
+   control, Show sidebar on a narrow window. */
 .window--start .window-toolbar {
+  position: relative;
+  z-index: 1;
   border-bottom: 0;
   background: transparent;
+  pointer-events: none;
+}
+
+.window--start .window-toolbar > * {
+  pointer-events: auto;
 }
 
 .window--no-sidebar .window-toolbar {
@@ -281,9 +290,6 @@ code {
     box-shadow: var(--shadow-popover);
   }
 
-  .window--start .sidebar {
-    display: none;
-  }
 }
 
 /* --- toolbar controls --------------------------------------------------- */

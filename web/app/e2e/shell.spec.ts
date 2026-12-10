@@ -213,6 +213,27 @@ test("the start screen's toolbar row is the window's ground, not a band, in dark
   }
 });
 
+test("after Close Project with the sidebar hidden, the start screen shows Recent, and on a narrow window shows it from the toolbar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await openExample(page);
+  await page.getByRole("complementary", { name: "Navigator" }).getByRole("button", { name: "Hide sidebar" }).click();
+  const menu = await projectMenu(page);
+  await menu.getByRole("menuitem", { name: /Close Project/ }).click();
+  await expect(page.getByRole("button", { name: "Open Example Project" })).toBeVisible();
+  // The hidden navigator was the project's: the start screen's sidebar, Recent, shows on a wide window.
+  const recent = page.getByRole("complementary", { name: "Recent projects" });
+  await expect(recent).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show sidebar" })).toHaveCount(0);
+  // On a narrow window it starts hidden, as a project's does, and the toolbar shows and hides it.
+  await page.setViewportSize({ width: 800, height: 700 });
+  await expect(recent).toBeHidden();
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await expect(recent).toBeVisible();
+  await recent.getByRole("button", { name: "Hide sidebar" }).click();
+  await expect(recent).toBeHidden();
+  await expect(page.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+});
+
 test("on a narrow window the sidebar starts hidden, so the project menu is not under it, and shows from the toolbar", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 700 });
   await openExample(page);
