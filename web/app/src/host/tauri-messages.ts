@@ -151,6 +151,24 @@ export const COMMANDS: readonly Command[] = [
   "set_badge",
 ];
 
+/**
+ * The Agent panel's commands. Its own modules send and check them
+ * (agent/keys.ts, agent/local.ts), so they are not in COMMANDS.
+ */
+export const AGENT_COMMANDS: readonly string[] = [
+  "agent_request",
+  "agent_key_status",
+  "agent_key_set",
+  "agent_key_delete",
+  "acp_agents",
+  "acp_set_custom",
+  "acp_start",
+  "acp_prompt",
+  "acp_permission",
+  "acp_cancel",
+  "acp_stop",
+];
+
 /** The most characters of tooltip set_badge takes: Rust's TOOLTIP_MAX. */
 export const MAX_TOOLTIP = 200;
 

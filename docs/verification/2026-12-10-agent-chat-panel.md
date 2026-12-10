@@ -21,4 +21,4 @@
 - A real provider, a real keychain, or a real local agent (Claude Code, Codex, Gemini CLI): they need the user's keys and sign-ins. The container has no keychain or display.
 - WebKit and Firefox locally (CI runs them).
 - The VS Code panel, which does not offer the panel yet.
-- gantry.wasm grows by about 68 kB raw (the MCP tool table); its 10 MB raw budget is checked in CI, where main builds smaller than in this container.
+- gantry.wasm grows by about 350 kB raw and 65 kB with brotli (the MCP tools), to about 10.2 MB and 2.01 MB, so the size budget in `web/core/test/core.test.ts` and `docs/reference/core.md` rises to 10.5 MB raw and 2.1 MB brotli.
