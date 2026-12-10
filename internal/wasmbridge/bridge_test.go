@@ -78,7 +78,7 @@ func TestAgentFunctionsMatchTheMCPPackage(t *testing.T) {
 	require.NoError(t, err)
 	ok, value, msg = call(t, "agentCall", map[string]any{"files": f, "name": "gantry_show", "args": args})
 	require.True(t, ok, msg)
-	assert.JSONEq(t, string(want), string(value))
+	assert.JSONEq(t, sansAudit(t, string(want)), sansAudit(t, string(value)))
 
 	ok, _, msg = call(t, "agentCall", map[string]any{"files": f, "name": "gantry_evidence_add"})
 	assert.False(t, ok)
@@ -237,4 +237,17 @@ func TestUnencodableValueIsAnErrorEnvelope(t *testing.T) {
 	ok, _, msg := call(t, "model", map[string]any{})
 	assert.False(t, ok)
 	assert.Contains(t, msg, "model: encoding the result")
+}
+
+// sansAudit is an agentCall result as JSON without its audit line, which
+// names a random session and a duration, so two calls never match on it.
+func sansAudit(t *testing.T, raw string) string {
+	t.Helper()
+	var v map[string]any
+	require.NoError(t, json.Unmarshal([]byte(raw), &v))
+	assert.Contains(t, v["audit"], "class=read", "each call is audit-logged")
+	delete(v, "audit")
+	b, err := json.Marshal(v)
+	require.NoError(t, err)
+	return string(b)
 }
