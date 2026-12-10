@@ -145,11 +145,14 @@ jobs:
           ref: 19a40653f4bdccecaa45813dc2c6d2a53147ebfb
           path: .ci-tools/airframe
           persist-credentials: false
-      - name: Check out Starboard v0.6.0
+      # Starboard's main after v0.6.0: the app's shell screens use widgets
+      # linked to web/app's chrome tokens (starboard.yaml's design:), which
+      # no release has yet. Back to a release once one carries them.
+      - name: Check out Starboard main (widgets and design links)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: f4595b6e0dc00d906508d4d6623f71ebf658c944
+          ref: 20a739750e8f38fe85e38faacd0214a14739b61a
           path: .ci-tools/starboard
           persist-credentials: false
       - name: Check Gantry's design system, screens and rulings

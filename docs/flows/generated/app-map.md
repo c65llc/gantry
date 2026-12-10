@@ -9,6 +9,38 @@ flowchart LR
     site_home["site.home"]
     site_not__found["site.not-found"]
   end
+  subgraph area2["app"]
+    app_about["app.about"]
+    app_compare["app.compare"]
+    app_defects["app.defects"]
+    app_ledger["app.ledger"]
+    app_open["app.open"]
+    app_project__window["app.project-window"]
+  end
+  app_about --> app_project__window
+  app_compare --> app_about
+  app_compare --> app_compare
+  app_compare --> app_defects
+  app_compare --> app_ledger
+  app_compare --> app_open
+  app_defects --> app_about
+  app_defects --> app_compare
+  app_defects --> app_defects
+  app_defects --> app_ledger
+  app_defects --> app_open
+  app_ledger --> app_about
+  app_ledger --> app_compare
+  app_ledger --> app_defects
+  app_ledger --> app_ledger
+  app_ledger --> app_open
+  app_open --> app_ledger
+  app_project__window --> app_about
+  app_project__window --> app_compare
+  app_project__window --> app_defects
+  app_project__window --> app_ledger
+  app_project__window --> app_open
+  site_app --> app_ledger
+  site_app --> app_open
   site_home --> site_app
   site_not__found --> site_home
 ```
