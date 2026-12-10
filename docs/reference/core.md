@@ -155,7 +155,11 @@ Which of a folder's files the project uses.
   blobs, every file a test or citation glob matches, `starboard.yaml` and its screens
   registry, and `airframe.yaml` with the `<content>/**/*.tokens.json` and
   `<content>/components/*.yaml` files under its content directory
-  (`design-system` unless it names one), each when present. It never holds a blob.
+  (`design-system` unless it names one) and `airframe.lock.json`, each when
+  present. With `airframe: [., web/app]` in `gantry.yaml`, the same for
+  `web/app/airframe.yaml`; when the listing does not carry that file's
+  contents, every `*.tokens.json` and `components/*.yaml` under `web/app/`.
+  It never holds a blob.
   `heads` is the blob path of every manifest frame whose blob is in the
   listing, sorted, each once. A blob may be passed truncated to its first
   1024 bytes; core reads only LFS pointers from it.

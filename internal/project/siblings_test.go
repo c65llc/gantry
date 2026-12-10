@@ -446,3 +446,41 @@ func TestStarboardCompsUnreadable(t *testing.T) {
 		assert.Nil(t, p.Siblings.Comps)
 	}
 }
+
+func TestAirframeReaderMoreProjects(t *testing.T) {
+	m := airframeProject("version: 1\n", MemFS{
+		"design-system/a.tokens.json":               []byte(`{"site": {"$value": 1}}`),
+		"web/app/airframe.yaml":                     []byte("content: tokens\n"),
+		"web/app/tokens/chrome.tokens.json":         []byte(`{"chrome": {"bg": {"$value": 1}}}`),
+		"web/app/tokens/components/toolbar.yaml":    []byte("id: toolbar\n"),
+		"web/app/airframe.lock.json":                []byte(`{"version": 1, "tokens": [{"name": "base-gray"}]}`),
+		"web/app/design-system/ignored.tokens.json": []byte(`{"ignored": {"$value": 1}}`),
+		"design-system/components/card.yaml":        []byte("id: card\n"),
+	})
+	m["gantry.yaml"] = append(m["gantry.yaml"], []byte("airframe: [., web/app]\n")...)
+	p, ds, err := Load(m)
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.Equal(t, map[string]bool{"site": true, "chrome-bg": true, "base-gray": true}, p.Siblings.Tokens,
+		"each project's content directory and lock")
+	assert.Equal(t, map[string]bool{"card": true, "toolbar": true}, p.Siblings.Components)
+	assert.Equal(t, "design-system or web/app/tokens", p.Siblings.AirframeDir)
+
+	// A named folder with no airframe.yaml is an info; the others still load.
+	m["gantry.yaml"] = append(base()["gantry.yaml"], []byte("airframe: [., apps/none]\n")...)
+	p, ds, err = Load(m)
+	require.NoError(t, err)
+	require.Len(t, ds, 1)
+	assert.Equal(t, "sibling-unreadable", ds[0].Rule)
+	assert.Equal(t, diag.Info, ds[0].Severity)
+	assert.Equal(t, "apps/none/airframe.yaml", ds[0].File)
+	assert.True(t, p.Siblings.Tokens["site"])
+	assert.False(t, p.Siblings.Tokens["chrome-bg"])
+	assert.Equal(t, 1, p.Siblings.AirframeUnreadable)
+
+	// Naming only another folder leaves the root's airframe.yaml out.
+	m["gantry.yaml"] = append(base()["gantry.yaml"], []byte("airframe: [web/app]\n")...)
+	p, _, err = Load(m)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"chrome-bg": true, "base-gray": true}, p.Siblings.Tokens)
+}
