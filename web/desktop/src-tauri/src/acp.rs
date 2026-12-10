@@ -79,11 +79,12 @@ pub const LOOKED_FOR: [&str; 4] = ["claude", "codex", "gemini", "npx"];
 /// How long the login shell may take to say which programs it finds.
 const FIND_WITHIN: Duration = Duration::from_secs(8);
 
-/// find_script is the shell line that prints each of names the login
-/// shell finds, one to a line.
+/// find_script is the line the login shell runs to print each of names it
+/// finds, one to a line. The login shell only sets PATH; the loop runs in
+/// /bin/sh, since a login shell may be fish, which has its own syntax.
 pub fn find_script(names: &[&str]) -> String {
     format!(
-        "for p in {}; do command -v \"$p\" >/dev/null 2>&1 && echo \"$p\"; done",
+        "exec /bin/sh -c 'for p in {}; do command -v \"$p\" >/dev/null 2>&1 && echo \"$p\"; done'",
         names.join(" ")
     )
 }
@@ -750,6 +751,7 @@ mod tests {
     fn the_panel_learns_which_agents_the_terminal_finds() {
         let script = find_script(&LOOKED_FOR);
         assert!(script.contains("claude codex gemini npx"));
+        assert!(script.starts_with("exec /bin/sh -c '"));
         assert_eq!(
             found_in("npx\nclaude\nstray\n", &LOOKED_FOR),
             vec!["claude".to_string(), "npx".to_string()]
