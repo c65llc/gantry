@@ -1,0 +1,13 @@
+id: search-field
+noun: Search field
+description: A filled, borderless field with a magnifier glyph; placeholder in label-tertiary, held at 4.5:1.
+ruling: "@ruling:chrome-search-field"
+tokens:
+  - search-field-h
+  - search-field-bg
+  - search-field-glyph
+  - search-field-placeholder
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true

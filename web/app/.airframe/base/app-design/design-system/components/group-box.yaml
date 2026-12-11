@@ -1,0 +1,14 @@
+id: group-box
+noun: Group box
+description: A bordered box (radius-lg, separator border, no shadow) holding rows separated by hairlines; used on the start screen and for the CLI prompt.
+ruling: "@ruling:chrome-group-box"
+tokens:
+  - group-box-radius
+  - group-box-bg
+  - group-box-border
+  - group-box-padding-y
+  - group-box-padding-x
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true

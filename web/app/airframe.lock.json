@@ -4,8 +4,9 @@
   "extends": {
     "name": "app-design",
     "repo": "https://github.com/c65llc/airframe",
-    "commit": "7428ac5e401fcd3f158fae2b30cae4a7dc2bfc9f",
-    "path": "app-design"
+    "commit": "1709afdb8577b9b4dad2ece9d4e3beee0641881f",
+    "path": "app-design",
+    "digest": "sha256:2c08a3e72d667f67e0d6b708f73cd9a5d32fdf4577044acd0583789e08699d52"
   },
   "tokens": [
     {
@@ -79,12 +80,12 @@
       "tier": "primitive"
     },
     {
-      "name": "black-a360",
+      "name": "black-a380",
       "type": "color",
       "tier": "primitive"
     },
     {
-      "name": "black-a380",
+      "name": "black-a550",
       "type": "color",
       "tier": "primitive"
     },
@@ -876,12 +877,12 @@
       "tier": "primitive"
     },
     {
-      "name": "white-a360",
+      "name": "white-a500",
       "type": "color",
       "tier": "primitive"
     },
     {
-      "name": "white-a500",
+      "name": "white-a520",
       "type": "color",
       "tier": "primitive"
     },

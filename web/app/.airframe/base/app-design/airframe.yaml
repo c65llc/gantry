@@ -1,0 +1,17 @@
+version: 1
+content: design-system
+modes:
+  appearance: {values: [light, dark], binding: runtime, web: {light: ":root", dark: ["@media (prefers-color-scheme: dark) :root:not([data-theme='light'])", ":root[data-theme='dark']"]}}
+  density: {values: [standard, touch], base: standard, binding: runtime, web: {attr: data-density, also: {touch: "@media (pointer: coarse)"}}}
+  titlebar: {values: [standard, mac-overlay], base: standard, binding: runtime, web: {attr: data-chrome}}
+platforms:
+  web:
+    emit: [css]
+    out: {css: dist/chrome.tokens.css}
+    # Each appearance's color-scheme, so form controls and scroll bars
+    # follow it. Platforms are not inherited: an app that extends this base
+    # declares the same in its own airframe.yaml.
+    options:
+      declarations:
+        base: {color-scheme: light}
+        "appearance:dark": {color-scheme: dark}

@@ -1,0 +1,21 @@
+id: select
+noun: Select
+description: Drawn as a bordered button with a double chevron.
+ruling: "@ruling:chrome-select"
+tokens:
+  - select-h
+  - select-h-small
+  - select-bg
+  - select-border
+  - select-chevron
+variants:
+  - id: regular
+    description: The standard height.
+    tokens: [select-h]
+  - id: small
+    description: The small height.
+    tokens: [select-h-small]
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true

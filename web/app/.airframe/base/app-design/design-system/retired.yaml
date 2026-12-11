@@ -1,0 +1,13 @@
+# The chrome is neutral: these are the per-app brand hues and the Midnight
+# header the shared chrome replaces. An app's start-screen brand identity
+# may keep one, escaped with the marker and a reason.
+- id: brand-accent-hues
+  ruling: "@ruling:chrome-no-accent"
+  spellings:
+    css: ["(?i)#101e30\\b", "(?i)#0b6b4e\\b", "(?i)#68dbc6\\b", "(?i)#1f4f8c\\b", "(?i)#a9cbff\\b", "(?i)#dd8554\\b"]
+  marker: start-screen-brand
+# The chrome uses the system UI and monospace fonts, not self-hosted ones.
+- id: self-hosted-fonts
+  ruling: "@ruling:chrome-system-fonts"
+  spellings:
+    css: ["[\"']Inter[\"']", "[\"']JetBrains Mono[\"']"]

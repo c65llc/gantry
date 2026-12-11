@@ -1,0 +1,12 @@
+id: inspector-form-row
+noun: Inspector form row
+description: "A two-column grid in the right pane (pane-w): a 76px right-aligned label in text-small and label-secondary, then the control."
+ruling: "@ruling:chrome-inspector-form"
+tokens:
+  - inspector-form-row-label-w
+  - inspector-form-row-gap
+  - inspector-form-row-label
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true
