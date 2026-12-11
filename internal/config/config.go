@@ -100,6 +100,10 @@ type Config struct {
 	// Extends names the pinned base project whose rulings this one
 	// follows; nil when gantry.yaml has no extends block.
 	Extends *Extends
+	// Base says gantry.yaml sets base: true: the project is a base that
+	// other projects extend, and its assertions resolve in their tests, not
+	// its own. Load refuses it with tests, core, gates or extends.
+	Base bool
 }
 
 // VendorDir is the folder of a project that holds the vendored copies of
@@ -169,6 +173,7 @@ type raw struct {
 	}
 	Appearances []string
 	Airframe    []string
+	Base        bool
 	Extends     *struct {
 		Name, Repo, Commit, Path string
 		Overrides                []struct{ Ruling, Reason string }
@@ -242,6 +247,10 @@ func Load(data []byte) (*Config, []diag.Diagnostic) {
 	if err := root.Decode(&r); err != nil { // the schema passed, so only a bug lands here
 		return nil, []diag.Diagnostic{problem("config-invalid", root.Line, "", yamlschema.Message(err))}
 	}
+	if ds := baseClash(root, &r); len(ds) > 0 {
+		diag.Sort(ds)
+		return nil, ds
+	}
 	return build(root, &r), nil
 }
 
@@ -286,6 +295,38 @@ func extendsShape(root *yaml.Node) []diag.Diagnostic {
 				ds = append(ds, problem(ExtendsInvalid, n.Line, at, at+": the reason is blank; say why this project departs from the base"))
 			}
 		}
+	}
+	return ds
+}
+
+// baseClash reports what base: true rules out: a platform's tests, core
+// and gates, which an assertion could resolve against, and extends, since
+// a base may not extend another project. base: true leaves resolving the
+// assertions to the apps that extend the base, so it may not stand beside
+// tests of the project's own: it would silence assertion-unresolved there.
+func baseClash(root *yaml.Node, r *raw) []diag.Diagnostic {
+	if !r.Base {
+		return nil
+	}
+	var locs [][]string
+	for _, name := range yamlschema.Keys(root, "platforms") {
+		if r.Platforms[name].Tests != nil {
+			locs = append(locs, []string{"platforms", name, "tests"})
+		}
+	}
+	for _, key := range []string{"core", "gates", "extends"} {
+		if yamlschema.Child(root, key) != nil {
+			locs = append(locs, []string{key})
+		}
+	}
+	var ds []diag.Diagnostic
+	for _, loc := range locs {
+		at, line := yamlschema.LocateKey(root, loc[:len(loc)-1], loc[len(loc)-1])
+		rule := "config-invalid"
+		if at == "extends" {
+			rule = ExtendsInvalid
+		}
+		ds = append(ds, problem(rule, line, at, at+": base: true marks a base, whose assertions resolve in the apps that extend it, so it has no tests, core, gates or extends of its own; remove "+at+", or base: true if this project is an app"))
 	}
 	return ds
 }
@@ -379,6 +420,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		Rules:                map[string]diag.Severity{},
 		Citations:            r.Lint.Citations,
 		RetiredPaths:         r.Lint.RetiredPaths,
+		Base:                 r.Base,
 	}
 	for _, dir := range r.Airframe {
 		c.Airframe = append(c.Airframe, path.Clean(dir))

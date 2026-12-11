@@ -1,0 +1,118 @@
+# A base (base: true) has no tests of its own: lint checks its assertions'
+# shape and leaves resolving them to the apps that extend it, which hold
+# them to their own tests. base: true cannot be set beside tests.
+[!exec:git] skip
+
+env GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+env GANTRY_CACHE=$WORK/cache
+env GANTRY_OFFLINE=
+env GANTRY_EXTENDS_DIR=
+
+cd suite/app-design
+
+# Without base: true, every assertion of the base is unresolved.
+cp ../../plain.yaml gantry.yaml
+exec gantry generate
+exits 1 gantry lint
+stdout 'error assertion-unresolved: web configures no test globs in gantry.yaml'
+
+# With it, they are checked for shape only, and the tally says so.
+cp ../../base.yaml gantry.yaml
+exec gantry generate
+exec gantry lint --strict
+stdout '^0 errors, 0 warnings, 0 infos$'
+stdout '^assertions assertion-unresolved: examined 2, findings 0 \(note: base: true; checked for shape only, resolved by the apps that extend this base\)$'
+stdout '^assertions ruling-assertion-missing: examined 1, findings 0$'
+exec gantry lint --json
+stdout '"note": "base: true; checked for shape only'
+
+# The shape still counts: a platform the base does not configure.
+cp ../../bad-platform.md docs/design/rulings/bad.md
+exits 1 gantry lint
+stdout 'error assertion-unresolved: tvos is not a configured platform \(assertions\[0\]\)'
+rm docs/design/rulings/bad.md
+
+# base: true beside tests (or core, gates, extends) is an error, so it
+# cannot silence an app's unresolved assertions.
+cp ../../base-with-tests.yaml gantry.yaml
+! exec gantry lint
+stdout 'gantry.yaml:6: error config-invalid: platforms.web.tests: base: true marks a base'
+cp ../../base.yaml gantry.yaml
+exec gantry generate
+
+# The app that extends the base resolves the base's assertions in its own
+# tests, on its own platforms.
+cd ../..
+exec git -C suite init -q -b main
+exec git -C suite add .
+exec git -C suite commit -q -m one
+pin suite app/gantry.yaml
+cd app
+exec gantry generate
+exits 1 gantry lint
+stdout 'error assertion-unresolved: base ruling no-accent: .*this project follows base "suite"'
+! stdout 'note: base: true'
+cp ../grey.test.ts tests/web/grey.test.ts
+exec gantry lint
+stdout '^0 errors, 0 warnings, 0 infos$'
+
+-- plain.yaml --
+version: 1
+platforms:
+  web: {}
+  android: {}
+-- base.yaml --
+# The suite's shared rulings: each app extends this folder.
+version: 1
+base: true
+platforms:
+  web: {}
+  android: {}
+-- base-with-tests.yaml --
+version: 1
+base: true
+platforms:
+  web:
+    label: Web
+    tests: ["web/**/*.ts"]
+  android: {}
+-- bad-platform.md --
+---
+id: bad
+noun: Bad
+status: proposed
+assertions:
+  - {kind: unit-test, ref: t, platform: tvos}
+---
+A platform no app can have.
+-- suite/app-design/gantry.yaml --
+-- suite/app-design/docs/design/rulings/no-accent.md --
+---
+id: no-accent
+noun: No accent
+status: ruled
+owner: system
+cells:
+  web: "Chrome is grey."
+  android: "Chrome is grey."
+assertions:
+  - {kind: unit-test, ref: chrome is grey, platform: web}
+  - {kind: ui-test, ref: ChromeTests.testGrey, platform: android}
+---
+Colour is for content.
+-- app/gantry.yaml --
+version: 1
+extends:
+  name: suite
+  repo: ../suite
+  commit: PIN
+  path: app-design
+platforms:
+  web:
+    tests: ["tests/web/**/*.test.ts"]
+-- app/docs/design/rulings/.keep --
+-- app/tests/web/other.test.ts --
+test("other", () => {});
+-- grey.test.ts --
+test("chrome is grey", () => {});

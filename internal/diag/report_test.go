@@ -169,3 +169,25 @@ func TestGitHubTallyTable(t *testing.T) {
 		"| refs | b\\|c | 2 | 1 |  |\n"
 	assert.Equal(t, want, buf.String())
 }
+
+// A rule that ran in an unusual way says how, in each format.
+func TestTallyNote(t *testing.T) {
+	rows := []TallyRow{
+		{Rung: RungAssertions, Rule: "assertion-unresolved", Examined: 3, Note: "shape only"},
+		{Rung: RungAssertions, Rule: "test-globs-empty"},
+	}
+	var text bytes.Buffer
+	WriteText(&text, nil, rows)
+	assert.Contains(t, text.String(), "assertions assertion-unresolved: examined 3, findings 0 (note: shape only)\n")
+	assert.Contains(t, text.String(), "assertions test-globs-empty: examined 0, findings 0\n")
+
+	var js bytes.Buffer
+	require.NoError(t, WriteJSON(&js, nil, rows))
+	assert.Equal(t, 1, strings.Count(js.String(), `"note": "shape only"`), "an empty note is left out")
+	assert.Equal(t, 1, strings.Count(js.String(), `"note"`))
+
+	var gh bytes.Buffer
+	WriteGitHub(&gh, nil, rows)
+	assert.Contains(t, gh.String(), "| assertions | assertion-unresolved | 3 | 0 | note: shape only |\n")
+	assert.Contains(t, gh.String(), "| assertions | test-globs-empty | 0 | 0 |  |\n")
+}

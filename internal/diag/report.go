@@ -41,6 +41,9 @@ func WriteText(w io.Writer, ds []Diagnostic, tally []TallyRow) {
 		if r.Skipped != "" {
 			fmt.Fprintf(&b, " (skipped: %s)", r.Skipped)
 		}
+		if r.Note != "" {
+			fmt.Fprintf(&b, " (note: %s)", r.Note)
+		}
 		b.WriteByte('\n')
 	}
 	_, _ = io.WriteString(w, b.String())
@@ -127,8 +130,17 @@ func WriteGitHub(w io.Writer, ds []Diagnostic, tally []TallyRow) {
 		cell := strings.NewReplacer("|", `\|`)
 		for _, r := range sortedTally(tally) {
 			fmt.Fprintf(&b, "| %s | %s | %d | %d | %s |\n",
-				cell.Replace(string(r.Rung)), cell.Replace(r.Rule), r.Examined, r.Findings, cell.Replace(r.Skipped))
+				cell.Replace(string(r.Rung)), cell.Replace(r.Rule), r.Examined, r.Findings, cell.Replace(skippedOrNote(r)))
 		}
 	}
 	_, _ = io.WriteString(w, b.String())
+}
+
+// skippedOrNote is a tally row's last cell in the GitHub summary: the
+// reason the rule was skipped, or its note, marked as one.
+func skippedOrNote(r TallyRow) string {
+	if r.Note != "" && r.Skipped == "" {
+		return "note: " + r.Note
+	}
+	return r.Skipped
 }

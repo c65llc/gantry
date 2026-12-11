@@ -58,6 +58,8 @@ export interface TallyRow {
   /** The findings the lint baseline suppressed; absent when none. */
   baselined?: number;
   skipped: string;
+  /** How a rule that ran ran, when not the usual way (assertion-unresolved in a base: true project checks shape only); absent when none. */
+  note?: string;
 }
 
 /**

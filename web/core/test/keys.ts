@@ -212,6 +212,7 @@ export const TALLY_ROW: Fields<TallyRow> = {
   findings: true,
   baselined: false,
   skipped: true,
+  note: false,
 };
 
 export const GENERATE: Fields<GenerateResult> = { write: true, remove: true };

@@ -18,6 +18,7 @@ an optional vendored copy with a digest in a lock file, and explicit
 overrides and exemptions.
 
 - [The base](#the-base)
+- [A base with no tests of its own](#a-base-with-no-tests-of-its-own)
 - [The app](#the-app)
 - [What a base ruling asks of the app](#what-a-base-ruling-asks-of-the-app)
 - [Overriding a base ruling](#overriding-a-base-ruling)
@@ -44,6 +45,7 @@ shared: its defects, passes, primers and evidence stay its own.
 
 ```yaml
 version: 1
+base: true
 platforms:
   web: {}
   ios: {}
@@ -70,6 +72,44 @@ Colour is for content, so that the user can find it.
 
 A base ruling is read under the base's own `gantry.yaml`: its required
 fields, owners, apps and profile fields are the base's, not the app's.
+
+## A base with no tests of its own
+
+A base that is only shared rulings has no tests: its assertions name the
+apps' tests. Linted as an app, each of them would be
+[`assertion-unresolved`](../rules/assertion-unresolved.md), a correctness
+rule that cannot be turned off. `base: true` says the project is such a
+base:
+
+- `lint` checks each assertion's **shape** and does not resolve it: a
+  `ui-test`, `unit-test` or `geometry-fn` names one of the base's platforms
+  (or `core`), and a `gate-check` ref is `<gate>#<check>`. Every app that
+  extends the base resolves the assertions against its own tests, as
+  [below](#what-a-base-ruling-asks-of-the-app).
+  A defect's `assertion` owe in the base
+  ([`owes-unresolved`](../rules/owes-unresolved.md)) is checked the same
+  way.
+- The tally says so:
+
+  ```console
+  assertions assertion-unresolved: examined 12, findings 0 (note: base: true; checked for shape only, resolved by the apps that extend this base)
+  ```
+
+  `--json` gives the same text as the row's `note`.
+- Every other rule runs as in any project: a ruled ruling still needs an
+  assertion, a cell still needs one on its platform, and so on.
+
+`base: true` is for a project that has nothing to resolve an assertion
+against, so it cannot be used to quiet an app. With it, gantry.yaml may not
+also set a platform's `tests`, `core` or `gates`
+([`config-invalid`](../rules/config-invalid.md)), or `extends`, since a
+base may not extend another project
+([`extends-invalid`](../rules/extends-invalid.md)). A base that has tests
+of its own leaves `base` out and is linted as any project.
+
+`base` changes nothing for the apps: an app reads the base's rulings under
+the base's `gantry.yaml`, whether or not it sets `base: true`, and resolves
+their assertions against its own tests.
 
 ## The app
 
@@ -302,6 +342,9 @@ follow it everywhere; `gantry_ruling_amend` refuses a base ruling.
 | [`extends-vendor-stale`](../rules/extends-vendor-stale.md) | The vendored copy or the lock is not the pin's. |
 | [`extends-override-missing`](../rules/extends-override-missing.md) | An app ruling has a base ruling's ID with no override. |
 | [`extends-local`](../rules/extends-local.md) | The base was read from a working tree, not the pin (warning). |
+
+In a base itself (`base: true`), `assertion-unresolved` checks shape only
+and says so in the tally ([above](#a-base-with-no-tests-of-its-own)).
 
 ## Limits
 

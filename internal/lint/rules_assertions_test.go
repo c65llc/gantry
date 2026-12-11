@@ -254,3 +254,58 @@ func TestAssertionResolvesALoopTitle(t *testing.T) {
 	got = only(lintWithSymbols(t, fsys), "assertion-unresolved")
 	require.Len(t, got, 2, "a plain title matches only itself")
 }
+
+// baseModeConfig is a base: its platforms have no tests, and it has no core
+// or gates.
+const baseModeConfig = `version: 1
+base: true
+platforms:
+  macos: {}
+  ios: {}
+  web: {}
+`
+
+// In a base, an assertion is checked for its shape and left for the apps
+// that extend the base to resolve; the tally says so. Every other rule runs.
+func TestAssertionInABaseIsCheckedForShapeOnly(t *testing.T) {
+	a := assertionList("{kind: ui-test, ref: RailIOSTests.testNowhere, platform: ios}",
+		"{kind: unit-test, ref: anything at all, platform: macos}",
+		"{kind: unit-test, ref: CoreTests::testCore, platform: core}",
+		"{kind: gate-check, ref: \"chrome#grey\", platform: ios}")
+	res := lintWithSymbols(t, assertFS(baseModeConfig, assertRuling("ruled", bothCells, a)))
+	assert.Empty(t, only(res, "assertion-unresolved"))
+	r := row(t, res, "assertion-unresolved")
+	assert.Equal(t, 4, r.Examined)
+	assert.Empty(t, r.Skipped)
+	assert.Equal(t, baseNote, r.Note)
+
+	// Other rules still run: a ruled ruling with no assertion is still one.
+	res = lintWithSymbols(t, assertFS(baseModeConfig, assertRuling("ruled", bothCells, "")))
+	assert.Len(t, only(res, "ruling-assertion-missing"), 1)
+}
+
+func TestAssertionInABaseWithABadShape(t *testing.T) {
+	a := assertionList("{kind: ui-test, ref: A.b, platform: windows}",
+		"{kind: gate-check, ref: \"pattern-has-row\", platform: ios}",
+		"{kind: gate-check, ref: \"#x\", platform: ios}")
+	am := "amendments:\n  - date: 2026-11-01\n    pass: \"001\"\n    by: reviewer\n    summary: s\n    change: none\n    replaces: none\n    assertions:\n      - {kind: unit-test, ref: t, platform: tvos}\n"
+	res := lintWithSymbols(t, assertFS(baseModeConfig, assertRuling("ruled", bothCells, a+am)))
+	got := only(res, "assertion-unresolved")
+	require.Len(t, got, 4)
+	assert.Equal(t, diag.Error, got[0].Severity)
+	paths := map[string]string{}
+	for _, d := range got {
+		paths[d.Path] = d.Message
+	}
+	assert.Contains(t, paths["assertions[0]"], "windows is not a configured platform")
+	assert.Contains(t, paths["assertions[1]"], "a gate-check ref is <gate>#<check>")
+	assert.Contains(t, paths["assertions[2]"], "a gate-check ref is <gate>#<check>")
+	assert.Contains(t, paths["amendments[0].assertions[0]"], "tvos is not a configured platform")
+}
+
+// An app carries no note.
+func TestAssertionNoteOnlyInABase(t *testing.T) {
+	a := assertionList("{kind: ui-test, ref: RailIOSTests.testPlacesLeads, platform: ios}")
+	res := lintWithSymbols(t, assertFS(assertConfig, assertRuling("ruled", bothCells, a)))
+	assert.Empty(t, row(t, res, "assertion-unresolved").Note)
+}

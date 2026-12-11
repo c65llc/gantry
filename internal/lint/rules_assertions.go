@@ -138,7 +138,9 @@ func allAssertions(r *records.Ruling) []records.Assertion {
 // platform's globs does not count. An assertion of an unknown kind is
 // schema-invalid's, so it is not examined here. A base ruling's assertions
 // must resolve in this project's own test files, on the platforms it
-// follows the ruling on (followed).
+// follows the ruling on (followed). In a base (base: true), which has no
+// tests or gates of its own, an assertion is checked for its shape only:
+// the apps that extend the base resolve it against theirs.
 func ruleAssertionUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
@@ -174,9 +176,15 @@ func ruleAssertionUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnosti
 	return out, examined
 }
 
+// baseNote is assertion-unresolved's tally note in a base (base: true).
+const baseNote = "base: true; checked for shape only, resolved by the apps that extend this base"
+
 // unresolvedAssertion is why a does not resolve, or "" when it does. ok is
 // false for a kind that is not examined: an unknown kind is schema-invalid's.
 // A defect's assertion owe resolves the same way as a ruling's assertion.
+// In a base, a test-like assertion resolves when it names one of the
+// base's platforms or core, and a gate-check when its ref is
+// <gate>#<check>.
 func unresolvedAssertion(p *project.Project, ctx *Context, a records.Assertion) (msg string, ok bool) {
 	switch a.Kind {
 	case "ui-test", "unit-test", "geometry-fn":
@@ -191,6 +199,8 @@ func unresolvedAssertion(p *project.Project, ctx *Context, a records.Assertion) 
 func unresolvedTest(p *project.Project, ctx *Context, a records.Assertion) string {
 	var tests []string
 	switch pf, ok := p.Config.Platforms[a.Platform]; {
+	case a.Platform == "core" && p.Config.Base:
+		return ""
 	case a.Platform == "core":
 		if p.Config.Core == nil {
 			return "no core: tests configured in " + config.FileName
@@ -198,6 +208,8 @@ func unresolvedTest(p *project.Project, ctx *Context, a records.Assertion) strin
 		tests = p.Config.Core.Tests
 	case !ok:
 		return fmt.Sprintf("%s is not a configured platform", a.Platform)
+	case p.Config.Base:
+		return ""
 	default:
 		tests = pf.Tests
 	}
@@ -215,6 +227,9 @@ func unresolvedGateCheck(p *project.Project, a records.Assertion) string {
 	gate, check, ok := strings.Cut(a.Ref, "#")
 	if !ok || gate == "" || check == "" {
 		return fmt.Sprintf("a gate-check ref is <gate>#<check>, not %q", a.Ref)
+	}
+	if p.Config.Base {
+		return ""
 	}
 	g, ok := p.Config.Gates[gate]
 	switch {
