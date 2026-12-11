@@ -153,8 +153,8 @@
           "additionalProperties": false,
           "properties": {
             "backend": {
-              "description": "Where captured frames live. lfs is the only backend in v1.",
-              "enum": ["lfs"]
+              "description": "How the evidence blobs are committed: lfs (the default) through Git LFS; git as regular git objects, for a repository whose host cannot serve LFS files, such as a static site built from it.",
+              "enum": ["lfs", "git"]
             }
           }
         },
