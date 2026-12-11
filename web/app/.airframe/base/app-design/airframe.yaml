@@ -6,8 +6,10 @@ modes:
   titlebar: {values: [standard, mac-overlay], base: standard, binding: runtime, web: {attr: data-chrome}}
 platforms:
   web:
-    emit: [css]
-    out: {css: dist/chrome.tokens.css}
+    emit: [css, json]
+    # The JSON contract is what this folder's starboard.yaml links, so the
+    # shared widgets' tokens resolve in the base's own Starboard lint.
+    out: {css: dist/chrome.tokens.css, json: dist/chrome.tokens.json}
     # Each appearance's color-scheme, so form controls and scroll bars
     # follow it. Platforms are not inherited: an app that extends this base
     # declares the same in its own airframe.yaml.

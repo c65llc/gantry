@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "extends": {
+    "name": "app-design",
+    "repo": "https://github.com/c65llc/airframe",
+    "commit": "226a932f2707e3fcbc35e06475faf0af05252af3",
+    "path": "app-design",
+    "digest": "sha256:8e101dba4c6bd4ce74568a576ef2746dd7b3e40f184323ebab7f5f0b7c31f2ce"
+  },
+  "widgets": [
+    "button",
+    "group-box",
+    "inspector-form",
+    "right-pane",
+    "segmented",
+    "sidebar",
+    "source-list"
+  ]
+}

@@ -1,0 +1,103 @@
+# The suite's shared shell widgets. Each app's starboard.yaml extends this
+# folder (path: app-design), pinned at one commit, and places these widgets
+# in its own screens as read-only base widgets.
+# Their style picks name the tokens in design-system/widgets/, which each
+# app's design system inherits from this base.
+widgets:
+  button:
+    title: Button
+    purpose: A push button; the primary one is neutral, never a colour accent.
+    tokens: button
+    layout:
+      - region: face
+        kind: action
+        label: Button
+        style:
+          surface: button-face-surface
+          text: button-face-text
+          border: button-face-border
+          radius: button-face-radius
+  group-box:
+    title: Group box
+    purpose: A rounded, hairline box that groups related controls, such as the command line tools' offer.
+    tokens: group-box
+    layout:
+      - region: frame
+        kind: section
+        style:
+          surface: group-box-frame-surface
+          border: group-box-frame-border
+          radius: group-box-frame-radius
+        children:
+          - {region: heading, kind: header, label: Group title}
+          - {region: detail, kind: text, label: What it is for}
+          - {region: action, widget: button}
+  inspector-form:
+    title: Inspector form
+    purpose: Right-aligned labels beside native fields, in the right pane.
+    tokens: inspector-form
+    layout:
+      - region: form
+        kind: section
+        label: Inspector
+        style:
+          surface: inspector-form-form-surface
+          text: inspector-form-form-text
+          border: inspector-form-form-border
+        children:
+          - {region: name, kind: field, label: Name}
+          - {region: purpose, kind: field, label: Purpose}
+          - {region: presentation, widget: segmented}
+  right-pane:
+    title: Right pane
+    purpose: The docked pane at the window's right; it shows the Inspector or the Agent.
+    tokens: right-pane
+    layout:
+      - region: column
+        kind: column
+        style: {surface: right-pane-column-surface, border: right-pane-column-border}
+        children:
+          - region: tabs
+            widget: segmented
+            set:
+              track: {label: Inspector or Agent}
+          - {region: inspector, widget: inspector-form}
+  segmented:
+    title: Segmented control
+    purpose: A grey track of segments with the chosen one raised; the view switcher and every tab set.
+    tokens: segmented
+    layout:
+      - region: track
+        kind: tabs
+        label: Segments
+        style:
+          surface: segmented-track-surface
+          text: segmented-track-text
+          radius: segmented-track-radius
+        items:
+          - {label: First}
+          - {label: Second}
+  sidebar:
+    title: Sidebar
+    purpose: The window's left column, the view's navigator, on the sidebar material.
+    tokens: sidebar
+    layout:
+      - region: column
+        kind: column
+        style:
+          surface: sidebar-column-surface
+          text: sidebar-column-text
+          border: sidebar-column-border
+        children:
+          - {region: hide, kind: action, label: Hide sidebar}
+          - {region: list, widget: source-list}
+  source-list:
+    title: Source list
+    purpose: The sidebar's rows; the selected one is grey, never a colour accent.
+    tokens: source-list
+    layout:
+      - region: rows
+        kind: list
+        label: Items
+        style: {text: source-list-rows-text, radius: source-list-rows-radius}
+        item: {kind: row, label: Item, style: {surface: source-list-rows-item-surface}}

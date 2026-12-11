@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-The chrome on @screen:app.open, @screen:app.project-window and @screen:app.ledger reads Airframe's app-design base through web/app/airframe.yaml, whose chrome-no-hue invariant rejects any hue outside the status colours. A pressed or selected state is a grey fill or a raised segment; a ledger cell's state is its words, with a dot coloured only for a warning or an error.
+Each app's chrome reads this base's tokens through its web/app/airframe.yaml, and this base's chrome-no-hue invariant (design-system/invariants.yaml) rejects any hue outside the status colours. A pressed or selected state is a grey fill or a raised segment. What the app shows as content (a canvas, a state's dot, a token's swatch) may have colour; the chrome around it does not.

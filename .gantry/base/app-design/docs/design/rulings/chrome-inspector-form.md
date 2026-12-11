@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-The selected ruling's record on @screen:app.ledger docks in the right pane, which it shares with the Agent panel.
+The inspector docks in the right pane, which it shares with the Agent panel.

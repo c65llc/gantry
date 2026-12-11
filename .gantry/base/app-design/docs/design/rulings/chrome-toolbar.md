@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-The toolbar of @screen:app.project-window is the drag region under macOS's overlay title bar, with room left for the traffic lights.
+The project window's toolbar is the drag region under macOS's overlay title bar, with room left for the traffic lights (traffic-inset).

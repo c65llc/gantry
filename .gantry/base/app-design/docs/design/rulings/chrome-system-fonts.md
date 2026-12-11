@@ -9,4 +9,4 @@ assertions:
   - {kind: ui-test, ref: "the chrome uses the system's fonts and ships none", platform: web}
 ---
 
-The font stacks are the base's font-ui and font-mono tokens. Nothing on @screen:app.open or @screen:app.ledger loads a font file.
+The font stacks are this base's font-ui and font-mono tokens; nothing in the chrome loads a font file.

@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-The desktop app's offer of the command line tools on @screen:app.open is a group box.
+The desktop app's offer of the command line tools on the start screen is a group box.

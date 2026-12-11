@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-The class and severity fields of New defect on @screen:app.defects are selects.
+The fixed-value fields of an inspector or a dialog are selects.

@@ -4,9 +4,9 @@
   "extends": {
     "name": "app-design",
     "repo": "https://github.com/c65llc/airframe",
-    "commit": "1709afdb8577b9b4dad2ece9d4e3beee0641881f",
+    "commit": "226a932f2707e3fcbc35e06475faf0af05252af3",
     "path": "app-design",
-    "digest": "sha256:2c08a3e72d667f67e0d6b708f73cd9a5d32fdf4577044acd0583789e08699d52"
+    "digest": "sha256:2ed1872333f746d270186ddf44f096a281362045f8c9b96ac66980e809d20e1b"
   },
   "tokens": [
     {
@@ -118,6 +118,26 @@
       "name": "button-border",
       "type": "color",
       "tier": "component"
+    },
+    {
+      "name": "button-face-border",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "button-face-radius",
+      "type": "dimension",
+      "tier": "semantic"
+    },
+    {
+      "name": "button-face-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "button-face-text",
+      "type": "color",
+      "tier": "semantic"
     },
     {
       "name": "button-h",
@@ -440,6 +460,21 @@
       "tier": "component"
     },
     {
+      "name": "group-box-frame-border",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "group-box-frame-radius",
+      "type": "dimension",
+      "tier": "semantic"
+    },
+    {
+      "name": "group-box-frame-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
       "name": "group-box-padding-x",
       "type": "dimension",
       "tier": "component"
@@ -453,6 +488,21 @@
       "name": "group-box-radius",
       "type": "dimension",
       "tier": "component"
+    },
+    {
+      "name": "inspector-form-form-border",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "inspector-form-form-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "inspector-form-form-text",
+      "type": "color",
+      "tier": "semantic"
     },
     {
       "name": "inspector-form-row-gap",
@@ -551,6 +601,16 @@
       "tier": "primitive"
     },
     {
+      "name": "right-pane-column-border",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "right-pane-column-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
       "name": "row-h",
       "type": "dimension",
       "tier": "semantic"
@@ -616,6 +676,21 @@
       "tier": "component"
     },
     {
+      "name": "segmented-track-radius",
+      "type": "dimension",
+      "tier": "semantic"
+    },
+    {
+      "name": "segmented-track-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "segmented-track-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
       "name": "select-bg",
       "type": "color",
       "tier": "component"
@@ -671,6 +746,21 @@
       "tier": "component"
     },
     {
+      "name": "sidebar-column-border",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "sidebar-column-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "sidebar-column-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
       "name": "sidebar-heading",
       "type": "color",
       "tier": "component"
@@ -715,6 +805,21 @@
       "name": "source-list-row-radius",
       "type": "dimension",
       "tier": "component"
+    },
+    {
+      "name": "source-list-rows-item-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "source-list-rows-radius",
+      "type": "dimension",
+      "tier": "semantic"
+    },
+    {
+      "name": "source-list-rows-text",
+      "type": "color",
+      "tier": "semantic"
     },
     {
       "name": "space-1",
@@ -895,6 +1000,31 @@
       "name": "white-a880",
       "type": "color",
       "tier": "primitive"
+    },
+    {
+      "name": "window-toolbar-bar-border",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "window-toolbar-bar-surface",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "window-toolbar-bar-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "window-toolbar-views-radius",
+      "type": "dimension",
+      "tier": "semantic"
+    },
+    {
+      "name": "window-toolbar-views-surface",
+      "type": "color",
+      "tier": "semantic"
     }
   ]
 }
