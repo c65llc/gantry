@@ -240,6 +240,21 @@ func TestMissingAssertionsKeyReportedOnce(t *testing.T) {
 	assert.Equal(t, 1, row(t, res, "ruling-field-missing").Examined)
 }
 
+// rulings.required may spell the key as the ruling does, assertions: a
+// ruling that has them is not missing a field, and one without them is
+// reported once, by ruling-assertion-missing.
+func TestRequiredAssertionsKeySpelledAsTheRulingDoes(t *testing.T) {
+	cfg := assertConfig + "rulings:\n  required: [noun, owner, cells, assertions]\n"
+	a := assertionList("{kind: ui-test, ref: RailIOSTests.testPlacesLeads, platform: ios}")
+	res := lintWithSymbols(t, assertFS(cfg, assertRuling("ruled", bothCells, a)))
+	assert.Empty(t, only(res, "ruling-field-missing"))
+	assert.Empty(t, only(res, "schema-invalid"))
+
+	res = lintWithSymbols(t, assertFS(cfg, assertRuling("ruled", bothCells, "")))
+	assert.Len(t, only(res, "ruling-assertion-missing"), 1)
+	assert.Empty(t, only(res, "ruling-field-missing"))
+}
+
 func TestAssertionResolvesALoopTitle(t *testing.T) {
 	cfg := strings.Replace(assertConfig, "  web: {}\n", "  web:\n    tests: [\"web/**/*.ts\"]\n", 1)
 	a := assertionList("{kind: ui-test, ref: RailIOSTests.testPlacesLeads, platform: ios}",
