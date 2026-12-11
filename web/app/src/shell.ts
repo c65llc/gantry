@@ -6,12 +6,17 @@
 // put their own lists and forms in the sidebar and the inspector through
 // the slots here; without a shell around them (the VS Code panel, the
 // unit tests) the slots are empty and the views draw those parts in place.
+//
+// Shared shell: byte-identical in Starboard, Gantry and Airframe, listed in
+// web/app/shared-shell.sha256 and checked by test/unit/shared-shell.test.ts.
+// Change it in all three with the same diff; what differs between the apps
+// is in shell-adapter.ts (the ShellHost of shell-host.ts).
 
 import { signal } from "@preact/signals";
 
 import { agentOpen } from "./agent/store.ts";
-import { ReadonlyHost } from "./host/readonly.ts";
 import { navigate } from "./router.ts";
+import { shellHost } from "./shell-adapter.ts";
 import { app } from "./store.ts";
 
 /** A window this narrow (app.css's breakpoint) draws the sidebar over the content, so it starts hidden. */
@@ -66,10 +71,7 @@ export function togglePane(tab: PaneTab): void {
  * saved to disk: closing the project would lose them.
  */
 export function pendingChanges(): number {
-  const host = app.host.value;
-  if (!(host instanceof ReadonlyHost)) return 0;
-  const { changed, deleted } = host.downloadSummary();
-  return changed.length + deleted.length;
+  return shellHost.pendingChanges();
 }
 
 /**

@@ -1,42 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// "Open a project": the start screen, the only branded screen. Where the
-// File System Access API exists (feature detection, never the user agent)
-// the folder opens read-write and is remembered in Recent; elsewhere it
-// opens view-only from a directory picker or a drop, and edits download as
-// files. In the desktop app (web/desktop) the folder opens read-write
-// through the native dialog, and Recent lists the checkouts the app
-// remembers; until the `gantry` command is installed, the start screen
-// also offers it (CliPrompt). Recent sits in the window's sidebar.
+// "Open a project": the mockup's first screen. Where the File System Access
+// API exists (feature detection, never the user agent) the folder opens
+// read-write and is remembered in Recent; elsewhere it opens view-only from
+// a directory picker or a drop, and edits download as files. In the
+// desktop app (ShellHost desktop() not null), Open folder… is the app's
+// own folder dialog and Recent is the app's list, both from Rust; every
+// project opens read-write. Until the app's command is installed, the
+// desktop start screen also offers it (CliPrompt).
+//
+// Shared shell: byte-identical in Starboard, Gantry and Airframe, listed in
+// web/app/shared-shell.sha256 and checked by test/unit/shared-shell.test.ts.
+// Change it in all three with the same diff; what differs between the apps
+// is in shell-adapter.ts (the ShellHost of shell-host.ts).
 
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { ComponentChildren } from "preact";
 
-import { DOCS, ICON_URL, SOURCE, TAGLINE } from "../components/AppShell.tsx";
 import { CliPrompt } from "../components/CliPrompt.tsx";
 import { Icon } from "../components/icons.tsx";
 import { inShell, InSidebar } from "../components/Slots.tsx";
 import { aboutOpen } from "../shell.ts";
 import { canOpenInPlace, restoreRecent } from "../host/fsaccess.ts";
 import type { RecentEntry } from "../host/fsaccess.ts";
-import type { RecentCheckout } from "../host/tauri-messages.ts";
-import {
-  cliSetup,
-  desktop,
-  desktopRecents,
-  dropNotice,
-  openDesktopFolder,
-  openDesktopRecent,
-  openDropped,
-  openError,
-  openExample,
-  opening,
-  openInPlace,
-  openRecent,
-  openViewOnly,
-} from "../store.ts";
+import { shellHost } from "../shell-adapter.ts";
+import type { ShellRecent, ShellRecents } from "../shell-host.ts";
+import { openDropped, openError, openExample, opening, openInPlace, openRecent, openViewOnly } from "../store.ts";
 
 function FolderIcon() {
   return <Icon name="folder" />;
@@ -49,10 +40,10 @@ function FolderIcon() {
 function Brand() {
   return (
     <header class="brand">
-      <img class="brand__icon" src={ICON_URL} width={72} height={72} alt="" />
+      <img class="brand__icon" src={shellHost.iconUrl} width={72} height={72} alt="" />
       <div>
-        <h1 class="brand__name">Gantry</h1>
-        <p class="brand__tagline">{TAGLINE}</p>
+        <h1 class="brand__name">{shellHost.name}</h1>
+        <p class="brand__tagline">{shellHost.tagline}</p>
       </div>
     </header>
   );
@@ -74,23 +65,19 @@ function RecentList({ children, count }: { children: ComponentChildren; count: n
 
 /**
  * StartAbout is the browser start screen's caption: the docs, the source
- * (the AGPL's offer), what Gantry does not do, and About with the version.
+ * (the AGPL's offer), what the app does not do, and About with the version.
  * The desktop app has these in its Help menu and About panel.
  */
 function StartAbout({ externalLinks }: { externalLinks: boolean }) {
+  const { ExternalLink } = shellHost;
   return (
     <p class="start__about">
-      {externalLinks ? (
-        <>
-          <a href={DOCS}>Docs</a>
-          <a href={SOURCE}>Source (AGPL-3.0)</a>
-        </>
-      ) : (
-        <>
-          <span>Docs: {DOCS}</span>
-          <span>Source (AGPL-3.0): {SOURCE}</span>
-        </>
-      )}
+      <ExternalLink href={shellHost.docs} external={externalLinks}>
+        Docs
+      </ExternalLink>
+      <ExternalLink href={shellHost.source} external={externalLinks}>
+        Source (AGPL-3.0)
+      </ExternalLink>
       <span>No account, no server, no telemetry.</span>
       <button type="button" class="link-button" onClick={() => (aboutOpen.value = true)}>
         About
@@ -108,15 +95,10 @@ function when(at: number, now = Date.now()): string {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(at);
 }
 
-/** count is "1 ruling" or "3 defects". */
-function count(n: number, one: string): string {
-  return `${n} ${one}${n === 1 ? "" : "s"}`;
-}
-
 function RecentRow({ entry, onOpen }: { entry: RecentEntry; onOpen: (entry: RecentEntry) => void }) {
   const s = entry.summary;
-  const lint = s ? (s.errors > 0 ? count(s.errors, "error") : s.warnings > 0 ? count(s.warnings, "warning") : "Clean") : null;
-  const detail = [s ? `${count(s.rulings, "ruling")} · ${count(s.defects, "defect")}` : null, lint].filter(Boolean).join(" · ");
+  const lint = s ? (s.errors > 0 ? `${s.errors} error${s.errors === 1 ? "" : "s"}` : s.warnings > 0 ? `${s.warnings} warning${s.warnings === 1 ? "" : "s"}` : "Clean") : null;
+  const detail = [s ? shellHost.recentCounts(s) : null, lint].filter(Boolean).join(" · ");
   return (
     <li class="recent__item">
       {entry.permission === "denied" ? (
@@ -130,7 +112,12 @@ function RecentRow({ entry, onOpen }: { entry: RecentEntry; onOpen: (entry: Rece
           </span>
         </div>
       ) : (
-        <button type="button" class="src-row src-row--two recent__row" onClick={() => onOpen(entry)} disabled={opening.value}>
+        <button
+          type="button"
+          class="src-row src-row--two recent__row"
+          onClick={() => onOpen(entry)}
+          disabled={opening.value}
+        >
           <Icon name="folder" />
           <span class="src-row__text">
             {/* The name heard is the name seen, with what the row does first (WCAG 2.5.3). */}
@@ -147,23 +134,9 @@ function RecentRow({ entry, onOpen }: { entry: RecentEntry; onOpen: (entry: Rece
   );
 }
 
-/** A recent checkout in the desktop app: reopened by the path the app itself remembers. */
-function DesktopRecentRow({ entry, onOpen }: { entry: RecentCheckout; onOpen: (path: string) => void }) {
-  return (
-    <li class="recent__item">
-      <button type="button" class="src-row src-row--two recent__row" title={entry.path} onClick={() => onOpen(entry.path)} disabled={opening.value}>
-        <Icon name="folder" />
-        <span class="src-row__text">
-          <span class="visually-hidden">Open </span>
-          <span class="recent__name">{entry.name}</span>
-          <small class="recent__path">{entry.path}</small>
-        </span>
-        <span class="src-row__badge" aria-hidden="true">
-          {when(entry.openedAt)}
-        </span>
-      </button>
-    </li>
-  );
+export function Open({ externalLinks = true }: { externalLinks?: boolean }) {
+  const native = shellHost.desktop();
+  return native ? <DesktopOpen opener={native} /> : <BrowserOpen externalLinks={externalLinks} />;
 }
 
 /** useMounted is a ref that is true while the component is on screen: an answer after it is gone is dropped. */
@@ -178,9 +151,43 @@ function useMounted() {
   return mounted;
 }
 
-/** Status is the start screen's Opening…, what a drop did, and what went wrong opening. */
+/**
+ * shownPath is a recent project's path as the list shows it: on Windows a
+ * canonical path is written \\?\C:\…, and the \\?\ before a drive letter
+ * is dropped. The path itself stays the entry's key, and is what reopens it.
+ */
+export function shownPath(path: string): string {
+  return /^\\\\\?\\[A-Za-z]:\\/.test(path) ? path.slice(4) : path;
+}
+
+function DesktopRecentRow({ entry, onOpen }: { entry: ShellRecent; onOpen: (path: string) => void }) {
+  return (
+    <li class="recent__item">
+      <button
+        type="button"
+        class="src-row src-row--two recent__row"
+        title={shownPath(entry.path)}
+        onClick={() => onOpen(entry.path)}
+        disabled={opening.value}
+      >
+        <Icon name="folder" />
+        <span class="src-row__text">
+          <span class="visually-hidden">Open </span>
+          <span class="recent__name">{entry.name}</span>
+          <small>{shownPath(entry.path)}</small>
+        </span>
+        <span class="src-row__badge" aria-hidden="true">
+          {when(entry.openedAt)}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** Status is the start screen's Opening…, the app's notice (what a drop did, say), and what went wrong opening. */
 function Status() {
   const error = openError.value;
+  const notice = shellHost.notice();
   return (
     <>
       {opening.value ? (
@@ -188,9 +195,9 @@ function Status() {
           Opening…
         </p>
       ) : null}
-      {dropNotice.value ? (
+      {notice ? (
         <p class="start__hint" role="status">
-          {dropNotice.value}
+          {notice}
         </p>
       ) : null}
       {error ? (
@@ -202,27 +209,37 @@ function Status() {
   );
 }
 
-export function Open({ externalLinks = true }: { externalLinks?: boolean }) {
-  return desktop ? <DesktopOpen /> : <BrowserOpen externalLinks={externalLinks} />;
-}
-
-/** DesktopOpen is Open in the desktop app: its folder dialog and its recent checkouts, from Rust. */
-function DesktopOpen() {
-  const [recent, setRecent] = useState<RecentCheckout[]>([]);
+/** DesktopOpen is Open in the desktop app: its folder dialog and its recent projects, from Rust. */
+function DesktopOpen({ opener }: { opener: ShellRecents }) {
+  const [recent, setRecent] = useState<ShellRecent[]>([]);
   const mounted = useMounted();
+  // Each read takes a number, and only the latest may set the list: a slow
+  // earlier read finishing after a newer one must not overwrite it.
+  const latest = useRef(0);
 
   const refreshRecent = () => {
-    desktopRecents()
+    const seq = ++latest.current;
+    opener
+      .recents()
       .then((entries) => {
-        if (mounted.current) setRecent(entries);
+        if (mounted.current && seq === latest.current) setRecent(entries);
       })
-      .catch(() => undefined); // no recents file yet, or none readable: Recent stays empty
+      .catch(() => undefined); // no list to show: Recent stays empty
   };
-  useEffect(refreshRecent, []);
 
+  // Read again after each open or cancel, from here or the app's menu
+  // (desktopRecentsChanged): opening moves a project to the top, and one
+  // that has moved or gone has left the list.
+  const changed = shellHost.desktopRecentsChanged();
+  useEffect(refreshRecent, [opener, changed]);
+
+  const pick = () => void shellHost.openDesktopFolder();
+  const reopen = (path: string) => void shellHost.openDesktopRecent(path);
   const busy = opening.value;
+  const cli = shellHost.cliSetup();
+
   return (
-    <main id="main" tabIndex={-1} class="start">
+    <main id="main" class="start">
       <div class="start__col">
         <Brand />
         <section class="start__open" aria-labelledby="open-title">
@@ -230,10 +247,10 @@ function DesktopOpen() {
             Open a project
           </h2>
           <p class="start__lede">
-            Choose the folder that holds <code>gantry.yaml</code>. Gantry reads and writes the files in place; nothing leaves this device.
+            Choose the folder that holds <code>{shellHost.projectFile}</code>. {shellHost.name} reads and writes the files in place; nothing leaves this device.
           </p>
           <div class="start__actions">
-            <button type="button" class="button button--primary" onClick={() => void openDesktopFolder().finally(refreshRecent)} disabled={busy}>
+            <button type="button" class="button button--primary" onClick={pick} disabled={busy}>
               <FolderIcon />
               Open Folder…
             </button>
@@ -243,12 +260,12 @@ function DesktopOpen() {
           </div>
           <Status />
         </section>
-        {cliSetup ? <CliPrompt setup={cliSetup} /> : null}
+        {cli ? <CliPrompt setup={cli} /> : null}
       </div>
       {inShell.value || recent.length > 0 ? (
         <RecentList count={recent.length}>
           {recent.map((entry) => (
-            <DesktopRecentRow key={entry.path} entry={entry} onOpen={(path) => void openDesktopRecent(path).finally(refreshRecent)} />
+            <DesktopRecentRow key={entry.path} entry={entry} onOpen={reopen} />
           ))}
         </RecentList>
       ) : null}
@@ -296,7 +313,6 @@ function BrowserOpen({ externalLinks }: { externalLinks: boolean }) {
   return (
     <main
       id="main"
-      tabIndex={-1}
       class={`start${dragging ? " start--dragging" : ""}`}
       onDragEnter={() => {
         drags.current++;
@@ -324,10 +340,10 @@ function BrowserOpen({ externalLinks }: { externalLinks: boolean }) {
             Open a project
           </h2>
           <p class="start__lede">
-            Choose the folder that holds <code>gantry.yaml</code>.{" "}
+            Choose the folder that holds <code>{shellHost.projectFile}</code>.{" "}
             {inPlace
-              ? "Gantry reads and writes the files in place; nothing leaves this device."
-              : "This browser opens projects view only: Gantry reads the files in place, and your edits download as files to copy into the project. Nothing leaves this device."}
+              ? `${shellHost.name} reads and writes the files in place; nothing leaves this device.`
+              : `This browser opens projects view only: ${shellHost.name} reads the files in place, and your edits download as files to copy into the project. Nothing leaves this device.`}
           </p>
           <div class="start__actions">
             {inPlace ? (
