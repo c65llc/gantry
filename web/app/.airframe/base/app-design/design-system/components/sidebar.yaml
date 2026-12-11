@@ -1,0 +1,12 @@
+id: sidebar
+noun: Sidebar
+description: "The full-height source list (sidebar-w) on bg-sidebar with a separator on its trailing edge: a top strip as tall as the toolbar, the scrolling list, and a 36px bottom bar."
+ruling: "@ruling:chrome-sidebar"
+tokens:
+  - sidebar-bg
+  - sidebar-heading
+  - sidebar-bottom-h
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true

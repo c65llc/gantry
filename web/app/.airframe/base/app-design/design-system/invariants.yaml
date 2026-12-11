@@ -1,0 +1,58 @@
+# Chrome text contrast: primary and secondary labels hold 4.5:1 on every
+# chrome surface they sit on, in both appearances.
+- {id: label-primary-on-window, kind: contrast, fg: label-primary, bg: bg-window, min: 4.5, forEach: [appearance]}
+- {id: label-secondary-on-window, kind: contrast, fg: label-secondary, bg: bg-window, min: 4.5, forEach: [appearance]}
+- {id: label-primary-on-sidebar, kind: contrast, fg: label-primary, bg: bg-sidebar, min: 4.5, forEach: [appearance]}
+- {id: label-secondary-on-sidebar, kind: contrast, fg: label-secondary, bg: bg-sidebar, min: 4.5, forEach: [appearance]}
+- {id: label-primary-on-toolbar, kind: contrast, fg: label-primary, bg: bg-toolbar, min: 4.5, forEach: [appearance]}
+- {id: label-secondary-on-toolbar, kind: contrast, fg: label-secondary, bg: bg-toolbar, min: 4.5, forEach: [appearance]}
+- {id: label-primary-on-control, kind: contrast, fg: label-primary, bg: bg-control, min: 4.5, forEach: [appearance]}
+- {id: on-accent-on-accent, kind: contrast, fg: on-accent, bg: accent, min: 4.5, forEach: [appearance]}
+# Stacked chrome: the translucent fills (fill-selected, fill-hover,
+# fill-quiet) drawn over the surface under them, bg listed bottom first and
+# composited in sRGB as a browser draws it. A selected or hovered
+# source-list row over the sidebar, a selected table row over the window,
+# a hovered or pressed toolbar button over the toolbar, the segmented
+# control's track in the toolbar, the search field in the sidebar and a
+# plain button under the pointer.
+- {id: label-primary-on-selected-row, kind: contrast, fg: label-primary, bg: [sidebar-bg, source-list-row-bg-selected], min: 4.5, forEach: [appearance]}
+- {id: row-badge-on-selected-row, kind: contrast, fg: source-list-row-badge, bg: [sidebar-bg, source-list-row-bg-selected], min: 4.5, forEach: [appearance]}
+- {id: label-primary-on-hovered-row, kind: contrast, fg: label-primary, bg: [sidebar-bg, source-list-row-bg-hover], min: 4.5, forEach: [appearance]}
+- {id: row-badge-on-hovered-row, kind: contrast, fg: source-list-row-badge, bg: [sidebar-bg, source-list-row-bg-hover], min: 4.5, forEach: [appearance]}
+- {id: label-primary-on-selected-table-row, kind: contrast, fg: label-primary, bg: [bg-window, fill-selected], min: 4.5, forEach: [appearance]}
+- {id: label-secondary-on-selected-table-row, kind: contrast, fg: label-secondary, bg: [bg-window, fill-selected], min: 4.5, forEach: [appearance]}
+- {id: toolbar-button-label-on-hover, kind: contrast, fg: toolbar-button-label, bg: [toolbar-bg, toolbar-button-bg-hover], min: 4.5, forEach: [appearance]}
+- {id: toolbar-button-label-on-pressed, kind: contrast, fg: toolbar-button-label, bg: [toolbar-bg, toolbar-button-bg-pressed], min: 4.5, forEach: [appearance]}
+- {id: label-primary-on-segmented-track, kind: contrast, fg: label-primary, bg: [toolbar-bg, segmented-control-track-bg], min: 4.5, forEach: [appearance]}
+- {id: label-primary-in-search-field, kind: contrast, fg: label-primary, bg: [sidebar-bg, search-field-bg], min: 4.5, forEach: [appearance]}
+- {id: search-glyph-in-search-field, kind: contrast, fg: search-field-glyph, bg: [sidebar-bg, search-field-bg], min: 3, forEach: [appearance]}
+- {id: placeholder-in-search-field, kind: contrast, fg: search-field-placeholder, bg: [sidebar-bg, search-field-bg], min: 4.5, forEach: [appearance]}
+- {id: plain-button-label-on-hover, kind: contrast, fg: button-plain-label, bg: [bg-window, button-plain-bg-hover], min: 4.5, forEach: [appearance]}
+# Status text: an error or warning said in words holds 4.5:1 on the window
+# and the sidebar, and on fill-quiet (a translucent track) over either.
+- {id: status-error-text-on-window, kind: contrast, fg: status-error-text, bg: bg-window, min: 4.5, forEach: [appearance]}
+- {id: status-error-text-on-sidebar, kind: contrast, fg: status-error-text, bg: bg-sidebar, min: 4.5, forEach: [appearance]}
+- {id: status-warn-text-on-window, kind: contrast, fg: status-warn-text, bg: bg-window, min: 4.5, forEach: [appearance]}
+- {id: status-warn-text-on-sidebar, kind: contrast, fg: status-warn-text, bg: bg-sidebar, min: 4.5, forEach: [appearance]}
+- {id: status-error-text-on-quiet-window, kind: contrast, fg: status-error-text, bg: [bg-window, fill-quiet], min: 4.5, forEach: [appearance]}
+- {id: status-error-text-on-quiet-sidebar, kind: contrast, fg: status-error-text, bg: [bg-sidebar, fill-quiet], min: 4.5, forEach: [appearance]}
+- {id: status-warn-text-on-quiet-window, kind: contrast, fg: status-warn-text, bg: [bg-window, fill-quiet], min: 4.5, forEach: [appearance]}
+- {id: status-warn-text-on-quiet-sidebar, kind: contrast, fg: status-warn-text, bg: [bg-sidebar, fill-quiet], min: 4.5, forEach: [appearance]}
+- {id: status-ok-text-on-window, kind: contrast, fg: status-ok-text, bg: bg-window, min: 4.5, forEach: [appearance]}
+- {id: status-ok-text-on-sidebar, kind: contrast, fg: status-ok-text, bg: bg-sidebar, min: 4.5, forEach: [appearance]}
+# Non-text contrast (WCAG 1.4.11): status glyphs and the neutral accent
+# read against the window. The focus ring is not held here: the spec's
+# black at 38% is 2.68:1 on white (black at 42% would reach 3:1).
+- {id: status-error-on-window, kind: contrast, fg: status-error, bg: bg-window, min: 3, forEach: [appearance]}
+- {id: status-warn-on-window, kind: contrast, fg: status-warn, bg: bg-window, min: 3, forEach: [appearance]}
+- {id: accent-on-window, kind: contrast, fg: accent, bg: bg-window, min: 3, forEach: [appearance]}
+# No colour accent: every colour is achromatic (OKLCH chroma below 0.02)
+# except the error and warning glyphs and text. A reserved hue of 0 with a
+# tolerance of 180 covers the whole hue circle.
+- id: chrome-no-hue
+  kind: hue-reserved
+  hue: 0
+  tolerance: 180
+  only: [status-error, status-warn, status-error-text, status-warn-text, red-*, orange-*, amber-*]
+# No control is shorter than the spec's 22px small control, in any density.
+- {id: control-target-floor, kind: min-dimension, match: "*-h", min: 22, densities: all}

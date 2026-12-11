@@ -1,0 +1,23 @@
+id: source-list-row
+noun: Source-list row
+description: A 28px row with a 6px radius; hover fill-hover, the current row fill-selected (grey, never a hue). Optional glyph and count badge.
+ruling: "@ruling:chrome-source-list"
+tokens:
+  - source-list-row-h
+  - source-list-row-h-two-line
+  - source-list-row-radius
+  - source-list-row-bg-hover
+  - source-list-row-bg-selected
+  - source-list-row-glyph
+  - source-list-row-badge
+variants:
+  - id: one-line
+    description: One line of text.
+    tokens: [source-list-row-h]
+  - id: two-line
+    description: A title and a secondary line.
+    tokens: [source-list-row-h-two-line]
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true

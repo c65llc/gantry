@@ -1,0 +1,13 @@
+id: toolbar
+noun: Toolbar
+description: "The unified toolbar (toolbar-h): project menu, segmented view switcher, problems indicator and pane toggles, with a separator below. Toolbar buttons are borderless; a toggled one is fill-selected."
+ruling: "@ruling:chrome-toolbar"
+tokens:
+  - toolbar-bg
+  - toolbar-button-label
+  - toolbar-button-bg-hover
+  - toolbar-button-bg-pressed
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true

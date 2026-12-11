@@ -1,0 +1,694 @@
+{
+  "button": {
+    "h": {
+      "$type": "dimension",
+      "$value": "{control-h}",
+      "$description": "A regular button's height.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button",
+          "density": {
+            "standard": "{control-h}",
+            "touch": "{control-h}"
+          }
+        }
+      }
+    },
+    "h-small": {
+      "$type": "dimension",
+      "$value": "{control-h-sm}",
+      "$description": "A small button's height.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button",
+          "density": {
+            "standard": "{control-h-sm}",
+            "touch": "{control-h-sm}"
+          }
+        }
+      }
+    },
+    "padding-x": {
+      "$type": "dimension",
+      "$value": "{space-3}",
+      "$description": "A regular button's side padding.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button",
+          "chrome": "padding does not grow under a coarse pointer; the height does"
+        }
+      }
+    },
+    "padding-x-small": {
+      "$type": "dimension",
+      "$value": "{space-2}",
+      "$description": "A small button's side padding.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button",
+          "chrome": "padding does not grow under a coarse pointer; the height does"
+        }
+      }
+    },
+    "radius": {
+      "$type": "dimension",
+      "$value": "{radius-md}",
+      "$description": "A regular button's corner radius.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button",
+          "chrome": "corner radii do not change with density"
+        }
+      }
+    },
+    "radius-small": {
+      "$type": "dimension",
+      "$value": {
+        "value": 5,
+        "unit": "px"
+      },
+      "$description": "A small button's corner radius.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button",
+          "chrome": "corner radii do not change with density"
+        }
+      }
+    },
+    "bg": {
+      "$type": "color",
+      "$value": "{bg-control}",
+      "$description": "The default button's fill.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "bg-hover": {
+      "$type": "color",
+      "$value": "{bg-control-hover}",
+      "$description": "The default button's fill under the pointer.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "border": {
+      "$type": "color",
+      "$value": "{border-control}",
+      "$description": "The default button's 0.5px border.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "label": {
+      "$type": "color",
+      "$value": "{label-primary}",
+      "$description": "The default button's label.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "primary-bg": {
+      "$type": "color",
+      "$value": "{accent}",
+      "$description": "The primary button's fill: near-black in light, near-white in dark. One per screen.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "primary-bg-hover": {
+      "$type": "color",
+      "$value": "{accent-hover}",
+      "$description": "The primary button's fill under the pointer.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "primary-label": {
+      "$type": "color",
+      "$value": "{on-accent}",
+      "$description": "The primary button's label.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "plain-label": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "A plain (borderless) button's label.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    },
+    "plain-bg-hover": {
+      "$type": "color",
+      "$value": "{fill-hover}",
+      "$description": "A plain button's fill under the pointer.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "button"
+        }
+      }
+    }
+  },
+  "segmented-control": {
+    "h": {
+      "$type": "dimension",
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$description": "A segment's height inside the 2px track (the control is 28px).",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control",
+          "density": {
+            "standard": 24,
+            "touch": 32
+          }
+        }
+      }
+    },
+    "h-small": {
+      "$type": "dimension",
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      },
+      "$description": "A small segment's height (the control is 24px).",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control",
+          "density": {
+            "standard": 20,
+            "touch": 24
+          }
+        }
+      }
+    },
+    "track-padding": {
+      "$type": "dimension",
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$description": "The track's inset around the segments.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control",
+          "chrome": "the inset does not change with density"
+        }
+      }
+    },
+    "track-radius": {
+      "$type": "dimension",
+      "$value": {
+        "value": 7,
+        "unit": "px"
+      },
+      "$description": "The track's corner radius.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control",
+          "chrome": "corner radii do not change with density"
+        }
+      }
+    },
+    "segment-radius": {
+      "$type": "dimension",
+      "$value": {
+        "value": 5,
+        "unit": "px"
+      },
+      "$description": "A segment's corner radius.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control",
+          "chrome": "corner radii do not change with density"
+        }
+      }
+    },
+    "track-bg": {
+      "$type": "color",
+      "$value": "{fill-quiet}",
+      "$description": "The recessed track.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control"
+        }
+      }
+    },
+    "selected-bg": {
+      "$type": "color",
+      "$value": "{bg-control}",
+      "$description": "The raised, selected segment. Grey, never a hue.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control"
+        }
+      }
+    },
+    "selected-shadow": {
+      "$type": "shadow",
+      "$value": "{shadow-raised}",
+      "$description": "The selected segment's lift.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "segmented-control"
+        }
+      }
+    }
+  },
+  "search-field": {
+    "h": {
+      "$type": "dimension",
+      "$value": "{control-h}",
+      "$description": "The search field's height.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "search-field",
+          "density": {
+            "standard": "{control-h}",
+            "touch": "{control-h}"
+          }
+        }
+      }
+    },
+    "bg": {
+      "$type": "color",
+      "$value": "{fill-quiet}",
+      "$description": "The filled, borderless search field.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "search-field"
+        }
+      }
+    },
+    "glyph": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "The magnifier.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "search-field"
+        }
+      }
+    },
+    "placeholder": {
+      "$type": "color",
+      "$value": "{label-tertiary}",
+      "$description": "The placeholder text.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "search-field"
+        }
+      }
+    }
+  },
+  "select": {
+    "h": {
+      "$type": "dimension",
+      "$value": "{control-h}",
+      "$description": "A regular select's height.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "select",
+          "density": {
+            "standard": "{control-h}",
+            "touch": "{control-h}"
+          }
+        }
+      }
+    },
+    "h-small": {
+      "$type": "dimension",
+      "$value": "{control-h-sm}",
+      "$description": "A small select's height.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "select",
+          "density": {
+            "standard": "{control-h-sm}",
+            "touch": "{control-h-sm}"
+          }
+        }
+      }
+    },
+    "bg": {
+      "$type": "color",
+      "$value": "{bg-control}",
+      "$description": "The select's fill: it is drawn as a bordered button.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "select"
+        }
+      }
+    },
+    "border": {
+      "$type": "color",
+      "$value": "{border-control}",
+      "$description": "The select's 0.5px border.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "select"
+        }
+      }
+    },
+    "chevron": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "The double chevron.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "select"
+        }
+      }
+    }
+  },
+  "source-list-row": {
+    "h": {
+      "$type": "dimension",
+      "$value": "{row-h}",
+      "$description": "A one-line row.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "source-list-row",
+          "density": {
+            "standard": "{row-h}",
+            "touch": "{row-h}"
+          }
+        }
+      }
+    },
+    "h-two-line": {
+      "$type": "dimension",
+      "$value": {
+        "value": 44,
+        "unit": "px"
+      },
+      "$description": "A two-line row (title and caption).",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "source-list-row",
+          "density": {
+            "standard": 44,
+            "touch": 52
+          }
+        }
+      }
+    },
+    "radius": {
+      "$type": "dimension",
+      "$value": "{radius-md}",
+      "$description": "The row's selection radius.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "source-list-row",
+          "chrome": "corner radii do not change with density"
+        }
+      }
+    },
+    "bg-hover": {
+      "$type": "color",
+      "$value": "{fill-hover}",
+      "$description": "A row under the pointer.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "source-list-row"
+        }
+      }
+    },
+    "bg-selected": {
+      "$type": "color",
+      "$value": "{fill-selected}",
+      "$description": "The current row. Grey, never a hue.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "source-list-row"
+        }
+      }
+    },
+    "glyph": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "A row's icon.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "source-list-row"
+        }
+      }
+    },
+    "badge": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "A row's count.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "source-list-row"
+        }
+      }
+    }
+  },
+  "toolbar": {
+    "bg": {
+      "$type": "color",
+      "$value": "{bg-toolbar}",
+      "$description": "The toolbar's fill.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "toolbar"
+        }
+      }
+    },
+    "button-label": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "A toolbar button's glyph and label at rest.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "toolbar"
+        }
+      }
+    },
+    "button-bg-hover": {
+      "$type": "color",
+      "$value": "{fill-hover}",
+      "$description": "A toolbar button under the pointer.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "toolbar"
+        }
+      }
+    },
+    "button-bg-pressed": {
+      "$type": "color",
+      "$value": "{fill-selected}",
+      "$description": "A toggled toolbar button (pane toggles).",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "toolbar"
+        }
+      }
+    }
+  },
+  "sidebar": {
+    "bg": {
+      "$type": "color",
+      "$value": "{bg-sidebar}",
+      "$description": "The sidebar's fill.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "sidebar"
+        }
+      }
+    },
+    "heading": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "A source-list section heading.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "sidebar"
+        }
+      }
+    },
+    "bottom-h": {
+      "$type": "dimension",
+      "$value": {
+        "value": 36,
+        "unit": "px"
+      },
+      "$description": "The bottom bar (add button and count).",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "sidebar",
+          "chrome": "the bottom bar holds small controls and does not grow"
+        }
+      }
+    }
+  },
+  "inspector-form-row": {
+    "label-w": {
+      "$type": "dimension",
+      "$value": {
+        "value": 76,
+        "unit": "px"
+      },
+      "$description": "The right-aligned label column.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "inspector-form-row",
+          "chrome": "the label column is sized by its text, not by the pointer"
+        }
+      }
+    },
+    "gap": {
+      "$type": "dimension",
+      "$value": "{space-2}",
+      "$description": "The gap between the label and the control.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "inspector-form-row",
+          "chrome": "the gap does not change with density"
+        }
+      }
+    },
+    "label": {
+      "$type": "color",
+      "$value": "{label-secondary}",
+      "$description": "A form label.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "inspector-form-row"
+        }
+      }
+    }
+  },
+  "group-box": {
+    "radius": {
+      "$type": "dimension",
+      "$value": "{radius-lg}",
+      "$description": "The group box's corner radius.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "group-box",
+          "chrome": "corner radii do not change with density"
+        }
+      }
+    },
+    "bg": {
+      "$type": "color",
+      "$value": "{bg-window}",
+      "$description": "The group box's fill.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "group-box"
+        }
+      }
+    },
+    "border": {
+      "$type": "color",
+      "$value": "{separator}",
+      "$description": "The group box's 1px border and the hairline between its rows.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "group-box"
+        }
+      }
+    },
+    "padding-y": {
+      "$type": "dimension",
+      "$value": "{space-3}",
+      "$description": "A row's top and bottom padding.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "group-box",
+          "chrome": "group boxes hold text rows, not targets"
+        }
+      }
+    },
+    "padding-x": {
+      "$type": "dimension",
+      "$value": {
+        "value": 14,
+        "unit": "px"
+      },
+      "$description": "A row's side padding.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "component",
+          "component": "group-box",
+          "chrome": "group boxes hold text rows, not targets"
+        }
+      }
+    }
+  }
+}

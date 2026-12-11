@@ -1,0 +1,37 @@
+id: button
+noun: Button
+description: "A push button. The default form is bordered; focus shows focus-ring on :focus-visible only."
+ruling: "@ruling:chrome-button"
+tokens:
+  - button-h
+  - button-h-small
+  - button-padding-x
+  - button-padding-x-small
+  - button-radius
+  - button-radius-small
+  - button-bg
+  - button-bg-hover
+  - button-border
+  - button-label
+  - button-primary-bg
+  - button-primary-bg-hover
+  - button-primary-label
+  - button-plain-label
+  - button-plain-bg-hover
+variants:
+  - id: default
+    description: "Bordered: bg-control, a 0.5px border-control and shadow-control."
+    tokens: [button-bg, button-bg-hover, button-border, button-label]
+  - id: primary
+    description: The neutral accent (near-black in light, near-white in dark); one per screen.
+    tokens: [button-primary-bg, button-primary-bg-hover, button-primary-label]
+  - id: plain
+    description: Borderless, the label in label-secondary.
+    tokens: [button-plain-label, button-plain-bg-hover]
+  - id: small
+    description: 22px tall, 12px text and a 5px radius; combines with the others.
+    tokens: [button-h-small, button-padding-x-small, button-radius-small]
+# Apps that extend this base read this component as a default. An app adds
+# its owners and implementations in its own components/<id>.yaml when it
+# needs them (see docs/guides/extends.md, Base components).
+shared: true

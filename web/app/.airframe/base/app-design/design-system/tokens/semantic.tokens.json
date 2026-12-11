@@ -1,0 +1,566 @@
+{
+  "bg-window": {
+    "$type": "color",
+    "$value": "{gray.255}",
+    "$description": "Content and panes: the window's own background.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "bg-sidebar": {
+    "$type": "color",
+    "$value": "{gray.244}",
+    "$description": "The full-height sidebar (source list) and table group headers.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "bg-toolbar": {
+    "$type": "color",
+    "$value": "{gray.255}",
+    "$description": "The unified toolbar, with a separator below.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "bg-canvas": {
+    "$type": "color",
+    "$value": "{gray.235}",
+    "$description": "Behind the user's wireframes, maps and frames.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "bg-control": {
+    "$type": "color",
+    "$value": "{gray.255}",
+    "$description": "A bordered control at rest: button, field, select, selected segment.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "bg-control-hover": {
+    "$type": "color",
+    "$value": "{gray.245}",
+    "$description": "A bordered control under the pointer.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "fill-quiet": {
+    "$type": "color",
+    "$value": "{black.a055}",
+    "$description": "A recessed track: the segmented control and the search field.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "fill-hover": {
+    "$type": "color",
+    "$value": "{black.a050}",
+    "$description": "A row or toolbar button under the pointer.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "fill-selected": {
+    "$type": "color",
+    "$value": "{black.a090}",
+    "$description": "A selected row, pressed toolbar button or selected table row. Selection is grey, never a hue.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "label-primary": {
+    "$type": "color",
+    "$value": "{black.a880}",
+    "$description": "Body text and titles.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "label-secondary": {
+    "$type": "color",
+    "$value": "{black.a560}",
+    "$description": "Captions, form labels, counts and toolbar icons; at least 4.5:1 on window and sidebar.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "label-tertiary": {
+    "$type": "color",
+    "$value": "{black.a550}",
+    "$description": "Placeholders, n/a and disabled text only.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "separator": {
+    "$type": "color",
+    "$value": "{black.a110}",
+    "$description": "1px hairlines between regions and rows. No card shadows.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "border-control": {
+    "$type": "color",
+    "$value": "{black.a170}",
+    "$description": "The 0.5px border of a bordered control.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "accent": {
+    "$type": "color",
+    "$value": "{gray.44}",
+    "$description": "The neutral accent: the primary button, a checked box, the menu highlight and canvas selection. No hue.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "accent-hover": {
+    "$type": "color",
+    "$value": "{gray.17}",
+    "$description": "The neutral accent under the pointer.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "on-accent": {
+    "$type": "color",
+    "$value": "{gray.255}",
+    "$description": "Text and glyphs on the neutral accent.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "focus-ring": {
+    "$type": "color",
+    "$value": "{black.a380}",
+    "$description": "The :focus-visible outline.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "status-error": {
+    "$type": "color",
+    "$value": "{red.600}",
+    "$description": "An error glyph or dot beside text. Never a filled pill.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "status-warn": {
+    "$type": "color",
+    "$value": "{orange.600}",
+    "$description": "A warning glyph or dot beside text. Never a filled pill.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "status-ok": {
+    "$type": "color",
+    "$value": "{black.a560}",
+    "$description": "An OK glyph or dot: grey, not green.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "status-error-text": {
+    "$type": "color",
+    "$value": "{red.700}",
+    "$description": "Error text: a message in words, not a glyph. 4.5:1 on window, sidebar and fill-quiet, where status-error is for glyphs only.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "status-warn-text": {
+    "$type": "color",
+    "$value": "{orange.700}",
+    "$description": "Warning text: a message in words, not a glyph. 4.5:1 on window, sidebar and fill-quiet, where status-warn is for glyphs only.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "status-ok-text": {
+    "$type": "color",
+    "$value": "{label-secondary}",
+    "$description": "OK text: grey, as label-secondary, not green.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "shadow-control": {
+    "$type": "shadow",
+    "$value": "{elevation.hairline}",
+    "$description": "The drop under a bordered control.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "shadow-raised": {
+    "$type": "shadow",
+    "$value": "{elevation.raised}",
+    "$description": "The lift of a selected segment off its track.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "shadow-popover": {
+    "$type": "shadow",
+    "$value": "{elevation.float}",
+    "$description": "A popover or menu.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "font-ui": {
+    "$type": "fontFamily",
+    "$value": "{font.system-ui}",
+    "$description": "All chrome text: the system UI font.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "font-mono": {
+    "$type": "fontFamily",
+    "$value": "{font.system-mono}",
+    "$description": "IDs, paths and values.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-caption": {
+    "$type": "dimension",
+    "$value": "{dim.11}",
+    "$description": "11px. Captions, section heads and badges.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-small": {
+    "$type": "dimension",
+    "$value": "{dim.12}",
+    "$description": "12px. Small controls, form labels and table headers.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-body": {
+    "$type": "dimension",
+    "$value": "{dim.13}",
+    "$description": "13px. Body text and controls.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-title": {
+    "$type": "dimension",
+    "$value": "{dim.15}",
+    "$description": "15px. A view title in the subbar.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "text-large": {
+    "$type": "dimension",
+    "$value": "{dim.20}",
+    "$description": "20px. The start screen heading. There is no display size.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "leading-body": {
+    "$type": "number",
+    "$value": "{ratio.138}",
+    "$description": "The body line height.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "weight-regular": {
+    "$type": "fontWeight",
+    "$value": "{weight.400}",
+    "$description": "Body text.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "weight-medium": {
+    "$type": "fontWeight",
+    "$value": "{weight.500}",
+    "$description": "A selected segment and table headers.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "weight-semibold": {
+    "$type": "fontWeight",
+    "$value": "{weight.600}",
+    "$description": "Titles and section heads.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-1": {
+    "$type": "dimension",
+    "$value": "{dim.4}",
+    "$description": "4px step of the spacing scale.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-2": {
+    "$type": "dimension",
+    "$value": "{dim.8}",
+    "$description": "8px step of the spacing scale.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-3": {
+    "$type": "dimension",
+    "$value": "{dim.12}",
+    "$description": "12px step of the spacing scale.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-4": {
+    "$type": "dimension",
+    "$value": "{dim.16}",
+    "$description": "16px step of the spacing scale.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-5": {
+    "$type": "dimension",
+    "$value": "{dim.20}",
+    "$description": "20px step of the spacing scale.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "space-6": {
+    "$type": "dimension",
+    "$value": "{dim.24}",
+    "$description": "24px step of the spacing scale.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "radius-sm": {
+    "$type": "dimension",
+    "$value": "{dim.4}",
+    "$description": "4px: small marks and swatches.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "radius-md": {
+    "$type": "dimension",
+    "$value": "{dim.6}",
+    "$description": "6px: controls and source-list rows.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "radius-lg": {
+    "$type": "dimension",
+    "$value": "{dim.10}",
+    "$description": "10px: group boxes and popovers.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "focus-ring-width": {
+    "$type": "dimension",
+    "$value": "{dim.3}",
+    "$description": "The :focus-visible outline width.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "control-h": {
+    "$type": "dimension",
+    "$value": "{dim.28}",
+    "$description": "A regular control's height; 36px under a coarse pointer.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic",
+        "density": {
+          "standard": "{dim.28}",
+          "touch": "{dim.36}"
+        }
+      }
+    }
+  },
+  "control-h-sm": {
+    "$type": "dimension",
+    "$value": "{dim.22}",
+    "$description": "A small control's height; 28px under a coarse pointer.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic",
+        "density": {
+          "standard": "{dim.22}",
+          "touch": "{dim.28}"
+        }
+      }
+    }
+  },
+  "row-h": {
+    "$type": "dimension",
+    "$value": "{dim.28}",
+    "$description": "A source-list or table row; 36px under a coarse pointer.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic",
+        "density": {
+          "standard": "{dim.28}",
+          "touch": "{dim.36}"
+        }
+      }
+    }
+  },
+  "toolbar-h": {
+    "$type": "dimension",
+    "$value": "{dim.52}",
+    "$description": "The unified toolbar's height, and the sidebar's top strip.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "sidebar-w": {
+    "$type": "dimension",
+    "$value": "{dim.236}",
+    "$description": "The sidebar's width.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic",
+        "overridable": true
+      }
+    }
+  },
+  "pane-w": {
+    "$type": "dimension",
+    "$value": "{dim.300}",
+    "$description": "The right pane's width (Inspector, Agent).",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic",
+        "overridable": true
+      }
+    }
+  },
+  "traffic-inset": {
+    "$type": "dimension",
+    "$value": "{dim.0}",
+    "$description": "Room reserved for the macOS traffic lights; 72px only with the overlay title bar.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  }
+}

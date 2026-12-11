@@ -1,0 +1,82 @@
+{
+  "$extensions": {
+    "com.c65llc.airframe": {
+      "mode": "appearance:dark"
+    }
+  },
+  "bg-window": {
+    "$value": "{gray.30}"
+  },
+  "bg-sidebar": {
+    "$value": "{gray.38}"
+  },
+  "bg-toolbar": {
+    "$value": "{gray.35}"
+  },
+  "bg-canvas": {
+    "$value": "{gray.21}"
+  },
+  "bg-control": {
+    "$value": "{gray.58}"
+  },
+  "bg-control-hover": {
+    "$value": "{gray.68}"
+  },
+  "fill-quiet": {
+    "$value": "{white.a070}"
+  },
+  "fill-hover": {
+    "$value": "{white.a070}"
+  },
+  "fill-selected": {
+    "$value": "{white.a130}"
+  },
+  "label-primary": {
+    "$value": "{white.a880}"
+  },
+  "label-secondary": {
+    "$value": "{white.a580}"
+  },
+  "label-tertiary": {
+    "$value": "{white.a520}"
+  },
+  "separator": {
+    "$value": "{white.a100}"
+  },
+  "border-control": {
+    "$value": "{white.a130}"
+  },
+  "accent": {
+    "$value": "{gray.232}"
+  },
+  "accent-hover": {
+    "$value": "{gray.255}"
+  },
+  "on-accent": {
+    "$value": "{gray.26}"
+  },
+  "focus-ring": {
+    "$value": "{white.a500}"
+  },
+  "status-error": {
+    "$value": "{red.400}"
+  },
+  "status-warn": {
+    "$value": "{amber.400}"
+  },
+  "status-ok": {
+    "$value": "{white.a580}"
+  },
+  "status-error-text": {
+    "$value": "{red.300}"
+  },
+  "status-warn-text": {
+    "$value": "{amber.400}"
+  },
+  "shadow-control": {
+    "$value": "{elevation.hairline-dark}"
+  },
+  "shadow-popover": {
+    "$value": "{elevation.float-dark}"
+  }
+}

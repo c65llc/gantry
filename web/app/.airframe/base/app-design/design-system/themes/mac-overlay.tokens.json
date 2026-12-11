@@ -1,0 +1,10 @@
+{
+  "$extensions": {
+    "com.c65llc.airframe": {
+      "mode": "titlebar:mac-overlay"
+    }
+  },
+  "traffic-inset": {
+    "$value": "{dim.72}"
+  }
+}
