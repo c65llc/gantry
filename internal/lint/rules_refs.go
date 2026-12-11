@@ -90,7 +90,7 @@ func citations(p *project.Project) []cite {
 			out = append(out, cite{Ref: refs.Ref{Kind: kind, ID: id}, file: file, path: at, line: lines[at], live: live})
 		}
 	}
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		live := isLive(r)
 		for i, s := range r.Refs {
 			at := fmt.Sprintf("refs[%d]", i)
@@ -363,7 +363,7 @@ func ruleFrameUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int
 				fmt.Sprintf("frame %s is not in the evidence manifest", id)))
 		}
 	}
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		for a, am := range r.Amendments {
 			for i, id := range am.Evidence {
 				at := fmt.Sprintf("amendments[%d].evidence[%d]", a, i)
@@ -482,7 +482,7 @@ func owesLine(d *records.Defect, platform, line string) bool {
 func ruleCellPlatformUnknown(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		for _, pf := range slices.Sorted(maps.Keys(r.Cells)) {
 			examined++
 			if _, ok := p.Config.Platforms[pf]; !ok {

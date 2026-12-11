@@ -21,6 +21,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/bmatcuk/doublestar/v4"
+
+	"github.com/c65llc/gantry/internal/config"
 )
 
 // Index maps a platform to the set of test symbols found in its test globs.
@@ -91,7 +93,9 @@ var langs = map[string]*lang{
 // Build indexes, for each platform, the test files its globs match. Each
 // file is read once however many platforms match it. A file over 2 MiB, one
 // that is not valid UTF-8, one that cannot be read, or one with an extension
-// no language claims is skipped. A malformed glob is an error.
+// no language claims is skipped, as is a file in a vendored copy of a base
+// (config.VendorDir): the base's files are not the project's tests. A
+// malformed glob is an error.
 func Build(fsys fs.FS, platforms map[string][]string) (Index, error) {
 	idx := Index{}
 	cache := map[string][]string{}
@@ -104,6 +108,9 @@ func Build(fsys fs.FS, platforms map[string][]string) (Index, error) {
 				return nil, fmt.Errorf("test glob %q of %s: %w", glob, platform, err)
 			}
 			for _, f := range files {
+				if strings.HasPrefix(f, config.VendorDir+"/") {
+					continue
+				}
 				syms, seen := cache[f]
 				if !seen {
 					syms = scanFile(fsys, f)

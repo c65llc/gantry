@@ -97,6 +97,48 @@ type Config struct {
 	// references resolve against, cleaned, as written; nil when gantry.yaml
 	// names none (AirframeRoots is then the root alone).
 	Airframe []string
+	// Extends names the pinned base project whose rulings this one
+	// follows; nil when gantry.yaml has no extends block.
+	Extends *Extends
+}
+
+// VendorDir is the folder of a project that holds the vendored copies of
+// its base, which gantry extends vendor writes: base suite's files are
+// under .gantry/base/suite/.
+const VendorDir = ".gantry/base"
+
+// Extends is the extends block: a base project pinned to one commit. Path
+// is the folder of the base's gantry.yaml in its repository, a clean slash
+// path such as app-design, or "" for the repository's root.
+type Extends struct {
+	Name, Repo, Commit, Path string
+	Overrides                []Override // in file order
+	Exempt                   []Exempt   // in file order
+	Line                     int        // line of the extends key
+}
+
+// Override replaces the base ruling Ruling with the project's own ruling of
+// the same id, for Reason.
+type Override struct {
+	Ruling, Reason string
+	Line           int // line of the list item
+}
+
+// Exempt says the project does not follow the base ruling Ruling, for
+// Reason: on the Platforms listed, or on every platform when none is.
+type Exempt struct {
+	Ruling, Reason string
+	Platforms      []string
+	Line           int // line of the list item
+}
+
+// Label names the base in a message: base "suite", with its folder in its
+// repository when it has one (base "suite" (path app-design)).
+func (e *Extends) Label() string {
+	if e.Path == "" {
+		return fmt.Sprintf("base %q", e.Name)
+	}
+	return fmt.Sprintf("base %q (path %s)", e.Name, e.Path)
 }
 
 // AirframeRoot is the default Airframe project folder: the project root.
@@ -127,8 +169,16 @@ type raw struct {
 	}
 	Appearances []string
 	Airframe    []string
-	Rulings     struct{ Owners, Required []string }
-	Defects     struct {
+	Extends     *struct {
+		Name, Repo, Commit, Path string
+		Overrides                []struct{ Ruling, Reason string }
+		Exempt                   []struct {
+			Ruling, Reason string
+			Platforms      []string
+		}
+	}
+	Rulings struct{ Owners, Required []string }
+	Defects struct {
 		Severities []string
 		Classes    map[string]struct {
 			Owes struct {
@@ -176,6 +226,14 @@ func Load(data []byte) (*Config, []diag.Diagnostic) {
 	}
 	ds = append(validate(root, generic), reservedCore(root)...)
 	ds = append(ds, airframeRoots(root)...)
+	ds = append(ds, extendsShape(root)...)
+	for i := range ds {
+		// The extends block reports under one rule, with the problems
+		// found loading the base.
+		if p := ds[i].Path; p == "extends" || strings.HasPrefix(p, "extends.") {
+			ds[i].Rule = ExtendsInvalid
+		}
+	}
 	if len(ds) > 0 {
 		diag.Sort(ds)
 		return nil, ds
@@ -185,6 +243,51 @@ func Load(data []byte) (*Config, []diag.Diagnostic) {
 		return nil, []diag.Diagnostic{problem("config-invalid", root.Line, "", yamlschema.Message(err))}
 	}
 	return build(root, &r), nil
+}
+
+// ExtendsInvalid is the rule of every problem with the extends block, and
+// of a base that cannot be used.
+const ExtendsInvalid = "extends-invalid"
+
+// extendsShape reports what the schema cannot say about the extends block:
+// a path that is not a clean folder inside the base's repository, a reason
+// that is only space, and content inside the vendored copies' folder.
+func extendsShape(root *yaml.Node) []diag.Diagnostic {
+	var ds []diag.Diagnostic
+	if n := yamlschema.Child(root, "content"); n != nil && n.Kind == yaml.ScalarNode {
+		if c := path.Clean(n.Value); c == VendorDir || strings.HasPrefix(c, VendorDir+"/") || c == path.Dir(VendorDir) {
+			ds = append(ds, problem(ExtendsInvalid, n.Line, "content",
+				fmt.Sprintf("content: %s is inside %s/, which holds the vendored copies of a base", n.Value, path.Dir(VendorDir))))
+		}
+	}
+	ext := yamlschema.Child(root, "extends")
+	if ext == nil || ext.Kind != yaml.MappingNode {
+		return ds
+	}
+	if n := yamlschema.Child(ext, "path"); n != nil && n.Kind == yaml.ScalarNode && n.Value != "" {
+		clean := path.Clean(n.Value)
+		switch {
+		case clean == ".":
+			ds = append(ds, problem(ExtendsInvalid, n.Line, "extends.path",
+				fmt.Sprintf("extends.path: %q names the repository's root; leave path out for a base at the root", n.Value)))
+		case strings.Contains(n.Value, `\`) || clean != n.Value || !fs.ValidPath(clean):
+			ds = append(ds, problem(ExtendsInvalid, n.Line, "extends.path",
+				fmt.Sprintf("extends.path: %q must be a clean folder inside the base's repository, relative to its root and written with /, such as app-design", n.Value)))
+		}
+	}
+	for _, list := range []string{"overrides", "exempt"} {
+		items := yamlschema.Child(ext, list)
+		if items == nil || items.Kind != yaml.SequenceNode {
+			continue
+		}
+		for i, it := range items.Content {
+			if n := yamlschema.Child(it, "reason"); n != nil && n.Kind == yaml.ScalarNode && n.Value != "" && strings.TrimSpace(n.Value) == "" {
+				at := fmt.Sprintf("extends.%s[%d].reason", list, i)
+				ds = append(ds, problem(ExtendsInvalid, n.Line, at, at+": the reason is blank; say why this project departs from the base"))
+			}
+		}
+	}
+	return ds
 }
 
 // problem is an error diagnostic for gantry.yaml.
@@ -280,6 +383,22 @@ func build(root *yaml.Node, r *raw) *Config {
 	for _, dir := range r.Airframe {
 		c.Airframe = append(c.Airframe, path.Clean(dir))
 	}
+	if x := r.Extends; x != nil {
+		c.Extends = buildExtends(root, x.Name, x.Repo, x.Commit, x.Path)
+		ext := yamlschema.Child(root, "extends")
+		items := func(key string, i int) int {
+			if l := yamlschema.Child(ext, key); l != nil && i < len(l.Content) {
+				return l.Content[i].Line
+			}
+			return 0
+		}
+		for i, o := range x.Overrides {
+			c.Extends.Overrides = append(c.Extends.Overrides, Override{Ruling: o.Ruling, Reason: o.Reason, Line: items("overrides", i)})
+		}
+		for i, o := range x.Exempt {
+			c.Extends.Exempt = append(c.Extends.Exempt, Exempt{Ruling: o.Ruling, Reason: o.Reason, Platforms: o.Platforms, Line: items("exempt", i)})
+		}
+	}
 	for name, p := range r.Platforms {
 		c.Platforms[name] = Platform{Label: or(p.Label, name), Tests: p.Tests}
 	}
@@ -299,6 +418,17 @@ func build(root *yaml.Node, r *raw) *Config {
 		c.Rules[id] = diag.Severity(sev)
 	}
 	return c
+}
+
+// buildExtends is the extends block's pin, its line the extends key's.
+func buildExtends(root *yaml.Node, name, repo, commit, dir string) *Extends {
+	e := &Extends{Name: name, Repo: repo, Commit: commit, Path: dir}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "extends" {
+			e.Line = root.Content[i].Line
+		}
+	}
+	return e
 }
 
 // orMap is m, or an empty map when m is nil.

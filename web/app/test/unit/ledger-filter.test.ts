@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { filterRulings } from "../../src/views/Ledger.tsx";
 
 function ruling(id: string, apps: string[], status = "ruled"): Ruling {
-  return { id, noun: id, status, supersededBy: "", owner: "os", apps, cells: {}, fields: {}, assertions: [], refs: [], amendments: [], body: "", file: "" };
+  return { id, noun: id, status, supersededBy: "", owner: "os", apps, cells: {}, fields: {}, assertions: [], refs: [], amendments: [], body: "", file: "", base: "", source: "" };
 }
 
 const rulings = [

@@ -56,6 +56,8 @@ type ModelConfig struct {
 	// the globs of its test files, project-relative, as doublestar reads
 	// them. A platform with no globs maps to an empty list.
 	TestGlobs map[string][]string `json:"testGlobs"`
+	// Extends is the pinned base the project follows; absent without one.
+	Extends *Extends `json:"extends,omitempty"`
 }
 
 // ClassOwes is what closing a defect of one class must carry, as
@@ -119,6 +121,31 @@ type Ruling struct {
 	Amendments   []Amendment     `json:"amendments"`
 	Body         string          `json:"body"`
 	File         string          `json:"file"`
+	// Base is the base project a base ruling was read from (gantry.yaml's
+	// extends), "" for the project's own ruling. A base ruling is
+	// read-only: its File is under extends/<base>/, and Source is the same
+	// file in the vendored copy, .gantry/base/<base>/.
+	Base   string `json:"base"`
+	Source string `json:"source"`
+	// Exempt is set when extends.exempt says the project does not follow
+	// this base ruling, on Platforms (every platform when empty); absent
+	// otherwise.
+	Exempt *Exemption `json:"exempt,omitempty"`
+}
+
+// Exemption is an extends.exempt entry: the platforms a base ruling is not
+// followed on (every one when the list is empty) and why.
+type Exemption struct {
+	Platforms []string `json:"platforms"`
+	Reason    string   `json:"reason"`
+}
+
+// Extends is the base gantry.yaml's extends block pins.
+type Extends struct {
+	Name   string `json:"name"`
+	Repo   string `json:"repo"`
+	Commit string `json:"commit"`
+	Path   string `json:"path"`
 }
 
 // PrimerRef names a line of a platform's primer.
@@ -237,6 +264,9 @@ func Model(f Files) (ModelResult, error) {
 	m.Config = modelConfig(p.Config)
 	for _, r := range p.Rulings {
 		m.Rulings = append(m.Rulings, rulingOf(r))
+		if x, ok := p.Extends.Exempted(r); ok {
+			m.Rulings[len(m.Rulings)-1].Exempt = &Exemption{Platforms: nonNil(x.Platforms), Reason: x.Reason}
+		}
 	}
 	slices.SortFunc(m.Rulings, func(a, b Ruling) int {
 		return cmp.Or(cmp.Compare(a.Noun, b.Noun), cmp.Compare(a.ID, b.ID))
@@ -320,7 +350,15 @@ func modelConfig(c *config.Config) ModelConfig {
 		RequiredRulingFields: nonNil(c.RequiredRulingFields),
 		DefectPrefix:         c.DefectID.Prefix,
 		TestGlobs:            globs,
+		Extends:              extendsOf(c.Extends),
 	}
+}
+
+func extendsOf(e *config.Extends) *Extends {
+	if e == nil {
+		return nil
+	}
+	return &Extends{Name: e.Name, Repo: e.Repo, Commit: e.Commit, Path: e.Path}
 }
 
 // nonNil is s, or an empty list for nil, so that it marshals to [].
@@ -344,7 +382,7 @@ func rulingOf(r *records.Ruling) Ruling {
 		ID: r.ID, Noun: r.Noun, Status: r.Status, SupersededBy: r.SupersededBy, Owner: r.Owner,
 		Apps: nonNil(r.Apps), Cells: map[string]Cell{}, Fields: map[string]any{},
 		Assertions: assertionsOf(r.Assertions), Refs: nonNil(r.Refs), Amendments: []Amendment{},
-		Body: string(r.Body), File: r.File,
+		Body: string(r.Body), File: r.File, Base: r.Base, Source: project.SourceFile(r),
 	}
 	for pl, c := range r.Cells {
 		apps := map[string]string{}

@@ -527,3 +527,8 @@ func TestInGitDirByIdentity(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, got)
 }
+
+func TestDirRoot(t *testing.T) {
+	root, _ := sandbox(t)
+	assert.Equal(t, root, open(t, root).Root())
+}

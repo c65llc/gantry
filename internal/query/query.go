@@ -43,10 +43,12 @@ var kinds = map[string]string{"rulings": Ruling, "defects": Defect, "passes": Pa
 // values (dates are strings); for a frame it is the manifest entry. Source
 // is the text that holds it, and Body the Markdown after the front matter
 // (empty for a frame).
+// Base names the base project a base ruling was read from, "" otherwise.
 type Record struct {
 	Kind, ID, File string
 	Front          map[string]any
 	Source, Body   []byte
+	Base           string
 }
 
 // Shown is a record as `gantry show --json` prints it: its kind, ID, file,
@@ -57,21 +59,25 @@ type Shown struct {
 	File  string         `json:"file"`
 	Front map[string]any `json:"front"`
 	Body  string         `json:"body"`
+	// Base is the base a base ruling was read from; absent for the
+	// project's own records.
+	Base string `json:"base,omitempty"`
 }
 
 // Shown is r as `gantry show --json` prints it.
 func (r Record) Shown() Shown {
-	return Shown{Kind: r.Kind, ID: r.ID, File: r.File, Front: r.Front, Body: string(r.Body)}
+	return Shown{Kind: r.Kind, ID: r.ID, File: r.File, Front: r.Front, Body: string(r.Body), Base: r.Base}
 }
 
 // All is every record of the project, by kind and then ID.
 func All(p *project.Project) []Record {
 	var out []Record
 	file := func(kind, id, name string, body []byte) {
-		out = append(out, Record{Kind: kind, ID: id, File: name, Front: front(p.Sources[name]), Source: p.Sources[name], Body: body})
+		out = append(out, Record{Kind: kind, ID: id, File: name, Front: front(p.Source(name)), Source: p.Source(name), Body: body})
 	}
 	for id, r := range p.Rulings {
 		file(Ruling, id, r.File, r.Body)
+		out[len(out)-1].Base = r.Base
 	}
 	for id, d := range p.Defects {
 		file(Defect, id, d.File, d.Body)

@@ -97,6 +97,10 @@ type Ruling struct {
 	BodyLine                              int // the file line Body starts on
 	File                                  string
 	Lines                                 map[string]int
+	// Base is the name of the base project the ruling was read from (see
+	// gantry.yaml's extends), "" for the project's own. A base ruling is
+	// read-only: its File is under extends/<name>/.
+	Base string
 }
 
 // rulingFixed are the keys every ruling may have, whatever the profile.

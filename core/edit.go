@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/scaffold"
 )
@@ -78,6 +79,9 @@ func Edit(f Files, ops []EditOp) (EditResult, error) {
 		if !validName(file) {
 			return EditResult{}, fmt.Errorf("op %d (%s): %w: %q", i, op.Op, ErrInvalidPath, file)
 		}
+		if project.InVendor(file) {
+			return EditResult{}, fmt.Errorf("op %d (%s): %w: %s is in the vendored copy of a base, which gantry extends vendor writes", i, op.Op, ErrReadOnly, file)
+		}
 		work[file], changed[file] = string(data), string(data)
 		if id != "" {
 			created = append(created, id)
@@ -120,8 +124,12 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 			id, file, data, err = scaffold.NewPass(p, op.Slug, op.Title, op.Date)
 		}
 	case "amend":
-		if _, ok := p.Rulings[op.Ruling]; !ok {
+		r, ok := p.Rulings[op.Ruling]
+		if !ok {
 			return "", nil, "", fmt.Errorf("%w: ruling %s", ErrUnknownRecord, op.Ruling)
+		}
+		if err = scaffold.ReadOnly(r); err != nil {
+			return "", nil, "", err
 		}
 		if err = checkDate(op.Date); err != nil {
 			return "", nil, "", err

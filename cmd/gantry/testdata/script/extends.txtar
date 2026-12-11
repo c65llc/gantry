@@ -1,0 +1,126 @@
+# A project follows the rulings of a base pinned with extends: its own
+# tests must hold them, the vendored copy is checked against the pin, and
+# gantry extends moves the pin.
+[!exec:git] skip
+
+env GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+env GANTRY_CACHE=$WORK/cache
+env GANTRY_OFFLINE=
+env GANTRY_EXTENDS_DIR=
+
+# The base: a suite repository whose app-design folder holds one ruling.
+exec git -C suite init -q -b main
+exec git -C suite add .
+exec git -C suite commit -q -m one
+pin suite app/gantry.yaml
+cd app
+
+exec gantry extends status
+stdout '^name: suite$'
+stdout '^path: app-design$'
+stdout '^cached: no$'
+stdout '^vendored: no '
+
+# The base ruling is the project's to hold, and its tests do not.
+exec gantry generate
+exits 1 gantry lint
+stdout '^extends/suite/docs/design/rulings/no-accent.md:\d+: error assertion-unresolved: base ruling no-accent: .*this project follows base "suite"'
+exec gantry extends status
+stdout '^cached: yes$'
+
+cp ../grey.test.ts tests/web/grey.test.ts
+exec gantry lint
+stdout '^0 errors, 0 warnings, 0 infos$'
+grep 'No accent.*\(base suite\)' docs/design/generated/ledger.md
+
+# A ruling of the project's own with a base ruling's ID needs an override.
+cp ../own.md docs/design/rulings/no-accent.md
+exits 1 gantry lint
+stdout 'error extends-override-missing: '
+rm docs/design/rulings/no-accent.md
+
+# The vendored copy is for the apps, which have no git; it holds the pin.
+exec gantry extends vendor
+stdout '^wrote gantry.lock.json$'
+exists .gantry/base/suite/docs/design/rulings/no-accent.md
+exists .gantry/base/suite/gantry.yaml
+grep '"digest": "sha256:' gantry.lock.json
+exec gantry generate
+exec gantry lint
+stdout '^0 errors, 0 warnings, 0 infos$'
+
+# An edit to the copy is stale, and vendoring again fixes it.
+cp ../own.md .gantry/base/suite/docs/design/rulings/no-accent.md
+exits 1 gantry lint
+stdout 'error extends-vendor-stale: base "suite" \(path app-design\): '
+exec gantry extends vendor
+exec gantry lint
+stdout '^0 errors, 0 warnings, 0 infos$'
+
+# Moving the pin reports the base rulings that change.
+cd ..
+cp footer.md suite/app-design/docs/design/rulings/no-footer.md
+exec git -C suite add .
+exec git -C suite commit -q -m two
+cd app
+exec gantry extends update --dry-run
+stdout '^added: no-footer$'
+stdout 'dry run: nothing written'
+exec gantry extends update
+stdout '^gantry.yaml: extends.commit [0-9a-f]{40}$'
+exists .gantry/base/suite/docs/design/rulings/no-footer.md
+exec gantry extends update
+stdout 'nothing to update'
+
+# Offline, a pin the cache lacks is unavailable.
+env GANTRY_CACHE=$WORK/empty
+env GANTRY_OFFLINE=1
+exits 1 gantry lint
+stdout 'error extends-unavailable: '
+
+-- suite/app-design/gantry.yaml --
+version: 1
+platforms:
+  web:
+    tests: ["web/**/*.ts"]
+  android: {}
+-- suite/app-design/docs/design/rulings/no-accent.md --
+---
+id: no-accent
+noun: No accent
+status: ruled
+cells:
+  web: "Chrome is grey."
+  android: "Chrome is grey."
+assertions:
+  - {kind: unit-test, ref: chrome is grey, platform: web}
+---
+Colour is for content.
+-- footer.md --
+---
+id: no-footer
+noun: No footer
+status: proposed
+---
+-- app/gantry.yaml --
+version: 1
+extends:
+  name: suite
+  repo: ../suite
+  commit: PIN
+  path: app-design
+platforms:
+  web:
+    tests: ["tests/web/**/*.test.ts"]
+-- app/docs/design/rulings/.keep --
+-- app/tests/web/other.test.ts --
+test("other", () => {});
+-- grey.test.ts --
+test("chrome is grey", () => {});
+-- own.md --
+---
+id: no-accent
+noun: No accent
+status: proposed
+---

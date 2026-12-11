@@ -31,6 +31,7 @@ import (
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/scaffold"
 )
 
 // Files is a project: file contents keyed by project-relative slash path,
@@ -49,6 +50,10 @@ var (
 	ErrNotLoaded = errors.New("the project has load errors; fix the errors lint reports, then retry")
 	// ErrUnknownRecord: no record has the ID asked for.
 	ErrUnknownRecord = errors.New("unknown record")
+	// ErrReadOnly: the edit would change a base ruling, or a file of the
+	// vendored copy of a base (.gantry/base/), which the project follows
+	// but does not own.
+	ErrReadOnly = scaffold.ErrBaseRuling
 )
 
 // validName reports whether name is a project-relative slash path: no
@@ -70,7 +75,9 @@ func load(f Files) (project.MemFS, *project.Project, []diag.Diagnostic, error) {
 	for name, data := range f {
 		fsys[name] = []byte(data)
 	}
-	p, ds, err := project.Load(fsys)
+	// f has no folder or git behind it: a base is read from its vendored
+	// copy, whatever host core runs in.
+	p, ds, err := project.LoadWith(fsys, project.Vendored{})
 	return fsys, p, ds, err
 }
 
@@ -218,8 +225,9 @@ func historyProject(f Files) (*project.Project, error) {
 			fsys[name] = []byte(data)
 		}
 	}
-	// gantry.yaml loaded and fsys is memory, so Load cannot fail.
-	p, _, _ := project.Load(fsys)
+	// gantry.yaml loaded and fsys is memory, so Load cannot fail. The
+	// history rules compare the project's own records: no base is read.
+	p, _, _ := project.LoadWith(fsys, nil)
 	return p, nil
 }
 

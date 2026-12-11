@@ -208,7 +208,7 @@ func ruleRulingEditedWithoutAmendment(p *project.Project, ctx *Context) ([]diag.
 	var out []diag.Diagnostic
 	examined := 0
 	from := forkPoint(ctx)
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		was, ok := from.Rulings[r.ID]
 		if !ok {
 			continue // a new ruling is not an edit

@@ -41,7 +41,9 @@ const (
 // blobs, every file a test or citation glob matches but a blob, starboard.yaml and its screens
 // registry, and airframe.yaml with the token and component files under its
 // content directory and its airframe.lock.json, each when present, for each
-// Airframe project gantry.yaml names (airframeScope). Heads is the blob path of
+// Airframe project gantry.yaml names (airframeScope), and, when gantry.yaml
+// extends a base, every file of its vendored copy (.gantry/base/<name>/)
+// and gantry.lock.json. Heads is the blob path of
 // every evidence manifest frame whose blob is in the listing, sorted: a
 // host reads only the first evidence.HeadSize bytes of each, which is all
 // core reads, to tell a Git LFS pointer from the real file.
@@ -95,6 +97,15 @@ func Scope(f Files) (ScopeResult, error) {
 	}
 	for _, root := range airframeRoots {
 		airframeScope(f, root, read)
+	}
+	if cfg != nil && cfg.Extends != nil {
+		// The base's vendored copy and its lock: core reads the base from
+		// there (project.Vendored).
+		for name := range f {
+			if under(name, project.VendorPath(cfg.Extends.Name)) || name == project.LockFile {
+				read[name] = true
+			}
+		}
 	}
 
 	if cfg != nil {

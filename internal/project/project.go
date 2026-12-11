@@ -58,6 +58,10 @@ type Project struct {
 	Manifest *records.Manifest
 	Siblings Siblings
 	Sources  map[string][]byte
+	// Extends is the base gantry.yaml's extends names, as it was read; nil
+	// when there is none, or when it could not be read (the load
+	// diagnostics say why). Its rulings are in Rulings, each with Base set.
+	Extends *BaseInfo
 
 	files []string
 }
@@ -103,7 +107,14 @@ func (p *Project) DefectNames() []string {
 // directory is the content-missing finding. Every diagnostic's File is
 // relative to the project root, and the diagnostics are sorted. Any read
 // failure other than a missing file is returned as the error.
+//
+// When gantry.yaml extends a base, its rulings are read through
+// DefaultBase and added to Rulings (see LoadWith).
 func Load(fsys fs.FS) (*Project, []diag.Diagnostic, error) {
+	return load(fsys, DefaultBase)
+}
+
+func load(fsys fs.FS, src BaseSource) (*Project, []diag.Diagnostic, error) {
 	data, err := fs.ReadFile(fsys, config.FileName)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, ErrNoProject
@@ -157,6 +168,13 @@ func Load(fsys fs.FS) (*Project, []diag.Diagnostic, error) {
 		return nil, nil, err
 	}
 	ds = append(ds, more...)
+	if cfg.Extends != nil && src != nil {
+		more, err := p.loadBase(src)
+		if err != nil {
+			return nil, nil, err
+		}
+		ds = append(ds, more...)
+	}
 
 	diag.Sort(ds)
 	return p, ds, nil

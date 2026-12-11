@@ -58,7 +58,7 @@ func ledgerTable(b *strings.Builder, p *project.Project, rs []*records.Ruling, d
 	}
 	b.WriteString(head + " Assertions | Open defects |\n" + rule + " --- | --- |\n")
 	for _, r := range rs {
-		row := "| " + rulingHeading(r, tableCell(mdlinks.Rebase(r.Noun, r.File, file)), file) + " | " + tableCell(r.Owner) + " |"
+		row := "| " + rulingHeading(p, r, tableCell(mdlinks.Rebase(r.Noun, project.SourceFile(r), file)), file) + " | " + tableCell(r.Owner) + " |"
 		for _, pf := range pfs {
 			row += " " + summaryCell(r, pf) + " |"
 		}
@@ -84,14 +84,14 @@ func summaryCell(r *records.Ruling, pf string) string {
 // ledgerEntry writes r's ### section: its cells verbatim and its newest
 // amendment.
 func ledgerEntry(b *strings.Builder, p *project.Project, r *records.Ruling, file string) {
-	b.WriteString("\n### " + oneLine(mdlinks.Rebase(r.Noun, r.File, file)) + "\n\n")
+	b.WriteString("\n### " + oneLine(mdlinks.Rebase(r.Noun, project.SourceFile(r), file)) + baseNote(r) + "\n\n")
 	for _, pf := range p.Config.PlatformOrder {
 		if c, ok := r.Cells[pf]; ok {
-			b.WriteString(cellBullets(label(p, pf), c, r.File, file))
+			b.WriteString(cellBullets(label(p, pf), c, project.SourceFile(r), file))
 		}
 	}
 	if a := newestAmendment(r); a != nil {
-		b.WriteString("\nLatest amendment " + oneLine(a.Date) + ": " + oneLine(mdlinks.Rebase(a.Summary, r.File, file)) + "\n")
+		b.WriteString("\nLatest amendment " + oneLine(a.Date) + ": " + oneLine(mdlinks.Rebase(a.Summary, project.SourceFile(r), file)) + "\n")
 	}
 }
 

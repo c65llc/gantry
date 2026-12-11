@@ -84,6 +84,14 @@ a clean result that read nothing is a failure, so it is never silent. The
 Two projects to start from are in [`examples/`](examples/): `minimal` and
 `reference-slice`.
 
+## Shared rulings
+
+Apps in one suite can follow one set of rulings: `extends` in `gantry.yaml`
+pins a base Gantry project at a full commit, and its rulings load as
+read-only base rulings that the app's own tests must hold. `gantry extends
+status|fetch|vendor|update` manages the pin and the vendored copy the apps
+read. See [Sharing rulings with a base](docs/guides/extends.md).
+
 ## Evidence
 
 Screenshots live in the repository, in Git LFS, and every surface reads them

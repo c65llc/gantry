@@ -230,7 +230,7 @@ func (r PrimerRename) addGenerated(p *project.Project) error {
 			files[file] = change.after
 		}
 	}
-	next, ds, err := project.Load(files)
+	next, ds, err := project.LoadWith(files, project.Reread(p))
 	if err != nil {
 		return err
 	}

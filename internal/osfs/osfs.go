@@ -42,6 +42,9 @@ func Open(root string) (*Dir, error) {
 // Close releases the directory.
 func (d *Dir) Close() error { return d.root.Close() }
 
+// Root is the directory's path, as Open was given it.
+func (d *Dir) Root() string { return d.root.Name() }
+
 // Open opens name for reading. A name that is not a valid slash path, or
 // that resolves outside the directory through a symbolic link, is refused.
 func (d *Dir) Open(name string) (fs.File, error) { return d.fsys.Open(name) }

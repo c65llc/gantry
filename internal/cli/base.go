@@ -97,7 +97,9 @@ func projectAt(root, ref string) (*project.Project, error) {
 		snap[name] = data
 	}
 	// The config loaded and the snapshot is memory, so Load cannot fail.
-	p, _, _ := project.Load(snap)
+	// The history rules compare the project's own records, so its base is
+	// not read.
+	p, _, _ := project.LoadWith(snap, nil)
 	return p, nil
 }
 

@@ -180,7 +180,7 @@ func unresolvedAmendmentOwe(p *project.Project, ref string) string {
 func ruleAmendmentReplacesMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		for i, am := range r.Amendments {
 			examined++
 			if am.Replaces != (records.Replaces{}) {

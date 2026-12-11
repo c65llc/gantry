@@ -43,7 +43,7 @@ const skipNoSymbols = "no test-symbol index"
 func ruleAssertionMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		if r.Status != "ruled" {
 			continue
 		}
@@ -62,7 +62,8 @@ func ruleAssertionMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, in
 
 // ruleCellUnasserted warns, for each ruled ruling, of a cell that is not n/a
 // on a platform that none of the ruling's assertions (its own or an
-// amendment's) names.
+// amendment's) names. A base ruling's cells are checked on this project's
+// platforms, but the ones extends.exempt lists.
 func ruleCellUnasserted(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
@@ -75,6 +76,9 @@ func ruleCellUnasserted(p *project.Project, _ *Context) ([]diag.Diagnostic, int)
 			asserted[a.Platform] = true
 		}
 		for _, pf := range slices.Sorted(maps.Keys(r.Cells)) {
+			if !followed(p, r, pf) {
+				continue
+			}
 			examined++
 			if cellIsNA(r.Cells[pf]) || asserted[pf] {
 				continue
@@ -89,6 +93,19 @@ func ruleCellUnasserted(p *project.Project, _ *Context) ([]diag.Diagnostic, int)
 		}
 	}
 	return out, examined
+}
+
+// followed reports whether the project follows ruling r on platform pf:
+// always for its own rulings; for a base ruling, when pf is one of the
+// project's platforms (or core) and extends.exempt does not exempt it.
+func followed(p *project.Project, r *records.Ruling, pf string) bool {
+	if !project.IsBase(r) {
+		return true
+	}
+	if _, ok := p.Config.Platforms[pf]; !ok && pf != "core" {
+		return false
+	}
+	return !p.Exempted(r, pf)
 }
 
 // cellIsNA reports whether a cell answers n/a everywhere: its default is n/a
@@ -119,17 +136,28 @@ func allAssertions(r *records.Ruling) []records.Assertion {
 // gates in gantry.yaml. A ui-test, unit-test or geometry-fn must be in the
 // index of its own platform: a test that exists only under another
 // platform's globs does not count. An assertion of an unknown kind is
-// schema-invalid's, so it is not examined here.
+// schema-invalid's, so it is not examined here. A base ruling's assertions
+// must resolve in this project's own test files, on the platforms it
+// follows the ruling on (followed).
 func ruleAssertionUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
 	for _, r := range sortedRulings(p) {
 		check := func(at string, a records.Assertion) {
+			if a.Kind != "gate-check" && !followed(p, r, a.Platform) {
+				return
+			}
+			if project.IsBase(r) && p.Exempted(r, "") {
+				return
+			}
 			msg, ok := unresolvedAssertion(p, ctx, a)
 			if !ok {
 				return
 			}
 			examined++
+			if msg != "" && project.IsBase(r) {
+				msg = fmt.Sprintf("base ruling %s: %s; this project follows base %q, so its own tests must hold the ruling (or extends.exempt says why not)", r.ID, msg, r.Base)
+			}
 			if msg != "" {
 				out = append(out, finding("assertion-unresolved", r.File, at, r.Lines[at], msg))
 			}

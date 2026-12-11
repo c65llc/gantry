@@ -24,9 +24,11 @@ import (
 // The canonical key orders. A key not listed keeps its place relative to the
 // other unlisted keys, after the listed ones.
 var (
-	configKeys   = []string{"version", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint"}
+	configKeys   = []string{"version", "extends", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint"}
 	platformKeys = []string{"label", "tests"}
 	gateKeys     = []string{"run", "checks", "timeout"}
+	extendsKeys  = []string{"name", "repo", "commit", "path", "overrides", "exempt"}
+	baseEntry    = []string{"ruling", "platforms", "reason"}
 
 	// rulingHead and rulingTail surround the profile fields in a ruling.
 	rulingHead    = []string{"id", "noun", "status", "supersededBy", "apps", "owner", "cells"}
@@ -146,6 +148,16 @@ func configShape(root *yaml.Node, _ leafSet) {
 	each(root, "gates", func(gates *yaml.Node) {
 		for _, g := range mapValues(gates) {
 			reorder(g, gateKeys)
+		}
+	})
+	each(root, "extends", func(e *yaml.Node) {
+		reorder(e, extendsKeys)
+		for _, key := range []string{"overrides", "exempt"} {
+			each(e, key, func(list *yaml.Node) {
+				for _, it := range list.Content {
+					reorder(it, baseEntry)
+				}
+			})
 		}
 	})
 }

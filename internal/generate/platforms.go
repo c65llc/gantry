@@ -24,19 +24,22 @@ func platform(p *project.Project, pf, file string) string {
 			continue
 		}
 		found = true
-		b.WriteString("\n### " + rulingHeading(r, oneLine(mdlinks.Rebase(r.Noun, r.File, file)), file) + "\n\n")
+		b.WriteString("\n### " + rulingHeading(p, r, oneLine(mdlinks.Rebase(r.Noun, project.SourceFile(r), file)), file) + "\n\n")
 		if r.Status != "ruled" {
 			b.WriteString("Status: " + r.Status + ".\n\n")
 		}
+		if p.Exempted(r, pf) {
+			b.WriteString("Not followed here (extends.exempt): " + oneLine(p.Extends.Exempt[r.ID].Reason) + "\n\n")
+		}
 		if c.Default != "" {
-			b.WriteString(strings.ReplaceAll(mdlinks.Rebase(c.Default, r.File, file), "\r\n", "\n") + "\n")
+			b.WriteString(strings.ReplaceAll(mdlinks.Rebase(c.Default, project.SourceFile(r), file), "\r\n", "\n") + "\n")
 		}
 		if len(c.Apps) > 0 {
 			if c.Default != "" {
 				b.WriteString("\n")
 			}
 			for _, app := range sortedKeys(c.Apps) {
-				b.WriteString(bullet("", app+": "+mdlinks.Rebase(c.Apps[app], r.File, file)))
+				b.WriteString(bullet("", app+": "+mdlinks.Rebase(c.Apps[app], project.SourceFile(r), file)))
 			}
 		}
 	}

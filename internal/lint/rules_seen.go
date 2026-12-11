@@ -54,7 +54,7 @@ func ruleShippedUnseen(p *project.Project, ctx *Context) ([]diag.Diagnostic, int
 func rulingsUnseen(p, from *project.Project, frames map[string]records.Frame, old map[string]bool, asked func(string) bool) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		was, ok := from.Rulings[r.ID]
 		if r.Status != "ruled" || !ok || was.Status != "proposed" {
 			continue

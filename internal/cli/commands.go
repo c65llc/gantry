@@ -206,6 +206,7 @@ var Commands = []Command{
 			},
 		},
 	},
+	extendsCommand,
 	{
 		Name:    "doctor",
 		Summary: "Check the environment: git, the work tree, gantry.yaml, .gitattributes and git-lfs.",
@@ -287,6 +288,10 @@ var handlers = map[string]func(*invocation) int{
 	"evidence ls":      runEvidenceLs,
 	"evidence verify":  runEvidenceVerify,
 	"evidence pull":    runEvidencePull,
+	"extends status":   runExtendsStatus,
+	"extends fetch":    runExtendsFetch,
+	"extends vendor":   runExtendsVendor,
+	"extends update":   runExtendsUpdate,
 	"skills install":   runSkillsInstall,
 	"skills list":      runSkillsList,
 	"skills hooks":     runSkillsHooks,

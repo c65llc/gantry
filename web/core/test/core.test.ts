@@ -6,6 +6,7 @@
 // `make build wasm` (web/core/dist/ and bin/gantry).
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
@@ -35,6 +36,8 @@ import {
   LINT,
   MODEL,
   MODEL_CONFIG,
+  EXEMPTION,
+  EXTENDS,
   OWE,
   PASS,
   PRIMER,
@@ -266,6 +269,46 @@ describe("gantry.wasm", () => {
     const syms = await core.symbols("a.test.ts", "describe('s', () => { it('x', f) })", "web");
     expect(syms).toHaveLength(1); // not vacuous
     for (const s of syms) expect(keysMatch(s, TEST_SYMBOL)).toEqual(none);
+  });
+
+  it("reads a base from its vendored copy, and its keys match src/types.ts (Go to TypeScript drift)", async () => {
+    const none = { unknown: [], missing: [] };
+    const pin = "254d15f0c1e2a9b8d7c6e5f4a3b2c1d0e9f8a7b6";
+    const base: Files = {
+      "gantry.yaml": "version: 1\nplatforms: {web: {}, ios: {}}\n",
+      "docs/design/rulings/no-accent.md": "---\nid: no-accent\nnoun: No accent\nstatus: proposed\n---\n",
+    };
+    // project.BaseDigest: the SHA-256 of a sha256sum listing of the files.
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+    const listing = Object.keys(base)
+      .sort()
+      .map((name) => `${sha(base[name] ?? "")}  ${name}\n`)
+      .join("");
+    const lock = { version: 1, extends: { name: "suite", repo: "https://example.com/suite.git", commit: pin, digest: `sha256:${sha(listing)}` } };
+    const files: Files = {
+      "gantry.yaml":
+        `version: 1\nextends:\n  name: suite\n  repo: https://example.com/suite.git\n  commit: ${pin}\n` +
+        "  exempt:\n    - {ruling: no-accent, platforms: [ios], reason: The system draws it.}\nplatforms: {web: {}, ios: {}}\n",
+      "docs/design/rulings/own.md": "---\nid: own\nnoun: Own\nstatus: proposed\n---\n",
+      "gantry.lock.json": `${JSON.stringify(lock, null, 2)}\n`,
+    };
+    for (const [name, text] of Object.entries(base)) files[`.gantry/base/suite/${name}`] = text;
+    const scope = await core.scope(Object.fromEntries(Object.keys(files).map((n) => [n, n === "gantry.yaml" ? (files[n] ?? "") : ""])));
+    expect(scope.read).toEqual(expect.arrayContaining([".gantry/base/suite/gantry.yaml", ".gantry/base/suite/docs/design/rulings/no-accent.md", "gantry.lock.json"]));
+    const model = await core.model(files);
+    expect(model.loadErrors).toBe(0);
+    expect(keysMatch(model.config, MODEL_CONFIG)).toEqual(none);
+    expect(model.config.extends).toBeDefined();
+    expect(keysMatch(model.config.extends ?? {}, EXTENDS)).toEqual(none);
+    const r = model.rulings.find((x) => x.id === "no-accent");
+    expect(r).toBeDefined();
+    expect(keysMatch(r ?? {}, RULING)).toEqual(none);
+    expect(r?.base).toBe("suite");
+    expect(r?.source).toBe(".gantry/base/suite/docs/design/rulings/no-accent.md");
+    expect(r?.exempt).toEqual({ platforms: ["ios"], reason: "The system draws it." });
+    expect(keysMatch(r?.exempt ?? {}, EXEMPTION)).toEqual(none);
+    const lint = await core.lint(files);
+    expect(lint.diagnostics.filter((d) => d.rule.startsWith("extends-"))).toEqual([]);
   });
 
   it("model keys match: results carry exactly the fields src/types.ts declares (Go to TypeScript drift)", async () => {
