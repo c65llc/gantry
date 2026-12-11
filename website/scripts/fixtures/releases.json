@@ -1,0 +1,42 @@
+[
+  {
+    "tag_name": "v0.3.0",
+    "name": "v0.3.0",
+    "html_url": "https://github.com/c65llc/gantry/releases/tag/v0.3.0",
+    "draft": true,
+    "prerelease": false,
+    "published_at": null,
+    "created_at": "2026-12-03T10:00:00Z",
+    "body_html": "<h2>Changes</h2><ul><li>not published yet</li></ul>"
+  },
+  {
+    "tag_name": "v0.1.0",
+    "name": "",
+    "html_url": "https://github.com/c65llc/gantry/releases/tag/v0.1.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-01T09:00:00Z",
+    "created_at": "2026-12-01T08:00:00Z",
+    "body_html": ""
+  },
+  {
+    "tag_name": "v0.2.0",
+    "name": "v0.2.0",
+    "html_url": "https://github.com/c65llc/gantry/releases/tag/v0.2.0",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-02T09:00:00Z",
+    "created_at": "2026-12-02T08:00:00Z",
+    "body_html": "<h2 class=\"x\" id=\"y\">Changes</h2>\n<ul>\n<li>feat: a thing (<a class=\"issue-link js-issue-link\" data-id=\"1\" href=\"https://github.com/c65llc/gantry/pull/2\">#2</a>)<br/></li>\n</ul>"
+  },
+  {
+    "tag_name": "v0.2.0-rc.1",
+    "name": "v0.2.0-rc.1",
+    "html_url": "https://github.com/c65llc/gantry/releases/tag/v0.2.0-rc.1",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-12-01T12:00:00Z",
+    "created_at": "2026-12-01T12:00:00Z",
+    "body_html": "<p style=\"color:red\">Try it</p>"
+  }
+]

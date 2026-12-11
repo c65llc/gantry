@@ -1,0 +1,79 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+//
+// /releases/: every published release, newest first (scripts/releases.mjs),
+// each heading linking to its release on GitHub, where the assets are. The
+// same list is the feed at /releases/rss.xml.
+
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+
+import { RELEASES_URL, releases } from '../../../scripts/releases.mjs';
+
+const list = await releases();
+const slug = (tag: string) => tag.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+const day = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Release history',
+    description: 'Every Gantry release, newest first, with its notes and a link to its downloads on GitHub.',
+    editUrl: false,
+  }}
+  headings={list.map((r) => ({ depth: 2, slug: slug(r.tag), text: r.name }))}
+>
+  <p>
+    Every published release of Gantry, newest first. Each one links to its page on GitHub, which has the
+    binaries, checksums and installers. Subscribe to the <a href="/releases/rss.xml">release feed (RSS)</a>, or
+    read <a href="/blog/">the blog</a> for the longer stories.
+  </p>
+  {list.length === 0 && (
+    <p>The release list could not be loaded for this build. See <a href={RELEASES_URL}>Releases on GitHub</a>.</p>
+  )}
+  {list.map((r) => (
+    <section class="release" aria-labelledby={slug(r.tag)}>
+      <h2 id={slug(r.tag)}><a href={r.url}>{r.name}</a></h2>
+      <p class="release-meta">
+        <time datetime={r.date.toISOString()}>{day.format(r.date)}</time>
+        {r.prerelease && <span class="release-badge">Pre-release</span>}
+        <span aria-hidden="true">·</span>
+        <a href={r.url}>View {r.tag} on GitHub</a>
+      </p>
+      {r.notes ? <div class="release-notes" set:html={r.notes} /> : <p class="release-meta">No release notes.</p>}
+    </section>
+  ))}
+</StarlightPage>
+
+<style>
+  .release {
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+  .release h2 a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .release h2 a:hover {
+    text-decoration: underline;
+  }
+  .release-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  /* The notes' own headings (Changes, Features, ...) sit under the version. */
+  .release-notes :global(:is(h3, h4, h5, h6)) {
+    margin-top: 1.25rem;
+    font-size: var(--sl-text-lg);
+  }
+  .release-badge {
+    padding: 0 0.5rem;
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: 999px;
+  }
+</style>

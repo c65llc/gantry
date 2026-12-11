@@ -4,13 +4,18 @@
 // gantry.uijig.com: the landing page (src/pages/index.astro), the docs
 // (Starlight, from the repository's docs/ by scripts/sync-content.sh), a page
 // per lint rule, the example projects' generated pages, the JSON Schemas,
-// the community and licence pages and, under /app/, the web app.
+// the blog (website/blog/, at /blog/ with its feed), the release history
+// (/releases/ and its feed), the community and licence pages and, under
+// /app/, the web app.
 
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import starlightBlog from 'starlight-blog';
+
+import { blogSidebar } from './scripts/blog-sidebar.mjs';
 
 const site = 'https://gantry.uijig.com';
 const github = 'https://github.com/c65llc/gantry';
@@ -39,6 +44,15 @@ export default defineConfig({
   vite: { build: { assetsInlineLimit: 0 } },
   integrations: [
     starlight({
+      plugins: [
+        starlightBlog({
+          title: 'Gantry blog',
+          navigation: 'none',
+          authors: {
+            c65: { name: 'C65 LLC', url: 'https://github.com/c65llc' },
+          },
+        }),
+      ],
       title: 'Gantry',
       description:
         'Keep design rulings and defects in Git and enforce your cross-platform design process in CI with Gantry.',
@@ -57,7 +71,10 @@ export default defineConfig({
       disable404Route: true,
       // The default footer and, under it, the C65 credit (src/components/C65Credit.astro).
       components: { Footer: './src/components/Footer.astro' },
-      social: [{ icon: 'github', label: 'GitHub', href: github }],
+      social: [
+        { icon: 'github', label: 'GitHub', href: github },
+        { icon: 'rss', label: 'RSS feed', href: `${site}/blog/rss.xml` },
+      ],
       // Pages that live in website/ edit in place; sync-content.sh gives every
       // page synced from the repository an editUrl of its own.
       editLink: { baseUrl: `${github}/edit/main/website/` },
@@ -77,10 +94,16 @@ export default defineConfig({
         { label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
         // The pages `gantry generate` writes for each project under examples/.
         { label: 'Examples', collapsed: true, items: [{ autogenerate: { directory: 'examples', collapsed: true } }] },
+        // Every post under website/blog/, newest first.
+        { label: 'Blog', items: blogSidebar(fileURLToPath(new URL('./blog/', import.meta.url))) },
         ...(community.length > 0 ? [{ label: 'Community', items: community }] : []),
-        { label: 'More', items: [{ label: 'Web app', link: '/app/' }, 'agpl'] },
+        // The release history (src/pages/releases/), from GitHub at build time.
+        { label: 'More', items: [{ label: 'Release history', link: '/releases/' }, { label: 'Web app', link: '/app/' }, 'agpl'] },
       ],
-      head: [{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/gantry-icon-180.png' } }],
+      head: [
+        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/gantry-icon-180.png' } },
+        { tag: 'link', attrs: { rel: 'alternate', type: 'application/rss+xml', title: 'Gantry releases', href: `${site}/releases/rss.xml` } },
+      ],
     }),
   ],
 });

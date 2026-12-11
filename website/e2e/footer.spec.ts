@@ -74,7 +74,7 @@ test("the landing page's footer credits C65 LLC and links the siblings", async (
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "A tool from C65 LLC" })).toHaveAttribute("href", "https://www.c65llc.com/");
   const siblings = footer.getByRole("navigation", { name: "Footer navigation" }).getByRole("link");
-  await expect(siblings).toHaveText(["Starboard", "Airframe", "GitHub"]);
+  await expect(siblings).toHaveText(["Starboard", "Airframe", "Blog", "Releases", "GitHub"]);
 });
 
 // The sibling uijig tools (src/components/Siblings.astro): every docs page's
