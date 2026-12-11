@@ -241,7 +241,10 @@ func Add(w project.WriteFS, head HeadFunc, inputs []Input, o Options) (Result, e
 		}
 	}
 	res.Tracked = len(untracked) == 0
-	if !res.Tracked {
+	if st.p.Config.EvidenceBackend == config.GitBackend {
+		// Regular git objects on purpose: nothing to warn about, and no LFS.
+		res.Tracked = false
+	} else if !res.Tracked {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("warning: the project's .gitattributes does not store %s through Git LFS, so git would commit it as a regular object; run `git lfs track \"%s/**\"` from the project directory before git add",
 			untracked[0], blobDir))
 	}

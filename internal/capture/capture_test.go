@@ -197,6 +197,16 @@ func TestCaptureAdd(t *testing.T) {
 		assert.Equal(t, "warning: the project's .gitattributes does not store "+res.Written[0]+" through Git LFS, so git would commit it as a regular object; run `git lfs track \"docs/design/evidence/blobs/**\"` from the project directory before git add", res.Warnings[0])
 	})
 
+	t.Run("does not warn when the backend is git", func(t *testing.T) {
+		fsys := projectFS(t)
+		delete(fsys, ".gitattributes")
+		fsys["gantry.yaml"] = []byte(strings.Replace(gantryYAML, "backend: lfs", "backend: git", 1))
+		res, err := Add(fsys, atHead(sha1, false), []Input{{"a.png", tinyPNG(t, 2, 3)}}, Options{Platform: "web", Appearance: "light"})
+		require.NoError(t, err)
+		assert.False(t, res.Tracked, "no blob goes through LFS")
+		assert.Empty(t, res.Warnings)
+	})
+
 	t.Run("keeps manifest comments", func(t *testing.T) {
 		fsys := projectFS(t)
 		sha := strings.Repeat("a", 64)

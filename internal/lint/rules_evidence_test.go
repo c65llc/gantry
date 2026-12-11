@@ -198,6 +198,23 @@ func TestEvidenceNotLFSWithoutGitattributes(t *testing.T) {
 	assert.Contains(t, got[0].Message, "from the project directory")
 }
 
+// A project that commits its blobs as regular git objects says so with
+// evidence.store.backend: git, and evidence-not-lfs examines nothing.
+func TestEvidenceNotLFSSkipsTheGitBackend(t *testing.T) {
+	fsys := evFS("", pointer("f-1", 0))
+	fsys["gantry.yaml"] = []byte(cleanConfig + "evidence:\n  store:\n    backend: git\n")
+	res := lintFS(t, fsys)
+	assert.Empty(t, only(res, "evidence-not-lfs"))
+	assert.Zero(t, row(t, res, "evidence-not-lfs").Examined)
+	assert.Empty(t, only(res, "config-invalid"))
+}
+
+func TestEvidenceBackendIsLFSOrGit(t *testing.T) {
+	fsys := clean()
+	fsys["gantry.yaml"] = []byte(cleanConfig + "evidence:\n  store:\n    backend: s3\n")
+	assert.NotEmpty(t, only(lintFS(t, fsys), "config-invalid"))
+}
+
 func TestEvidenceNotLFSLineDoesNotMatch(t *testing.T) {
 	for name, attrs := range map[string]string{
 		"other directory":  "assets/** filter=lfs diff=lfs merge=lfs -text\n",

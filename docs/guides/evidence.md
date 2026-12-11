@@ -31,6 +31,22 @@ blobs or checking out a working tree with evidence. If checkout reports
 `the remote end hung up unexpectedly`, check that `git-lfs` is on the
 runner's PATH.
 
+Some hosts cannot serve Git LFS files: a static site built straight from
+the repository, for example, would publish the pointers, not the
+screenshots. A project kept in such a repository can commit its blobs as
+regular git objects instead, and say so in `gantry.yaml`:
+
+```yaml
+evidence:
+  store:
+    backend: git
+```
+
+With `backend: git`, `.gitattributes` needs no LFS line (mark the blobs
+`binary`), [`evidence-not-lfs`](../rules/evidence-not-lfs.md) examines
+nothing and `evidence add` does not warn. Every frame then stays in every
+clone's history, so keep this for small projects such as examples.
+
 If you initialized with an older Gantry version, you can remove the
 tracked `evidence/blobs/.gitkeep` from your content directory and commit
 the removal. Keep the LFS rule in `.gitattributes` for future evidence.

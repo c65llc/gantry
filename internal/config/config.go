@@ -31,6 +31,9 @@ const (
 	DefaultDefectWide = 4
 	DefaultPassWide   = 3
 	DefaultBackend    = "lfs"
+	// GitBackend stores evidence blobs as regular git objects, for a
+	// repository whose host cannot serve Git LFS files.
+	GitBackend = "git"
 )
 
 // Defaults for the lists a project usually leaves alone.
