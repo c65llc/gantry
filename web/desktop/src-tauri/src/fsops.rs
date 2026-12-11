@@ -216,10 +216,27 @@ fn target(
     if !path.starts_with(&b.content) || path == b.content {
         return Err(outside_content(rel));
     }
+    if in_vendor(root, &path) {
+        return Err(Refusal::vendored_base(rel));
+    }
     if heads.contains(&path) {
         return Err(Refusal::partial_write(rel));
     }
     Ok(path)
+}
+
+/// in_vendor reports whether path (resolved, under root) is in the
+/// vendored copy of a base, `.gantry/base/` (in any case), which only
+/// `gantry extends vendor` writes. The page refuses it first; this holds
+/// with content `.`, where the copy is under the content directory.
+fn in_vendor(root: &Path, path: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(root) else {
+        return false;
+    };
+    let mut parts = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_ascii_lowercase());
+    parts.next().as_deref() == Some(".gantry") && parts.next().as_deref() == Some("base")
 }
 
 /// write applies changes (text, or None to delete) and blobs (base64
@@ -548,6 +565,32 @@ mod tests {
         assert!(!d.path().join("README.md").exists());
         // With content ".", the whole project is content, .git aside.
         assert!(w(&r, ".", &[("README.md", Some("ok"))], &[], &[]).is_ok());
+    }
+
+    #[test]
+    fn no_write_reaches_the_vendored_copy_of_a_base() {
+        let d = TestDir::new();
+        d.write("gantry.yaml", "version: 1\n");
+        d.write(".gantry/base/suite/gantry.yaml", "version: 1\n");
+        let r = root(&d);
+        for bad in [
+            ".gantry/base/suite/gantry.yaml",
+            ".gantry/base/suite/new.md",
+            ".GANTRY/Base/x.md",
+        ] {
+            let err = w(&r, ".", &[(bad, Some("forged"))], &[], &[]).unwrap_err();
+            assert_eq!(err.name, "VendoredBaseError", "{bad}");
+            assert!(w(&r, ".", &[], &[(bad, "eA==")], &[]).is_err(), "{bad}");
+        }
+        assert_eq!(d.read(".gantry/base/suite/gantry.yaml"), "version: 1\n");
+        assert!(w(
+            &r,
+            ".",
+            &[(".gantry/lint.baseline.json", Some("{}"))],
+            &[],
+            &[]
+        )
+        .is_ok());
     }
 
     #[cfg(unix)]

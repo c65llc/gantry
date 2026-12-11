@@ -100,7 +100,7 @@ var tools = []tool{
 	},
 	{
 		name: "gantry_ruling_for_platform", title: "Get a ruling's rule for a platform",
-		description: "What a ruling says for one platform, and what has gone wrong with it there. Call it before you change that UI. Returns the ruling; its recordVersion; cell, the platform's cell (null when the ruling has none); value, the cell's text for app when it has an override for it, else its default; primer, the platform's primer file and the lines of it the ruling's defects bring: each line whose defect is one of the ruling's defects, or that one of them owes (a ruling cannot name a primer line itself); and openDefects, the ruling's defects that are not closed or wontfix and whose platforms include this one or are empty.",
+		description: "What a ruling says for one platform, and what has gone wrong with it there. Call it before you change that UI. Returns the ruling; its recordVersion; cell, the platform's cell (null when the ruling has none); value, the cell's text for app when it has an override for it, else its default; primer, the platform's primer file and the lines of it the ruling's defects bring: each line whose defect is one of the ruling's defects, or that one of them owes (a ruling cannot name a primer line itself); and openDefects, the ruling's defects that are not closed or wontfix and whose platforms include this one or are empty. A ruling whose base is set is a base ruling, read from the base gantry.yaml's extends pins: the project's own tests must hold it, it is read-only here, its source is its file in the vendored copy, and exempt, when present, gives the platforms the project does not follow it on (every one when empty) and why.",
 		input: object([]string{"ruling", "platform"}, map[string]any{
 			"ruling":   str("The ruling ID, such as safe-area."),
 			"platform": str("A platform gantry.yaml lists, such as ios."),
@@ -174,7 +174,7 @@ var tools = []tool{
 	},
 	{
 		name: "gantry_ruling_amend", title: "Amend a ruling", write: true,
-		description: "Append an amendment to a ruling, dated today, as gantry amend does." + writeResultDoc,
+		description: "Append an amendment to a ruling, dated today, as gantry amend does. A base ruling (one whose base is set: gantry.yaml's extends reads it from another project) is read-only here and is refused; it changes in the base's own repository." + writeResultDoc,
 		input: object([]string{"ruling", "summary", "replaces"}, writeProps(map[string]any{
 			"ruling":      str("The ruling ID, such as safe-area."),
 			"summary":     str("What the amendment changes."),
@@ -291,10 +291,7 @@ func (s *server) model() (*project.Project, core.ModelResult, error) {
 	if err != nil {
 		return nil, core.ModelResult{}, err
 	}
-	files := core.Files{}
-	for name, data := range p.Sources {
-		files[name] = string(data)
-	}
+	files := sources(p)
 	for _, fr := range p.Manifest.Frames {
 		blob := evidence.BlobPath(path.Clean(p.Config.Content), fr)
 		head, err := readHead(s.fsys, blob)
@@ -735,6 +732,15 @@ func sources(p *project.Project) core.Files {
 	for name, data := range p.Sources {
 		files[name] = string(data)
 	}
+	// core reads a base from its vendored copy only; give it the base as
+	// this server read it (with git, at the pin, in the CLI), and the lock
+	// that copy needs.
+	if b := p.Extends; b != nil {
+		for rel, data := range b.Files {
+			files[project.VendorPath(b.Name)+"/"+rel] = string(data)
+		}
+		files[project.LockFile] = string(project.Lock(b))
+	}
 	return files
 }
 
@@ -832,6 +838,8 @@ func editError(err error, what string) error {
 		return failf("gantry.yaml's content directory is not inside the project, so nothing can be written there; fix content, then retry")
 	case errors.Is(err, core.ErrNotLoaded):
 		return toolError(core.ErrNotLoaded.Error())
+	case errors.Is(err, core.ErrReadOnly):
+		return failf("%s is read from the base gantry.yaml extends, and is read-only here; change it in the base's repository and move the pin with gantry extends update", what)
 	}
 	return failf("%s could not be edited; gantry_lint reports what is wrong with it: fix that, then retry", what)
 }
@@ -861,6 +869,10 @@ func rulingNew(s *server, raw json.RawMessage) (toolResult, error) {
 	p, err := s.load()
 	if err != nil {
 		return toolResult{}, err
+	}
+	if r := p.Rulings[a.ID]; r != nil && project.IsBase(r) {
+		// Both names passed the ID pattern to load.
+		return toolResult{}, failf("ruling %s is base %q's; to replace it, list it in gantry.yaml's extends.overrides with the reason, then write this project's own", r.ID, r.Base)
 	}
 	return s.edit(p, core.EditOp{Op: "new-ruling", ID: a.ID, Noun: a.Noun}, a.Preview, a.Format, "the new ruling")
 }
@@ -991,6 +1003,9 @@ func rulingAmend(s *server, raw json.RawMessage) (toolResult, error) {
 	what := fmt.Sprintf("ruling %q", a.Ruling)
 	version := ""
 	if r, ok := p.Rulings[a.Ruling]; ok {
+		if err := scaffold.ReadOnly(r); err != nil {
+			return toolResult{}, failf("%v", err)
+		}
 		version = recordVersion(p, r.File)
 	}
 	if err := checkBase(a.BaseVersion, version, what); err != nil {

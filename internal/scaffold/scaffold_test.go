@@ -298,3 +298,17 @@ func TestNewPassNeverOverwrites(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "005", id, "the unparsable pass still holds 004")
 }
+
+func TestBaseRulingIsReadOnly(t *testing.T) {
+	p := load(t, project.MemFS{"gantry.yaml": []byte(cfgWidth3), "docs/design/rulings/tab-bar.md": []byte(rulingFile)})
+	r := p.Rulings["tab-bar"]
+	require.NoError(t, ReadOnly(r))
+	r.Base = "suite"
+	err := ReadOnly(r)
+	require.ErrorIs(t, err, ErrBaseRuling)
+	assert.ErrorContains(t, err, `base "suite"`)
+	_, _, err = Amend(p, "tab-bar", records.Amendment{Date: "2026-11-27", Pass: "050", By: "r", Summary: "s", Change: "answer"})
+	require.ErrorIs(t, err, ErrBaseRuling)
+	_, _, err = NewRuling(p, "tab-bar", "Tab bar")
+	assert.ErrorContains(t, err, "extends.overrides")
+}

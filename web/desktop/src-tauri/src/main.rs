@@ -96,6 +96,16 @@ impl Refusal {
         )
     }
 
+    pub fn vendored_base(rel: &str) -> Self {
+        Self::new(
+            "VendoredBaseError",
+            format!(
+                "{rel} is in the vendored copy of the base (.gantry/base/), which `gantry extends vendor` writes; \
+                 Gantry does not edit it. Change the base in its own repository instead."
+            ),
+        )
+    }
+
     pub fn io(rel: &str, err: &std::io::Error) -> Self {
         Self::new("IoError", format!("{rel}: {err}"))
     }

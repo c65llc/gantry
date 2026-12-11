@@ -226,8 +226,15 @@ export function RulingPanel({ model, ruling }: { model: Model; ruling: Ruling })
             Superseded by <RecordLink kind="ruling" id={ruling.supersededBy} model={model} />
           </span>
         ) : null}
-        <code class="ruling__file">{ruling.file}</code>
+        {ruling.base ? <span class="ruling__tag">base {ruling.base}</span> : null}
+        <code class="ruling__file">{ruling.base ? ruling.source : ruling.file}</code>
       </p>
+      {ruling.exempt ? (
+        <p class="view__note">
+          Not followed {ruling.exempt.platforms.length === 0 ? "here" : `on ${ruling.exempt.platforms.join(", ")}`} (extends.exempt):{" "}
+          {ruling.exempt.reason}
+        </p>
+      ) : null}
       <Section title="Current answer" class="ruling__answer">
         {ruling.body.trim() === "" ? <p class="view__note">The ruling has no body.</p> : <Markdown text={ruling.body} model={model} />}
       </Section>
@@ -236,7 +243,14 @@ export function RulingPanel({ model, ruling }: { model: Model; ruling: Ruling })
       <EvidenceStrip key={ruling.id} model={model} ruling={ruling} />
       <Timeline model={model} ruling={ruling} />
       <Defects model={model} ruling={ruling} />
-      <AmendForm key={ruling.id} model={model} ruling={ruling} />
+      {ruling.base ? (
+        <p class="view__note">
+          This ruling is base {ruling.base}'s, read from the vendored copy: amend it in the base's repository, then move the
+          pin with <code>gantry extends update</code>.
+        </p>
+      ) : (
+        <AmendForm key={ruling.id} model={model} ruling={ruling} />
+      )}
     </>
   );
 }

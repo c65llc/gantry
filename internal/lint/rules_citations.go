@@ -65,11 +65,12 @@ func CitationGlobs(cfg *config.Config) []string {
 	return cfg.Citations
 }
 
-// IsCitationSource excludes Gantry output, evidence blobs, and Git metadata
-// even when a broad citation glob selects them.
+// IsCitationSource excludes Gantry output, evidence blobs, Git metadata
+// and the vendored copies of a base even when a broad citation glob
+// selects them.
 func IsCitationSource(content, name string) bool {
 	tree := "/" + name + "/"
-	return !strings.Contains(strings.ToLower(tree), "/.git/") &&
+	return !strings.Contains(strings.ToLower(tree), "/.git/") && !project.InVendor(name) &&
 		!strings.HasPrefix(name+"/", path.Join(content, "generated")+"/") &&
 		!strings.HasPrefix(name+"/", path.Join(content, "evidence/blobs")+"/")
 }

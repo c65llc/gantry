@@ -38,6 +38,46 @@
       "minItems": 1,
       "uniqueItems": true
     },
+    "extends": {
+      "description": "A base project, pinned at one commit, whose rulings this project follows as read-only base rulings. See https://gantry.uijig.com/guides/extends/.",
+      "type": "object",
+      "required": ["name", "repo", "commit"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "The base's name: it labels the base in messages and names its vendored copy, .gantry/base/<name>/.", "$ref": "#/$defs/id" },
+        "repo": { "description": "Where git fetches the base: a URL, a path, or . for the repository this project is in.", "$ref": "#/$defs/string" },
+        "commit": {
+          "description": "The full commit SHA the base is pinned at.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+        },
+        "path": { "description": "The folder of the base's repository that holds its gantry.yaml. Default: the root.", "$ref": "#/$defs/string" },
+        "overrides": {
+          "description": "The base rulings this project replaces with a ruling of its own of the same id, each with the reason.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ruling", "reason"],
+            "additionalProperties": false,
+            "properties": { "ruling": { "$ref": "#/$defs/string" }, "reason": { "$ref": "#/$defs/string" } }
+          }
+        },
+        "exempt": {
+          "description": "The base rulings this project does not follow, on every platform or on the ones listed, each with the reason.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ruling", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "ruling": { "$ref": "#/$defs/string" },
+              "platforms": { "$ref": "#/$defs/stringList", "minItems": 1 },
+              "reason": { "$ref": "#/$defs/string" }
+            }
+          }
+        }
+      }
+    },
     "ids": {
       "description": "How record IDs are formatted.",
       "type": "object",

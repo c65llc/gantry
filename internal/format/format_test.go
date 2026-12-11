@@ -350,3 +350,10 @@ func TestFormatShapesTolerateOddNodes(t *testing.T) {
 		assert.Equal(t, string(got), string(again), p.src)
 	}
 }
+
+func TestFormatConfigExtends(t *testing.T) {
+	src := "platforms: {web: {}}\nextends:\n  exempt:\n    - {reason: r, platforms: [web], ruling: b}\n  commit: c\n  overrides:\n    - {reason: r, ruling: a}\n  name: s\n  path: p\n  repo: x\nversion: 1\n"
+	got, err := File("gantry.yaml", []byte(src), nil)
+	require.NoError(t, err)
+	assert.Equal(t, "version: 1\nextends:\n  name: s\n  repo: x\n  commit: c\n  path: p\n  overrides:\n    - ruling: a\n      reason: r\n  exempt:\n    - ruling: b\n      platforms: [web]\n      reason: r\nplatforms:\n  web: {}\n", string(got))
+}

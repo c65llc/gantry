@@ -155,6 +155,8 @@ export interface ModelConfig {
    * `?` and `{a,b}`. A platform with none maps to [].
    */
   testGlobs: Record<string, string[]>;
+  /** The pinned base the project follows; absent without one. */
+  extends?: Extends;
 }
 
 /**
@@ -217,6 +219,26 @@ export interface Ruling {
   amendments: Amendment[];
   body: string;
   file: string;
+  /** The base a base ruling was read from (gantry.yaml's extends); "" for the project's own. A base ruling is read-only. */
+  base: string;
+  /** Where the ruling's file is in the project: file, or for a base ruling the same file in the vendored copy, .gantry/base/<base>/. */
+  source: string;
+  /** Set when extends.exempt says the project does not follow this base ruling. */
+  exempt?: Exemption;
+}
+
+/** core.Exemption: the platforms a base ruling is not followed on (every one when empty) and why. */
+export interface Exemption {
+  platforms: string[];
+  reason: string;
+}
+
+/** core.Extends: the pinned base gantry.yaml's extends names. */
+export interface Extends {
+  name: string;
+  repo: string;
+  commit: string;
+  path: string;
 }
 
 /** core.PrimerRef: names a line of a platform's primer. */

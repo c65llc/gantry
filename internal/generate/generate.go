@@ -119,15 +119,36 @@ func defectLink(d *records.Defect, from string) string {
 
 // rulingLink is the Markdown link to r, with text, from the page at from.
 func rulingLink(r *records.Ruling, text, from string) string {
-	return "[" + text + "](" + mdlinks.Relative(from, r.File) + ")"
+	return "[" + text + "](" + mdlinks.Relative(from, project.SourceFile(r)) + ")"
 }
 
-// rulingHeading keeps inline links in a noun outside the link to the record.
-func rulingHeading(r *records.Ruling, text, from string) string {
-	if len(mdlinks.Find(text)) > 0 {
-		return text + " (" + rulingLink(r, "ruling", from) + ")"
+// rulingRef is rulingLink, or text alone for a base ruling whose vendored
+// copy the project does not have: there is no file to link to.
+func rulingRef(p *project.Project, r *records.Ruling, text, from string) string {
+	if project.IsBase(r) {
+		if _, err := fs.Stat(p.FS, project.SourceFile(r)); err != nil {
+			return text
+		}
 	}
 	return rulingLink(r, text, from)
+}
+
+// rulingHeading keeps inline links in a noun outside the link to the
+// record, and names a base ruling's base after it.
+func rulingHeading(p *project.Project, r *records.Ruling, text, from string) string {
+	out := rulingRef(p, r, text, from)
+	if len(mdlinks.Find(text)) > 0 {
+		out = text + " (" + rulingRef(p, r, "ruling", from) + ")"
+	}
+	return out + baseNote(r)
+}
+
+// baseNote is " (base <name>)" after a base ruling, "" after the project's own.
+func baseNote(r *records.Ruling) string {
+	if !project.IsBase(r) {
+		return ""
+	}
+	return " (base " + r.Base + ")"
 }
 
 // defectLine is "- [D-n](…) · title · platforms · rulings", with " · fixed"
@@ -136,7 +157,7 @@ func defectLine(p *project.Project, d *records.Defect, from string) string {
 	var rs []string
 	for _, id := range d.Rulings {
 		if r, ok := p.Rulings[id]; ok {
-			rs = append(rs, rulingLink(r, id, from))
+			rs = append(rs, rulingRef(p, r, id, from))
 		} else {
 			rs = append(rs, id)
 		}

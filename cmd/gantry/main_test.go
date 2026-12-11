@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
@@ -27,7 +28,7 @@ func TestScripts(t *testing.T) {
 		Dir:                 "testdata/script",
 		RequireExplicitExec: true,
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
-			"exits": exits, "crlf": crlf,
+			"exits": exits, "crlf": crlf, "pin": pin,
 		},
 		Setup: func(env *testscript.Env) error {
 			// REPO is the repository root, for scripts that read docs/ or examples/.
@@ -71,5 +72,20 @@ func crlf(ts *testscript.TestScript, neg bool, args []string) {
 		data := ts.ReadFile(name)
 		out := bytes.ReplaceAll(bytes.ReplaceAll([]byte(data), []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))
 		ts.Check(os.WriteFile(ts.MkAbs(name), out, 0o644)) //nolint:gosec // G306: an ordinary test file
+	}
+}
+
+// pin replaces PIN in each file with the commit HEAD names in the
+// repository repo, for a gantry.yaml whose extends pins a base the script
+// just committed: "pin suite app/gantry.yaml".
+func pin(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) < 2 {
+		ts.Fatalf("usage: pin repo file...")
+	}
+	out, err := exec.Command("git", "-C", ts.MkAbs(args[0]), "rev-parse", "HEAD").Output() //nolint:gosec // G204: the script's own repository
+	ts.Check(err)
+	for _, name := range args[1:] {
+		data := strings.ReplaceAll(ts.ReadFile(name), "PIN", strings.TrimSpace(string(out)))
+		ts.Check(os.WriteFile(ts.MkAbs(name), []byte(data), 0o644)) //nolint:gosec // G306: an ordinary test file
 	}
 }

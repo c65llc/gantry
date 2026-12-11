@@ -15,6 +15,8 @@ import type {
   Defect,
   Diagnostic,
   EditResult,
+  Exemption,
+  Extends,
   Fix,
   Frame,
   GenerateResult,
@@ -63,7 +65,12 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   requiredRulingFields: true,
   defectPrefix: true,
   testGlobs: true,
+  extends: false,
 };
+
+export const EXTENDS: Fields<Extends> = { name: true, repo: true, commit: true, path: true };
+
+export const EXEMPTION: Fields<Exemption> = { platforms: true, reason: true };
 
 export const CLASS_OWES: Fields<ClassOwes> = { anyOf: true, allOf: true, assertionKinds: true };
 
@@ -81,6 +88,9 @@ export const RULING: Fields<Ruling> = {
   amendments: true,
   body: true,
   file: true,
+  base: true,
+  source: true,
+  exempt: false,
 };
 
 export const ASSERTION: Fields<Assertion> = { kind: true, ref: true, platform: true };

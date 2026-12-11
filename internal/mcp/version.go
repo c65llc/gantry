@@ -25,8 +25,8 @@ func hash(text []byte) string {
 // recordVersion is the version of the project file named file, or "" when
 // the project did not read it.
 func recordVersion(p *project.Project, file string) string {
-	src, ok := p.Sources[file]
-	if !ok {
+	src := p.Source(file) // a base ruling's, from the base
+	if src == nil {
 		return ""
 	}
 	return hash(src)

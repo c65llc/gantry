@@ -184,6 +184,12 @@ one call. Call it before you change that UI. It returns:
 - `openDefects`: the ruling's defects that are not `closed` or `wontfix` and
   whose platforms include this one or are empty.
 
+A ruling whose `base` is set is a base ruling, read from the base
+`gantry.yaml`'s `extends` pins: the project's own tests must hold it, its
+`source` is its file in the vendored copy, and `exempt`, when present, gives
+the platforms the project does not follow it on (every one when empty) and
+why.
+
 ### `gantry_lint`
 
 | Argument | |
@@ -331,6 +337,10 @@ Appends an amendment, dated today, as `gantry amend` does (`--evidence` is the
 CLI's form of `evidence`). It does not change the ruling's answer: edit the
 ruling's cells in the file. Record a screenshot with `gantry_evidence_add`
 first, then pass its frame ID in `evidence`.
+
+A base ruling, one read from the base `gantry.yaml`'s `extends` pins, is
+read-only here and is refused: it changes in the base's repository (see
+[Sharing rulings with a base](../guides/extends.md)).
 
 ### `gantry_evidence_add`
 

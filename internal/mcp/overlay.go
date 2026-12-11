@@ -69,3 +69,13 @@ func (o overlay) Remove(string) error { return errPreviewRemove }
 func (o overlay) RemoveEmptyDir(string) error { return errPreviewRemove }
 
 var _ project.WriteFS = overlay{}
+
+// Root is base's folder when base knows it, as the project's own folder
+// does, so that a base gantry.yaml's extends names by a relative path is
+// found from a preview too; "" otherwise.
+func (o overlay) Root() string {
+	if r, ok := o.base.(interface{ Root() string }); ok {
+		return r.Root()
+	}
+	return ""
+}

@@ -13,6 +13,7 @@ import {
   PartialWriteError,
   selectFiles,
   skipped,
+  VendoredBaseError,
 } from "../../src/host/host.ts";
 import type { ScopeFn, Tree } from "../../src/host/host.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
@@ -177,6 +178,15 @@ describe("checkChanges", () => {
     const heads = new Set(["kb/evidence/blobs/one.png"]);
     expect(() => checkChanges({ "kb/evidence/blobs/one.png": "x" }, "kb", heads)).toThrow(PartialWriteError);
     expect(() => checkChanges({ "kb/rulings/a.md": "x" }, "kb", heads)).not.toThrow();
+  });
+
+  it("refuses to write the vendored copy of a base, in any case", () => {
+    for (const path of [".gantry/base/suite/gantry.yaml", ".gantry/base/suite/docs/design/rulings/a.md", ".Gantry/BASE/x.md"]) {
+      expect(() => checkChanges({ [path]: "x" }, "."), path).toThrow(VendoredBaseError);
+      expect(() => checkChanges({ [path]: "x" }, "."), path).toThrow(/gantry extends vendor/);
+    }
+    expect(() => checkChanges({ ".gantry/lint.baseline.json": "{}" }, ".")).not.toThrow();
+    expect(() => checkChanges({ ".gantry/basement/x.md": "x" }, ".")).not.toThrow();
   });
 
   it("refuses a path that is not project-relative", () => {

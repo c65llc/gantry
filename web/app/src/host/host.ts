@@ -303,9 +303,35 @@ export class PartialWriteError extends Error {
 }
 
 /**
+ * VENDOR_DIR holds the vendored copy of the base gantry.yaml extends
+ * (`gantry extends vendor` writes .gantry/base/<name>/), which the core
+ * reads the base's rulings from. The app never writes there.
+ */
+export const VENDOR_DIR = ".gantry/base";
+
+/** A write named a file in the vendored copy of a base, which only `gantry extends vendor` writes. */
+export class VendoredBaseError extends Error {
+  override name = "VendoredBaseError";
+  readonly path: string;
+  constructor(path: string) {
+    super(
+      `${path} is in the vendored copy of the base (${VENDOR_DIR}/), which \`gantry extends vendor\` writes; ` +
+        `Gantry does not edit it. Change the base in its own repository instead.`,
+    );
+    this.path = path;
+  }
+}
+
+/** inVendorDir reports whether path is in the vendored base copy (VENDOR_DIR), compared as the file systems the apps run on would: case aside. */
+export function inVendorDir(path: string): boolean {
+  return path.toLowerCase().startsWith(`${VENDOR_DIR}/`);
+}
+
+/**
  * checkChanges validates a write before any of it happens: every path is
  * clean, none is a file the host read only in part (partial: the evidence
- * heads), and only files under <content>/generated/ are deleted.
+ * heads) or a file of the vendored copy of a base (VendoredBaseError), and
+ * only files under <content>/generated/ are deleted.
  */
 export function checkChanges(
   changes: Record<string, string | null>,
@@ -315,6 +341,7 @@ export function checkChanges(
   const generated = generatedDir(content);
   for (const [path, value] of Object.entries(changes)) {
     checkPath(path);
+    if (inVendorDir(path)) throw new VendoredBaseError(path);
     if (partial.has(path)) throw new PartialWriteError(path);
     if (value === null && !path.startsWith(generated)) throw new DeletionRefusedError(path);
   }

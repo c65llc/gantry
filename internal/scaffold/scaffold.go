@@ -21,6 +21,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/format"
 	"github.com/c65llc/gantry/internal/frontmatter"
 	"github.com/c65llc/gantry/internal/project"
@@ -42,6 +43,9 @@ func NewRuling(p *project.Project, id, noun string) (file string, data []byte, e
 		return "", nil, fmt.Errorf("ruling id %q must be kebab-case: lower-case words joined by -", id)
 	}
 	file = path.Join(p.Config.Content, "rulings", id+".md")
+	if r := p.Rulings[id]; r != nil && project.IsBase(r) {
+		return "", nil, fmt.Errorf("ruling %s is base %q's; to replace it, list it in extends.overrides in %s with the reason, then write %s", id, r.Base, config.FileName, file)
+	}
 	if _, taken := p.Rulings[id]; taken || p.Sources[file] != nil {
 		return "", nil, fmt.Errorf("ruling %s already exists", id)
 	}
@@ -130,12 +134,29 @@ func NewPass(p *project.Project, slug, title, date string) (id, file string, dat
 	return id, file, data, err
 }
 
+// ErrBaseRuling is returned for a change to a ruling read from the base:
+// the base's rulings change in the base's own repository, and reach this
+// project when its pin moves.
+var ErrBaseRuling = errors.New("a base ruling is read-only here")
+
+// ReadOnly is ErrBaseRuling, saying where to change it, when r was read from
+// the base, and nil for the project's own ruling.
+func ReadOnly(r *records.Ruling) error {
+	if !project.IsBase(r) {
+		return nil
+	}
+	return fmt.Errorf("%w: ruling %s is base %q's; amend it in the base's repository and move the pin with gantry extends update, or replace it here with extends.overrides", ErrBaseRuling, r.ID, r.Base)
+}
+
 // Amend appends a to the ruling's amendments. Empty optional fields are
 // left out.
 func Amend(p *project.Project, rulingID string, a records.Amendment) (file string, data []byte, err error) {
 	r, ok := p.Rulings[rulingID]
 	if !ok {
 		return "", nil, fmt.Errorf("no ruling %s", rulingID)
+	}
+	if err := ReadOnly(r); err != nil {
+		return "", nil, err
 	}
 	for _, id := range a.Evidence {
 		if !slices.ContainsFunc(p.Manifest.Frames, func(f records.Frame) bool { return f.ID == id }) {

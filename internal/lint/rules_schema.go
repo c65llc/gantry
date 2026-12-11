@@ -4,6 +4,7 @@
 package lint
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -33,6 +34,13 @@ var schemaRules = []Rule{
 	loaded("content-missing", "The content directory gantry.yaml names does not exist."),
 	loaded("path-invalid", "The content directory in gantry.yaml is not a relative path inside the project."),
 	loaded("unknown-platform", "A primer is named for a platform that gantry.yaml does not configure."),
+	loaded(config.ExtendsInvalid, "gantry.yaml's extends block is malformed, an override or exemption names no base ruling, or the base it pins cannot be used: no gantry.yaml or folder there, or a base file that does not load."),
+	loaded(project.ExtendsUnavailable, "The base gantry.yaml extends cannot be fetched or read at its pinned commit."),
+	loaded(project.ExtendsUnsupported, "This build of Gantry has no git, and the project has no vendored copy of its base to read instead."),
+	loaded(project.ExtendsVendorStale, "The vendored copy of the base in .gantry/base/<name>/ is not the base at the pin: it differs from the pinned commit, or from the digest gantry.lock.json records."),
+	loaded(project.ExtendsOverrideMissing, "A ruling of the project has the ID of a base ruling, and extends.overrides does not list it."),
+	{ID: project.ExtendsLocal, Rung: diag.RungSchema, Default: diag.Warn,
+		Summary: "The base is read from a working tree, not from its pinned commit."},
 	correctness(diag.RungSchema, "not-formatted", "gantry.yaml or a record is not in the canonical form gantry fmt writes.", ruleNotFormatted),
 	correctness(diag.RungSchema, "generated-stale", "A file gantry generate owns is out of date or missing.", ruleGeneratedStale),
 	correctness(diag.RungSchema, "ruling-duplicate-noun", "Two rulings name the same pattern: their nouns match, ignoring case and surrounding space.", ruleDuplicateNoun),
@@ -98,6 +106,13 @@ func sortedRulings(p *project.Project) []*records.Ruling {
 	return out
 }
 
+// ownRulings returns p's own rulings, the base's left out, sorted by ID. A
+// base ruling is read-only here: its shape, owners, apps and history are
+// the base's own checks' to hold.
+func ownRulings(p *project.Project) []*records.Ruling {
+	return slices.DeleteFunc(sortedRulings(p), project.IsBase)
+}
+
 // sortedDefects returns p's defects in records.CompareDefectIDs order.
 func sortedDefects(p *project.Project) []*records.Defect {
 	out := make([]*records.Defect, 0, len(p.Defects))
@@ -113,7 +128,7 @@ func sortedDefects(p *project.Project) []*records.Defect {
 // A file that did not load has a finding of its own saying why.
 func loadedFiles(p *project.Project) []string {
 	out := []string{config.FileName}
-	for _, r := range p.Rulings {
+	for _, r := range ownRulings(p) {
 		out = append(out, r.File)
 	}
 	for _, d := range p.Defects {
@@ -190,12 +205,18 @@ func ruleGeneratedStale(p *project.Project, c *Context) ([]diag.Diagnostic, int)
 func ruleDuplicateNoun(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	first := map[string]string{}
 	var out []diag.Diagnostic
-	for _, r := range sortedRulings(p) {
+	// The base's rulings come first, so a project ruling that repeats one
+	// is the finding; two of the base's are the base's to fix.
+	all := sortedRulings(p)
+	slices.SortStableFunc(all, func(a, b *records.Ruling) int {
+		return cmp.Compare(boolInt(!project.IsBase(a)), boolInt(!project.IsBase(b)))
+	})
+	for _, r := range all {
 		key := strings.ToLower(strings.TrimSpace(r.Noun))
 		if key == "" {
 			continue
 		}
-		if id, taken := first[key]; taken {
+		if id, taken := first[key]; taken && !project.IsBase(r) {
 			out = append(out, finding("ruling-duplicate-noun", r.File, "noun", r.Lines["noun"],
 				fmt.Sprintf("noun %q is ruling %s's; one ruling per pattern (amend %s instead)", strings.TrimSpace(r.Noun), id, id)))
 			continue
@@ -205,13 +226,21 @@ func ruleDuplicateNoun(p *project.Project, _ *Context) ([]diag.Diagnostic, int) 
 	return out, len(p.Rulings)
 }
 
+// boolInt is 1 for true, 0 for false.
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // ruleFieldMissing reports, for every ruled ruling, each RequiredRulingFields
 // entry it lacks. cells and assertion are the cells and assertions keys; a
 // key whose value is null or a blank string counts as missing.
 func ruleFieldMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		if r.Status != "ruled" {
 			continue
 		}
@@ -248,7 +277,9 @@ func ruleFieldMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 // ruleCellBlank checks every ruled ruling with cells: each configured
 // platform has an answer or "n/a: <reason>", and each per-app value is not
 // blank and names a configured app. A proposed stub, or a superseded or
-// retired ruling, is not checked.
+// retired ruling, is not checked. A base ruling is checked for this
+// project's platforms, but the ones extends.exempt lists, and its per-app
+// values, which name the base's apps, are not.
 func ruleCellBlank(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
@@ -270,14 +301,24 @@ func ruleCellBlank(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 		}
 		examined++
 		for _, pf := range p.Config.PlatformOrder {
+			if p.Exempted(r, pf) {
+				continue
+			}
 			at := "cells." + pf
 			cell, ok := r.Cells[pf]
+			if !ok && project.IsBase(r) {
+				add(r, at, fmt.Sprintf("base ruling %s has no cell for %s, a platform of this project; rule it in base %q, or exempt %s in extends.exempt", r.ID, pf, r.Base, pf))
+				continue
+			}
 			if !ok {
 				add(r, at, fmt.Sprintf("no cell for %s; write the answer, or n/a: <reason>", pf))
 				continue
 			}
 			if msg := blank(cell.Default); msg != "" {
 				add(r, at, fmt.Sprintf("cells.%s %s", pf, msg))
+			}
+			if project.IsBase(r) {
+				continue
 			}
 			for _, app := range slices.Sorted(maps.Keys(cell.Apps)) {
 				appAt := at + ".apps." + app
@@ -318,7 +359,7 @@ func ruleUnknownApp(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 			}
 		}
 	}
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		check(r.File, r.Apps, r.Lines)
 	}
 	for _, d := range sortedDefects(p) {
@@ -327,7 +368,7 @@ func ruleUnknownApp(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	for _, ps := range p.PassList {
 		check(ps.File, ps.Apps, ps.Lines)
 	}
-	return out, len(p.Rulings) + len(p.Defects) + len(p.PassList)
+	return out, len(ownRulings(p)) + len(p.Defects) + len(p.PassList)
 }
 
 // ruleRecordPlatformUnknown reports each defect or pass platform that is not
@@ -403,7 +444,7 @@ func orList(names []string) string {
 func ruleUnknownOwner(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		if r.Owner == "" {
 			continue
 		}
@@ -421,7 +462,7 @@ func ruleUnknownOwner(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 func ruleSupersededWithoutSuccessor(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
-	for _, r := range sortedRulings(p) {
+	for _, r := range ownRulings(p) {
 		if r.Status != "superseded" {
 			continue
 		}
