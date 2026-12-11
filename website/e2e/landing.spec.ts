@@ -21,9 +21,9 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
   await expect(page).toHaveTitle("Gantry — Design decisions that hold");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Design decisions that hold.", { useInnerText: true });
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["One record of what was decided.", "Shipped means seen.", "From ruling to check.", "Download Gantry."]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["One record of what was decided.", "Shipped means seen.", "Review in the app. Or ask an agent.", "From ruling to check.", "Download Gantry."]);
   const h3 = await page.getByRole("heading", { level: 3 }).allInnerTexts();
-  expect(h3.slice(0, 7)).toEqual([
+  expect(h3.slice(0, 11)).toEqual([
     "Keep decisions in Git",
     "Make fixes stick",
     "Run checks in CI",
@@ -31,12 +31,17 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
     "Ship only what was seen",
     "Show it in the pull request",
     "Catch drift on a schedule",
+    "Every ruling on every platform",
+    "An agent that drafts the records",
+    "A native desktop app",
+    "The command line, from the app",
   ]);
   // The Download section's cards (the visitor's OS comes first), then the
   // command line step.
-  expect(h3.slice(7, 10).sort()).toEqual(["Linux", "Windows", "macOS"]);
-  expect(h3.slice(10)).toEqual(["Then set up the command line tools"]);
-  for (const id of ["main", "features", "fidelity", "workflow", "download"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
+  expect(h3.slice(11, 14).sort()).toEqual(["Linux", "Windows", "macOS"]);
+  expect(h3.slice(14)).toEqual(["Then set up the command line tools"]);
+  await expect(page.getByRole("img", { name: /^Gantry's Ledger view/ })).toBeAttached();
+  for (const id of ["main", "features", "fidelity", "app", "workflow", "download"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("main")).toHaveCount(1);
   await expect(page.getByRole("contentinfo")).toHaveCount(1);
@@ -144,6 +149,11 @@ test("the keyboard reaches every control in order, down to the Copy button, with
     "Compare captures with their comps",
     "shipped-unseen",
     "A scheduled fidelity pass",
+    "Open the web app",
+    "The Gantry app",
+    "The agent chat panel",
+    "The desktop app",
+    "Command line tools",
     "Download Gantry",
     "Copy commands",
   ];

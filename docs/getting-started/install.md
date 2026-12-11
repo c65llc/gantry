@@ -7,6 +7,15 @@ Gantry is one static binary, `gantry`, for macOS, Linux and Windows on amd64
 and arm64. It needs `git`, and `git-lfs` if your project keeps screenshots
 as evidence.
 
+## With the desktop app
+
+The desktop app for macOS, Windows and Linux carries the `gantry` command
+too. [Download it](https://gantry.uijig.com/#download), open it, and choose
+**Install Command Line Tools…** on its start screen or in the **File** menu:
+the command goes on your `PATH`, and each update of the app updates it. The
+[desktop guide](../guides/desktop.md#command-line-tools) says where it goes
+on each system.
+
 ## From a release
 
 Each [release](https://github.com/c65llc/gantry/releases) has an archive per

@@ -34,6 +34,23 @@ fidelity:
   scheduled:
     title: Catch drift on a schedule
     summary: A weekly or pre-release pass captures every shipped screen, compares, and files one defect for each screen that drifted, skipping screens that already have one.
+app:
+  title: Review in the app.
+  emphasis: Or ask an agent.
+  summary: The web and desktop apps open a project folder and edit the same Markdown records the CLI lints, through the same core. There is no account and no server.
+  shotAlt: "Gantry's Ledger view on the reference-slice example: the rulings filtered by status and app in the sidebar, a table of each ruling's status and owner with its answer on each platform, the selected ruling's text below, and the Inspector on the right."
+  views:
+    title: Every ruling on every platform
+    summary: The Ledger shows each ruling against each platform, Defects lists what diverged and what is owed before it closes, and Compare puts two frames side by side. Amending a ruling previews the change as a diff before anything is written.
+  agent:
+    title: An agent that drafts the records
+    summary: Ask the agent to start a ruling, file a defect or amend one. It works with Gantry's own tools, and you see every change before it is saved. Use an Anthropic, OpenAI or compatible API key, or, in the desktop app, Claude Code, Codex or Gemini CLI from your computer.
+  desktop:
+    title: A native desktop app
+    summary: Neutral grey chrome, so the only colour on screen is the evidence you are reviewing. The open defects at your most severe level show on the Dock icon or in the window title, and the app updates itself from signed releases.
+  cli:
+    title: The command line, from the app
+    summary: Choose Install Command Line Tools from the start screen or the File menu, and gantry is on your PATH, kept at the app's version by every update.
 workflow:
   title: From ruling
   emphasis: to check.

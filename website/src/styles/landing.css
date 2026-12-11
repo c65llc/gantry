@@ -179,6 +179,16 @@ h3 { font-size: clamp(1.25rem, 2.3vw, 1.9rem); line-height: 1.15; letter-spacing
 .fidelity-grid a { color: var(--accent); }
 .fidelity-grid a:hover { color: var(--accent-hover); }
 
+.app-section { margin-top: clamp(3rem, 5.5vw, 5.6rem); }
+.app-shot { margin: 0; min-width: 0; }
+.app-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--dark-rule);
+  border-radius: .5rem;
+}
+
 .workflow {
   display: grid;
   align-items: center;

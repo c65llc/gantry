@@ -33,6 +33,16 @@ export const landingSchema = z.object({
     evidence: z.object({ title: z.string().min(1), beforeCommand: z.string().min(1) }),
     scheduled: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
   }),
+  app: z.object({
+    title: z.string().min(1),
+    emphasis: z.string().min(1),
+    summary: z.string().min(1),
+    shotAlt: z.string().min(1),
+    views: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+    agent: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+    desktop: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+    cli: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+  }),
   workflow: z.object({
     title: z.string().min(1),
     emphasis: z.string().min(1),
