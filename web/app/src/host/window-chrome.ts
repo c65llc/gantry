@@ -10,6 +10,10 @@
 //
 // Loaded only in the desktop app, so the browser build does not carry
 // @tauri-apps/api.
+//
+// Shared shell: byte-identical in Starboard, Gantry and Airframe, listed in
+// web/app/shared-shell.sha256 and checked by test/unit/shared-shell.test.ts.
+// Change it in all three with the same diff.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 

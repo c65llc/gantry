@@ -41,6 +41,15 @@ The app chooses by feature detection, never by user agent.
 - `src/router.ts`: hash routes `#/`, `#/ledger`, `#/ruling/<id>`,
   `#/defects`, `#/pass/<id>`, `#/compare` and `#/lint`. `src/App.tsx` maps
   each to a view in `src/views/`.
+- The window's shell is shared: `src/components/AppShell.tsx`,
+  `src/views/Open.tsx` (the start screen), `src/shell.ts`,
+  `src/components/Slots.tsx`, `src/host/window-chrome.ts` and the
+  `ShellHost` interface (`src/shell-host.ts`) are byte-identical in
+  Starboard, Gantry and Airframe. What differs (name, links, views, the
+  desktop app's opening) is in `src/shell-adapter.ts`, Gantry's
+  `ShellHost`. Change a shared file in all three apps with the same diff
+  and update `shared-shell.sha256`; `test/unit/shared-shell.test.ts`
+  checks it.
 - `src/model/`: what the views compute from the core's model, kept out of
   the components so it is unit-tested.
 - `src/embed.tsx`: the Ruling or Pass view of one record for VS Code's
