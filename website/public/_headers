@@ -57,10 +57,15 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com __CSP_SCRIPT_HASHES__; style-src 'self' __CSP_STYLE_HASHES__; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
 
+# Live demos: uijig.com's walkthroughs embed the app in a frame, opened with
+# ?demo=<name>, which reads https://uijig.com/demos/<name>.json
+# (web/app/src/demo.ts). So /app/* alone lets https://uijig.com frame it
+# (frame-ancestors, and no X-Frame-Options) and reach it in connect-src.
 /app/*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; worker-src 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'; form-action 'none'
+  ! X-Frame-Options
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://uijig.com https://api.anthropic.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; worker-src 'self'; frame-ancestors 'self' https://uijig.com; base-uri 'none'; object-src 'none'; form-action 'none'
 
 /*.wasm
   Content-Type: application/wasm
