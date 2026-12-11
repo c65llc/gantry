@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-Every view of @screen:app.project-window puts its list or filters in the sidebar; on @screen:app.open it lists the recent projects.
+Every view of the project window puts its list or filters in the sidebar; on the start screen it lists the recent projects.

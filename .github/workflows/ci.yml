@@ -149,13 +149,14 @@ jobs:
           path: .ci-tools/airframe
           persist-credentials: false
       # Starboard's main after v0.6.0: the app's shell screens use widgets
-      # linked to web/app's chrome tokens (starboard.yaml's design:), which
-      # no release has yet. Back to a release once one carries them.
+      # linked to web/app's chrome tokens (starboard.yaml's design:) and
+      # base widgets from app-design (starboard.yaml's extends:), which no
+      # release has yet. Back to a release once one carries them.
       - name: Check out Starboard main (widgets and design links)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 671851da7a9d0fec8b5b97a824114fd07c8906c0
+          ref: 4e1f8baeac5e94ef3cf0ce836c00a4b202a0a54c
           path: .ci-tools/starboard
           persist-credentials: false
       # The history rules compare with the pull request's base, or on a push

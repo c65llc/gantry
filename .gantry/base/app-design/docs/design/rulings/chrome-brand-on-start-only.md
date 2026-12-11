@@ -14,4 +14,4 @@ assertions:
     platform: web
 ---
 
-@screen:app.open has the brand header; @screen:app.project-window has none.
+The start screen has the brand header; the project window has none, and its toolbar leads with the project menu.

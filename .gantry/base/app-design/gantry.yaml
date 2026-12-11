@@ -1,0 +1,11 @@
+# The suite's chrome rulings, shared with Starboard, Gantry and Airframe:
+# each app's gantry.yaml extends this folder (path: app-design), pinned at
+# one commit, and holds its own tests to these rulings. Only the rulings
+# under docs/design/rulings/ are shared. The assertions name the apps'
+# tests, so this project has no tests of its own.
+version: 1
+content: docs/design
+platforms:
+  web:
+    label: Web
+appearances: [light]

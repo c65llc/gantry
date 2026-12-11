@@ -44,7 +44,10 @@ website/public/gantry-diagram.svg
 website/src/assets/
 website/src/content/docs/
 website/src/generated/
-/.starboard/
-/.gantry/
+# The vendored extends bases (.starboard/base/, .gantry/base/) are committed.
+/.starboard/*
+!/.starboard/base/
+/.gantry/*
+!/.gantry/base/
 # The CLI the desktop app carries (make desktop-cli)
 /web/desktop/src-tauri/binaries/

@@ -20,3 +20,11 @@ design:
     text-size: text-body
 capture:
   command: node scripts/capture.mjs
+# The shared shell widgets (button, group-box, inspector-form, right-pane,
+# segmented, sidebar, source-list) come from the app-design base in the
+# Airframe repository, pinned at one commit.
+extends:
+  name: app-design
+  repo: https://github.com/c65llc/airframe
+  commit: 226a932f2707e3fcbc35e06475faf0af05252af3
+  path: app-design

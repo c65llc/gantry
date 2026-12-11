@@ -14,4 +14,4 @@ assertions:
     platform: web
 ---
 
-Open Folder… is the primary button on @screen:app.open; Open Example Project is a default button beside it.
+On the start screen, Open Folder… is the primary button; Open Example Project is a default button beside it.

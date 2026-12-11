@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-Search rulings sits at the top of the sidebar on @screen:app.ledger.
+Each view's filter sits at the top of its sidebar, as the search-field component's tokens draw it.

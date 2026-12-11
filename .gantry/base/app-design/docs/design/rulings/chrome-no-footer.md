@@ -11,4 +11,4 @@ assertions:
     platform: web
 ---
 
-Neither @screen:app.open nor @screen:app.project-window has a contentinfo landmark.
+Neither the start screen nor the project window has a contentinfo landmark.
