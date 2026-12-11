@@ -38,6 +38,10 @@
       "minItems": 1,
       "uniqueItems": true
     },
+    "base": {
+      "description": "true marks a base: a project other projects extend, whose rulings' assertions name the extending apps' tests. lint checks its assertions' shape and leaves resolving them to each app. A base has no tests, core or gates of its own, and extends nothing. See https://gantry.uijig.com/guides/extends/#a-base-with-no-tests-of-its-own.",
+      "type": "boolean"
+    },
     "extends": {
       "description": "A base project, pinned at one commit, whose rulings this project follows as read-only base rulings. See https://gantry.uijig.com/guides/extends/.",
       "type": "object",

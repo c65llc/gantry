@@ -9,7 +9,7 @@ default: error
 
 ## What it catches
 
-gantry.yaml's `extends` block is malformed, an override or exemption names no base ruling, or the base it pins cannot be used. The block needs a `name` (lowercase and kebab-case), a `repo`, and a full 40-character `commit`; `path`, when given, is a clean folder of the base's repository; every `overrides` and `exempt` entry names a ruling and gives a reason. The base is unusable when there is no such folder at the pin, it has no `gantry.yaml` there, its `gantry.yaml` or a ruling does not load, it extends another base itself, or `repo: .` with `path` names this project.
+gantry.yaml's `extends` block is malformed, an override or exemption names no base ruling, or the base it pins cannot be used. The block needs a `name` (lowercase and kebab-case), a `repo`, and a full 40-character `commit`; `path`, when given, is a clean folder of the base's repository; every `overrides` and `exempt` entry names a ruling and gives a reason. The base is unusable when there is no such folder at the pin, it has no `gantry.yaml` there, its `gantry.yaml` or a ruling does not load, it extends another base itself, or `repo: .` with `path` names this project. A project that sets `base: true` may not have an `extends` block at all.
 
 ## Why
 

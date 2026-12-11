@@ -19,6 +19,8 @@ Every other rule reads its settings from gantry.yaml: the platforms, the owners,
 
 Fix the key or value the finding names. To change how a quality rule reports, set it to `error`, `warn`, `info` or `off` under `lint.rules`. A correctness rule cannot be configured.
 
+`base: true` marks a base whose assertions resolve in the apps that extend it, so it may not stand beside a platform's `tests`, `core` or `gates`: remove those, or `base: true` if the project is an app ([A base with no tests of its own](../guides/extends.md#a-base-with-no-tests-of-its-own)).
+
 ## Example
 
 ```yaml

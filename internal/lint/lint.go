@@ -239,6 +239,9 @@ func run(p *project.Project, loadDiags []diag.Diagnostic, rules []Rule, opts Opt
 				all = append(all, d)
 			}
 			row.Examined = examined
+			if r.ID == "assertion-unresolved" && p.Config.Base {
+				row.Note = baseNote
+			}
 		}
 		res.Tally = append(res.Tally, row)
 	}

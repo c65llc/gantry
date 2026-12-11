@@ -24,7 +24,7 @@ import (
 // The canonical key orders. A key not listed keeps its place relative to the
 // other unlisted keys, after the listed ones.
 var (
-	configKeys   = []string{"version", "extends", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint"}
+	configKeys   = []string{"version", "base", "extends", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint"}
 	platformKeys = []string{"label", "tests"}
 	gateKeys     = []string{"run", "checks", "timeout"}
 	extendsKeys  = []string{"name", "repo", "commit", "path", "overrides", "exempt"}

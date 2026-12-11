@@ -74,7 +74,8 @@ type Diagnostic struct {
 // TallyRow records what one rule examined and found, so a rule that checked
 // nothing is visible. Findings counts those reported; Baselined counts those
 // the lint baseline suppressed. Skipped holds the reason the rule did not
-// run, if any.
+// run, if any; Note says how a rule that ran ran, when that is not the
+// usual way (assertion-unresolved in a base checks shape only).
 type TallyRow struct {
 	Rung      Rung   `json:"rung"`
 	Rule      string `json:"rule"`
@@ -82,6 +83,7 @@ type TallyRow struct {
 	Findings  int    `json:"findings"`
 	Baselined int    `json:"baselined,omitempty"`
 	Skipped   string `json:"skipped"`
+	Note      string `json:"note,omitempty"`
 }
 
 // docsBase is where the rule pages are published, one directory per rule.

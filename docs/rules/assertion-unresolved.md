@@ -25,6 +25,17 @@ stands for any text, so the assertion can name the test as it runs,
 `the toolbar is clear in dark`, or by its title as written. Gantry does not
 know the loop's values: `the toolbar is clear in sepia` resolves too.
 
+In a base, a project other projects extend whose assertions name their
+tests, `base: true` in gantry.yaml says so: there an assertion is checked
+for its shape only (a `ui-test`, `unit-test` or `geometry-fn` names a
+configured platform or `core`; a `gate-check` ref is `<gate>#<check>`), and
+the tally row reads `(note: base: true; checked for shape only, resolved by
+the apps that extend this base)`. Each app that extends the base resolves
+the base's assertions against its own tests. A project with `base: true`
+may not set test globs, `core` or `gates`, so the flag cannot quiet a
+project that has tests to resolve against. See
+[A base with no tests of its own](../guides/extends.md#a-base-with-no-tests-of-its-own).
+
 ## Example
 
 ```yaml

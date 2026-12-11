@@ -37,6 +37,9 @@ history ruling-edited-without-amendment: examined 0, findings 0 (skipped: no --b
 gates gate-failed: examined 0, findings 0 (skipped: run by gantry sweep)
 ```
 
+A rule that ran in an unusual way says how, as `(note: …)`: in a base
+(`base: true`), `assertion-unresolved` checks assertions for shape only.
+
 A clean result is believed by name, never by total. The same idea runs
 through the rest: a sibling reference Gantry cannot check is counted as
 [`sibling-unchecked`](../rules/sibling-unchecked.md), and an unpulled frame as [`evidence-not-pulled`](../rules/evidence-not-pulled.md).
