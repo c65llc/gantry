@@ -321,6 +321,18 @@ func TestAirframeLockAddsBaseTokens(t *testing.T) {
 	assert.Equal(t, 0, p.Siblings.AirframeUnreadable)
 }
 
+func TestAirframeLockAddsBaseComponents(t *testing.T) {
+	lock := `{"version": 1, "extends": {"name": "reef-ui"}, "tokens": [], "components": ["button", "", "color-tag"]}`
+	p, ds, err := Load(airframeProject("version: 1\n", MemFS{
+		"design-system/components/card.yaml": []byte("id: card\n"),
+		"airframe.lock.json":                 []byte(lock),
+	}))
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.Equal(t, map[string]bool{"card": true, "button": true, "color-tag": true}, p.Siblings.Components,
+		"every base component the lock lists is known, as the app's own are; an empty ID adds nothing")
+}
+
 func TestAirframeLockAbsent(t *testing.T) {
 	p, ds, err := Load(airframeProject("version: 1\n", MemFS{
 		"design-system/app.tokens.json": []byte(`{"brand": {"$value": "#00f"}}`),

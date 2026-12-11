@@ -443,6 +443,19 @@ func TestTokenRefsResolveAgainstTheLock(t *testing.T) {
 		"base tokens the lock lists resolve, as the app's own do")
 }
 
+func TestComponentRefsResolveAgainstTheLock(t *testing.T) {
+	m := airframeTree("@component:button @component:card @component:nope\n", map[string]string{
+		"design-system/components/card.yaml": "id: card\n",
+		"airframe.lock.json":                 `{"version": 1, "extends": {"name": "reef-ui"}, "tokens": [], "components": ["button"]}`,
+	})
+	var msgs []string
+	for _, d := range only(lintFS(t, m), "ref-unresolved") {
+		msgs = append(msgs, d.Message)
+	}
+	assert.Equal(t, []string{"@component:nope does not resolve: there is no component nope in Airframe's design-system"}, msgs,
+		"base components the lock lists resolve, as the app's own do")
+}
+
 func TestUnreadableAirframeFilesAreNamedInTheFinding(t *testing.T) {
 	m := airframeTree("@token:a @component:b\n", map[string]string{ //nolint:gosec // design tokens, not credentials
 		"design-system/a.tokens.json": `{"a": `,
