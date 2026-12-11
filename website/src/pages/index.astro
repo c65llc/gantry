@@ -57,6 +57,8 @@ const evidenceGuide = '/guides/evidence/';
     <link rel="canonical" href={`${site}/`} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/gantry-icon-180.png" />
+    <link rel="alternate" type="application/rss+xml" title="Gantry blog" href={`${site}/blog/rss.xml`} />
+    <link rel="alternate" type="application/rss+xml" title="Gantry releases" href={`${site}/releases/rss.xml`} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={`${site}/`} />
     <meta property="og:title" content={title} />
@@ -213,6 +215,8 @@ const evidenceGuide = '/guides/evidence/';
       <nav aria-label="Footer navigation">
         <a href="https://starboard.uijig.com/">Starboard</a>
         <a href="https://airframe.uijig.com/">Airframe</a>
+        <a href="/blog/">Blog</a>
+        <a href="/releases/">Releases</a>
         <a href={github}>GitHub</a>
       </nav>
     </footer>

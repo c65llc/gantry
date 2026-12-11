@@ -111,13 +111,16 @@ jobs:
         working-directory: website
         env:
           GANTRY_VERSION: ${{ inputs.version }}
+          # The release history (/releases/) reads the GitHub releases API
+          # with this read-only token (website/scripts/releases.mjs).
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Test publish.yml's guards against fixture trees
         run: bash scripts/test-publish-guards.sh
       - name: Test the CSP post-build step
         run: bash website/scripts/test-csp-postbuild.sh
       - name: Test the link checker
         run: bash website/scripts/test-check-links.sh
-      - name: Unit tests (version.mjs, rule-pages.mjs)
+      - name: Unit tests (version.mjs, rule-pages.mjs, blog-sidebar.mjs, releases.mjs)
         run: pnpm test:unit
         working-directory: website
       - name: The site matches the binary and the repository

@@ -24,10 +24,10 @@ async function groupLinks(page: Page, label: string): Promise<string[]> {
   return group.getByRole("link").evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
 }
 
-test("the sidebar's groups: Getting Started, Concepts, Reference, Rules, Guides, Examples, then the community and licence pages", async ({ page }) => {
+test("the sidebar's groups: Getting Started, Concepts, Reference, Rules, Guides, Examples, Blog, then the community pages and More", async ({ page }) => {
   await page.goto("/getting-started/install/");
   const community = ["contributing", "security", "code-of-conduct"].filter((_, i) => repo(["CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"][i]!));
-  expect(await groups(page)).toEqual(["Getting Started", "Concepts", "Reference", "Rules", "Guides", "Examples", ...(community.length > 0 ? ["Community"] : []), "More"]);
+  expect(await groups(page)).toEqual(["Getting Started", "Concepts", "Reference", "Rules", "Guides", "Examples", "Blog", ...(community.length > 0 ? ["Community"] : []), "More"]);
   expect(await groupLinks(page, "Getting Started")).toEqual(["/getting-started/install/", "/getting-started/first-project/", "/getting-started/ci/"]);
   expect(await groupLinks(page, "Concepts")).toEqual([
     "/concepts/rulings-and-cells/",
@@ -39,7 +39,7 @@ test("the sidebar's groups: Getting Started, Concepts, Reference, Rules, Guides,
   ]);
   expect(await groupLinks(page, "Reference")).toEqual(expect.arrayContaining(["/reference/github-action/", "/reference/mcp/", "/reference/core/"]));
   expect(await groupLinks(page, "Guides")).toEqual(expect.arrayContaining(["/guides/agents/", "/guides/app/", "/guides/evidence/", "/guides/vscode/"]));
-  expect(await groupLinks(page, "More")).toEqual(["/app/", "/agpl/"]);
+  expect(await groupLinks(page, "More")).toEqual(["/releases/", "/app/", "/agpl/"]);
 });
 
 test("a page synced without front matter takes its # title, once", async ({ page }) => {

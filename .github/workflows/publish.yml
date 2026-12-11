@@ -66,6 +66,8 @@
 #     `tag`) once the release is published, because a release published with
 #     the GITHUB_TOKEN raises no `release` event; `release: published` covers
 #     a release published any other way. Both build the TAGGED commit.
+#   - a push to main that touches a blog post (website/blog/): builds main,
+#     showing the newest stable release's version.
 #   - workflow_dispatch from main (from any other branch it is skipped):
 #     builds main, showing the newest stable release's version, or, given
 #     `tag`, that release's commit.
@@ -76,6 +78,11 @@ name: Publish site
 on:
   release:
     types: [published]
+  push:
+    branches:
+      - main
+    paths:
+      - 'website/blog/**'
   workflow_dispatch:
     inputs:
       tag:
