@@ -166,7 +166,8 @@ func TestCacheDir(t *testing.T) {
 }
 
 func TestRepoLocation(t *testing.T) {
-	for _, r := range []string{"https://h/r.git", "git@host:r.git", "/abs/r"} {
+	abs := t.TempDir() // absolute on every OS ("/abs/r" is not on Windows)
+	for _, r := range []string{"https://h/r.git", "git@host:r.git", abs} {
 		got, err := RepoLocation(r, "")
 		require.NoError(t, err)
 		assert.Equal(t, r, got)
