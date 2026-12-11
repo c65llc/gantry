@@ -4,6 +4,9 @@
 # under docs/design/rulings/ are shared. The assertions name the apps'
 # tests, so this project has no tests of its own.
 version: 1
+# A base: its assertions name the apps' tests, so Gantry checks only their
+# shape here, and each app's lint resolves them against its own tests.
+base: true
 content: docs/design
 platforms:
   web:

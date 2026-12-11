@@ -7,8 +7,7 @@
 # comps are for; `screens` limits it to some screen IDs.
 #
 #   capture (contents: read): build the CLI and the site as site.yml does,
-#     build Starboard at the commit pinned below (main after v0.6.0, the
-#     first with `capture --comps`, for the widgets the app's screens use), run
+#     build Starboard at the release pinned below, run
 #     `starboard capture --comps` (scripts/capture.mjs takes each shot),
 #     `starboard generate`, and upload the changed comps as a binary patch,
 #     comps.patch, with the PNGs beside it.
@@ -83,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 671851da7a9d0fec8b5b97a824114fd07c8906c0 # main after the native redesign: widgets, design links, kindInfo
+          ref: 760f3859d2efb84d54aee8de325f4d330a58068a # v0.10.0
           path: .ci-tools/starboard
           persist-credentials: false
       - name: Build Starboard

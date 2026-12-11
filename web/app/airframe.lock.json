@@ -4,7 +4,7 @@
   "extends": {
     "name": "app-design",
     "repo": "https://github.com/c65llc/airframe",
-    "commit": "226a932f2707e3fcbc35e06475faf0af05252af3",
+    "commit": "3b227769022779c7619fe7c8cd1516f9142dd27a",
     "path": "app-design",
     "digest": "sha256:2ed1872333f746d270186ddf44f096a281362045f8c9b96ac66980e809d20e1b"
   },
