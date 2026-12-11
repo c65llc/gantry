@@ -172,9 +172,9 @@ func TestRepoLocation(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, r, got)
 	}
-	got, err := RepoLocation("../suite", "/app")
+	got, err := RepoLocation("../suite", filepath.Join(abs, "app"))
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join("/", "suite"), got)
+	assert.Equal(t, filepath.Join(abs, "suite"), got)
 	_, err = RepoLocation("../suite", "")
 	assert.ErrorContains(t, err, "relative path")
 	assert.False(t, scpLike("a/b:c"))
