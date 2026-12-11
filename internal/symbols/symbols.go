@@ -86,7 +86,8 @@ var (
 // langs is the language of each source extension.
 var langs = map[string]*lang{
 	".swift": &swift, ".kt": &kotlin,
-	".ts": &typescript, ".tsx": &typescript, ".js": &typescript,
+	".ts": &typescript, ".tsx": &typescript, ".mts": &typescript, ".cts": &typescript,
+	".js": &typescript, ".jsx": &typescript, ".mjs": &typescript, ".cjs": &typescript,
 	".cs": &csharp, ".rs": &rust,
 }
 
