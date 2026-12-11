@@ -10,7 +10,8 @@ import { startPwa } from "./pwa.ts";
 import { startRouter } from "./router.ts";
 import { closeProject } from "./shell.ts";
 import { checkFailedNotice } from "./state.ts";
-import { app, desktop } from "./store.ts";
+import { demoName } from "./demo.ts";
+import { app, desktop, openDemo } from "./store.ts";
 
 startRouter();
 startPwa();
@@ -52,6 +53,10 @@ if (desktop) {
       });
   }
 }
+
+// /app/?demo=<name>: open that example from uijig.com (the walkthroughs embed the app this way).
+const demo = demoName(location.search);
+if (demo) void openDemo(demo);
 
 const root = document.getElementById("app");
 if (root) render(<App />, root);

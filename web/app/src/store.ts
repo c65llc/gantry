@@ -9,6 +9,7 @@ import { effect, signal } from "@preact/signals";
 import type { Files } from "@c65llc/gantry-core";
 
 import { getCore } from "./core.ts";
+import { fetchDemo } from "./demo.ts";
 import { FsAccessHost, openFolder, reconnect, summaryRecorder } from "./host/fsaccess.ts";
 import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Host, ScopeFn } from "./host/host.ts";
@@ -62,6 +63,20 @@ export const openExample = () =>
   });
 
 /** openMemory opens files (and blobs) held in memory: the e2e hook's way in (src/e2e-hook.ts). */
+/**
+ * openDemo opens one of uijig.com's example projects in memory (src/demo.ts),
+ * for /app/?demo=<name>, evidence frames included. A route in the address,
+ * such as #/rulings/<id>, is where the reader lands; without one, the Ledger.
+ */
+export async function openDemo(name: string): Promise<void> {
+  const hash = location.hash;
+  await openWith(async () => {
+    const demo = await fetchDemo(name);
+    return createMemoryHost(demo.files, { name: demo.name, scope, blobs: new Map(Object.entries(demo.blobs)) });
+  });
+  if (app.host.value && hash.length > 2) location.hash = hash;
+}
+
 export const openMemory = (files: Files, name: string, blobs?: ReadonlyMap<string, Uint8Array>) =>
   openWith(() => Promise.resolve(createMemoryHost(files, { name, scope, ...(blobs ? { blobs } : {}) })));
 
