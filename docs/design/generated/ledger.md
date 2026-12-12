@@ -82,4 +82,6 @@ One row per pattern. Read its row before changing the UI it names.
 
 ### Website entry points
 
-- Web: The main navigation links to the install guide and web app. Both Get started buttons open the on-page quick start.
+- Web: The main navigation links to the install guide and web app. The hero opens the app; its secondary Get started action opens the install guide. The compact header action opens the on-page quick start.
+
+Latest amendment 2026-12-12: The hero opens the app, its secondary action opens the install guide, and the compact header action retains the quick start.
