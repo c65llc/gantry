@@ -289,8 +289,8 @@ Install Airframe and Starboard at the versions used by CI, then run the
 design checks from the repository root.
 
 ```sh
-go install github.com/c65llc/airframe/cmd/airframe@v0.13.0
-go install github.com/c65llc/starboard/cmd/starboard@v0.6.0
+go install github.com/c65llc/airframe/cmd/airframe@v0.22.0
+go install github.com/c65llc/starboard/cmd/starboard@v0.11.0
 make design-check
 ```
 

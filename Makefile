@@ -89,9 +89,8 @@ examples-check: build ## Lint --strict and generate --check every project under 
 	done
 
 # The app's chrome (web/app/airframe.yaml) extends Airframe's app-design base
-# by path (extends.path): checked with Airframe main at the commit the base is
-# pinned to, until a release has extends.path, then with that release.
-AIRFRAME_APP := go run github.com/c65llc/airframe/cmd/airframe@226a932f2707e3fcbc35e06475faf0af05252af3
+# by path (extends.path), pinned at the same release's commit.
+AIRFRAME_APP := go run github.com/c65llc/airframe/cmd/airframe@v0.22.0
 
 app-chrome-check: ## Check the app's chrome tokens: lint, and web/app/src/generated/chrome.css current
 	$(AIRFRAME_APP) --root web/app lint --strict

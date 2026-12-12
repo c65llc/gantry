@@ -141,22 +141,18 @@ jobs:
         run: make examples-check
       # Building the pinned releases as main modules keeps Go from looking
       # up newer releases for deprecation metadata during go install.
-      - name: Check out Airframe v0.13.0
+      - name: Check out Airframe v0.22.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/airframe
-          ref: 19a40653f4bdccecaa45813dc2c6d2a53147ebfb
+          ref: e66c3c23d33ff3004c3152761812b0e8b70274d1
           path: .ci-tools/airframe
           persist-credentials: false
-      # Starboard's main after v0.6.0: the app's shell screens use widgets
-      # linked to web/app's chrome tokens (starboard.yaml's design:) and
-      # base widgets from app-design (starboard.yaml's extends:), which no
-      # release has yet. Back to a release once one carries them.
-      - name: Check out Starboard main (widgets and design links)
+      - name: Check out Starboard v0.11.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 4e1f8baeac5e94ef3cf0ce836c00a4b202a0a54c
+          ref: 69c120fe543baaa079566443f323f2f79b162c7f
           path: .ci-tools/starboard
           persist-credentials: false
       # The history rules compare with the pull request's base, or on a push
