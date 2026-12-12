@@ -19,8 +19,8 @@ import { listen } from "@tauri-apps/api/event";
 import { AIRFRAME_MAX_BYTES } from "@c65llc/gantry-core";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore, Head } from "@c65llc/gantry-core";
 
-import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, PendingEdits, selectFiles } from "./host.ts";
-import type { Host, Stamp } from "./host.ts";
+import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, PendingEdits, selectFiles, tidyChanges } from "./host.ts";
+import type { Host, Stamp, Tidy } from "./host.ts";
 import {
   CAPTURE_DROPPED,
   CAPTURE_READY,
@@ -28,11 +28,13 @@ import {
   checkCaptureDropped,
   checkCaptureReady,
   checkFilesChanged,
-  checkOpenRecent,
+  checkMenuCommand,
+  checkMenuOpen,
   checkRefusal,
   checkResult,
   FILES_CHANGED,
-  OPEN_RECENT,
+  MENU_COMMAND,
+  MENU_OPEN,
 } from "./tauri-messages.ts";
 import type { Args, CaptureDropped, Command, GitHead, Opened, RecentCheckout, Results, WatchFolder } from "./tauri-messages.ts";
 
@@ -51,7 +53,7 @@ export function tauriBridge(): Bridge {
 }
 
 /** The part of core the host calls itself: scope to read, edit and capture to make what it may write. */
-export type HostCore = Pick<GantryCore, "scope" | "edit" | "capture">;
+export type HostCore = Pick<GantryCore, "scope" | "edit" | "capture" | "format" | "generate">;
 
 /** The warning a capture carries when the desktop app could not check for uncommitted changes. */
 export const DIRTY_UNCHECKED_WARNING = "uncommitted changes were not checked: the desktop app does not run git";
@@ -272,6 +274,23 @@ export class TauriHost implements Host {
     return next;
   }
 
+  /**
+   * tidy is `gantry fmt` or `gantry generate` on the host's own read with
+   * every pending edit laid over, kept with them as an edit is, so that a
+   * write takes only what core made.
+   */
+  tidy(_files: Files, kind: Tidy): Promise<Record<string, string | null>> {
+    const run = async () => {
+      const mark = this.edits.mark();
+      const changes = await tidyChanges(this.core, this.edits.over(this.view), kind);
+      this.edits.add(changes, mark);
+      return changes;
+    };
+    const next = this.editing.then(run, run);
+    this.editing = next.catch(() => undefined);
+    return next;
+  }
+
   /** confirm forgets the pending edits once the app has taken the stamps of their write. */
   confirm(): void {
     this.edits.clear();
@@ -432,16 +451,32 @@ export async function setBadge(bridge: Bridge, count: number, tooltip: string): 
   await call(bridge, "set_badge", { count, tooltip });
 }
 
+/** What the page does for each menu-open: the start screen's own open actions. */
+export interface MenuActions {
+  folder(): unknown;
+  recent(path: string): unknown;
+}
+
 /**
- * onOpenRecent calls handle with the path of each recent checkout chosen
- * in File → Open Recent (the open-recent event), for the page to open with
- * openRecentCheckout; Rust opens nothing a recent list does not name. It
- * gives the way to stop.
+ * onMenuOpen runs the open action each menu-open names: File → Open
+ * Folder… opens the folder dialog, and a checkout chosen in Open Recent
+ * opens with openRecentCheckout (Rust opens nothing a recent list does not
+ * name). It gives the way to stop.
  */
-export function onOpenRecent(bridge: Bridge, handle: (path: string) => void, warn: (message: string) => void = console.warn): Promise<() => void> {
-  return bridge.listen(OPEN_RECENT, (e) => {
-    const got = checkOpenRecent(e.payload);
-    if (got.ok) handle(got.value.path);
+export function onMenuOpen(bridge: Bridge, actions: MenuActions, warn: (message: string) => void = console.warn): Promise<() => void> {
+  return bridge.listen(MENU_OPEN, (e) => {
+    const got = checkMenuOpen(e.payload);
+    if (!got.ok) warn(`Gantry ignored an event from the desktop app: ${got.error}`);
+    else if (got.value.kind === "folder") actions.folder();
+    else actions.recent(got.value.path);
+  });
+}
+
+/** onMenuCommand calls handle with the id of each of the page's commands chosen from the menu bar. It gives the way to stop. */
+export function onMenuCommand(bridge: Bridge, handle: (id: string) => void, warn: (message: string) => void = console.warn): Promise<() => void> {
+  return bridge.listen(MENU_COMMAND, (e) => {
+    const got = checkMenuCommand(e.payload);
+    if (got.ok) handle(got.value.id);
     else warn(`Gantry ignored an event from the desktop app: ${got.error}`);
   });
 }

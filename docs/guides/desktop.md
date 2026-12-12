@@ -65,8 +65,8 @@ check for updates.
 ## Updates
 
 Once installed, the app keeps itself up to date. At launch, and from
-**File → Check for Updates…**, it looks at the newest release on
-GitHub. When there is a newer one, it asks whether to download it; once
+**Check for Updates…** (in the **Gantry** menu on macOS, the **Help**
+menu elsewhere), it looks at the newest release on GitHub. When there is a newer one, it asks whether to download it; once
 the download is verified, it asks again before it closes to install it, so
 save any unsaved work first. On Windows the release's own installer runs;
 on macOS and Linux the app is replaced in place. Then it opens again.
@@ -89,8 +89,8 @@ itself needs one last download by hand.
 ## Command line tools
 
 The app carries the `gantry` command, so installing the app is all it
-takes to get the command line too. Choose **File → Install Command Line
-Tools…**, confirm, then open a new terminal window and run:
+takes to get the command line too. Choose **Install Command Line
+Tools…** (the **Gantry** menu on macOS, **Help** elsewhere), confirm, then open a new terminal window and run:
 
 ```bash
 gantry version
@@ -204,13 +204,31 @@ At zero the badge clears and the title is **Gantry** again.
 
 ## Menus
 
-Gantry has no menu-bar or tray icon; everything is in its window's menus.
-**File** has **Open Recent**, **Close Project** (Shift+Cmd/Ctrl+W, back to
-the start screen), **Check for Updates…** and **Install Command Line
-Tools…**, as in Starboard. **About Gantry** (the **Gantry** menu on macOS,
-**Help** on Windows and Linux) is the native About panel, with the version,
-copyright, license and website: the window itself shows no version. Quit is
-in the **Gantry** menu on macOS and in **File** on Windows and Linux.
+Gantry has no menu-bar or tray icon; everything is in its window's menus,
+laid out the same way in Starboard, Airframe and Gantry, as each platform
+expects:
+
+- **Gantry** (macOS only): About Gantry (the version), Check for
+  Updates…, Settings… (Cmd+,; the agent's settings), Install Command Line
+  Tools…, Hide and Quit.
+- **File**: Open Folder… (Cmd/Ctrl+O), Open Recent, New Ruling…
+  (Cmd/Ctrl+N), New Defect… (Shift+Cmd/Ctrl+N) and New Pass… (as `gantry
+  new`), Watch Folder…, Close Window and Close Project (Shift+Cmd/Ctrl+W,
+  back to the start screen). On Windows and Linux, Settings… and Quit are
+  here too.
+- **Edit**: Undo, Redo, Cut, Copy, Paste and Select All.
+- **View**: Ledger, Defects and Compare (Cmd/Ctrl+1 to 3), then the
+  sidebar (Ctrl+Cmd+S on macOS, Ctrl+B elsewhere), the inspector
+  (Alt+Cmd/Ctrl+I), the agent (Alt+Cmd/Ctrl+A) and Show Problems
+  (Shift+Cmd/Ctrl+M); macOS adds Enter Full Screen.
+- **Project**: **Format Files** (`gantry fmt`) and **Generate Pages**
+  (`gantry generate`). The toolbar's project menu has them too, in the
+  browser as well.
+- **Window**: Minimize and Zoom (macOS and Windows).
+- **Help**: Gantry Help, Release Notes, Report an Issue and Source Code,
+  which open in your browser. On Windows and Linux it also has Check for
+  Updates…, Install Command Line Tools… and About Gantry.
+
 Closing the window quits the app.
 
 On macOS the window uses the overlay title bar: the traffic lights sit over

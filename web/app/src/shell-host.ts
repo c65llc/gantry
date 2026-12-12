@@ -14,6 +14,7 @@
 import type { ComponentChildren, JSX } from "preact";
 
 import type { CliPrompt } from "./components/CliPrompt.tsx";
+import type { MenuCommand, NativeMenu } from "./menu-commands.ts";
 import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Route, RouteName } from "./router.ts";
 
@@ -69,9 +70,15 @@ export interface ShellHost {
   subtitle(r: Route, readonly: boolean): string;
   /** Where the toolbar's problems indicator goes, and whether that is a view of its own (current while shown). */
   problems: { to: Route; isView: boolean };
-  /** The project menu's app-specific commands: before Open Folder…, and after Recent. */
-  menuFirst(): ShellMenuEntry[];
-  menuAfterRecent(): ShellMenuEntry[];
+  /**
+   * The app's own commands (menu-commands.ts), for the native menu and the
+   * project menu alike: its File commands (New Screen…) go before Open
+   * Folder…, its Project commands (Format Files, Generate…) after Recent.
+   * Reactive.
+   */
+  commands(): MenuCommand[];
+  /** The desktop app's native menu, or null outside it. */
+  nativeMenu: NativeMenu | null;
 
   /**
    * ExternalLink is a link to a page on the web (the docs, the source).

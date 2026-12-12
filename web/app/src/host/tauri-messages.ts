@@ -29,8 +29,11 @@ export const CAPTURE_DROPPED = "capture-dropped";
 /** The event a file settled in the project's watch folder comes in as (Rust's watch.rs). */
 export const CAPTURE_READY = "capture-ready";
 
-/** The event a click on a recent checkout in File → Open Recent sends, with its path (Rust's menu.rs). */
-export const OPEN_RECENT = "open-recent";
+/** The event File → Open Folder… and Open Recent send (Rust's menu.rs, from tarmac): {kind: "folder"}, or {kind: "recent", path}. */
+export const MENU_OPEN = "menu-open";
+
+/** The event the menu sends for one of the page's own commands (menu-commands.ts), with its id. */
+export const MENU_COMMAND = "menu-command";
 
 /** The most bytes read_head may ask for: Rust's MAX_HEAD_BYTES. */
 export const MAX_HEAD_BYTES = 64 * HEAD_BYTES;
@@ -175,6 +178,13 @@ export const AGENT_COMMANDS: readonly string[] = [
  * through store.ts's cliSetup), so they are not in COMMANDS either.
  */
 export const CLI_COMMANDS: readonly string[] = ["cli_offer", "cli_install"];
+
+/**
+ * The page's commands for the menu bar (menu-commands.ts, through
+ * store.ts's nativeMenu), which Rust only shows, so they are not in
+ * COMMANDS either.
+ */
+export const MENU_COMMANDS: readonly string[] = ["menu_commands"];
 
 /** The most characters of tooltip set_badge takes: Rust's TOOLTIP_MAX. */
 export const MAX_TOOLTIP = 200;
@@ -350,11 +360,22 @@ export function checkFilesChanged(payload: unknown): Checked<{ rootId: number }>
     : refuse("files-changed names a root");
 }
 
-/** checkOpenRecent reads open-recent's payload: the path of a recent checkout, as Rust listed it. */
-export function checkOpenRecent(payload: unknown): Checked<{ path: string }> {
-  return isObject(payload) && keysAre(payload, ["path"]) && typeof payload["path"] === "string" && payload["path"] !== ""
-    ? { ok: true, value: { path: payload["path"] } }
-    : refuse("open-recent names a recent checkout");
+/** What menu-open asks for: the folder dialog, or a recent checkout by the path Rust listed. */
+export type MenuOpen = { kind: "folder" } | { kind: "recent"; path: string };
+
+/** checkMenuOpen reads menu-open's payload: {kind: "folder"}, or {kind: "recent", path} naming a recent checkout. */
+export function checkMenuOpen(payload: unknown): Checked<MenuOpen> {
+  if (isObject(payload) && keysAre(payload, ["kind"]) && payload["kind"] === "folder") return { ok: true, value: { kind: "folder" } };
+  return isObject(payload) && keysAre(payload, ["kind", "path"]) && payload["kind"] === "recent" && typeof payload["path"] === "string" && payload["path"] !== ""
+    ? { ok: true, value: { kind: "recent", path: payload["path"] } }
+    : refuse("menu-open asks for the folder dialog or names a recent checkout");
+}
+
+/** checkMenuCommand reads menu-command's payload: the id of one of the page's commands. */
+export function checkMenuCommand(payload: unknown): Checked<{ id: string }> {
+  return isObject(payload) && keysAre(payload, ["id"]) && typeof payload["id"] === "string" && payload["id"] !== ""
+    ? { ok: true, value: { id: payload["id"] } }
+    : refuse("menu-command names a command");
 }
 
 /** isBaseName reports whether v is a file's name alone: no folder, no path. */

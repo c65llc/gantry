@@ -12,7 +12,7 @@
 //! installs the command line tools (cli.rs), osascript (macOS) or PowerShell
 //! (Windows) (git.rs reads the commit
 //! from files; update.rs checks GitHub for a newer release at launch and
-//! from the File menu (menu.rs), and installs it only when the user says yes and its
+//! from the menu (menu.rs), and installs it only when the user says yes and its
 //! signature checks out). Captures come
 //! in from outside the roots only as the user brings them: dropped onto the
 //! window (intake.rs), or settling in the watch folder they chose for the
@@ -1096,7 +1096,8 @@ fn main() {
             acp_cancel,
             acp_stop,
             cli::cli_offer,
-            cli::cli_install
+            cli::cli_install,
+            menu::menu_commands
         ])
         .run(context)
         .expect("error while running Gantry");

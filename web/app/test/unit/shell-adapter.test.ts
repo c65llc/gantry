@@ -43,9 +43,9 @@ describe("Gantry's shell host", () => {
     expect(subtitleFor({ name: "ledger" }, true)).toBe("View only");
   });
 
-  it("offers Watch Folder… only for a desktop project", () => {
-    expect(shellHost.menuFirst()).toEqual([]);
-    expect(shellHost.menuAfterRecent()).toEqual([]);
+  it("offers its File and Project commands only with a project open", () => {
+    expect(shellHost.commands()).toEqual([]);
+    expect(shellHost.nativeMenu).toBeNull();
   });
 
   it("counts a recent project's rulings and defects", () => {

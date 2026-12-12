@@ -124,6 +124,30 @@ test("About, from the project menu, shows the version, the license and the docs 
   await expect(about).toBeHidden();
 });
 
+test("the project menu has gantry new and the CLI's project commands: Format Files and Generate Pages", async ({ page }) => {
+  await openExample(page);
+  const menu = await projectMenu(page);
+  const names = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+  expect(names.slice(0, 4)).toEqual(["New Ruling…", "New Defect…", "New Pass…", "Open Folder…"]);
+  for (const name of ["Format Files", "Generate Pages"]) expect(names).toContain(name);
+  expect(names.at(-1)).toMatch(/^Close Project/);
+  await expectNoAxeViolations(page);
+});
+
+test("New Ruling…, from the project menu, previews the proposed ruling and opens it once written", async ({ page }) => {
+  await openExample(page);
+  const menu = await projectMenu(page);
+  await menu.getByRole("menuitem", { name: "New Ruling…" }).click();
+  const dialog = page.getByRole("dialog", { name: "New ruling" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("ID").fill("menu-made-ruling");
+  await dialog.getByLabel("Noun").fill("Menu-made ruling");
+  await expectNoAxeViolations(page);
+  await dialog.getByRole("button", { name: /Propose ruling|Queue ruling for download/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/#\/rulings?\/menu-made-ruling/);
+});
+
 test("Close Project, in the project menu, goes back to the start screen", async ({ page }) => {
   await openExample(page);
   const menu = await projectMenu(page);

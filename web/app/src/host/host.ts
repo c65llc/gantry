@@ -9,7 +9,7 @@
 // and memory (tests and the bundled example); vscode (VS Code's panel) and
 // tauri (the desktop app) are the shells' own.
 
-import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files } from "@c65llc/gantry-core";
+import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore } from "@c65llc/gantry-core";
 
 // selectFiles, the two-step read every host shares, lives in core so the
 // VS Code extension reads a project exactly as the app does.
@@ -92,6 +92,13 @@ export interface Host {
    */
   edit?(files: Files, ops: EditOp[]): Promise<EditResult>;
   /**
+   * What `gantry fmt` (format) or `gantry generate` (generate) would
+   * change, as this host will write it: on its own read, as edit is, and
+   * kept with the pending edits. Absent on a host that writes whatever it
+   * is given (the app runs core itself).
+   */
+  tidy?(files: Files, kind: Tidy): Promise<Record<string, string | null>>;
+  /**
    * core.capture of inputs as this host will write its result (on its own
    * read, stamped with the commit it reads), so that write takes its files
    * and blobs. Absent on a host that records no captures: only the desktop
@@ -155,6 +162,18 @@ export interface EditMark {
  *
  * clear (a fresh read) and confirm forget them.
  */
+/** A project command that rewrites files: `gantry fmt` or `gantry generate`. */
+export type Tidy = "format" | "generate";
+
+/** tidyChanges is what kind changes in files, by core: a null deletes an obsolete generated page. */
+export async function tidyChanges(core: Pick<GantryCore, "format" | "generate">, files: Files, kind: Tidy): Promise<Record<string, string | null>> {
+  if (kind === "format") return core.format(files);
+  const res = await core.generate(files);
+  const out: Record<string, string | null> = { ...res.write };
+  for (const path of res.remove) out[path] = null;
+  return out;
+}
+
 export class PendingEdits {
   private merged: Record<string, string | null> = {};
   private epoch = 0;
