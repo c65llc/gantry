@@ -205,6 +205,17 @@ export const nativeMenu: NativeMenu | null = desktop
 /** The File menu's New Ruling…, New Defect… or New Pass… dialog to show (App.tsx), or null. */
 export const newRecord = signal<"ruling" | "defect" | "pass" | null>(null);
 
+// A dialog's form is of the project it was opened on: opening another (or
+// closing this one) dismisses it, so its save can never file the record in
+// the wrong checkout.
+let newRecordHost = app.host.peek();
+effect(() => {
+  const host = app.host.value;
+  if (host === newRecordHost) return;
+  newRecordHost = host;
+  newRecord.value = null;
+});
+
 /** desktopRecents is the desktop app's recent checkouts, newest first. */
 export const desktopRecents = async (): Promise<RecentCheckout[]> => {
   const m = await tauriHost();
