@@ -18,7 +18,8 @@
 //! an AppImage on Linux cannot be updated),
 //! so the updater can say which it is before it downloads anything, and in
 //! the first two cases offer to move the app to Applications and reopen it
-//! from there (move_to_applications, then reopen), as a user would by
+//! from there (move_to_applications; then, once the user has had the
+//! chance to save, reopen), as a user would by
 //! dragging it there in Finder.
 //!
 //! The move copies the bundle with `ditto` (which keeps its signature and

@@ -195,6 +195,17 @@ pub fn stuck(version: &str, place: &Place) -> String {
     )
 }
 
+/// moved is the question asked once the app has been copied to dest.
+pub fn moved(dest: &std::path::Path) -> String {
+    format!(
+        "{APP} is now in {}.\n\n\
+         Save any unsaved work first: {APP} closes and opens again from there, \
+         and then offers the update. Choose Later to quit and open it from \
+         there yourself.",
+        dest.parent().unwrap_or(dest).display()
+    )
+}
+
 /// move_failed is what a dialog says when moving the app to Applications
 /// failed with error.
 pub fn move_failed(error: &str) -> String {
@@ -410,16 +421,14 @@ fn cannot_update<R: Runtime>(app: AppHandle<R>, version: &str, bundle: PathBuf, 
             }
             tauri::async_runtime::spawn(async move {
                 let moved = tauri::async_runtime::spawn_blocking(move || {
-                    let dest = relocate::move_to_applications(&bundle)?;
-                    relocate::reopen(&dest, std::process::id())
-                        .map_err(|e| format!("could not open {}: {e}", dest.display()))
+                    relocate::move_to_applications(&bundle)
                 })
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
-                done();
                 match moved {
-                    Ok(()) => app.exit(0),
+                    Ok(dest) => reopen(app, dest),
                     Err(e) => {
+                        done();
                         eprintln!(
                             "{}: could not move to Applications: {e}",
                             APP.to_lowercase()
@@ -428,6 +437,34 @@ fn cannot_update<R: Runtime>(app: AppHandle<R>, version: &str, bundle: PathBuf, 
                     }
                 }
             });
+        });
+}
+
+/// reopen asks, once the app has been copied to dest, before it closes and
+/// opens that copy: the app stayed usable during the copy, so it says to
+/// save first, as restarting for an update does.
+fn reopen<R: Runtime>(app: AppHandle<R>, dest: PathBuf) {
+    app.dialog()
+        .message(moved(&dest))
+        .title(format!("Update {APP}"))
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Restart Now".to_string(),
+            "Later".to_string(),
+        ))
+        .show(move |yes| {
+            done();
+            if !yes {
+                return;
+            }
+            match relocate::reopen(&dest, std::process::id()) {
+                Ok(()) => app.exit(0),
+                Err(e) => tell(
+                    &app,
+                    MessageDialogKind::Error,
+                    move_failed(&format!("could not open {}: {e}", dest.display())),
+                ),
+            }
         });
 }
 
@@ -540,6 +577,16 @@ mod tests {
         assert!(text.contains("it is in /Applications"), "{text}");
         assert!(text.contains(RELEASES), "{text}");
         assert!(!text.contains("open it again"), "{text}");
+    }
+
+    #[test]
+    fn after_the_move_it_says_to_save_before_it_reopens() {
+        let text = moved(std::path::Path::new("/Applications/Gantry.app"));
+        assert!(
+            text.starts_with("Gantry is now in /Applications."),
+            "{text}"
+        );
+        assert!(text.contains("Save any unsaved work first"), "{text}");
     }
 
     #[test]
