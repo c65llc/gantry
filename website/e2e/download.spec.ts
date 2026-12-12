@@ -21,6 +21,13 @@ const order = (page: import("@playwright/test").Page) =>
 for (const os of ["macos", "windows", "linux"] as const) {
   test.describe(`on ${os}`, () => {
     test.use({ userAgent: UA[os] });
+    test.beforeEach(async ({ page }) => {
+      // A mocked user agent also needs matching platform hints on macOS runners.
+      await page.addInitScript(platform => {
+        Object.defineProperty(navigator, 'platform', { value: platform });
+        Object.defineProperty(navigator, 'userAgentData', { value: { platform, mobile: false } });
+      }, { macos: 'MacIntel', windows: 'Win32', linux: 'Linux x86_64' }[os]);
+    });
     test(`puts the ${os} download first and marks it`, async ({ page }) => {
       await page.goto("/#download");
       await expect(page.locator(".download-card").first()).toHaveAttribute("data-os", os);

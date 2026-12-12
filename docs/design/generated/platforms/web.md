@@ -62,7 +62,7 @@ The app's version is in About and nowhere else: the native About panel in the de
 
 ### [Website entry points](../../rulings/site-entry.md)
 
-The main navigation links to the install guide and web app. Both Get started buttons open the on-page quick start.
+The main navigation links to the install guide and web app. The hero opens the app; its secondary Get started action opens the install guide. The compact header action opens the on-page quick start.
 
 ## Primer
 

@@ -21,8 +21,8 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
   await expect(page).toHaveTitle("Gantry — Design decisions that hold");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Design decisions that hold.", { useInnerText: true });
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["One record of what was decided.", "Shipped means seen.", "Review in the app. Or ask an agent.", "From ruling to check.", "Download Gantry."]);
-  const h3 = await page.getByRole("heading", { level: 3 }).allInnerTexts();
+  await expect(page.locator("main > section:not(.suite-relations) h2")).toHaveText(["One record of what was decided.", "Shipped means seen.", "Review in the app. Or ask an agent.", "From ruling to check.", "Download Gantry."]);
+  const h3 = await page.locator("main > section:not(.suite-relations) h3").allInnerTexts();
   expect(h3.slice(0, 11)).toEqual([
     "Keep decisions in Git",
     "Make fixes stick",
@@ -45,8 +45,8 @@ test("the landing page keeps the design's sections and copy", async ({ page }) =
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("main")).toHaveCount(1);
   await expect(page.getByRole("contentinfo")).toHaveCount(1);
-  await expect(page.getByRole("img", { name: "Diagram of an overhead gantry labeled Ruling, Defect, and Check." })).toBeVisible();
-  await expect(page.getByLabel("Summary from a clean lint run")).toContainText("0 errors, 0 warnings, 0 infos");
+  await expect(page.locator("[data-home-visual] .editor img")).toBeVisible();
+  await expect(page.locator(".home-checks")).toContainText("gantry lint --strict");
 });
 
 test("the landing page's fonts are the brand's, and load", async ({ page }) => {
@@ -92,11 +92,11 @@ test("the main navigation links into the docs and the web app", async ({ page })
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Install");
 });
 
-test("both Get started buttons open the quick start, as the design has them", async ({ page }) => {
+test("the hero opens the app and keeps the install and quick-start routes", async ({ page }) => {
   await page.goto("/");
-  const buttons = page.getByRole("link", { name: "Get started" });
-  await expect(buttons).toHaveCount(2);
-  for (const button of await buttons.all()) await expect(button).toHaveAttribute("href", "#workflow");
+  await expect(page.locator(".hero .actions").getByRole("link", { name: "Open the app" })).toHaveAttribute("href", "/app/");
+  await expect(page.locator(".hero .actions").getByRole("link", { name: "Get started" })).toHaveAttribute("href", "/getting-started/install/");
+  await expect(page.locator(".site-header").getByRole("link", { name: "Get started" })).toHaveAttribute("href", "#workflow");
 });
 
 test("the copy button copies every quick start command and says so", async ({ page, context }) => {
@@ -134,40 +134,27 @@ test("the keyboard reaches every control in order, down to the Copy button, with
   // The Copy button shows only where the clipboard can be written.
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const link = (name: string) => page.getByRole("link", { name, exact: true });
   const expected = [
-    "Skip to content",
-    "Gantry",
-    "Features",
-    "Workflow",
-    "Download",
-    "Docs",
-    "App",
-    "GitHub",
-    "Get started",
-    "Get started",
-    "View on GitHub",
-    "Compare captures with their comps",
-    "shipped-unseen",
-    "A scheduled fidelity pass",
-    "Open the web app",
-    "The Gantry app",
-    "The agent chat panel",
-    "The desktop app",
-    "Command line tools",
-    "Download Gantry",
-    "Copy commands",
+    link("Skip to content"), page.getByRole("banner").getByRole("link", { name: "Gantry", exact: true }),
+    ...["Features", "Workflow", "Download", "Docs", "App", "GitHub"].map(name => nav.getByRole("link", { name, exact: true })),
+    page.locator(".site-header > .button"),
+    page.locator(".hero .actions a").nth(0), page.locator(".hero .actions a").nth(1),
+    page.locator(".hero .editor"),
+    ...[0, 1, 2].map(index => page.locator(".suite-relations .relation-card").nth(index)),
+    page.locator(".suite-link"),
+    ...["Compare captures with their comps", "shipped-unseen", "A scheduled fidelity pass", "Open the web app", "The Gantry app", "The agent chat panel", "The desktop app", "Command line tools", "Download Gantry"].map(link),
+    page.locator(".quickstart button.copy"),
   ];
-  for (const name of expected) {
+  for (const target of expected) {
     await page.keyboard.press("Tab");
-    const focus = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return { name: "", outline: "none" };
-      const s = getComputedStyle(el);
-      const label = el.textContent?.trim() || el.querySelector("img")?.getAttribute("alt") || "";
-      return { name: label, outline: s.outlineStyle === "none" || s.outlineWidth === "0px" ? "none" : `${s.outlineStyle} ${s.outlineWidth}` };
+    await expect(target).toBeFocused();
+    const visible = await target.evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.outlineStyle !== "none" && style.outlineWidth !== "0px";
     });
-    expect(focus.name).toBe(name);
-    expect(focus.outline).not.toBe("none");
+    expect(visible).toBe(true);
   }
   // Enter on the focused Copy button copies, as a click does.
   await page.keyboard.press("Enter");
