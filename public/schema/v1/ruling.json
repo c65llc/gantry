@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gantry.uijig.com/schema/v1/ruling.json",
+  "title": "A Gantry ruling",
+  "description": "The front matter of a ruling record. The fields a project's gantry.yaml lists under rulings.required (the pattern box: box, touch, states, dark-edge, tokens...) are also allowed; the loader checks them against the configuration, which a schema cannot see.",
+  "type": "object",
+  "required": [
+    "id",
+    "status"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "description": "The ruling's ID: its kebab-case file name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "noun": {
+      "description": "The pattern's name, one row per pattern.",
+      "type": "string"
+    },
+    "status": {
+      "description": "proposed is a stub a surface may build behind.",
+      "enum": [
+        "proposed",
+        "ruled",
+        "superseded",
+        "retired"
+      ]
+    },
+    "supersededBy": {
+      "description": "The ruling that replaced this pattern. A change to the same pattern is an amendment, never a supersession.",
+      "type": "string",
+      "minLength": 1
+    },
+    "apps": {
+      "description": "all, or the apps the ruling covers.",
+      "if": {
+        "type": "string"
+      },
+      "then": {
+        "const": "all"
+      },
+      "else": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      }
+    },
+    "owner": {
+      "description": "Who owns the answer: one of the configured rulings.owners.",
+      "type": "string"
+    },
+    "cells": {
+      "description": "One entry per configured platform: a string, or {default, apps} when it varies by app. n/a: <reason> is legal; blank is not.",
+      "type": "object",
+      "patternProperties": {
+        "^[a-z][a-z0-9]*(-[a-z0-9]+)*$": {
+          "$ref": "#/$defs/cell"
+        }
+      },
+      "additionalProperties": false
+    },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assertion"
+      }
+    },
+    "refs": {
+      "description": "@kind:id references.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "amendments": {
+      "description": "Newest last.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/amendment"
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "assertion": {
+      "description": "A test, check or function that holds a ruling or discharges a defect. It is named, never run, by lint.",
+      "type": "object",
+      "required": [
+        "kind",
+        "ref",
+        "platform"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "ui-test",
+            "unit-test",
+            "gate-check",
+            "geometry-fn"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "description": "A configured platform, or core.",
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "cell": {
+      "type": [
+        "string",
+        "object"
+      ],
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "type": "object",
+        "required": [
+          "default"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "type": "string"
+          },
+          "apps": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "amendment": {
+      "type": "object",
+      "required": [
+        "date",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "pass": {
+          "type": "string",
+          "minLength": 1
+        },
+        "by": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "replaces": {
+          "description": "What this amendment replaces, or none.",
+          "type": [
+            "string",
+            "object"
+          ],
+          "if": {
+            "type": "string"
+          },
+          "then": {
+            "const": "none"
+          },
+          "else": {
+            "type": "object",
+            "required": [
+              "ruling",
+              "pass"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "ruling": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pass": {
+                "type": "string",
+                "minLength": 1
+              },
+              "section": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "change": {
+          "enum": [
+            "answer",
+            "none",
+            "scope"
+          ]
+        },
+        "assertions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assertion"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "accepts": {
+          "description": "A screen's drift from its design comp that this amendment accepts: the fidelity gate passes the screen while its score is at most score.",
+          "type": "object",
+          "required": [
+            "screen",
+            "score"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "screen": {
+              "description": "The Starboard screen ID.",
+              "type": "string",
+              "minLength": 1
+            },
+            "score": {
+              "description": "The largest fidelity score accepted, from 0 (identical) to 1.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

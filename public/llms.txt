@@ -1,0 +1,124 @@
+# Gantry
+
+> Gantry keeps a product's design decisions in its Git repository: rulings (the one current answer for a UI pattern, with a cell per platform and the assertions that hold it), defects (what went wrong against a ruling, and what closing it owes), design passes, platform primers and screenshot evidence in Git LFS. It lints them in CI, runs the project's own gates, scores captures against their comps, and serves the ledger to coding agents over MCP. It is one Go binary, `gantry`, licensed AGPL-3.0, in the UI Jig family with Starboard and Airframe.
+
+This file describes Gantry v0.16.1. Every command and MCP tool below is checked against the `gantry` binary the site is built with.
+
+## Install
+
+- With Go 1.27 or later: `go install github.com/c65llc/gantry/cmd/gantry@v0.16.1`
+- From a release archive (macOS, Linux and Windows, amd64 and arm64, with checksums.txt): https://github.com/c65llc/gantry/releases
+- With the desktop app, which carries the CLI (File > Install Command Line Tools…): https://gantry.uijig.com/#download
+- In CI, the GitHub Action (`uses: c65llc/gantry@v0`) installs a verified release: https://gantry.uijig.com/reference/github-action/
+- Check it runs: `gantry version`, then `gantry doctor` in a repository
+
+## Command line
+
+Usage: `gantry [--dir D] <command> [flags]`. `--dir D` works in directory D (default: the working directory). Exit status: 0 clean, 1 findings, 2 usage error or no project.
+
+- `gantry version`: Print gantry's version.
+- `gantry fmt [--check]`: Rewrite gantry.yaml and the records into their canonical form.
+- `gantry lint [--json] [--format text|json|github] [--base REF] [--strict] [--update-baseline]`: Check the project and report its findings, then what each rule examined.
+- `gantry sweep [--gate ID]... [--json] [--format text|json|github]`: Run the project's gates and fail on any that finds something, reads nothing or cannot prove itself.
+- `gantry fidelity [--pass ID] [--gate ID] [--threshold SCORE] [--area AREA=SCORE]... [--out DIR] [--record] [--file-defects] [--class C] [--severity S] [--ruling R]...`: Compare a pass's screen captures with their Starboard comps and print a gate report; run it as a gate.
+- `gantry pr-evidence [--base REF] [--pass ID] [--threshold SCORE] [--link-base URL]`: Print a Markdown table, for a pull request's body, of each screen the change touches beside its comp.
+- `gantry generate [--check]`: Write the generated ledger, defects and per-platform pages; refuse, writing nothing, while the project has load errors.
+- `gantry rules [--json]`: List every lint rule: its ID, rung, kind, default severity and summary.
+- `gantry init [--profile reference|minimal]`: Write gantry.yaml from a profile, the content directories and .gitattributes, then the generated pages.
+- `gantry import [--overrides FILE] [--apply] <plan.json>`: Validate a migration plan and print a coverage report.
+- `gantry new ruling [--noun N] <id>`: Write a proposed ruling stub.
+- `gantry new defect [--title T] [--class C] [--severity S] [--ruling R]... [--platform P]... [--app A]... [--frame F]...`: Write an open defect under the next ID.
+- `gantry new primer-line [--id ID] [--wrong TEXT] [--right TEXT] [--defect ID] [--reference TEXT] [--why TEXT] <platform>`: Add a line to the platform's primer.
+- `gantry new pass [--title T] <slug>`: Write an open design pass under the next number.
+- `gantry amend [--summary S] [--replaces R] [--change C] [--by B] [--pass P] [--assertion kind:platform:symbol]... [--evidence frame]... [--accepts SCREEN] [--score SCORE] <ruling>`: Append an amendment, dated today, to a ruling.
+- `gantry rename-id [--apply] primer:<platform>:<old-id> <new-id>`: Preview a primer line rename and the citations it updates.
+- `gantry close [--owes OWE]... <defect>`: Close a defect with the owes that discharge it; exit 1 when they are not enough.
+- `gantry show [--json] <ref>`: Print a ruling, defect, pass, primer or evidence frame.
+- `gantry query [--json] '<rulings|defects|passes|frames> [field=value]...'`: List the IDs of the records that match; a list field matches by membership, and an unknown field is an error.
+- `gantry explain <rule-id|ref>`: Say what a lint rule checks, or print a record and every record that cites it.
+- `gantry evidence add [--platform P] [--appearance A] [--pass ID] [--device D] [--app APP] [--label L] [--note N] <file>...`: Hash each screenshot into the content-addressed store and list it in the manifest.
+- `gantry evidence ls [--pass ID] [--json]`: List the frames: id, state, platform/appearance, pass and size.
+- `gantry evidence pull [--pass ID]`: Fetch the blobs of frames that are still Git LFS pointers.
+- `gantry evidence verify [--pass ID] [--json] [--format text|json|github]`: Re-hash the pulled frames against the manifest and check the pointers; exit 1 on any mismatch.
+- `gantry extends status`: Print the pin, the cache, and whether the vendored copy holds the pin.
+- `gantry extends fetch`: Fetch the pinned commit of the base into the cache, so lint works offline.
+- `gantry extends vendor`: Copy the base at the pin into .gantry/base/<name>/ and write gantry.lock.json, for the apps, which have no git.
+- `gantry extends update [--to REF] [--dry-run]`: Move the pin to another commit, report the base rulings that change, and refresh the vendored copy.
+- `gantry doctor`: Check the environment: git, the work tree, gantry.yaml, .gitattributes and git-lfs.
+- `gantry mcp [--read-only]`: Serve the project to coding agents over MCP on stdin and stdout.
+- `gantry skills install [--agent A]... [--dry-run]`: Install the skills for each agent the project uses, or each --agent.
+- `gantry skills list`: List the skills this release carries.
+- `gantry skills hooks <agent|pre-commit>`: Print configuration that runs fmt and lint after edits; edits nothing.
+- `gantry skills mcp [--read-only] <agent>`: Print MCP client configuration that starts gantry mcp; edits nothing.
+- `gantry schema <config|defect|manifest|pass|primer|ruling>`: Print the JSON Schema of a file kind.
+
+## MCP server
+
+`gantry mcp` serves the project over the Model Context Protocol on stdio (JSON-RPC, one message per line). It implements `initialize`, `ping`, `tools/list` and `tools/call` for protocol versions 2025-11-25, 2025-06-18 and 2024-11-05, and offers tools only: no resources, prompts or network transport. Every call reads the project afresh from disk, stays inside the project root, fences what it read from the project as untrusted data, and is audit-logged to stderr without its arguments. `--read-only` leaves out the write tools and refuses them as unknown; CI and unattended agents must use it. Write tools take `preview: true` (and `format: "diff"`) to show what they would write, take `baseVersion` (a read tool's `recordVersion`) where they edit an existing record, and return the lint report for the files they wrote.
+
+Configure a client with `gantry skills mcp [--read-only] <agent>`, where agent is claude-code, cursor, copilot, codex or gemini; it prints the configuration and edits nothing. For Claude Code, `.mcp.json`:
+
+```json
+{"mcpServers": {"gantry": {"type": "stdio", "command": "gantry", "args": ["mcp"]}}}
+```
+
+Read tools (always served):
+
+- `gantry_show(ref)`: One record as gantry show --json prints it: {kind, id, file, front, body}, where front is its front matter (a frame's is its manifest entry) and body the Markdown after it; plus recordVersion, the SHA-256 of the file that holds it.
+- `gantry_query(expr)`: The records an expression selects, as gantry query --json prints them, under records: each one's front matter, sorted by ID.
+- `gantry_ruling_for_platform(app?, platform, ruling)`: What a ruling says for one platform, and what has gone wrong with it there.
+- `gantry_lint(files?)`: Check the project as gantry lint --json does and return its report: {"version":1,"errors":[…],"warnings":[…],"infos":[…],"tally":[…]}, each finding with rule, severity, file, line, message and docs.
+- `gantry_rules()`: Every lint rule as gantry rules --json lists it: ID, rung, kind (correctness or quality), default severity, summary and documentation page.
+- `gantry_evidence_list(pass?, platform?)`: The frames of the evidence manifest, under frames, each with its metadata and state: pulled (the image is on disk), pointer (a Git LFS pointer, not yet pulled) or missing. gantry_evidence_get returns a pulled frame's image.
+- `gantry_evidence_get(frame)`: One frame: its metadata as text, then the screenshot itself as image content when its type is an image.
+
+Write tools (left out by `--read-only`):
+
+- `gantry_ruling_new(format?, id, noun, preview?)`: Start a ruling for a UI pattern, as gantry new ruling does: a draft with the project's platforms and an empty rule for each, ready to be filled in by amending it.
+- `gantry_defect_new(apps?, class?, format?, frames?, platforms?, preview?, rulings?, severity?, title)`: File an open defect under the next ID, as gantry new defect does.
+- `gantry_defect_close(baseVersion?, defect, format?, owes?, preview?)`: Close a defect, as gantry close does: set its status to closed and, when owes is given, replace what it owes.
+- `gantry_ruling_amend(assertions?, baseVersion?, by?, change?, evidence?, format?, pass?, preview?, replaces, ruling, summary)`: Append an amendment to a ruling, dated today, as gantry amend does.
+- `gantry_evidence_add(app?, appearance, device?, format?, label?, note?, pass?, path, platform, preview?)`: Record a file in the project as an evidence frame, as gantry evidence add does: its blob is stored under the content directory and a frame is appended to the manifest, stamped with the commit.
+
+Agent skills: `gantry skills install [--agent A]...` installs `gantry`, `gantry-adopt`, `gantry-amend`, `gantry-close`, `gantry-file` and `gantry-pass` for claude-code, cursor, copilot, codex, gemini or aider (detecting which the project uses). `gantry skills hooks <agent|pre-commit>` prints configuration that runs `fmt` and `lint` after every edit. Before changing a UI, an agent should call `gantry_ruling_for_platform` for the pattern's ruling.
+
+## Docs
+
+- [Install](https://gantry.uijig.com/getting-started/install/): release archives, go install and the desktop app
+- [First project](https://gantry.uijig.com/getting-started/first-project/): rule a pattern, generate the ledger, file and close a defect
+- [CI](https://gantry.uijig.com/getting-started/ci/): the GitHub Action, history rules and gates
+- [Rulings and cells](https://gantry.uijig.com/concepts/rulings-and-cells/)
+- [Defects and owes](https://gantry.uijig.com/concepts/defects-and-owes/)
+- [Passes and evidence](https://gantry.uijig.com/concepts/passes-and-evidence/)
+- [Primers](https://gantry.uijig.com/concepts/primers/)
+- [Lint rungs and gates](https://gantry.uijig.com/concepts/lint-rungs-and-gates/): lint, sweep and the gate report
+- [Siblings](https://gantry.uijig.com/concepts/siblings/): `@screen`, `@widget`, `@token` and `@component` references into Starboard and Airframe
+- [Evidence](https://gantry.uijig.com/guides/evidence/): screenshots in Git LFS, fidelity scoring and PR evidence tables
+- [Working with coding agents](https://gantry.uijig.com/guides/agents/): skills, hooks and the MCP server
+- [MCP server reference](https://gantry.uijig.com/reference/mcp/): each tool's arguments and results
+- [Migrating an existing ledger](https://gantry.uijig.com/guides/migrate/)
+- [Extends](https://gantry.uijig.com/guides/extends/): one pinned base set of rulings for several apps
+- Lint rules: one page per rule ID at https://gantry.uijig.com/rules/<id>/ (`gantry rules` lists them, `gantry explain <rule-id>` prints one)
+- [JSON Schemas](https://gantry.uijig.com/schema/v1/ruling.json): config, defect, manifest, pass, primer and ruling under /schema/v1/
+
+## The UI Jig family
+
+Starboard, Gantry and Airframe are three Go CLIs from C65 LLC (AGPL-3.0), published together as UI Jig (https://uijig.com/). Each keeps one part of a product's design as plain text in its Git repository, lints it in CI, and serves it to coding agents over MCP. They link to each other with typed references, and each checks the others' references only when that tool's config file is in the same repository:
+
+- Airframe (airframe.yaml) holds design tokens and components: what things are built from. `@token:<name>` names a token (its DTCG group path joined with `-`: `{"tabbar": {"h": …}}` is `@token:tabbar-h`); `@component:<id>` names `<content>/components/<id>.yaml`.
+- Starboard (starboard.yaml) holds screens, regions, widgets and flows: where things appear. `@screen:<id>` or `@screen:<id>#<region>` names a screen in screens.yaml, `@widget:<id>[#<region>]` a widget. Inside Starboard's own flow files a step cites a screen without the kind, as `@<id>` or `@<id>#<region>` (for example `@trip.inbox#invitations`).
+- Gantry (gantry.yaml) holds rulings, defects, passes, primers and screenshot evidence: what was decided and the proof it held. `@ruling:<id>` names `rulings/<id>.md`; Gantry records also cite `@defect:<id>`, `@pass:<id>` and `@evidence:<id>`.
+
+Who resolves what: `gantry lint` resolves `@screen`/`@widget` against Starboard's screens.yaml and `@token`/`@component` against Airframe's files (`ref-unresolved` when one is missing, the `sibling-unchecked` info when the sibling's config is absent). `airframe lint` requires every component to carry `ruling: "@ruling:<id>"` and, with a gantry.yaml present, checks that the ruling exists and is `ruled` (`component-unruled`). Starboard draws its wireframes in the tokens of a linked Airframe project (`design.path` in starboard.yaml; it reads Airframe's built JSON and never runs Airframe). `airframe widget declare --from-starboard` turns a Starboard widget's style picks into tokens, and `starboard widget link` points the widget at them. `starboard capture` records screenshots as Gantry evidence frames, and `gantry fidelity` scores those captures against Starboard's comps.
+
+- [UI Jig](https://uijig.com/llms.txt): the family overview, the reference map and every install command
+- [Starboard](https://starboard.uijig.com/llms.txt): screens, regions, widgets and flows
+- [Gantry](https://gantry.uijig.com/llms.txt): rulings, defects, passes and evidence
+- [Airframe](https://airframe.uijig.com/llms.txt): design tokens and components
+
+## Optional
+
+- [Source code](https://github.com/c65llc/gantry)
+- [Releases](https://gantry.uijig.com/releases/) and their [RSS feed](https://gantry.uijig.com/releases/rss.xml)
+- [Blog](https://gantry.uijig.com/blog/)
+- [Web app](https://gantry.uijig.com/app/): the ledger in the browser, local-first
