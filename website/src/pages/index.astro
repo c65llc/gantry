@@ -17,6 +17,9 @@ import { getEntry } from "astro:content";
 
 import '../styles/landing.css';
 import C65Credit from '../components/C65Credit.astro';
+import HomeVisual from '../components/HomeVisual.astro';
+import RelatedTools from '../components/RelatedTools.astro';
+import '../styles/home-redesign.css';
 import DesktopDownload from '../components/DesktopDownload.astro';
 // Written by scripts/version.mjs (sync-content.sh): the release the site was built for, or "dev".
 import built from '../generated/version.json';
@@ -81,23 +84,16 @@ const evidenceGuide = '/guides/evidence/';
             <h1 id="headline">{hero.firstLine}<br class="desktop-break" /> {hero.secondLine}<br /><em>{hero.emphasis}</em></h1>
             <p>{hero.summary}</p>
             <div class="actions">
-              <a class="button" href="#workflow">Get started</a>
-              <a class="button outline" href={github}>View on GitHub</a>
+              <a class="button" href="/app/">Open the app <span aria-hidden="true">↗</span></a>
+              <a class="button outline" href={docs}>Get started</a>
             </div>
           </div>
-          <img
-            class="blueprint"
-            src="/gantry-diagram.svg"
-            width="540"
-            height="420"
-            alt={hero.diagramAlt}
-          />
+          <HomeVisual />
         </div>
-        <div class="terminal lint-example" aria-label="Summary from a clean lint run">
-          <div><span class="prompt" aria-hidden="true">$ </span><code>gantry lint --strict</code></div>
-          <code class="success">0 errors, 0 warnings, 0 infos</code>
-        </div>
+
       </section>
+      <div class="home-checks"><strong>Keep it in check.</strong><code>gantry lint --strict</code><span>Run locally. Enforce in CI.</span></div>
+      <RelatedTools />
       <section class="features" id="features" aria-labelledby="features-title">
         <div class="wrap corners">
           <h2 id="features-title">{features.title}</h2>

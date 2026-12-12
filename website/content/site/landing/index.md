@@ -5,7 +5,7 @@ hero:
   firstLine: Design
   secondLine: decisions
   emphasis: that hold.
-  summary: Gantry keeps design rulings and defects in Git, checks that every platform follows the same process, and holds each screen to its design comp.
+  summary: Review rulings, compare evidence and resolve defects in the app. Keep every platform accountable to the same design decisions.
   diagramAlt: Diagram of an overhead gantry labeled Ruling, Defect, and Check.
 features:
   title: One record of what was decided.
