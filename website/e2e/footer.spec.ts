@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// The C65 credit (src/components/C65Credit.astro): every Starlight page's
-// footer links to https://c65llc.com with C65's mark, the mark hidden from
-// assistive technology and the link named for C65 LLC. Its ember "65" is a
-// non-text graphic, so it needs 3:1 against the ground behind it (WCAG
-// 1.4.11) in both colour schemes. The landing page keeps its design's own
-// footer credit, a text link to C65 LLC.
+// The C65 credit (src/components/C65Credit.astro): the landing page's
+// footer and every Starlight page's footer link to https://c65llc.com with
+// C65's mark, the mark hidden from assistive technology and the link named
+// for C65 LLC. At rest the mark is monochrome, in the link's colour; on hover
+// and keyboard focus its "65" turns ember. Both are non-text graphics, so
+// each needs 3:1 against the ground behind it (WCAG 1.4.11) in both colour
+// schemes.
 
 import { expect, test, type Page } from "@playwright/test";
 
-const PAGES = ["/getting-started/install/", "/guides/agents/", "/agpl/"];
+// C65's ember (#b8653d), c65llc.com's --color-rust.
+const EMBER = [184, 101, 61];
+
+const PAGES = ["/", "/getting-started/install/", "/guides/agents/", "/agpl/"];
 
 function luminance([r, g, b]: number[]): number {
   const [R, G, B] = [r, g, b].map((c) => {
@@ -25,12 +29,12 @@ function contrast(a: number[], b: number[]): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-/** The ember fill and the first opaque background behind the credit, as RGB. */
-async function emberAndGround(page: Page): Promise<{ ember: number[]; ground: number[] }> {
-  return page.evaluate(() => {
+/** The fill of one of the mark's shapes and the first opaque background behind the credit, as RGB. */
+async function fillAndGround(page: Page, shape: string): Promise<{ fill: number[]; ground: number[] }> {
+  return page.evaluate((shape) => {
     const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number);
     const link = document.querySelector('a.c65-credit[href="https://c65llc.com"]')!;
-    const ember = rgb(getComputedStyle(link.querySelector(".c65-ember")!).fill);
+    const fill = rgb(getComputedStyle(link.querySelector(shape)!).fill);
     let el: Element | null = link;
     let ground = [255, 255, 255];
     while (el) {
@@ -41,8 +45,8 @@ async function emberAndGround(page: Page): Promise<{ ember: number[]; ground: nu
       }
       el = el.parentElement;
     }
-    return { ember: ember.slice(0, 3), ground };
-  });
+    return { fill: fill.slice(0, 3), ground };
+  }, shape);
 }
 
 for (const path of PAGES) {
@@ -60,19 +64,36 @@ for (const path of PAGES) {
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`${path}'s C65 mark has 3:1 contrast in the ${colorScheme} scheme`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
+    test(`${path}'s C65 mark is monochrome at rest, with 3:1 contrast in the ${colorScheme} scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto(path);
-      const { ember, ground } = await emberAndGround(page);
-      expect(contrast(ember, ground)).toBeGreaterThanOrEqual(3);
+      const c = await fillAndGround(page, ".c65-mark path:not(.c65-ember)");
+      const ember = await fillAndGround(page, ".c65-ember");
+      expect(ember.fill).toEqual(c.fill);
+      expect(contrast(c.fill, c.ground)).toBeGreaterThanOrEqual(3);
+    });
+
+    test(`${path}'s C65 mark shows its colours on hover and focus, with 3:1 contrast in the ${colorScheme} scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto(path);
+      const credit = page.locator('a.c65-credit[href="https://c65llc.com"]');
+      await credit.hover();
+      const hovered = await fillAndGround(page, ".c65-ember");
+      expect(hovered.fill).toEqual(EMBER);
+      expect(contrast(hovered.fill, hovered.ground)).toBeGreaterThanOrEqual(3);
+      await page.mouse.move(0, 0);
+      await credit.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(credit).toBeFocused();
+      expect((await fillAndGround(page, ".c65-ember")).fill).toEqual(EMBER);
     });
   }
 }
 
-test("the landing page's footer credits C65 LLC and links the siblings", async ({ page }) => {
+test("the landing page's footer links the siblings, the blog, releases and GitHub", async ({ page }) => {
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
-  await expect(footer.getByRole("link", { name: "A tool from C65 LLC" })).toHaveAttribute("href", "https://www.c65llc.com/");
   const siblings = footer.getByRole("navigation", { name: "Footer navigation" }).getByRole("link");
   await expect(siblings).toHaveText(["Starboard", "Airframe", "Blog", "Releases", "GitHub"]);
 });
