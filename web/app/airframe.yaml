@@ -9,7 +9,7 @@ content: design-system
 extends:
   name: app-design
   repo: https://github.com/c65llc/airframe
-  commit: 3b227769022779c7619fe7c8cd1516f9142dd27a
+  commit: e66c3c23d33ff3004c3152761812b0e8b70274d1
   path: app-design
 modes:
   appearance: {values: [light, dark], binding: runtime, web: {light: ":root", dark: ["@media (prefers-color-scheme: dark) :root:not([data-theme='light'])", ":root[data-theme='dark']"]}}

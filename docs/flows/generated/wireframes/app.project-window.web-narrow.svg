@@ -33,18 +33,14 @@
 <text class="label" x="172.5" y="105" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">toolbar</text>
 <text class="name" x="267.5" y="102" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar</text>
 <rect class="region" x="168.5" y="108" width="68.5" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="231.5" y="118" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/project</text>
+<text class="label" x="176.5" y="126" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Projec…</text>
 <rect class="region" x="245.5" y="108" width="0" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="239.5" y="118" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/views</text>
 <rect class="item" x="249.5" y="124" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <rect class="item" x="257.5" y="124" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <rect class="item" x="265.5" y="124" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <rect class="region" x="253.5" y="108" width="0" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="247.5" y="118" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/problems</text>
 <rect class="region" x="261.5" y="108" width="0" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="255.5" y="118" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/agent</text>
 <rect class="region" x="269.5" y="108" width="0" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="263.5" y="118" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/inspector</text>
 <rect class="region" x="164.5" y="148" width="108.5" height="160" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <path class="placeholder" d="M164.5 148 L273.5 308 M273.5 148 L164.5 308" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="172.5" y="232" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">The curr…</text>
@@ -60,13 +56,13 @@
 <rect class="item" x="347.5" y="108" width="46.5" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="355.5" y="130" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Sec…</text>
 <rect class="region" x="289.5" y="156" width="108.5" height="696" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="392" y="166" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">pane/inspector</text>
+<text class="label" x="297.5" y="169" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Inspector</text>
 <rect class="region" x="293.5" y="172" width="100.5" height="44" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="388" y="182" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">pane/inspector/name</text>
+<text class="label" x="301.5" y="198" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Name</text>
 <rect class="region" x="293.5" y="224" width="100.5" height="44" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="388" y="234" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">pane/inspector/purpose</text>
+<text class="label" x="301.5" y="250" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Purpose</text>
 <rect class="region" x="293.5" y="276" width="100.5" height="56" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="name" x="388" y="286" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">pane/inspector/presentation</text>
+<text class="label" x="301.5" y="289" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Segments</text>
 <rect class="item" x="297.5" y="292" width="42.5" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="305.5" y="314" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Fi…</text>
 <rect class="item" x="347.5" y="292" width="42.5" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>

@@ -82,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 760f3859d2efb84d54aee8de325f4d330a58068a # v0.10.0
+          ref: 69c120fe543baaa079566443f323f2f79b162c7f # v0.11.0
           path: .ci-tools/starboard
           persist-credentials: false
       - name: Build Starboard

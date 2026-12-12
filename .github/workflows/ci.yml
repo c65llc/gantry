@@ -141,18 +141,18 @@ jobs:
         run: make examples-check
       # Building the pinned releases as main modules keeps Go from looking
       # up newer releases for deprecation metadata during go install.
-      - name: Check out Airframe v0.21.0
+      - name: Check out Airframe v0.22.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/airframe
-          ref: 3b227769022779c7619fe7c8cd1516f9142dd27a
+          ref: e66c3c23d33ff3004c3152761812b0e8b70274d1
           path: .ci-tools/airframe
           persist-credentials: false
-      - name: Check out Starboard v0.10.0
+      - name: Check out Starboard v0.11.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c65llc/starboard
-          ref: 760f3859d2efb84d54aee8de325f4d330a58068a
+          ref: 69c120fe543baaa079566443f323f2f79b162c7f
           path: .ci-tools/starboard
           persist-credentials: false
       # The history rules compare with the pull request's base, or on a push
