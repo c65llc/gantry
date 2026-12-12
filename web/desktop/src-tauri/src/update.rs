@@ -13,7 +13,11 @@
 //! unsigned is installed, and the app never closes while the user may still
 //! be typing in it. The check gives up after CHECK_TIMEOUT and the download
 //! after DOWNLOAD_TIMEOUT, so a stalled connection ends in an error, not a
-//! check that never finishes.
+//! check that never finishes. A download whose connection fails or breaks
+//! off part way (reqwest says "error decoding response body") is tried
+//! again, up to DOWNLOAD_TRIES times, before the user is told; what they are
+//! told names the cause beneath that message (explain), such as a reset
+//! connection or a timeout.
 //!
 //! The page has no part in it: no command, event or permission. Rust makes
 //! the request, shows the dialogs and runs the installer, which on Windows
@@ -50,6 +54,12 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How long downloading the update may take.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+/// How many times the download is tried before the user is told it failed.
+const DOWNLOAD_TRIES: u32 = 3;
+
+/// How long to wait before trying the download again.
+const RETRY_PAUSE: Duration = Duration::from_secs(2);
 
 /// The environment variable that turns off the check at launch.
 pub const OPT_OUT: &str = "GANTRY_NO_UPDATE_CHECK";
@@ -137,6 +147,32 @@ pub fn failed(doing: &str, error: &str) -> String {
     )
 }
 
+/// explain is error followed by the causes beneath it, each said once, as
+/// "error: cause: cause". reqwest's own message says only where a request
+/// failed ("error decoding response body" for any break while reading the
+/// download); its causes say why.
+pub fn explain(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(e) = cause {
+        let said = e.to_string();
+        if !said.is_empty() && !text.contains(&said) {
+            text.push_str(": ");
+            text.push_str(&said);
+        }
+        cause = e.source();
+    }
+    text
+}
+
+/// retryable is whether a download that failed with error may work if
+/// tried again: its connection failed or broke off. A refused request, a
+/// bad signature or the whole DOWNLOAD_TIMEOUT running out is not tried
+/// again.
+fn retryable(error: &tauri_plugin_updater::Error) -> bool {
+    matches!(error, tauri_plugin_updater::Error::Reqwest(e) if !e.is_timeout())
+}
+
 fn tell<R: Runtime>(app: &AppHandle<R>, kind: MessageDialogKind, text: impl Into<String>) {
     app.dialog()
         .message(text)
@@ -194,7 +230,7 @@ pub fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
                     tell(
                         &app,
                         MessageDialogKind::Warning,
-                        failed("check for updates", &e.to_string()),
+                        failed("check for updates", &explain(&e)),
                     );
                 }
             }
@@ -219,9 +255,27 @@ fn ask<R: Runtime>(app: AppHandle<R>, mut update: tauri_plugin_updater::Update, 
             update.timeout = Some(DOWNLOAD_TIMEOUT);
             tauri::async_runtime::spawn(async move {
                 // download checks the signature: what it returns is verified.
-                match update.download(|_, _| {}, || {}).await {
+                let mut tries = 1;
+                let downloaded = loop {
+                    match update.download(|_, _| {}, || {}).await {
+                        Err(e) if tries < DOWNLOAD_TRIES && retryable(&e) => {
+                            eprintln!(
+                                "{}: download {tries} of {DOWNLOAD_TRIES} failed, trying again: {}",
+                                APP.to_lowercase(),
+                                explain(&e)
+                            );
+                            tries += 1;
+                            let _ = tauri::async_runtime::spawn_blocking(|| {
+                                std::thread::sleep(RETRY_PAUSE)
+                            })
+                            .await;
+                        }
+                        other => break other,
+                    }
+                };
+                match downloaded {
                     Ok(bytes) => restart(app, update, bytes),
-                    Err(e) => fail(&app, "download the update", &e.to_string()),
+                    Err(e) => fail(&app, "download the update", &explain(&e)),
                 }
             });
         });
@@ -244,7 +298,7 @@ fn restart<R: Runtime>(app: AppHandle<R>, update: tauri_plugin_updater::Update, 
             // On Windows this runs the setup and the app exits here.
             match update.install(bytes) {
                 Ok(()) => app.restart(),
-                Err(e) => fail(&app, "install the update", &e.to_string()),
+                Err(e) => fail(&app, "install the update", &explain(&e)),
             }
         });
 }
@@ -320,6 +374,46 @@ mod tests {
             "{text}"
         );
         assert!(text.contains(RELEASES), "{text}");
+    }
+
+    #[derive(Debug)]
+    struct Cause(&'static str, Option<Box<Cause>>);
+
+    impl std::fmt::Display for Cause {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(self.0)
+        }
+    }
+
+    impl std::error::Error for Cause {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.1.as_deref().map(|c| c as _)
+        }
+    }
+
+    #[test]
+    fn an_error_is_explained_by_its_causes_each_said_once() {
+        let error = Cause(
+            "error decoding response body",
+            Some(Box::new(Cause(
+                "request or response body error",
+                Some(Box::new(Cause("connection reset by peer", None))),
+            ))),
+        );
+        assert_eq!(
+            explain(&error),
+            "error decoding response body: request or response body error: connection reset by peer"
+        );
+        let repeated = Cause("timed out", Some(Box::new(Cause("timed out", None))));
+        assert_eq!(explain(&repeated), "timed out");
+        assert_eq!(explain(&Cause("plain", None)), "plain");
+    }
+
+    #[test]
+    fn only_a_broken_connection_is_tried_again() {
+        let refused =
+            tauri_plugin_updater::Error::Network("Download request failed with status: 404".into());
+        assert!(!retryable(&refused));
     }
 
     #[test]
