@@ -10,8 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
-    "e2e": "playwright test",
+    "test": "node ../../scripts/browser-gate.mjs -- pnpm exec vitest run",
+    "e2e": "node ../../scripts/browser-gate.mjs -- pnpm exec playwright test",
     "icons": "node scripts/generate-icons.ts",
     "build:embed": "vite build -c vite.config.embed.ts"
   },

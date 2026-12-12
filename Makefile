@@ -144,7 +144,10 @@ web-install: ## Install web/ dependencies from the committed lockfile
 # picks the pnpm version from web/package.json there. The app's and the
 # VS Code extension's unit tests drive the built core, so build comes
 # before test. This, with web-e2e, is what the CI job `web` runs.
-web-test: build wasm ## Lint, build and test the web/ workspace (with web/vscode's unit tests), then web/app's Playwright e2e
+web-test: ## Lint, build and test the web/ workspace (with web/vscode's unit tests), then web/app's Playwright e2e
+	node scripts/browser-gate.mjs -- $(MAKE) browser-web-test
+
+browser-web-test: build wasm
 	cd web && pnpm lint
 	cd web && pnpm build
 	cd web && pnpm test
@@ -152,7 +155,10 @@ web-test: build wasm ## Lint, build and test the web/ workspace (with web/vscode
 
 # Playwright against `vite preview` of web/app's production build, in
 # Chromium, WebKit and Firefox; the browsers are installed first.
-web-e2e: build wasm ## Build web/ and run only web/app's Playwright e2e
+web-e2e: ## Build web/ and run only web/app's Playwright e2e
+	node scripts/browser-gate.mjs -- $(MAKE) browser-web-e2e
+
+browser-web-e2e: build wasm
 	cd web && pnpm build
 	$(MAKE) web-e2e-run
 
@@ -163,7 +169,10 @@ web-e2e-run:
 # The extension's integration tests, in VS Code 1.105.0 (engines.vscode's
 # floor), which @vscode/test-electron downloads to web/vscode/.vscode-test/
 # on the first run. VS Code needs a display: CI runs this under xvfb-run.
-vscode-test: build wasm ## Build web/vscode and run its integration tests in VS Code 1.105.0
+vscode-test: ## Build web/vscode and run its integration tests in VS Code 1.105.0
+	node scripts/browser-gate.mjs -- $(MAKE) browser-vscode-test
+
+browser-vscode-test: build wasm
 	cd web/vscode && pnpm run test:integration
 
 # The extension as web/vscode/gantry-vscode-$(VERSION).vsix, with its SHA-256
@@ -224,7 +233,10 @@ site: build wasm ## Build gantry.uijig.com into website/dist
 # site-check (the site against bin/gantry and the repository) and its own
 # test on a broken copy of the build, check-links
 # (every internal link and image) and the Playwright e2e in Chromium.
-site-test: site ## Build the site, then run its checks and its Playwright e2e (Chromium)
+site-test: ## Build the site, then run its checks and its Playwright e2e (Chromium)
+	node scripts/browser-gate.mjs -- $(MAKE) browser-site-test
+
+browser-site-test: site
 	bash scripts/test-publish-guards.sh
 	bash website/scripts/test-csp-postbuild.sh
 	bash website/scripts/test-check-links.sh
@@ -234,3 +246,5 @@ site-test: site ## Build the site, then run its checks and its Playwright e2e (C
 	node website/scripts/check-links.mjs
 	cd website && pnpm exec playwright install chromium
 	cd website && pnpm e2e
+
+.PHONY: browser-web-test browser-web-e2e browser-vscode-test browser-site-test
