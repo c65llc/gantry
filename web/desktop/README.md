@@ -80,7 +80,11 @@ access confined to the project folder the user opened.
     project watcher also emits at least every 2 s while changes keep
     coming, and on Linux registers folder by folder so `.git` and
     `node_modules` are never watched at all.
-  - `update.rs`: updates (`tauri-plugin-updater`). At launch and from
+  - `update.rs`: updates (`tauri-plugin-updater`), through the updater the
+    three uijig desktop apps share, `tarmac_desktop::update` from
+    [tarmac](https://github.com/c65llc/tarmac) (pinned in `Cargo.toml`);
+    this file gives it only the app's name, menu wording, releases page and
+    opt-out variable. At launch and from
     **File → Check for Updates…** (`menu.rs`), it reads the newest release's
     `latest.json` on GitHub and, if it names a newer version, asks in a
     native dialog before downloading anything. The download is kept only

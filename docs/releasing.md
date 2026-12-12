@@ -296,7 +296,8 @@ release (`code --install-extension`).
 
 ## Desktop updates
 
-The desktop app updates itself (`web/desktop/src-tauri/src/update.rs`): at
+The desktop app updates itself (`web/desktop/src-tauri/src/update.rs`, which
+runs the updater shared from [tarmac](https://github.com/c65llc/tarmac)): at
 launch and from **File → Check for Updates…** it reads
 `https://github.com/c65llc/gantry/releases/latest/download/latest.json`,
 which is the newest stable release's (a pre-release is never "latest"), and
