@@ -71,6 +71,14 @@ the download is verified, it asks again before it closes to install it, so
 save any unsaved work first. On Windows the release's own installer runs;
 on macOS and Linux the app is replaced in place. Then it opens again.
 
+On macOS the app can only replace itself once it is in a folder it can
+change. An app opened from where it was downloaded, instead of after being
+dragged to Applications, runs as a temporary, read-only copy (macOS's App
+Translocation), and one opened inside its disk image is read-only too. In
+either case, when an update is out, Gantry says so and offers to move
+itself to Applications (or `~/Applications` if you cannot write to
+`/Applications`) and open again from there, where it offers the update.
+
 An update is installed only if it is signed with Gantry's release key: the
 app checks the signature, and that it was made for the version offered,
 before it installs anything. Only the AppImage updates itself on Linux.
