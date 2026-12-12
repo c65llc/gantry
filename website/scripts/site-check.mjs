@@ -44,6 +44,9 @@
 //   9. every page `gantry generate` writes for an example project is
 //      published at /examples/<name>/<page>/.
 //
+// /llms.txt, last, is held to the binary by scripts/llms-check.mjs: its
+// install command, every command and flag, every MCP tool and its links.
+//
 // Usage, from the repository root after `make build` and the site build:
 //   node website/scripts/site-check.mjs [--dist <dir>] [--bin <gantry>]
 
@@ -52,6 +55,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkLlms } from './llms-check.mjs';
 import { siteVersion } from './version.mjs';
 
 const SITE = 'https://gantry.uijig.com';
@@ -428,6 +432,7 @@ function main() {
   checkDocs(dist);
   checkCommunity(dist);
   checkHeaders(dist);
+  checkLlms({ dist, bin, tool: 'gantry', title: 'Gantry', rootFlag: '--dir', repoRoot, version: siteVersion().version, fail });
   checkRules(dist, bin);
   checkSchemas(dist, bin);
   checkApp(dist, headerRules(dist));

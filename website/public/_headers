@@ -69,3 +69,8 @@
 
 /*.wasm
   Content-Type: application/wasm
+
+# /llms.txt, the plain-text summary for language models, names its charset:
+# it carries non-ASCII punctuation from the CLI's own help.
+/llms.txt
+  Content-Type: text/plain; charset=utf-8

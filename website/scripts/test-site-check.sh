@@ -10,7 +10,9 @@
 #   - a schema corrupted (byte-equal at its $id, and JSON);
 #   - the /app/* CSP widened (a directive's sources differ from the app's
 #     meta tag) and extended (a directive the meta tag lacks, beyond the
-#     header-only four).
+#     header-only four);
+#   - /llms.txt missing a command and an MCP tool, and naming a tool the
+#     server does not serve.
 # It first checks the untouched copy passes, so a failure below is the
 # breakage's, not the build's. Needs the built site and bin/gantry: run
 # after `pnpm build` (make site-test does).
@@ -56,6 +58,10 @@ node -e '
   fs.writeFileSync(p, out.join("\n"));
 ' "$COPY/_headers"
 
+# Drop `gantry doctor` and gantry_lint from /llms.txt, and name a tool gantry mcp does not serve.
+sed -i.orig -e '/^- `gantry doctor`: /d' -e '/^- `gantry_lint(/d' -e 's/`gantry_rules()`/`gantry_bogus()`/' "$COPY/llms.txt"
+rm "$COPY/llms.txt.orig"
+
 if node "$CHECK" --dist "$COPY" > "$TMP/out" 2>&1; then fail "exit 0 on a broken build"; else pass "exit 1"; fi
 # shellcheck disable=SC2016 # the backticks are site-check's own text
 for want in \
@@ -65,7 +71,10 @@ for want in \
 	'/schema/v1/ruling.json differs from `gantry schema ruling`' \
 	'/schema/v1/ruling.json is not JSON' \
 	"CSP allows https://evil.example: the app allows only the Agent panel's providers, in connect-src" \
-	"/app/* CSP has script-src-attr, which the app's own CSP (its meta tag) does not"; do
+	"/app/* CSP has script-src-attr, which the app's own CSP (its meta tag) does not" \
+	'/llms.txt does not list `gantry doctor` as `gantry --help` prints it' \
+	'/llms.txt does not list the MCP tool gantry_lint' \
+	'/llms.txt lists gantry_bogus, which `gantry mcp` does not serve'; do
 	if grep -qF -- "$want" "$TMP/out"; then pass "names: $want"; else fail "does not name: $want: $(cat "$TMP/out")"; fi
 done
 
