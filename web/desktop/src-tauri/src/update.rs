@@ -19,6 +19,15 @@
 //! told names the cause beneath that message (explain), such as a reset
 //! connection or a timeout.
 //!
+//! An update replaces the app where it is, so before offering one the app
+//! checks it can (relocate::here). macOS runs an app that was opened from
+//! where it was downloaded, instead of from Applications, as a read-only
+//! copy (App Translocation), and an app opened inside its disk image is
+//! read-only too; in both cases the app says so and offers to move itself
+//! to Applications and reopen from there, where the update is offered
+//! again. A folder the user cannot write to is named, with what to do. Only
+//! a failure to reach GitHub is put down to the internet connection.
+//!
 //! The page has no part in it: no command, event or permission. Rust makes
 //! the request, shows the dialogs and runs the installer, which on Windows
 //! is the release's own NSIS setup and on macOS and Linux a swap of the
@@ -30,12 +39,15 @@
 //! do not check.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
+
+use crate::relocate::{self, Place};
 
 /// The File menu entry Check for Updates….
 pub const ID_CHECK: &str = "check-updates";
@@ -138,12 +150,58 @@ pub fn ready(version: &str) -> String {
 }
 
 /// failed is what a dialog says when doing (\"check for updates\", ...)
-/// failed with error: what failed, why, and what to do next.
-pub fn failed(doing: &str, error: &str) -> String {
+/// failed with error: what failed, why, and what to do next. network is
+/// whether it failed reaching GitHub: only then is the connection blamed.
+pub fn failed(doing: &str, error: &str, network: bool) -> String {
+    let next = if network {
+        "Check your internet connection and try again"
+    } else {
+        "Try again"
+    };
     format!(
         "Could not {doing}: {error}\n\n\
-         Check your internet connection and try again from {CHECK_AGAIN}, \
-         or download the newest release from {RELEASES}."
+         {next} from {CHECK_AGAIN}, or download the newest release from {RELEASES}."
+    )
+}
+
+/// stuck is what a dialog says when version is out but the app, at place,
+/// cannot replace itself there.
+pub fn stuck(version: &str, place: &Place) -> String {
+    let why = match place {
+        Place::Translocated => format!(
+            "macOS is running a temporary, read-only copy of {APP} because it \
+             was opened from where it was downloaded, not from the Applications \
+             folder."
+        ),
+        Place::DiskImage => {
+            format!("{APP} is running from its disk image, which is read-only.")
+        }
+        Place::ReadOnly(dir) => {
+            return format!(
+                "{APP} {version} is available, but {APP} cannot update itself: \
+                 it is in {}, where you cannot make changes.\n\n\
+                 Move {APP} to a folder you can change, or download the newest \
+                 release from {RELEASES}.",
+                dir.display()
+            )
+        }
+        Place::Writable => return format!("{APP} {version} is available."),
+    };
+    format!(
+        "{APP} {version} is available, but {APP} cannot update itself where it \
+         is running now. {why}\n\n\
+         Move {APP} to Applications and open it again? It offers the update \
+         again from there."
+    )
+}
+
+/// move_failed is what a dialog says when moving the app to Applications
+/// failed with error.
+pub fn move_failed(error: &str) -> String {
+    format!(
+        "Could not move {APP} to Applications: {error}\n\n\
+         Quit {APP}. In Finder, drag it into the Applications folder, open it \
+         from there, and try again from {CHECK_AGAIN}."
     )
 }
 
@@ -171,6 +229,15 @@ pub fn explain(error: &(dyn std::error::Error + 'static)) -> String {
 /// again.
 fn retryable(error: &tauri_plugin_updater::Error) -> bool {
     matches!(error, tauri_plugin_updater::Error::Reqwest(e) if !e.is_timeout())
+}
+
+/// network is whether error came from reaching GitHub (a failed or refused
+/// request), not from the update itself or installing it.
+fn network(error: &tauri_plugin_updater::Error) -> bool {
+    matches!(
+        error,
+        tauri_plugin_updater::Error::Reqwest(_) | tauri_plugin_updater::Error::Network(_)
+    )
 }
 
 fn tell<R: Runtime>(app: &AppHandle<R>, kind: MessageDialogKind, text: impl Into<String>) {
@@ -212,7 +279,12 @@ pub fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
             Err(e) => Err(e),
         };
         match found {
-            Ok(Some(update)) => ask(app, update, current),
+            Ok(Some(update)) => match relocate::here() {
+                Some((bundle, place)) if place != Place::Writable => {
+                    cannot_update(app, &update.version, bundle, place)
+                }
+                _ => ask(app, update, current),
+            },
             Ok(None) => {
                 done();
                 if manual {
@@ -230,7 +302,7 @@ pub fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
                     tell(
                         &app,
                         MessageDialogKind::Warning,
-                        failed("check for updates", &explain(&e)),
+                        failed("check for updates", &explain(&e), network(&e)),
                     );
                 }
             }
@@ -275,7 +347,7 @@ fn ask<R: Runtime>(app: AppHandle<R>, mut update: tauri_plugin_updater::Update, 
                 };
                 match downloaded {
                     Ok(bytes) => restart(app, update, bytes),
-                    Err(e) => fail(&app, "download the update", &explain(&e)),
+                    Err(e) => fail(&app, "download the update", &explain(&e), network(&e)),
                 }
             });
         });
@@ -298,15 +370,65 @@ fn restart<R: Runtime>(app: AppHandle<R>, update: tauri_plugin_updater::Update, 
             // On Windows this runs the setup and the app exits here.
             match update.install(bytes) {
                 Ok(()) => app.restart(),
-                Err(e) => fail(&app, "install the update", &explain(&e)),
+                Err(e) => fail(&app, "install the update", &explain(&e), false),
             }
         });
 }
 
-fn fail<R: Runtime>(app: &AppHandle<R>, doing: &str, error: &str) {
+fn fail<R: Runtime>(app: &AppHandle<R>, doing: &str, error: &str, network: bool) {
     done();
     eprintln!("{}: could not {doing}: {error}", APP.to_lowercase());
-    tell(app, MessageDialogKind::Error, failed(doing, error));
+    tell(app, MessageDialogKind::Error, failed(doing, error, network));
+}
+
+/// cannot_update says version is out but the app at bundle cannot replace
+/// itself where it is (place), and, where moving it fixes that, offers to
+/// move it to Applications and reopen it from there.
+fn cannot_update<R: Runtime>(app: AppHandle<R>, version: &str, bundle: PathBuf, place: Place) {
+    eprintln!(
+        "{}: {version} is out, but {} cannot be replaced: {place:?}",
+        APP.to_lowercase(),
+        bundle.display()
+    );
+    if !(cfg!(target_os = "macos") && place.can_move()) {
+        done();
+        tell(&app, MessageDialogKind::Warning, stuck(version, &place));
+        return;
+    }
+    app.dialog()
+        .message(stuck(version, &place))
+        .title(format!("Update {APP}"))
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Move to Applications".to_string(),
+            "Later".to_string(),
+        ))
+        .show(move |yes| {
+            if !yes {
+                done();
+                return;
+            }
+            tauri::async_runtime::spawn(async move {
+                let moved = tauri::async_runtime::spawn_blocking(move || {
+                    let dest = relocate::move_to_applications(&bundle)?;
+                    relocate::reopen(&dest, std::process::id())
+                        .map_err(|e| format!("could not open {}: {e}", dest.display()))
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+                done();
+                match moved {
+                    Ok(()) => app.exit(0),
+                    Err(e) => {
+                        eprintln!(
+                            "{}: could not move to Applications: {e}",
+                            APP.to_lowercase()
+                        );
+                        tell(&app, MessageDialogKind::Error, move_failed(&e));
+                    }
+                }
+            });
+        });
 }
 
 #[cfg(test)]
@@ -364,16 +486,73 @@ mod tests {
 
     #[test]
     fn a_failure_says_what_failed_why_and_what_to_do() {
-        let text = failed("download the update", "timed out");
+        let text = failed("download the update", "timed out", true);
         assert!(
             text.starts_with("Could not download the update: timed out"),
             "{text}"
         );
+        assert!(text.contains("Check your internet connection"), "{text}");
         assert!(
-            text.contains("try again from the File menu's Check for Updates…"),
+            text.contains(&format!("try again from {CHECK_AGAIN}")),
             "{text}"
         );
         assert!(text.contains(RELEASES), "{text}");
+    }
+
+    #[test]
+    fn only_a_network_failure_blames_the_connection() {
+        let text = failed(
+            "install the update",
+            "Read-only file system (os error 30)",
+            false,
+        );
+        assert!(!text.contains("internet"), "{text}");
+        assert!(
+            text.contains(&format!("Try again from {CHECK_AGAIN}")),
+            "{text}"
+        );
+        assert!(network(&tauri_plugin_updater::Error::Network("404".into())));
+        let io = std::io::Error::new(std::io::ErrorKind::ReadOnlyFilesystem, "read-only");
+        assert!(!network(&tauri_plugin_updater::Error::Io(io)));
+    }
+
+    #[test]
+    fn a_translocated_app_is_told_why_and_offered_the_move() {
+        let text = stuck("0.23.0", &Place::Translocated);
+        assert!(
+            text.starts_with("Gantry 0.23.0 is available, but Gantry cannot update itself"),
+            "{text}"
+        );
+        assert!(
+            text.contains("opened from where it was downloaded"),
+            "{text}"
+        );
+        assert!(text.contains("Move Gantry to Applications"), "{text}");
+        assert!(!text.contains("internet"), "{text}");
+        let text = stuck("0.23.0", &Place::DiskImage);
+        assert!(text.contains("disk image"), "{text}");
+        assert!(text.contains("Move Gantry to Applications"), "{text}");
+    }
+
+    #[test]
+    fn a_read_only_folder_is_named() {
+        let text = stuck("0.23.0", &Place::ReadOnly(PathBuf::from("/Applications")));
+        assert!(text.contains("it is in /Applications"), "{text}");
+        assert!(text.contains(RELEASES), "{text}");
+        assert!(!text.contains("open it again"), "{text}");
+    }
+
+    #[test]
+    fn a_failed_move_says_how_to_move_it_by_hand() {
+        let text = move_failed("Operation not permitted");
+        assert!(
+            text.starts_with("Could not move Gantry to Applications: Operation not permitted"),
+            "{text}"
+        );
+        assert!(
+            text.contains("drag it into the Applications folder"),
+            "{text}"
+        );
     }
 
     #[derive(Debug)]
