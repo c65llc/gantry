@@ -1259,6 +1259,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tarmac-desktop",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -4272,6 +4273,17 @@ name = "target-lexicon"
 version = "0.12.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
+
+[[package]]
+name = "tarmac-desktop"
+version = "0.0.0"
+source = "git+https://github.com/c65llc/tarmac?rev=0dd67ce78a9c8ddceae17ba1a25953bcdd85b7ed#0dd67ce78a9c8ddceae17ba1a25953bcdd85b7ed"
+dependencies = [
+ "dirs",
+ "tauri",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+]
 
 [[package]]
 name = "tauri"

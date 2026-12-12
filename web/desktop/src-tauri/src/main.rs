@@ -31,7 +31,6 @@ mod intake;
 mod menu;
 mod navigate;
 mod recents;
-mod relocate;
 mod update;
 mod watch;
 
