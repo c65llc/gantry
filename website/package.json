@@ -17,7 +17,7 @@
     "test:csp": "bash scripts/test-csp-postbuild.sh",
     "test:links": "bash scripts/test-check-links.sh",
     "test:site-check": "bash scripts/test-site-check.sh",
-    "test:unit": "node --test scripts/version.test.mjs scripts/rule-pages.test.mjs scripts/blog-sidebar.test.mjs scripts/releases.test.mjs",
+    "test:unit": "node --test scripts/version.test.mjs scripts/rule-pages.test.mjs scripts/blog-sidebar.test.mjs scripts/releases.test.mjs scripts/home-motion.test.mjs",
     "check": "node scripts/site-check.mjs && node scripts/check-links.mjs",
     "e2e": "playwright test"
   },
