@@ -21,3 +21,10 @@ current-head Codex review and all required cloud CI remain required.
 Windows whole-tree cleanup and native desktop interaction are not locally
 verified. Old checkouts and commands that bypass these entry points do not
 cooperate. SIGKILL orphan supervision is outside this protocol.
+
+Codex found an interrupted Make/pnpm child could exit before its descendants.
+A regression reproduced the next gate entering during a grandchild's delayed
+SIGTERM cleanup. The coordinator now retains the lease until the interrupted
+Unix process group exits. All nine subprocess tests and 19 shared-shell hash
+checks pass after this fix; the same files and hashes are applied in all apps.
+The application builds/browser evidence above precedes this signal-only fix.

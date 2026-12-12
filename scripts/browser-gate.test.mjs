@@ -140,3 +140,19 @@ test("interruption keeps the lease until the child has finished cleaning up", { 
   waiter.child.stdin.write("release\n");
   assert.equal((await waiter.result).code, 0);
 });
+
+test("an interrupted package manager retains ownership through descendant cleanup", { timeout: 10000, skip: process.platform === "win32" ? "Windows does not deliver SIGTERM to process groups" : false }, async (t) => {
+  const descendant = 'process.on("SIGTERM", () => { console.log("descendant cleaning"); setTimeout(() => { console.log("descendant finished"); process.exit(0); }, 500); }); console.log("entered"); process.stdin.resume();';
+  const parent = `process.on("SIGTERM", () => process.exit(0)); require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(descendant)}], { stdio: "inherit" });`;
+  const port = await freePort();
+  const owner = start(port, [process.execPath, "-e", parent]);
+  t.after(() => owner.child.kill());
+  await owner.wait("entered");
+  owner.child.kill("SIGTERM");
+  await owner.wait("descendant cleaning");
+  const next = start(port, [process.execPath, "-e", 'console.log("next entered")']);
+  t.after(() => next.child.kill());
+  assert.equal((await next.result).code, 0);
+  assert.match(owner.output(), /descendant finished/, "the next gate must not enter during descendant cleanup");
+  assert.equal((await owner.result).code, 143);
+});

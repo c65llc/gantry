@@ -69,6 +69,15 @@ async function acquire() {
   throw cancellation.signal.reason;
 }
 
+async function waitForDescendants(pid) {
+  if (process.platform === "win32") return;
+  for (;;) {
+    try { process.kill(-pid, 0); }
+    catch (error) { if (error.code === "ESRCH") return; throw error; }
+    await setTimeout(25);
+  }
+}
+
 async function main() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Set UIJIG_BROWSER_RESOURCE_PORT to a shared port from 1 to 65535.");
   if (!command.length) throw new Error("Name a command: node scripts/browser-gate.mjs -- make web-e2e.");
@@ -80,6 +89,9 @@ async function main() {
       env: { ...process.env, UIJIG_BROWSER_RESOURCE_OWNER: lease?.owner ?? process.env.UIJIG_BROWSER_RESOURCE_OWNER },
     });
     const [code, signal] = await once(child, "close");
+    // Make/pnpm may exit before a grandchild finishes handling the signal.
+    // The lease belongs to the whole command group, not just its first PID.
+    if (interrupted) await waitForDescendants(child.pid);
     process.exitCode = code ?? 128 + (constants.signals[signal] ?? 1);
   } finally {
     if (lease) await new Promise((resolve) => lease.server.close(resolve));
