@@ -8,7 +8,7 @@ This file describes Gantry {{release}}. Every command and MCP tool below is chec
 
 - With Go 1.27 or later: `go install github.com/c65llc/gantry/cmd/gantry@{{goRef}}`
 - From a release archive (macOS, Linux and Windows, amd64 and arm64, with checksums.txt): https://github.com/c65llc/gantry/releases
-- With the desktop app, which carries the CLI (File > Install Command Line Tools…): https://gantry.uijig.com/#download
+- With the desktop app, which carries the CLI (Install Command Line Tools…): https://gantry.uijig.com/#download
 - In CI, the GitHub Action (`uses: c65llc/gantry@v0`) installs a verified release: https://gantry.uijig.com/reference/github-action/
 - Check it runs: `gantry version`, then `gantry doctor` in a repository
 

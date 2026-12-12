@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { hrefFor } from "../../src/router.ts";
 import { shellHost, subtitleFor } from "../../src/shell-adapter.ts";
-import { app, dropNotice } from "../../src/store.ts";
+import { app, dropNotice, newRecord } from "../../src/store.ts";
+import { createMemoryHost } from "../../src/host/memory.ts";
 
 afterEach(() => {
   dropNotice.value = null;
@@ -43,9 +44,9 @@ describe("Gantry's shell host", () => {
     expect(subtitleFor({ name: "ledger" }, true)).toBe("View only");
   });
 
-  it("offers Watch Folder… only for a desktop project", () => {
-    expect(shellHost.menuFirst()).toEqual([]);
-    expect(shellHost.menuAfterRecent()).toEqual([]);
+  it("offers its File and Project commands only with a project open", () => {
+    expect(shellHost.commands()).toEqual([]);
+    expect(shellHost.nativeMenu).toBeNull();
   });
 
   it("counts a recent project's rulings and defects", () => {
@@ -68,5 +69,19 @@ describe("Gantry's shell host", () => {
     expect(shellHost.notice()).toBeNull();
     dropNotice.value = "Dropped 2 files.";
     expect(shellHost.notice()).toBe("Dropped 2 files.");
+  });
+});
+
+describe("the File menu's new-record dialogs", () => {
+  it("dismisses an open dialog when another project is opened or this one is closed", () => {
+    const first = createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "a" });
+    const second = createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "b" });
+    app.host.value = first;
+    newRecord.value = "ruling";
+    app.host.value = second;
+    expect(newRecord.value).toBeNull();
+    newRecord.value = "pass";
+    app.host.value = null;
+    expect(newRecord.value).toBeNull();
   });
 });

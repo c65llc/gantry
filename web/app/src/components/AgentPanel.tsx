@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { agent, agentKeyReady, agentKeys, agentOpen, agentSettings, localAgent, localChoice, refreshKeyReady, usingLocal } from "../agent/store.ts";
+import { agent, agentKeyReady, agentKeys, agentOpen, agentSettings, agentSettingsOpen, localAgent, localChoice, refreshKeyReady, usingLocal } from "../agent/store.ts";
 import { CUSTOM_AGENT, firstReady, presetProblem } from "../agent/local.ts";
 import type { LocalAgentList, LocalEntry, LocalSession, PermissionAsk } from "../agent/local.ts";
 import { diffLines } from "../agent/linediff.ts";
@@ -397,7 +397,8 @@ function PermissionCard({ ask, session }: { ask: PermissionAsk; session: LocalSe
 }
 
 export function AgentPanel() {
-  const [editing, setEditing] = useState(false);
+  const editing = agentSettingsOpen.value;
+  const setEditing = (open: boolean) => (agentSettingsOpen.value = open);
   const [draft, setDraft] = useState("");
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);

@@ -11,7 +11,7 @@ import type { Frame, Model, Pass, Ruling } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
 import { newDefectOp } from "../../src/model/defects.ts";
-import { defectTitle, disagreement, evidenceAddCommand, groupFrames, newPassOp, rulingPicks } from "../../src/model/pass.ts";
+import { defectTitle, disagreement, evidenceAddCommand, groupFrames, newPassOp, newRulingOp, rulingPicks } from "../../src/model/pass.ts";
 
 const golden = JSON.parse(readFileSync(new URL("../fixtures/pass-new-golden.json", import.meta.url), "utf8")) as {
   date: string;
@@ -95,5 +95,12 @@ describe("new pass", () => {
   });
   it("names the command that adds evidence", () => {
     expect(evidenceAddCommand({ id: "037" })).toBe("gantry evidence add --pass 037");
+  });
+});
+
+describe("newRulingOp", () => {
+  it("is gantry new ruling's op: the ID trimmed, and a noun only when one is given", () => {
+    expect(newRulingOp(" primary-button ", " Primary button ")).toEqual({ op: "new-ruling", id: "primary-button", noun: "Primary button" });
+    expect(newRulingOp("tabs", "  ")).toEqual({ op: "new-ruling", id: "tabs" });
   });
 });

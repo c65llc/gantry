@@ -5,6 +5,7 @@
 // take. Every project is opened here, so each path records Recent's summary
 // and reports a failure the same way.
 
+import type { NativeMenu } from "./menu-commands.ts";
 import { effect, signal } from "@preact/signals";
 import type { Files } from "@c65llc/gantry-core";
 
@@ -186,6 +187,35 @@ export const cliSetup: CliSetup | null = desktop
     }
   : null;
 
+/**
+ * nativeMenu is the desktop app's menu bar, which shows the page's own
+ * commands (menu-commands.ts): menu_commands sends them, and menu-command
+ * says which one was chosen. Null outside the desktop app.
+ */
+export const nativeMenu: NativeMenu | null = desktop
+  ? {
+      setCommands: async (commands) => (await tauriHost()).tauriBridge().invoke("menu_commands", { commands }),
+      onCommand: async (handler) => {
+        const m = await tauriHost();
+        return m.onMenuCommand(m.tauriBridge(), handler);
+      },
+    }
+  : null;
+
+/** The File menu's New Ruling…, New Defect… or New Pass… dialog to show (App.tsx), or null. */
+export const newRecord = signal<"ruling" | "defect" | "pass" | null>(null);
+
+// A dialog's form is of the project it was opened on: opening another (or
+// closing this one) dismisses it, so its save can never file the record in
+// the wrong checkout.
+let newRecordHost = app.host.peek();
+effect(() => {
+  const host = app.host.value;
+  if (host === newRecordHost) return;
+  newRecordHost = host;
+  newRecord.value = null;
+});
+
 /** desktopRecents is the desktop app's recent checkouts, newest first. */
 export const desktopRecents = async (): Promise<RecentCheckout[]> => {
   const m = await tauriHost();
@@ -222,8 +252,8 @@ if (desktop) {
     push(failed !== null ? noBadge(failed) : model ? badgeFor(model) : noBadge("no project is open"));
   });
   void tauriHost()
-    .then((m) => m.onOpenRecent(m.tauriBridge(), (path) => void openDesktopRecent(path)))
-    .catch((err: unknown) => console.warn("Gantry could not listen for the menu's recent checkouts:", err));
+    .then((m) => m.onMenuOpen(m.tauriBridge(), { folder: () => void openDesktopFolder(), recent: (path) => void openDesktopRecent(path) }))
+    .catch((err: unknown) => console.warn("Gantry could not listen for the menu's Open Folder… and recent checkouts:", err));
 }
 
 /**
