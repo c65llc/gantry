@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { belongsToRunningGroup } from "./browser-processes.mjs";
 
 const wrapper = fileURLToPath(new URL("./browser-gate.mjs", import.meta.url));
 async function freePort() {
@@ -155,4 +156,13 @@ test("an interrupted package manager retains ownership through descendant cleanu
   assert.equal((await next.result).code, 0);
   assert.match(owner.output(), /descendant finished/, "the next gate must not enter during descendant cleanup");
   assert.equal((await owner.result).code, 143);
+});
+
+
+test("Linux process groups ignore exited zombies, not live descendants", () => {
+  const stat = (state, group = 42) => `100 (node (worker)) ${state} 1 ${group} 42 0 0`;
+  for (const state of ["R", "S", "D", "T", "t", "I"]) assert.equal(belongsToRunningGroup(stat(state), 42), true, state);
+  for (const state of ["Z", "X"]) assert.equal(belongsToRunningGroup(stat(state), 42), false, state);
+  assert.equal(belongsToRunningGroup(stat("S", 43), 42), false);
+  assert.throws(() => belongsToRunningGroup("unreadable process state", 42), /process state/);
 });

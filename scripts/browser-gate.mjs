@@ -3,6 +3,7 @@
 // Shared shell: byte-identical in Starboard, Gantry and Airframe
 
 import { spawn } from "node:child_process";
+import { hasRunningGroup } from "./browser-processes.mjs";
 import { once } from "node:events";
 import { connect, createServer } from "node:net";
 import { constants } from "node:os";
@@ -71,9 +72,7 @@ async function acquire() {
 
 async function waitForDescendants(pid) {
   if (process.platform === "win32") return;
-  for (;;) {
-    try { process.kill(-pid, 0); }
-    catch (error) { if (error.code === "ESRCH") return; throw error; }
+  while (await hasRunningGroup(pid)) {
     await setTimeout(25);
   }
 }

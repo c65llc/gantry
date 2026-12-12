@@ -28,3 +28,11 @@ SIGTERM cleanup. The coordinator now retains the lease until the interrupted
 Unix process group exits. All nine subprocess tests and 19 shared-shell hash
 checks pass after this fix; the same files and hashes are applied in all apps.
 The application builds/browser evidence above precedes this signal-only fix.
+
+The subsequent Linux review reproduced a container PID 1 retaining an exited
+zombie, so kill(group, 0) alone could wait forever. Linux now reads /proc state
+and ignores Z/X members while retaining live descendants. Parser regressions
+cover live/stopped/sleeping processes, zombies, unrelated groups and command
+names containing parentheses. All ten subprocess/state tests and 21 manifest
+checks pass locally; actual Linux /proc behavior awaits cloud verification.
+No system command or third-party dependency is added.

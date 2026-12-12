@@ -5,5 +5,6 @@ bb9ae49d7e2fd8d98543f9c31054ceac090c0420dce12481c24a205bb37e9558  src/components
 3716f01518229f37a8415f4106892d5772cd22047cf84cf6896509f9ec7d5311  src/views/Open.tsx
 003d5897e4035d8277d695f52004d74b66528bee9746251c8fb2dcd0f4ccc65f  src/host/window-chrome.ts
 579a0c9380203b36c68291f54b1f63817ff0895ea3f0fe6c9a1c699a156b0fef  test/unit/shared-shell.test.ts
-26a2f6b5a916700cbbb0d1291e776a5580d4f6bbcefe4b8ff2279958c2279764  ../../scripts/browser-gate.mjs
-a456c02b69ca059844f8d50cddfc4ca4091048d9a2319a949ee2a1edee524a65  ../../scripts/browser-gate.test.mjs
+a47b7af50088e1e1eba6fa10c7a3b020783148a32e81500fa2cf66536a652bb8  ../../scripts/browser-gate.mjs
+06cc78b1f4676f80a34664b44be24f3f5e1f518440ab5dee6df106c928db80bd  ../../scripts/browser-gate.test.mjs
+c3309d4898b3e609d15fedb0f86e73da76d9e860cfa1672802d8429a6aa870fb  ../../scripts/browser-processes.mjs
