@@ -23,3 +23,14 @@ test('the home visual replays once and the toolkit connects all three apps', asy
   await expect(page.locator('[data-home-visual] img')).not.toHaveCount(0);
   expect(await page.locator('[data-home-visual] img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });
+
+test('the narrow-phone caption stays readable below the evidence', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/');
+  const caption = await page.locator('[data-home-visual] .under-editor').boundingBox();
+  const evidence = await page.locator('[data-home-visual] .evidence-card').boundingBox();
+  expect(caption).not.toBeNull();
+  expect(evidence).not.toBeNull();
+  expect(caption!.width).toBeGreaterThanOrEqual(240);
+  expect(caption!.y).toBeGreaterThan(evidence!.y + evidence!.height);
+});
