@@ -327,8 +327,8 @@ what a ruling's assertion or a defect's owe names.
 
 - Arguments: `{"path": string, "text": string, "platform": string}`. `path`
   is the file's project-relative path: its extension picks the language
-  (`.swift`, `.kt`, `.ts`, `.tsx`, `.js`, `.cs` or `.rs`), and `text` is its
-  contents. `platform` is the platform whose test globs matched `path`; `""`,
+  (`.swift`, `.kt`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
+  `.cjs`, `.cs` or `.rs`), and `text` is its contents. `platform` is the platform whose test globs matched `path`; `""`,
   a file no platform's globs claim, gives `[]`.
 - Result: `[{"name", "bare", "line"}]` (`TestSymbol` in `types.ts`, as `Symbol` is
   JavaScript's own), in the order the language's patterns find them. `name` is the symbol fully scoped, as an assertion names it:

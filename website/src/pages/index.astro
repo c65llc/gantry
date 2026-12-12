@@ -16,6 +16,7 @@
 import { getEntry } from "astro:content";
 
 import '../styles/landing.css';
+import C65Credit from '../components/C65Credit.astro';
 import DesktopDownload from '../components/DesktopDownload.astro';
 // Written by scripts/version.mjs (sync-content.sh): the release the site was built for, or "dev".
 import built from '../generated/version.json';
@@ -57,6 +58,8 @@ const evidenceGuide = '/guides/evidence/';
     <link rel="canonical" href={`${site}/`} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/gantry-icon-180.png" />
+    <link rel="alternate" type="application/rss+xml" title="Gantry blog" href={`${site}/blog/rss.xml`} />
+    <link rel="alternate" type="application/rss+xml" title="Gantry releases" href={`${site}/releases/rss.xml`} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={`${site}/`} />
     <meta property="og:title" content={title} />
@@ -209,10 +212,12 @@ const evidenceGuide = '/guides/evidence/';
     </main>
     <footer class="wrap site-footer">
       <a class="brand" href="/"><img src="/gantry-logo.svg" width="153" height="47" alt="Gantry" /></a>
-      <a class="parent" href="https://www.c65llc.com/">A tool from C65 LLC</a>
+      <div class="parent"><C65Credit /></div>
       <nav aria-label="Footer navigation">
         <a href="https://starboard.uijig.com/">Starboard</a>
         <a href="https://airframe.uijig.com/">Airframe</a>
+        <a href="/blog/">Blog</a>
+        <a href="/releases/">Releases</a>
         <a href={github}>GitHub</a>
       </nav>
     </footer>

@@ -243,52 +243,62 @@ func (p *Project) loadAirframeAt(root string, named bool) (ds []diag.Diagnostic,
 		return nil
 	})
 	lock := path.Join(root, AirframeLock)
-	if names, why, ok := lockTokens(p.FS, lock); why != "" {
+	if names, comps, why, ok := lockNames(p.FS, lock); why != "" {
 		ds = append(ds, unreadable(lock, "the Airframe lock", why)...)
 		p.Siblings.AirframeUnreadable++
 	} else if ok {
 		for _, n := range names {
 			tokens[n] = true
 		}
+		for _, c := range comps {
+			components[c] = true
+		}
 	}
 	return ds, tokens, components, nil
 }
 
-// lockTokens is the name of every base token the lock at name lists, each
+// lockNames is the name of every base token the lock at name lists, each
 // a known token as an app token is: a retired one too, since a retired app
-// token is still read. ok is false when there is no lock. why says what is
-// wrong when the lock cannot be read, is not the lock's JSON shape, or has a
-// version this Gantry does not read; names is then nil. Fields other than
-// version and each token's name are not read, so a lock that adds some
-// still loads.
-func lockTokens(fsys fs.FS, name string) (names []string, why string, ok bool) {
+// token is still read; and the ID of every base component it lists, which
+// Airframe writes when the base has components. ok is false when there is
+// no lock. why says what is wrong when the lock cannot be read, is not the
+// lock's JSON shape, or has a version this Gantry does not read; names and
+// comps are then nil. Fields other than version, each token's name and
+// components are not read, so a lock that adds some still loads.
+func lockNames(fsys fs.FS, name string) (names, comps []string, why string, ok bool) {
 	if _, err := fs.Stat(fsys, name); errors.Is(err, fs.ErrNotExist) {
-		return nil, "", false
+		return nil, nil, "", false
 	}
 	data, why := readAirframeFile(fsys, name)
 	if why != "" {
-		return nil, why, true
+		return nil, nil, why, true
 	}
 	var lock struct {
-		Version int
-		Tokens  []struct{ Name string }
+		Version    int
+		Tokens     []struct{ Name string }
+		Components []string
 	}
 	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))))
 	if err := dec.Decode(&lock); err != nil {
-		return nil, err.Error(), true
+		return nil, nil, err.Error(), true
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, "unexpected data after the JSON object", true
+		return nil, nil, "unexpected data after the JSON object", true
 	}
 	if lock.Version != airframeLockVersion {
-		return nil, fmt.Sprintf("version %d is not supported; this Gantry reads version %d", lock.Version, airframeLockVersion), true
+		return nil, nil, fmt.Sprintf("version %d is not supported; this Gantry reads version %d", lock.Version, airframeLockVersion), true
 	}
 	for _, t := range lock.Tokens {
 		if t.Name != "" {
 			names = append(names, t.Name)
 		}
 	}
-	return names, "", true
+	for _, c := range lock.Components {
+		if c != "" {
+			comps = append(comps, c)
+		}
+	}
+	return names, comps, "", true
 }
 
 // readAirframeFile reads name unless it is over maxAirframeFile or cannot be

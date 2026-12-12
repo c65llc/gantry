@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// The docs collection: Starlight's pages, synced from docs/ and the
-// repository's community and licence files by scripts/sync-content.sh. The
+// The docs collection: Starlight's pages, synced from docs/, website/blog/
+// and the repository's community and licence files by scripts/sync-content.sh. The
 // i18n collection is Starlight's own, for UI strings: src/content/i18n/en.json
 // overrides none (it is {}), and exists so Starlight does not warn on every
 // build that the collection is missing or empty.
@@ -12,6 +12,7 @@ import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 import { docsLoader, i18nLoader } from "@astrojs/starlight/loaders";
 import { docsSchema, i18nSchema } from "@astrojs/starlight/schema";
+import { blogSchema } from "starlight-blog/schema";
 
 import { landingLocation, landingSchema } from "../sagegrouse.config";
 
@@ -29,6 +30,7 @@ export const collections = {
       return z.NEVER;
     }),
   }),
-  docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
+  // The blog's posts (website/blog/, synced to docs/blog/) add starlight-blog's front matter.
+  docs: defineCollection({ loader: docsLoader(), schema: docsSchema({ extend: (context) => blogSchema(context) }) }),
   i18n: defineCollection({ loader: i18nLoader(), schema: i18nSchema() }),
 };

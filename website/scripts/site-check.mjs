@@ -44,6 +44,9 @@
 //   9. every page `gantry generate` writes for an example project is
 //      published at /examples/<name>/<page>/.
 //
+// /llms.txt, last, is held to the binary by scripts/llms-check.mjs: its
+// install command, every command and flag, every MCP tool and its links.
+//
 // Usage, from the repository root after `make build` and the site build:
 //   node website/scripts/site-check.mjs [--dist <dir>] [--bin <gantry>]
 
@@ -52,6 +55,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkLlms } from './llms-check.mjs';
 import { siteVersion } from './version.mjs';
 
 const SITE = 'https://gantry.uijig.com';
@@ -244,11 +248,18 @@ function checkHeaders(dist) {
   const agentOrigins = new Set(['https://api.anthropic.com', 'https://api.openai.com', 'https://openrouter.ai', 'http://localhost:*', 'http://127.0.0.1:*']);
   const appConnect = app ? (/connect-src [^;]*/.exec(app)?.[0] ?? '') : '';
   for (const origin of agentOrigins) if (app && !appConnect.includes(origin)) fail(`/app/* CSP lacks ${origin} in connect-src, which the Agent panel calls`);
+  // Live demos: uijig.com frames the app and the app reads its example
+  // projects from there (web/app/src/demo.ts); nothing else may frame it.
+  const demoOrigin = 'https://uijig.com';
+  const appFrame = app ? (/frame-ancestors [^;]*/.exec(app)?.[0] ?? '') : '';
+  if (app && !appConnect.includes(demoOrigin)) fail(`/app/* CSP lacks ${demoOrigin} in connect-src, where ?demo= reads its example`);
+  if (app && appFrame !== `frame-ancestors 'self' ${demoOrigin}`) fail(`/app/* CSP must have frame-ancestors 'self' ${demoOrigin}, so only the walkthroughs embed it; has: ${appFrame}`);
+  if (!(rules.get('/app/*') ?? []).includes('! X-Frame-Options')) fail('/app/* does not detach X-Frame-Options, which stops uijig.com embedding the app');
   for (const l of [site, app].filter(Boolean)) {
     const extra = l.match(/https?:\/\/[^\s;]+/g) ?? [];
     for (const origin of extra) {
-      if (l === app ? !(agentOrigins.has(origin) && appConnect.includes(origin)) : !/^https:\/\/(static\.)?cloudflareinsights\.com$/.test(origin)) {
-        fail(`CSP allows ${origin}: ${l === app ? "the app allows only the Agent panel's providers, in connect-src" : 'the site allows only Cloudflare Web Analytics'}`);
+      if (l === app ? !((agentOrigins.has(origin) && appConnect.includes(origin)) || origin === demoOrigin) : !/^https:\/\/(static\.)?cloudflareinsights\.com$/.test(origin)) {
+        fail(`CSP allows ${origin}: ${l === app ? "the app allows only the Agent panel's providers, in connect-src, and uijig.com for live demos" : 'the site allows only Cloudflare Web Analytics'}`);
       }
     }
   }
@@ -421,6 +432,7 @@ function main() {
   checkDocs(dist);
   checkCommunity(dist);
   checkHeaders(dist);
+  checkLlms({ dist, bin, tool: 'gantry', title: 'Gantry', rootFlag: '--dir', repoRoot, version: siteVersion().version, fail });
   checkRules(dist, bin);
   checkSchemas(dist, bin);
   checkApp(dist, headerRules(dist));

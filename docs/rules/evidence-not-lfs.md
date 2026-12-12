@@ -27,6 +27,8 @@ git lfs track "docs/design/evidence/blobs/**"
 
 `git lfs track` writes to the `.gitattributes` in the directory it runs from, with the pattern exactly as given and relative to that directory; run from a subdirectory it does not touch the repository root's file. Use your `content` directory in place of `docs/design`. Then re-add the frames with `gantry evidence add`. Run `git lfs migrate` if a blob is already committed as a regular object.
 
+If the repository's host cannot serve LFS files, such as a static site built from it, set `evidence.store.backend: git` in `gantry.yaml` instead: the blobs are then committed as regular objects on purpose, and this rule examines nothing.
+
 ## Example
 
 ```text

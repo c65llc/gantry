@@ -29,6 +29,11 @@
 #   CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, where they exist
 #                       -> src/content/docs/{contributing,security,code-of-conduct}.md,
 #                          their # title moved into front matter
+#   website/blog/<slug>/index.md
+#                       -> src/content/docs/blog/<slug>/index.md (the blog,
+#                          which starlight-blog publishes at /blog/ with its
+#                          feed at /blog/rss.xml), with the files beside it
+#                          and an editUrl naming its source
 #   LICENSE             -> src/content/docs/agpl.md (the license page), after the explainer in
 #                          src/agpl.md
 #   docs/brand/         -> public/ (the favicon, the Apple touch icon, the
@@ -254,6 +259,19 @@ community CODE_OF_CONDUCT.md code-of-conduct "The code of conduct for everyone t
 	cat "$REPO_ROOT/LICENSE"
 	echo '```'
 } > "$CONTENT_DIR/agpl.md"
+
+# The blog: each post's directory, its index.md as blog/<slug>.md (the pass
+# below moves it back to blog/<slug>/index.md), "Edit page" opening its source.
+for dir in "$WEBSITE_DIR"/blog/*/; do
+	[ -f "$dir/index.md" ] || continue
+	slug="$(basename "$dir")"
+	mkdir -p "$CONTENT_DIR/blog/$slug"
+	cp -R "$dir". "$CONTENT_DIR/blog/$slug/"
+	rm "$CONTENT_DIR/blog/$slug/index.md"
+	rmdir "$CONTENT_DIR/blog/$slug" 2>/dev/null || true
+	EDIT_URL="$GITHUB/edit/main/website/blog/$slug/index.md" perl -0pe 's/\A---\n/---\neditUrl: $ENV{EDIT_URL}\n/ unless /\A---\n(?:(?!---\n).*\n)*?editUrl:/' \
+		"$dir/index.md" > "$CONTENT_DIR/blog/$slug.md"
+done
 
 # Sagegrouse checks the published front matter in <slug>/index.md files.
 # Starlight derives the same route from an index file as from <slug>.md.

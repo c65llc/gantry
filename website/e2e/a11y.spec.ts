@@ -18,6 +18,9 @@ const PAGES = [
   "/guides/agents/",
   "/rules/ruling-cell-blank/",
   "/examples/reference-slice/ledger/",
+  "/blog/",
+  "/blog/introducing-gantry/",
+  "/releases/",
   "/agpl/",
   "/no-such-page/",
 ];

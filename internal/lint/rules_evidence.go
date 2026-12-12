@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/project"
@@ -119,11 +120,13 @@ func ruleHashMismatch(p *project.Project, ctx *Context) ([]diag.Diagnostic, int)
 }
 
 // ruleNotLFS checks, once per project with frames, that the project's own
-// .gitattributes stores every frame's blob through Git LFS. It tests each
+// .gitattributes stores every frame's blob through Git LFS. A project whose
+// evidence.store.backend is git commits its blobs as regular objects on
+// purpose, so the rule examines nothing there. It tests each
 // frame's real blob path, so a pattern that covers only some extensions
 // fails for the first frame it misses.
 func ruleNotLFS(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
-	if len(p.Manifest.Frames) == 0 {
+	if len(p.Manifest.Frames) == 0 || p.Config.EvidenceBackend == config.GitBackend {
 		return nil, 0
 	}
 	dir := path.Join(p.Config.Content, "evidence/blobs")

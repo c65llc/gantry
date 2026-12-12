@@ -71,6 +71,10 @@ func TestTSDescribeIt(t *testing.T) {
 	assert.True(t, pw["rail › places"])
 	assert.True(t, build(t, "a.tsx", "it('x', f)")["x"])
 	assert.True(t, build(t, "a.js", "test('y', f)")["y"])
+	// node:test and ESM projects name their tests .mjs, .cjs, .mts or .cts.
+	for _, name := range []string{"a.test.mjs", "a.test.cjs", "a.test.mts", "a.test.cts", "a.test.jsx"} {
+		assert.True(t, build(t, name, "test('z', f)")["z"], name)
+	}
 }
 
 func TestCSharpFact(t *testing.T) {

@@ -195,6 +195,10 @@ Pages → `gantry` → Deployments.
   `website/deploy/pnpm-workspace.yaml` means updating `workspace_sha256`.
   That test fails until you do.
 
+A push to `main` that touches a blog post (`website/blog/`) publishes
+`main` too, under the newest stable release's version, so a post goes live
+when it merges (and carries whatever else `main` holds since the release).
+
 Nothing else moves `live` but **Publish site** run by hand (Actions →
 Publish site → Run workflow, on `main`; from any other branch it is
 skipped, tag or not): with `tag` empty it publishes `main`
@@ -254,7 +258,7 @@ forward with a release.
 
 ```bash
 site=https://gantry.uijig.com
-for p in / /app/ /getting-started/install/ /rules/ruling-cell-blank/ /schema/v1/ruling.json; do
+for p in / /app/ /getting-started/install/ /rules/ruling-cell-blank/ /schema/v1/ruling.json /blog/ /releases/ /releases/rss.xml; do
   printf '%s %s\n' "$(curl -s -o /dev/null -w '%{http_code}' "$site$p")" "$p"
 done
 curl -sI "$site/" | grep -i '^content-security-policy'
@@ -262,8 +266,10 @@ curl -sI "$site/app/" | grep -i '^content-security-policy'
 curl -sI "$site/app/core/gantry.wasm" | grep -i '^content-type'
 ```
 
-Every path answers `200`, and the landing page's quick start names the new
-release. `/` has one `Content-Security-Policy`, with hashes in `script-src`
+Every path answers `200`, the landing page's quick start names the new
+release, and `/releases/` lists it first, linking to its GitHub release (the
+site reads the release history from the GitHub releases API when it is built,
+`website/scripts/releases.mjs`). `/` has one `Content-Security-Policy`, with hashes in `script-src`
 and no `'unsafe-inline'` there. `/app/` has one policy, the app's own
 (`img-src` with `blob:`, `worker-src 'self'`). The wasm is
 `application/wasm`.

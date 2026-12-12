@@ -27,3 +27,5 @@ rulings:
 ```
 
 A ruled ruling without `box:`, or with `box: ""`, fails with `ruling-field-missing`.
+
+`assertion` in `rulings.required`, or `assertions` as the ruling spells the key, asks for the ruling's assertions. A ruled ruling without any is reported once, as [`ruling-assertion-missing`](ruling-assertion-missing.md), not by this rule.

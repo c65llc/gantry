@@ -42,7 +42,8 @@ the repository:
   case-sensitive. When `airframe.yaml` extends a base design system,
   Airframe's `build` writes `airframe.lock.json` at the repository root,
   listing the base's token names; each is a known token too, a retired one
-  as much as a retired app token.
+  as much as a retired app token. When the base has components, the lock
+  lists their IDs as well, and each is a known component.
 
 A repository can hold more than one Airframe project, such as the
 website's tokens at the root and an app's chrome tokens in `web/app`.
