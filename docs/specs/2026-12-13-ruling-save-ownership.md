@@ -1,7 +1,7 @@
 # Ruling save ownership
 
 - **Related:** #138
-- **Status:** Proposed
+- **Status:** Implemented; review pending
 
 A ruling save owns its submitted draft and form/project lifetime. Later edits to
 Summary, the current answer and platform/app cells remain editable and survive

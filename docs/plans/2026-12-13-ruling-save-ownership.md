@@ -27,3 +27,12 @@ The focus control explicitly focuses the reopened Summary before completing the
 write; reopening itself naturally leaves focus on the toggle in jsdom. All 32
 focused ownership/content controls now pass. Full production verification and a
 real Corten cancelled/failed-write/retry probe remain required for this change.
+
+## Final corrected-source proof
+
+At 442b5dea628ef014f82f4e6d14ed47e790111e77, full make ci, all production
+builds, 10 coordinator controls, 775 units, 215 browser and 63 native editor
+cases pass, with 12 existing capability skips unchanged. Real Corten cancelled
+write/failure/retry/newer draft/separate save/page reload/reopen passes with
+exactly two amendments and no workspace writes. Both content captures were
+inspected. Current-head CI and fresh automated review remain the merge gate.
