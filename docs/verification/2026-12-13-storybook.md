@@ -25,3 +25,11 @@ URLs, remote hosts, media-query selector emulation, arbitrary dynamic CSF, or np
 publication. Future implementation tickets need failing-first regression tests.
 Full local `make ci build` and fixture consistency will be recorded when run;
 neither is claimed yet.
+
+
+The isolated SPDX check initially failed for the twelve new TypeScript fixture
+sources. Required C65/AGPL headers were added to the owned temporary source, both
+static builds and CEM generation were repeated successfully, and all ten browser
+states plus computed colors passed again. Captures and source hashes were then
+refreshed from that exact corrected fixture. The waiting full-gate process was
+stopped before changing its expected commit; no running test was interrupted.
