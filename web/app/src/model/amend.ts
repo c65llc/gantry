@@ -6,7 +6,7 @@
 // the choices for what an amendment replaces, and whether the open host
 // can take the change.
 
-import type { EditOp, Ruling } from "@c65llc/gantry-core";
+import type { CellUpdate, EditOp, Ruling } from "@c65llc/gantry-core";
 
 import type { Host } from "../host/host.ts";
 
@@ -19,6 +19,10 @@ export interface AmendDraft {
   pass: string;
   assertions: string;
   evidence: string[];
+  /** Optional current-answer replacement; an empty string clears the answer. */
+  body?: string;
+  /** Draft platform patches; null app answers request inheritance. */
+  cells?: Record<string, CellUpdate>;
 }
 
 export function emptyDraft(): AmendDraft {
@@ -34,9 +38,10 @@ export function localDate(d: Date): string {
 /**
  * amendOp is the amend op for draft on ruling, dated date. Text is
  * trimmed, and what is empty is left out, as the CLI leaves out a flag
- * not given.
+ * not given. Current-answer text preserves whitespace; passing current omits
+ * unchanged content and app resets that already inherit. No input is mutated.
  */
-export function amendOp(ruling: string, draft: AmendDraft, date: string): EditOp {
+export function amendOp(ruling: string, draft: AmendDraft, date: string, current?: Ruling): EditOp {
   const op: EditOp = { op: "amend", ruling };
   const set = (key: "summary" | "replaces" | "change" | "by" | "pass", value: string) => {
     const v = value.trim();
@@ -53,6 +58,20 @@ export function amendOp(ruling: string, draft: AmendDraft, date: string): EditOp
     .filter((l) => l !== "");
   if (assertions.length > 0) op.assertions = assertions;
   if (draft.evidence.length > 0) op.evidence = [...draft.evidence];
+  if (draft.body !== undefined && draft.body !== current?.body) op.body = draft.body;
+  const cells = Object.fromEntries(Object.entries(draft.cells ?? {}).flatMap(([platform, update]) => {
+    const original = current && Object.hasOwn(current.cells, platform) ? current.cells[platform] : undefined;
+    const changed: CellUpdate = {};
+    if (update.default !== undefined && update.default !== original?.default) changed.default = update.default;
+    const apps = Object.fromEntries(Object.entries(update.apps ?? {}).filter(([app, value]) => {
+      const previous = original && Object.hasOwn(original.apps, app) ? original.apps[app] : undefined;
+      // Without an original snapshot, core must receive the explicit reset.
+      return value === null ? current === undefined || previous !== undefined : value !== previous;
+    }));
+    if (Object.keys(apps).length > 0) changed.apps = apps;
+    return Object.keys(changed).length > 0 ? [[platform, changed]] : [];
+  }));
+  if (Object.keys(cells).length > 0) op.cells = cells;
   op.date = date;
   return op;
 }

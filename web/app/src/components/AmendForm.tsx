@@ -26,6 +26,7 @@ import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { where } from "./Frame.tsx";
+import { RulingContentFields } from "./RulingContentFields.tsx";
 import { retainedStatus, useRetained } from "./retained.ts";
 
 const CONTEXT = 3;
@@ -66,7 +67,8 @@ const OUTCOME: Record<EditOutcome, string> = {
 };
 
 function touched(d: AmendDraft): boolean {
-  return Object.values(d).some((v) => (Array.isArray(v) ? v.length > 0 : v !== ""));
+  const { body, cells, ...metadata } = d;
+  return body !== undefined || Object.keys(cells ?? {}).length > 0 || Object.values(metadata).some((value) => Array.isArray(value) ? value.length > 0 : value !== "");
 }
 
 export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
@@ -96,7 +98,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   const files = app.files.value;
   const reads = app.reads.value;
   const mode = saveMode(app.host.value);
-  const op = amendOp(ruling.id, draft, localDate(new Date()));
+  const op = amendOp(ruling.id, draft, localDate(new Date()), ruling);
   // A preview is of this op on the files of this read: once the project is
   // read afresh (a reload), a preview of the older files is not ready.
   const key = JSON.stringify([reads, op]);
@@ -245,6 +247,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
                 One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
               </span>
             </div>
+            <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(update) => setDraft((previous) => ({ ...previous, ...update(previous) }))} />
             <fieldset class="amend__evidence">
               <legend>Evidence</legend>
               {model.frames.length === 0 ? (

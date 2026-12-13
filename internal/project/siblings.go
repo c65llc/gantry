@@ -527,8 +527,8 @@ func (c Comp) For(formFactor string) string {
 	return c.All
 }
 
-// compField is screens.yaml's comp: a path, or a mapping of form factor to
-// path.
+// compField is screens.yaml's comp: a path, or a form-factor mapping whose
+// values are paths or source objects naming a committed file.
 type compField struct {
 	All string
 	Per map[string]string
@@ -540,7 +540,30 @@ func (c *compField) UnmarshalYAML(n *yaml.Node) error {
 		c.All = n.Value
 		return nil
 	}
-	return n.Decode(&c.Per)
+	var entries map[string]yaml.Node
+	if err := n.Decode(&entries); err != nil {
+		return err
+	}
+	c.Per = make(map[string]string, len(entries))
+	for formFactor, node := range entries {
+		if node.Kind != yaml.MappingNode {
+			var file string
+			if err := node.Decode(&file); err != nil {
+				return err
+			}
+			c.Per[formFactor] = file
+			continue
+		}
+		var source struct{ File yaml.Node }
+		if err := node.Decode(&source); err != nil {
+			return err
+		}
+		if source.File.Kind != yaml.ScalarNode || source.File.Tag != "!!str" || source.File.Value == "" {
+			return fmt.Errorf("comp.%s source must name a nonempty string file; fix comp.%s.file and retry", formFactor, formFactor)
+		}
+		c.Per[formFactor] = source.File.Value
+	}
+	return nil
 }
 
 // Shipped is the status of a screen that has shipped.
