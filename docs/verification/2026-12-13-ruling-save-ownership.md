@@ -86,3 +86,11 @@ keeps the applied write locked across close/reopen, while preserving editable
 fields, and separates its retained-write bookkeeping from stale UI completion.
 All 32 focused rendered controls pass; full build, production dogfood and full
 local/browser/native gates remain pending for the corrected source.
+
+The first corrected-source full run at 50435a8 passed CLI/WASM builds, then
+workspace type checking caught the regression helper returning dispatchEvent's
+boolean from act. Its callback now explicitly returns void. The cancellation
+control also waits for a fresh completed Preview before testing the pending
+write lock: the old 40523bd source fails six controls, while the correction
+passes all 32. This strengthens readiness evidence rather than relaxing it.
+The failed full-run receipt is retained; browser/native stages had not run.

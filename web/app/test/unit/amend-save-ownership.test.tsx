@@ -94,9 +94,13 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
       application.value = "Newer app answer"; application.dispatchEvent(new Event("input", { bubbles: true }));
     });
     if (scenario.startsWith("cancel")) {
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(element.querySelector(".amend__diff")).not.toBeNull();
+      });
       expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
       expect(element.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(false);
-      await act(async () => element.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+      await act(async () => { element.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
       expect(apply).toHaveBeenCalledTimes(1);
     }
     if (isObsolete && !scenario.startsWith("cancel")) await vi.waitFor(async () => {
