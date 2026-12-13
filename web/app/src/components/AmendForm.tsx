@@ -76,8 +76,25 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   const id = (name: string) => `${ids}-${name}`;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<AmendDraft>(emptyDraft);
+  const draftRevision = useRef(0);
+  const retainedRevision = useRef<number | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [saving, setSaving] = useState(false);
+  const request = useRef(0);
+  const mounted = useRef(true);
+  // An identical ruling in a replacement host is still a different owner.
+  const context = useRef({ host: app.host.value, reads: app.reads.value, ruling: ruling.id });
+  const contextRevision = useRef(0);
+  if (context.current.host !== app.host.value || context.current.reads !== app.reads.value || context.current.ruling !== ruling.id) {
+    context.current = { host: app.host.value, reads: app.reads.value, ruling: ruling.id };
+    contextRevision.current++;
+  }
+  const inFlight = useRef<typeof context.current | null>(null);
+  const [saving, setSaving] = useState<{ request: number; context: typeof context.current } | null>(null);
+  const isSaving = saving !== null && saving.context === context.current && saving.request === request.current;
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; request.current++; inFlight.current = null; };
+  }, []);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(OUTCOME.reloaded));
   const toggle = useRef<HTMLButtonElement>(null);
@@ -88,6 +105,9 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   };
   /** cancel shuts the form; one holding a change says where its write went, and forgets the change. */
   const cancel = () => {
+    request.current++;
+    inFlight.current = null;
+    setSaving(null);
     if (retained) {
       release();
       setDraft(emptyDraft());
@@ -101,7 +121,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   const op = amendOp(ruling.id, draft, localDate(new Date()), ruling);
   // A preview is of this op on the files of this read: once the project is
   // read afresh (a reload), a preview of the older files is not ready.
-  const key = JSON.stringify([reads, op]);
+  const key = JSON.stringify([contextRevision.current, reads, op]);
 
   // The preview follows the form and the files: core.edit on the files as
   // they are, compared with them. A late answer for an older form is dropped.
@@ -135,35 +155,53 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
     };
   }, [open, key, files]);
 
-  const set = <K extends keyof AmendDraft>(k: K, v: AmendDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const updateDraft = (update: (previous: AmendDraft) => AmendDraft) => {
+    draftRevision.current++;
+    setDraft(update);
+  };
+  const set = <K extends keyof AmendDraft>(k: K, v: AmendDraft[K]) => updateDraft((d) => ({ ...d, [k]: v }));
   const ready = preview !== null && !("error" in preview) && preview.key === key;
-  const canSave = retained ? !saving : ready && !saving && mode !== "none";
+  const canSave = retained ? !isSaving : ready && !isSaving && mode !== "none";
 
   async function save(e: Event) {
     e.preventDefault();
-    if (!canSave) return;
-    setSaving(true);
+    if (!canSave || inFlight.current === context.current) return;
+    const submittedRevision = retained ? retainedRevision.current ?? draftRevision.current : draftRevision.current;
+    const askedRequest = ++request.current;
+    const askedContext = context.current;
+    inFlight.current = askedContext;
+    const owns = () => mounted.current && request.current === askedRequest && context.current === askedContext
+      && app.host.value === askedContext.host && app.reads.value === askedContext.reads;
+    setSaving({ request: askedRequest, context: askedContext });
     setStatus(null);
     try {
       let outcome: EditOutcome;
       if (retained) outcome = await app.retrySave();
       else if (preview && !("error" in preview)) outcome = await app.apply([preview.op]);
       else return;
+      if (!owns()) return;
       if (outcome === "failed") {
+        retainedRevision.current = submittedRevision;
         hold(null);
         setStatus(retainedStatus("Retry save writes the amendment again; it amends nothing twice."));
         return;
       }
       release();
+      retainedRevision.current = null;
       setStatus(OUTCOME[outcome]);
       if (outcome === "saved" || outcome === "pending") {
-        setDraft(emptyDraft());
-        close();
+        if (draftRevision.current === submittedRevision) {
+          setDraft(emptyDraft());
+          close();
+        } else {
+          const earlier = outcome === "saved" ? "Earlier amendment saved." : "Earlier amendment queued for download.";
+          setStatus(`${earlier} Your newer draft is kept; review its Preview, then save it separately.`);
+        }
       }
     } catch (err) {
-      setStatus(`Not saved: ${message(err)}`);
+      if (owns()) setStatus(`Not saved: ${message(err)} Review the Preview, then save again.`);
     } finally {
-      setSaving(false);
+      if (owns()) { inFlight.current = null; setSaving(null); }
     }
   }
 
@@ -247,7 +285,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
                 One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
               </span>
             </div>
-            <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(update) => setDraft((previous) => ({ ...previous, ...update(previous) }))} />
+            <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(update) => updateDraft((previous) => ({ ...previous, ...update(previous) }))} />
             <fieldset class="amend__evidence">
               <legend>Evidence</legend>
               {model.frames.length === 0 ? (
