@@ -47,3 +47,11 @@ required. No real checksum policy was disabled or unchanged failing gate retried
 Current-head integration CI, Windows/Linux queue behavior and mixed-version
 rollout remain unverified. Keep this layer draft until the upstream release
 repairs the full local gate and all required CI and automated review pass.
+
+## Upstream packaging repair verified
+
+Owner-approved Airframe v0.24.0 at b9edfeee3895 downloads through the public Go
+proxy with checksum verification enabled. Full `make ci` now passes at 3710501,
+including the previously failing pinned Airframe command. This retry followed
+the upstream fix; no checksum workaround or assertion changes were used.
+Current-head CI and automated review remain required before merge.
