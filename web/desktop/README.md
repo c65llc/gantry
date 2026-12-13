@@ -85,7 +85,7 @@ access confined to the project folder the user opened.
     [tarmac](https://github.com/c65llc/tarmac) (pinned in `Cargo.toml`);
     this file gives it only the app's name, menu wording, releases page and
     opt-out variable. At launch and from
-    **File → Check for Updates…** (`menu.rs`), it reads the newest release's
+    **Check for Updates…** (`menu.rs`), it reads the newest release's
     `latest.json` on GitHub and, if it names a newer version, asks in a
     native dialog before downloading anything. The download is kept only
     if its signature checks against the public key in `tauri.conf.json`
@@ -99,7 +99,8 @@ access confined to the project folder the user opened.
     AppImage do not check, and `GANTRY_NO_UPDATE_CHECK=1` turns the launch
     check off. The signing side is in `docs/releasing.md` (Desktop
     updates).
-  - `cli.rs`: **File → Install Command Line Tools…**. The app
+  - `cli.rs`: **Install Command Line Tools…** (the Gantry menu on macOS,
+    Help elsewhere). The app
     carries the `gantry` CLI beside its own executable
     (`bundle.externalBin`, built by `make desktop-cli` into
     `src-tauri/binaries/`, named for the Rust target triple as Tauri
@@ -114,15 +115,22 @@ access confined to the project folder the user opened.
     app carries a different one. Anything at the target the app did not
     install is replaced only when the user confirms. The page has no part
     in it.
-  - `menu.rs`: the native menu, Tauri's standard one with **Open Recent**,
-    **Close Project**, **Check for Updates…** and **Install Command Line Tools…** at the top
-    of File (a File of its own, ending in Quit, on Linux), as in Starboard.
-    The app has no tray icon. A recent checkout chosen there sends the page
-    `open-recent {path}`, which it opens through `open_recent`.
-    **File → Close Project** (Shift+Cmd/Ctrl+W) sends `menu-close`, which
-    goes back to the start screen. About (the app menu on macOS, Help
-    elsewhere) is the native About panel, with the version, copyright,
-    license and website: the window itself shows no version.
+  - `menu.rs`: the menu bar, laid out by `tarmac_desktop::menu` the same
+    way in all three uijig apps: the Gantry menu on macOS (About, Check for
+    Updates…, Settings…, Install Command Line Tools…), File (Open Folder…,
+    Open Recent, New Ruling…, New Defect…, New Pass…, Watch Folder…, Close
+    Project), Edit, View (the views and panes), Project (Format Files,
+    Generate Pages), Window and Help (links that open in the browser).
+    Windows and Linux end File with Settings… and Quit, and Help with Check
+    for Updates…, Install Command Line Tools… and About. The app has no
+    tray icon. Open Folder… and Open Recent send the page `menu-open`
+    (`{kind: "folder"}` or `{kind: "recent", path}`, opened through
+    `open_recent`), Close Project `menu-close`. The page owns the rest
+    (web/app `src/menu-commands.ts`): it sends its commands through
+    `menu_commands` and runs the one chosen when the menu sends
+    `menu-command`, so the toolbar's project menu and the menu bar list the
+    same commands. About is the native About panel, with the version,
+    copyright, license and website: the window itself shows no version.
   - `tauri.conf.json`: on macOS the window has the overlay title bar
     (`titleBarStyle: Overlay`, `hiddenTitle`, and `trafficLightPosition`
     to centre the traffic lights in the 52px toolbar; other platforms

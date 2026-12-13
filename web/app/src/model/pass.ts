@@ -116,6 +116,13 @@ export function newPassOp(slug: string, title: string, date: string): EditOp {
   return { op: "new-pass", slug: slug.trim(), title: title.trim(), date };
 }
 
+/** newRulingOp is the new-ruling op for an ID and a noun, as `gantry new ruling --noun N <id>` takes them. */
+export function newRulingOp(id: string, noun: string): EditOp {
+  const op: EditOp = { op: "new-ruling", id: id.trim() };
+  if (noun.trim() !== "") op.noun = noun.trim();
+  return op;
+}
+
 /** evidenceAddCommand is the command that adds frames to a pass. */
 export function evidenceAddCommand(pass: Pick<Pass, "id">): string {
   return `gantry evidence add --pass ${pass.id}`;

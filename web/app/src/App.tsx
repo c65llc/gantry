@@ -10,10 +10,13 @@ import type { ComponentType } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { AppShell } from "./components/AppShell.tsx";
+import { NewDefect } from "./components/NewDefect.tsx";
+import { NewPass } from "./components/NewPass.tsx";
+import { NewRuling } from "./components/NewRuling.tsx";
 import { Toasts } from "./components/Toasts.tsx";
-import { route } from "./router.ts";
+import { navigate, route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
-import { app, desktop, intake } from "./store.ts";
+import { app, desktop, intake, newRecord } from "./store.ts";
 import { CompareView } from "./views/Compare.tsx";
 import { DefectsView } from "./views/Defects.tsx";
 import { LedgerView } from "./views/Ledger.tsx";
@@ -59,6 +62,26 @@ function IngestSlot() {
     setSession((n) => n + 1);
   };
   return (open || waiting) && Prompt ? <Prompt key={session} onClose={close} /> : null;
+}
+
+/**
+ * NewRecordSlot is the File menu's New Ruling…, New Defect… and New Pass…
+ * (newRecord): the same dialogs as the views' own buttons, opened from
+ * anywhere in the project. A record written is shown; otherwise what the
+ * dialog said is the notice.
+ */
+function NewRecordSlot() {
+  const kind = newRecord.value;
+  const model = app.model.value;
+  if (kind === null || model === null) return null;
+  const done = (to: (id: string) => Route) => (said: string | null, filed: string | null) => {
+    newRecord.value = null;
+    if (filed !== null) navigate(to(filed));
+    else if (said !== null) app.notices.value = said;
+  };
+  if (kind === "ruling") return <NewRuling onDone={done((id) => ({ name: "ruling", id }))} />;
+  if (kind === "pass") return <NewPass onDone={done((id) => ({ name: "pass", id }))} />;
+  return <NewDefect model={model} onDone={done(() => ({ name: "defects" }))} />;
 }
 
 /** focusMain focuses the view's main landmark; a route change uses it. */
@@ -115,6 +138,7 @@ export function App() {
       </AppShell>
       <Toasts />
       {View ? <IngestSlot /> : null}
+      {View ? <NewRecordSlot /> : null}
     </>
   );
 }

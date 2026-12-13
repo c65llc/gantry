@@ -85,6 +85,9 @@ export function usingLocal(): boolean {
 /** The panel is open. */
 export const agentOpen = signal(false);
 
+/** The agent panel shows its settings (its Settings button, or the menu's Settings…). */
+export const agentSettingsOpen = signal(false);
+
 export const agent = createSession({
   core: getCore(),
   files: () => app.files.value,

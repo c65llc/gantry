@@ -206,6 +206,12 @@ function fakeCore(log: string[] = []) {
     model: (): Promise<Model> => Promise.resolve(EMPTY_MODEL),
     lint: (): Promise<LintResult> => Promise.resolve({ diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true }),
     rules: (): Promise<RuleInfo[]> => Promise.resolve([]),
+    // fmt appends "# formatted" to gantry.yaml and a ruling; generate
+    // rewrites the generated index from the ruling and removes an obsolete page.
+    format: (files: Files) =>
+      Promise.resolve({ "gantry.yaml": `${files["gantry.yaml"] ?? ""}# formatted\n`, [RULING]: `${files[RULING] ?? ""}# formatted\n` }),
+    generate: (files: Files) =>
+      Promise.resolve({ write: { [GENERATED]: `index of ${files[RULING]?.length ?? 0}\n` }, remove: [`${CONTENT}/generated/old.md`] }),
   };
   return core satisfies HostCore;
 }
@@ -456,6 +462,22 @@ describe("TauriHost writes only what core computed from its own read", () => {
     await expect(host.write({}, { [BLOB]: "eA==" })).rejects.toBeInstanceOf(PartialWriteError);
     await expect(host.write({ "../x.md": "x" })).rejects.toBeInstanceOf(InvalidPathError);
     expect(desk.called("write")).toEqual([]);
+  });
+
+  it("writes fmt's and generate's changes under content, an obsolete generated page deleted, as an edit's, and nothing else", async () => {
+    const { desk, host } = await opened({ ...project(), [`${CONTENT}/generated/old.md`]: "old\n" });
+    await host.readAll();
+    const formatted = await host.tidy({}, "format");
+    // gantry.yaml is outside content, which the desktop app never writes:
+    // fmt's change to it is left out, not kept to fail every later save.
+    expect(formatted).toEqual({ [RULING]: `${desk.text(RULING)}# formatted\n` });
+    const generated = await host.tidy({}, "generate");
+    // generate runs on the formatted ruling, laid over the read.
+    expect(generated).toEqual({ [GENERATED]: `index of ${formatted[RULING]?.length}\n`, [`${CONTENT}/generated/old.md`]: null });
+    await expect(host.write(generated)).rejects.toBeInstanceOf(WriteRefusedError);
+    await host.write({ ...formatted, ...generated });
+    expect(desk.text(RULING)).toBe(formatted[RULING]);
+    expect(desk.files.has(`${CONTENT}/generated/old.md`)).toBe(false);
   });
 
   it("writes nothing for an empty write", async () => {

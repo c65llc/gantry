@@ -11,7 +11,8 @@ as evidence.
 
 The desktop app for macOS, Windows and Linux carries the `gantry` command
 too. [Download it](https://gantry.uijig.com/#download), open it, and choose
-**Install Command Line Tools…** on its start screen or in the **File** menu:
+**Install Command Line Tools…** on its start screen, in the **Gantry** menu
+on macOS or in the **Help** menu on Windows and Linux:
 the command goes on your `PATH`, and each update of the app updates it. The
 [desktop guide](../guides/desktop.md#command-line-tools) says where it goes
 on each system.
