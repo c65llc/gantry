@@ -24,6 +24,7 @@ import { agentAvailable, agentOpen } from "../agent/store.ts";
 import { canOpenInPlace, restoreRecent } from "../host/fsaccess.ts";
 import type { RecentEntry } from "../host/fsaccess.ts";
 import { ReadonlyHost } from "../host/readonly.ts";
+import { appCommands, followNativeMenu, projectMenuEntries } from "../menu-commands.ts";
 import { hrefFor, route } from "../router.ts";
 import { shellHost } from "../shell-adapter.ts";
 import type { ShellMenuEntry, ShellRecent } from "../shell-host.ts";
@@ -83,8 +84,11 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
     if (refocus) setTimeout(() => button.current?.focus(), 0);
   };
   const cli = shellHost.cliSetup();
+  const commands = appCommands();
+  const fileCommands = projectMenuEntries(commands, "file", desktop);
+  const projectCommands = projectMenuEntries(commands, "project", desktop);
   const entries: MenuEntry[] = [
-    ...shellHost.menuFirst(),
+    ...(fileCommands.length > 0 ? [...fileCommands, "separator" as const] : []),
     {
       label: "Open Folder…",
       kbd: desktop ? shellHost.openFolderKbd : undefined,
@@ -95,7 +99,7 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
       },
     },
     ...(recent.length > 0 ? [{ heading: "Recent" }, ...recent.map((r) => ({ label: r.label, run: r.run, checked: r.current }))] : []),
-    ...shellHost.menuAfterRecent(),
+    ...(projectCommands.length > 0 ? ["separator" as const, ...projectCommands] : []),
     ...(desktop && cli ? (["separator", { label: "Install Command Line Tools…", run: () => void cli.install().catch(() => undefined) }] as MenuEntry[]) : []),
     ...(desktop
       ? []
@@ -267,6 +271,12 @@ interface Props {
 
 export function AppShell({ children, inProject, externalLinks = true }: Props) {
   inShell.value = true;
+  // The desktop app's native menu shows the same commands as the project menu, kept in step.
+  useEffect(() => {
+    const menu = shellHost.nativeMenu;
+    if (!menu) return;
+    return followNativeMenu(menu, (err: unknown) => console.warn(`${shellHost.name} could not update the app's menu.`, err));
+  }, []);
   const host = app.host.value;
   const r = route.value;
   const current = r.name;

@@ -8,9 +8,9 @@
 import type { Defect, Model } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
-import { MENU_CLOSE, onMenuClose, onOpenRecent, setBadge } from "../../src/host/tauri.ts";
+import { MENU_CLOSE, onMenuClose, onMenuCommand, onMenuOpen, setBadge } from "../../src/host/tauri.ts";
 import type { Bridge } from "../../src/host/tauri.ts";
-import { checkArgs, checkOpenRecent, checkResult, OPEN_RECENT } from "../../src/host/tauri-messages.ts";
+import { checkArgs, checkMenuCommand, checkMenuOpen, checkResult, MENU_COMMAND, MENU_OPEN } from "../../src/host/tauri-messages.ts";
 import { badgeFor, blockingCount, noBadge, TOOLTIP_MAX } from "../../src/model/badge.ts";
 
 function defect(id: string, severity: string, status: string): Defect {
@@ -122,28 +122,54 @@ describe("set_badge", () => {
   });
 });
 
-describe("open-recent", () => {
-  it("is a path Rust listed, and nothing else", () => {
-    expect(checkOpenRecent({ path: "/some/checkout" })).toEqual({ ok: true, value: { path: "/some/checkout" } });
-    for (const bad of [null, {}, { path: "" }, { path: 3 }, { path: "/a", more: 1 }, "/a"]) expect(checkOpenRecent(bad).ok, JSON.stringify(bad)).toBe(false);
-  });
-
-  it("calls handle with each path chosen, and warns of a payload it cannot read", async () => {
-    let send: (e: { payload: unknown }) => void = () => undefined;
-    const bridge: Bridge = {
+/** A bridge whose listen expects event and keeps the handler, to send events through. */
+function listening(event: string): { bridge: Bridge; send: (payload: unknown) => void } {
+  let handler: (e: { payload: unknown }) => void = () => undefined;
+  return {
+    bridge: {
       invoke: () => Promise.resolve(null),
-      listen: (event, handler) => {
-        expect(event).toBe(OPEN_RECENT);
-        send = handler;
+      listen: (got, h) => {
+        expect(got).toBe(event);
+        handler = h;
         return Promise.resolve(() => undefined);
       },
-    };
+    },
+    send: (payload) => handler({ payload }),
+  };
+}
+
+describe("menu-open", () => {
+  it("is Open Folder…, or a path Rust listed, and nothing else", () => {
+    expect(checkMenuOpen({ kind: "folder" })).toEqual({ ok: true, value: { kind: "folder" } });
+    expect(checkMenuOpen({ kind: "recent", path: "/some/checkout" })).toEqual({ ok: true, value: { kind: "recent", path: "/some/checkout" } });
+    for (const bad of [null, {}, { path: "/a" }, { kind: "recent", path: "" }, { kind: "recent", path: 3 }, { kind: "folder", path: "/a" }, { kind: "other" }, "/a"])
+      expect(checkMenuOpen(bad).ok, JSON.stringify(bad)).toBe(false);
+  });
+
+  it("opens the folder dialog or the recent checkout chosen, and warns of a payload it cannot read", async () => {
+    const { bridge, send } = listening(MENU_OPEN);
     const opened: string[] = [];
     const warned: string[] = [];
-    await onOpenRecent(bridge, (p) => opened.push(p), (m) => warned.push(m));
-    send({ payload: { path: "/some/checkout" } });
-    send({ payload: { path: 5 } });
-    expect(opened).toEqual(["/some/checkout"]);
+    await onMenuOpen(bridge, { folder: () => opened.push("folder"), recent: (p) => opened.push(p) }, (m) => warned.push(m));
+    send({ kind: "recent", path: "/some/checkout" });
+    send({ kind: "folder" });
+    send({ path: 5 });
+    expect(opened).toEqual(["/some/checkout", "folder"]);
+    expect(warned).toHaveLength(1);
+  });
+});
+
+describe("menu-command", () => {
+  it("calls handle with each command's id, and warns of a payload it cannot read", async () => {
+    expect(checkMenuCommand({ id: "format" })).toEqual({ ok: true, value: { id: "format" } });
+    for (const bad of [null, {}, { id: "" }, { id: 1 }, { id: "a", more: 1 }]) expect(checkMenuCommand(bad).ok, JSON.stringify(bad)).toBe(false);
+    const { bridge, send } = listening(MENU_COMMAND);
+    const ran: string[] = [];
+    const warned: string[] = [];
+    await onMenuCommand(bridge, (id) => ran.push(id), (m) => warned.push(m));
+    send({ id: "new-ruling" });
+    send({ id: 3 });
+    expect(ran).toEqual(["new-ruling"]);
     expect(warned).toHaveLength(1);
   });
 });

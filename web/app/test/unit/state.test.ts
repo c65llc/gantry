@@ -77,6 +77,14 @@ function fakeCore(log: string[] = []): StateCore {
       log.push("rules");
       return Promise.resolve(RULES);
     },
+    format(files: Files) {
+      log.push("format");
+      return Promise.resolve({ "gantry.yaml": `${files["gantry.yaml"] ?? ""}# formatted\n` });
+    },
+    generate(files: Files) {
+      log.push("generate");
+      return Promise.resolve({ write: { "docs/design/generated/index.md": "# Index\n" }, remove: Object.keys(files).filter((p) => p.endsWith("/old.md")) });
+    },
   };
 }
 
@@ -308,6 +316,20 @@ describe("apply", () => {
     host.put(OTHER, "# C\n");
     await state.checkDisk();
     expect(state.reads.value).toBe(2);
+  });
+});
+
+describe("tidy", () => {
+  it("writes fmt's changes, and generate's with an obsolete page deleted, each as one change", async () => {
+    const host = createMemoryHost({ ...project, "docs/design/generated/old.md": "old\n" }, { name: "p" });
+    const state = createState(fakeCore());
+    await state.open(host);
+    expect(await state.tidy("format")).toBe("saved");
+    expect((await host.readAll())["gantry.yaml"]).toBe(`${project["gantry.yaml"]}# formatted\n`);
+    expect(await state.tidy("generate")).toBe("saved");
+    const now = await host.readAll();
+    expect(now["docs/design/generated/index.md"]).toBe("# Index\n");
+    expect(now).not.toHaveProperty("docs/design/generated/old.md");
   });
 });
 

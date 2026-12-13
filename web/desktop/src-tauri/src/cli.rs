@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-//! The command line tools: the File menu's Install Command Line Tools… puts the
+//! The command line tools: Install Command Line Tools… (the Gantry menu on
+//! macOS, Help elsewhere) puts the
 //! `gantry` CLI that ships inside the app (tauri.conf.json's
 //! `bundle.externalBin`, beside the app's own executable) on the user's
 //! PATH, so that installing the app is all it takes to get the CLI too.
@@ -39,11 +40,12 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-/// The File menu's entry Install Command Line Tools….
-pub const ID_INSTALL: &str = "install-cli";
-
 /// Where the user installs again, as the dialogs say it.
-const AGAIN: &str = "the File menu’s Install Command Line Tools…";
+const AGAIN: &str = if cfg!(target_os = "macos") {
+    "Gantry → Install Command Line Tools…"
+} else {
+    "Help → Install Command Line Tools…"
+};
 
 /// The app's name, as the dialogs say it.
 const APP: &str = "Gantry";
@@ -707,7 +709,7 @@ pub fn cli_install<R: Runtime>(app: AppHandle<R>) {
     install(&app);
 }
 
-/// install is the File menu's Install Command Line Tools…: it says why it cannot,
+/// install is the menu's Install Command Line Tools…: it says why it cannot,
 /// or asks, then installs on a thread of its own and says how it went.
 pub fn install<R: Runtime>(app: &AppHandle<R>) {
     let plan = match plan_here() {

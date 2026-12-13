@@ -20,11 +20,11 @@ import { AIRFRAME_FILE, CONFIG_FILE, STARBOARD_FILE } from "@c65llc/gantry-core"
 import { batch, signal } from "@preact/signals";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
-import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath, skipped } from "./host/host.ts";
-import type { Host, Stamp } from "./host/host.ts";
+import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath, skipped, tidyChanges } from "./host/host.ts";
+import type { Host, Stamp, Tidy } from "./host/host.ts";
 
 /** The part of core the state calls. */
-export type StateCore = Pick<GantryCore, "edit" | "lint" | "model" | "rules" | "scope">;
+export type StateCore = Pick<GantryCore, "edit" | "format" | "generate" | "lint" | "model" | "rules" | "scope">;
 
 export const RELOADED_NOTICE = "Reloaded: changed on disk";
 
@@ -569,6 +569,17 @@ export function createState(core: StateCore) {
     return { outcome, created };
   }
 
+  /**
+   * tidy runs `gantry fmt` (format) or `gantry generate` (generate) on the
+   * files as they stand once any save in progress is done, and saves what
+   * it changes, as one change; generate also deletes obsolete generated
+   * pages. A host that writes only what core made for it runs it itself.
+   */
+  function tidy(kind: Tidy): Promise<EditOutcome> {
+    const h = host.value;
+    return change((f) => (h?.tidy ? h.tidy(f, kind) : tidyChanges(core, f, kind)));
+  }
+
   /** apply is edit's outcome alone. */
   async function apply(
     ops: EditOp[],
@@ -810,6 +821,7 @@ export function createState(core: StateCore) {
     warm,
     edit,
     apply,
+    tidy,
     capture,
     blobURL,
     blobRevs,
