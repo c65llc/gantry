@@ -4,9 +4,9 @@
   "extends": {
     "name": "site-design",
     "repo": "https://github.com/c65llc/ui-jig.git",
-    "commit": "fb2ccfbb914995a552746d8e8ec3d775385cee03",
+    "commit": "d2b9c6934853123a3f949e13bdbb7e48781bb25d",
     "path": "site-design",
-    "digest": "sha256:3bc3a1811f87b87e29b8d6d0bf47adf9ba915b28ac41c2836c7c82491e860af9"
+    "digest": "sha256:270eea68c74a25405c33acd764f55e5bffc19e0213ad0268393de1a57e2ad030"
   },
   "tokens": [
     {
@@ -331,6 +331,21 @@
     },
     {
       "name": "site-text-invert",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "site-tool-airframe",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "site-tool-gantry",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "site-tool-starboard",
       "type": "color",
       "tier": "semantic"
     },

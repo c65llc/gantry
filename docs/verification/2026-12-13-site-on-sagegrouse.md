@@ -28,3 +28,5 @@ are excluded on purpose).
 Not yet possible: a frozen-lockfile install. @sagegrouse/docs 0.1.0 and
 @sagegrouse/astro 0.3.0 are not on npm yet, so pnpm-lock.yaml is main's and
 is regenerated once they publish.
+
+Re-pinned 2026-12-13 to ui-jig d2b9c69 (the squash merge of ui-jig#29) for the site-design base, the vendored Gantry base and the site kit; `airframe build`, `airframe lint` and a frozen install pass with no other changes.
