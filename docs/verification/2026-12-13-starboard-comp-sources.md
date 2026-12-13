@@ -22,3 +22,12 @@ Not verified here: Starboard pulling from Figma, image batching/scaling, caches,
 remote version checks or authenticated workflows. This proves offline Gantry
 compatibility only. Full local gate, current-head Codex review and every CI check
 remain required before this companion change merges.
+
+The first full run passed Go and 207 browser cases (12 existing capability
+skips), then VS Code failed to start the refs suite with ENOTSOCK. The harness
+reported an IPC socket path longer than macOS's 103-byte limit under this task's
+long checkout name. The clean worktree was moved to g108/gantry; the longest
+suite socket is now 102 bytes. Failed profiles are archived at
+/private/tmp/starboard-108-gantry-native-long-path-a127bcc.tar.gz. This is an
+environment-path correction; no test, assertion, deadline or guard changed.
+The failed full run is not counted as a pass; all phases are being revalidated.
