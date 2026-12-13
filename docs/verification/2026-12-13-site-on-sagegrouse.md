@@ -30,3 +30,5 @@ Not yet possible: a frozen-lockfile install. @sagegrouse/docs 0.1.0 and
 is regenerated once they publish.
 
 Re-pinned 2026-12-13 to ui-jig d2b9c69 (the squash merge of ui-jig#29) for the site-design base, the vendored Gantry base and the site kit; `airframe build`, `airframe lint` and a frozen install pass with no other changes.
+
+Airframe pin moved to v0.25.0 (3e5c951, includes airframe#258); `make design-check` passes locally with it.
