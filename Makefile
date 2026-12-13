@@ -16,7 +16,7 @@ help: ## Show this help message
 	@echo "Available targets:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
-ci: fmt-check spdx lint wasm-vet test cover tidy-check examples-check ## The Go gate; mirrors ci.yml's test and lint jobs (the web job is make web-test, which runs the e2e too)
+ci: merge-queue-check fmt-check spdx lint wasm-vet test cover tidy-check examples-check ## The Go gate; mirrors ci.yml's test and lint jobs (the web job is make web-test, which runs the e2e too)
 
 test: ## Run every test with the race detector and write coverage.out
 	go test -race -coverprofile=$(COVERPROFILE) ./...
@@ -248,3 +248,7 @@ browser-site-test: site
 	cd website && pnpm e2e
 
 .PHONY: browser-web-test browser-web-e2e browser-vscode-test browser-site-test
+
+.PHONY: merge-queue-check
+merge-queue-check: ## Verify merge-group events and routing
+	node --test scripts/merge-queue.test.mjs
