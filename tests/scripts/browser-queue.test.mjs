@@ -206,3 +206,39 @@ test("a peer connection error leaves the registered waiter alive", { timeout: 10
   const [code] = await once(child, "close");
   assert.equal(code, 0, output);
 });
+
+
+test("an idle accepted probe cannot block waiter cleanup", { timeout: 10000 }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "uijig-idle-peer-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const moduleUrl = new URL("../../scripts/browser-queue.mjs", import.meta.url).href;
+  const source = `
+    import assert from "node:assert/strict";
+    import { once } from "node:events";
+    import { readFileSync, readdirSync } from "node:fs";
+    import { connect } from "node:net";
+    import { join } from "node:path";
+    const { registerBrowserWaiter } = await import(${JSON.stringify(moduleUrl)});
+    const directory = ${JSON.stringify(directory)};
+    const waiter = await registerBrowserWaiter(43897, { directory });
+    const ticket = JSON.parse(readFileSync(join(directory, readdirSync(directory)[0]), "utf8"));
+    const peer = connect({ host: "127.0.0.1", port: ticket.probePort, allowHalfOpen: true });
+    peer.on("error", () => {});
+    await once(peer, "data");
+    peer.pause();
+    const guard = setTimeout(() => {
+      console.error("idle peer blocked waiter cleanup");
+      process.exitCode = 1;
+      peer.destroy();
+    }, 1000);
+    try { await waiter.close(); }
+    finally { clearTimeout(guard); peer.destroy(); }
+    assert.equal(await waiter.close(), undefined);
+  `;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", source], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => child.kill());
+  let output = "";
+  child.stderr.on("data", (chunk) => { output += chunk; });
+  const [code] = await once(child, "close");
+  assert.equal(code, 0, output);
+});

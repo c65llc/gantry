@@ -39,3 +39,17 @@ focused gate reports 99.35% lines, 81.58% branches and 100% functions. An initia
 recursive-glob filter selected no files and is not treated as coverage proof.
 Full validation at the next committed head remains pending. The admission module
 is still unused by the active browser gate until the integration layer.
+
+## Review correction: idle accepted probe cleanup
+
+Airframe #256's automated review reproduced an idle accepted connection keeping
+server.close pending. A new child-process regression first failed with the
+original implementation. Probe cleanup now destroys only its own accepted
+connections before closing its listener, including failed-registration and
+resource-port-collision cleanup. All 20 queue/process controls pass; actual module
+coverage is 99.39% lines, 83.54% branches and 100% functions, above the unchanged
+95% line floor. The source and test are mirrored across all three tools. The
+previous 19-case full receipts precede this correction. Fresh full validation and
+review are required. The queued Starboard web gate was verified childless and
+cancelled before tests began so its checkout could be updated; no live owner or
+other job was interrupted.

@@ -73,11 +73,21 @@ export async function registerBrowserWaiter(resourcePort, options = {}) {
   const report = options.report ?? console.error;
   const token = randomUUID();
   const probes = [];
+  const connections = new Map();
+  const closeProbe = (server) => {
+    // A half-open observer must not retain this waiter's process during cleanup.
+    for (const socket of connections.get(server)) socket.destroy();
+    return closeServer(server);
+  };
   const openProbe = async () => {
+    const sockets = new Set();
     const listener = createServer((socket) => {
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
       socket.on("error", (cause) => report("A browser queue peer disconnected; this waiter keeps its place. Inspect the connecting gate's error if it did not cancel.", cause));
       socket.end(identity(token));
     });
+    connections.set(listener, sockets);
     probes.push(listener);
     const listening = once(listener, "listening");
     listener.listen({ host: "127.0.0.1", port: 0 });
@@ -94,7 +104,7 @@ export async function registerBrowserWaiter(resourcePort, options = {}) {
     // Keep a colliding probe bound while choosing its replacement.
     if (listener.address().port === resourcePort) {
       const replacement = await openProbe();
-      await closeServer(listener);
+      await closeProbe(listener);
       listener = replacement;
     }
     ticket = { version: 1, pid: process.pid, probePort: listener.address().port, token, order: process.hrtime.bigint().toString() };
@@ -115,7 +125,7 @@ export async function registerBrowserWaiter(resourcePort, options = {}) {
     }
     for (const probe of probes) {
       if (!probe.listening) continue;
-      try { await closeServer(probe); }
+      try { await closeProbe(probe); }
       catch (cleanupCause) { report("Could not close the failed browser queue probe. Inspect its process.", cleanupCause); }
     }
     throw new Error(`Could not register the browser queue in ${directory}: ${cause.message}. Check directory and loopback permissions, then run the gate again.`, { cause });
@@ -145,7 +155,7 @@ export async function registerBrowserWaiter(resourcePort, options = {}) {
       if (isClosed) return;
       isClosed = true;
       remove(`${ticket.order}-${token}.json`);
-      try { await closeServer(listener); }
+      try { await closeProbe(listener); }
       catch (cause) { report(`Could not close the browser queue probe for ${path}. Inspect its process.`, cause); }
       try { rmdirSync(directory); }
       catch (cause) { if (cause.code !== "ENOTEMPTY" && cause.code !== "ENOENT") report(`Could not remove empty browser queue directory ${directory}. Check its permissions.`, cause); }
