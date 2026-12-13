@@ -1,7 +1,7 @@
 # Ruling save ownership verification
 
 - **Related:** #138
-- **Status:** Focused controls passed; full production gates and real authoring pending
+- **Status:** Full production gates and real Corten authoring passed; current-head CI/review required
 
 On main 9ef59b8, a deferred real AmendForm save received the original answer,
 then closed the form and erased a newer draft when it completed. Four save/
@@ -43,3 +43,35 @@ controls reject reload notices after cancel, host/ruling replacement or unmount.
 All 29 focused controls pass. The harness awaits the actual apply promise so the
 new reload's additional async boundary is observed before assertions. Fresh full
 production validation is required for this correction before merge.
+
+## Completed production verification
+
+At 848bb4cb7acf1396a4872e1131f944f1941c0bf4, the full local Go/design gate
+and complete CLI/WASM/workspace/embed builds passed, followed by ten coordinator
+cases, all 772 units (50 core, 548 app, 174 extension), all 215 browser cases
+including the isolated performance project, and all 63 native macOS editor cases
+in eight suites. Twelve existing browser capability skips remain unchanged. The
+original outside-source assertions and their deadlines now pass unchanged.
+
+Real Corten records were opened in the production browser build. A test-only
+transport observer held one actual worker edit reply for the earlier save; newer
+Summary, Markdown and macOS/Android defaults remained editable and survived
+completion. The refreshed Preview included the first saved answer as its base,
+then a second save and page reload/reopen preserved the newer values with exactly
+two amendments. Unrelated records, cells, assertions and history were unchanged;
+runtime errors were empty. Probe content stayed in the memory host: the Corten
+workspace was checked unchanged. Its config has no app variants; app override
+controls are covered by rendered unit and full browser/native fixture suites.
+
+Visual inspection of the first probe exposed missing native assertion files in
+its input fixture and a capture scrolled below the controls. The complete probe
+includes those source files, requires no assertion-unresolved preview diagnostic,
+and captures the actual current-answer/platform controls before and after reopen.
+Both content captures were inspected. This corrects the evidence fixture rather
+than any product validation rule. No pixel baseline was regenerated.
+
+Main's merge-queue workflow was integrated afterward. All web, Go/module and
+design source is byte-identical to 848bb4c; only CI/Makefile/queue-test/docs changed.
+The expanded local gate is recorded separately. Current-head platform CI, clean
+completed automated review and resolved threads remain required before merge.
+Native outliner foreground/IME/assistive-technology acceptance remains separate.
