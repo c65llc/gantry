@@ -39,7 +39,7 @@ function processIsGone(pid) {
   }
 }
 
-async function responds(ticket, signal) {
+async function responds(ticket, signal, report) {
   return new Promise((resolve, reject) => {
     const socket = connect({ host: "127.0.0.1", port: ticket.probePort, signal });
     let text = "";
@@ -55,7 +55,14 @@ async function responds(ticket, signal) {
     const observation = setTimeout(() => finish(true), 1000);
     socket.on("data", (chunk) => { text += chunk; if (text.length > 128) finish(false); });
     socket.once("end", () => finish(text === identity(ticket.token)));
-    socket.once("error", (error) => error.code === "ECONNREFUSED" ? finish(false) : finish(true, error));
+    socket.once("error", (error) => {
+      if (error.code === "ECONNREFUSED") finish(false);
+      else if (error.code === "ECONNRESET") {
+        // Cleanup may reset an observation; it does not prove a live waiter gone.
+        report(`Browser queue observation of PID ${ticket.pid} reset; its registration is kept for the next admission check. Inspect that waiter's logs if resets persist.`, error);
+        finish(true);
+      } else finish(true, error);
+    });
   });
 }
 
@@ -64,6 +71,7 @@ async function responds(ticket, signal) {
  * @param {number} resourcePort Existing browser resource port, from 1 through 65535.
  * @param {{directory?: string, signal?: AbortSignal, report?: (message: string, cause: unknown) => void}} options
  * An isolated directory may be supplied by tests. Aborting stops probes, never another job.
+ * A reset observation keeps the older registration and reports its cause for the next check.
  * @returns {Promise<{hasPriority(): Promise<boolean>, close(): Promise<void>}>} The admission check and idempotent cleanup.
  * @throws When registration, loopback access or an invalid queue entry prevents safe coordination.
  */
@@ -146,7 +154,7 @@ export async function registerBrowserWaiter(resourcePort, options = {}) {
       if (!live.some((entry) => entry.token === token)) throw new Error(`Browser queue registration ${path} disappeared. Inspect the queue, then run the gate again.`);
       for (const entry of live) {
         if (entry.token === token) return true;
-        if (await responds(entry, options.signal)) return false;
+        if (await responds(entry, options.signal, report)) return false;
         remove(entry.name);
       }
       return false;

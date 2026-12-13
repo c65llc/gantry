@@ -1,5 +1,17 @@
 # Browser queue foundation verification
 
+**Reset-observation correction:** the first Starboard integration run passed
+22 controls and failed the older-waiter case when a finishing peer reset its
+observation. A deterministic new regression reproduces that ECONNRESET failure.
+The API now preserves the older registration for the next ordinary admission
+check and reports the original cause, rather than terminating the waiting job or
+evicting a live owner. All 21 foundation process controls pass with 99.42% line,
+83.95% branch and 100% function coverage (unchanged 95% line floor). Previous
+full build/web receipts below precede this correction. Go/module and compiled
+web product source is byte-identical to that tested source; only the two queue
+files, their manifest entries and this record changed. Fresh focused manifest
+checks, the local gate and current-head CI/review are required before merge.
+
 - **Related:** c65llc/starboard#171; c65llc/starboard#177
 - **Status:** Foundation; full local Go/design/web gates pass, platform CI pending
 

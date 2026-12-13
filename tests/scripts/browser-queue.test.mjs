@@ -242,3 +242,46 @@ test("an idle accepted probe cannot block waiter cleanup", { timeout: 10000 }, a
   const [code] = await once(child, "close");
   assert.equal(code, 0, output);
 });
+
+
+test("a reset observation preserves the older registration until its next check", { timeout: 10000 }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "uijig-reset-observation-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const moduleUrl = new URL("../../scripts/browser-queue.mjs", import.meta.url).href;
+  const source = `
+    import assert from "node:assert/strict";
+    import net from "node:net";
+    import { syncBuiltinESMExports } from "node:module";
+    const connect = net.connect;
+    let reset = true;
+    net.connect = (...args) => {
+      const socket = connect(...args);
+      if (reset) {
+        reset = false;
+        queueMicrotask(() => socket.emit("error", Object.assign(new Error("peer finished during observation"), { code: "ECONNRESET" })));
+      }
+      return socket;
+    };
+    syncBuiltinESMExports();
+    const { registerBrowserWaiter } = await import(${JSON.stringify(moduleUrl)});
+    const errors = [];
+    const options = { directory: ${JSON.stringify(directory)}, report: (message, cause) => errors.push({ message, cause }) };
+    const older = await registerBrowserWaiter(43897, options);
+    const later = await registerBrowserWaiter(43897, options);
+    try {
+      assert.equal(await later.hasPriority(), false);
+      assert.equal(await older.hasPriority(), true);
+      assert.equal(errors[0]?.cause.code, "ECONNRESET");
+      assert.match(errors[0].message, /registration is kept/);
+      net.connect = connect; syncBuiltinESMExports();
+      await older.close();
+      assert.equal(await later.hasPriority(), true);
+    } finally { await later.close(); await older.close(); }
+  `;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", source], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => child.kill());
+  let output = "";
+  child.stderr.on("data", (chunk) => { output += chunk; });
+  const [code] = await once(child, "close");
+  assert.equal(code, 0, output);
+});
