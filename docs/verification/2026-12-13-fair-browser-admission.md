@@ -55,3 +55,19 @@ proxy with checksum verification enabled. Full `make ci` now passes at 3710501,
 including the previously failing pinned Airframe command. This retry followed
 the upstream fix; no checksum workaround or assertion changes were used.
 Current-head CI and automated review remain required before merge.
+
+## Foundation merged and integration refreshed
+
+Foundation #142 merged as f2288ef after the draft-preservation fix #141. Stack
+synchronization retargeted this layer to main. At synchronized implementation
+`7dd8466ee66c798963f1c4bf42422bb5ad9cc961`, full `make ci` passes. Fresh
+`make web-test` passes CLI/WASM/production builds, lint/types, 775 units
+(50 core, 551 app, 174 extension) and 219 browser tests, including isolated
+performance, with 12 unchanged capability skips. All 63 native macOS tests in
+eight suites pass through the same resource coordinator. All 24 process and
+four CI governance controls pass with the unchanged 95% queue line floor.
+
+The final commit only records this refreshed proof. Current-head CI and automated
+review remain required. Linux/Windows queue behavior is verified by the approved
+existing-job matrix, not by these macOS local receipts; mixed legacy gates remain
+exclusive and fair order covers updated registrations only.
