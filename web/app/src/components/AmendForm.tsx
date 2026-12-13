@@ -187,7 +187,6 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
       {open ? (
         <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} onSubmit={save}>
           <fieldset class="form-fields" disabled={retained !== null}>
-            <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(content) => setDraft((previous) => ({ ...previous, ...content }))} />
             <div class="amend__field">
               <label for={id("summary")}>Summary</label>
               <input id={id("summary")} type="text" value={draft.summary} onInput={(e) => set("summary", e.currentTarget.value)} />
@@ -248,6 +247,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
                 One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
               </span>
             </div>
+            <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(content) => setDraft((previous) => ({ ...previous, ...content }))} />
             <fieldset class="amend__evidence">
               <legend>Evidence</legend>
               {model.frames.length === 0 ? (
