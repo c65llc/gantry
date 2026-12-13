@@ -74,7 +74,8 @@ func applyCellUpdates(root *yaml.Node, updates map[string]*CellUpdate) {
 			add(cells, platform, cell)
 		}
 		if cell.Kind == yaml.ScalarNode {
-			if len(update.Apps) == 0 {
+			// Resetting an already inherited app must preserve the scalar cell.
+			if !hasAppAssignments(update.Apps) {
 				if update.Default != nil {
 					set(cells, platform, str(*update.Default))
 				}
@@ -106,6 +107,15 @@ func applyCellUpdates(root *yaml.Node, updates map[string]*CellUpdate) {
 			removeMappingValue(cell, "apps")
 		}
 	}
+}
+
+func hasAppAssignments(apps map[string]*string) bool {
+	for _, answer := range apps {
+		if answer != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func removeMappingValue(mapping *yaml.Node, key string) {

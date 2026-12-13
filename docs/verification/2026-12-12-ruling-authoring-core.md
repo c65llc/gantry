@@ -24,3 +24,11 @@ layer must exercise those through actual WASM/host/UI and dogfood Corten before
 #132 is closed. Whole-body Markdown editing trades granular section controls for
 a single visible field; unrelated sections stay when the caller leaves them in
 that field or omits body changes.
+
+The first full Go gate exposed an internal/scaffold package coverage gap (84.7%):
+consumer tests exercise that boundary but do not instrument it in its own package
+profile. Direct public-scaffold tests now cover preserved source/profile metadata,
+individual/final resets, missing cells and atomic input refusal. A reset of an app
+already inheriting also failed a source-fidelity regression by materializing a
+platform mapping; it now preserves the scalar cell. No coverage floor or test
+assertion was reduced.
