@@ -12,3 +12,6 @@ platforms:
     label: Web
     tests: ["website/e2e/*.spec.ts", "web/app/e2e/*.spec.ts", "web/app/test/unit/*.test.ts"]
 appearances: [light]
+# The Airframe projects @component and @token refs resolve against: the
+# website's tokens (website/airframe.yaml, extending ui-jig's site-design).
+airframe: [website]

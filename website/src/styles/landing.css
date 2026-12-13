@@ -9,6 +9,11 @@
  * docs/brand/. On a phone the main navigation, which gained the Docs and
  * App links, may wrap onto a second line. The quick start's release label
  * and install line need no style of their own.
+ *
+ * The palette reads the site tokens (generated/tokens.css, from
+ * website/airframe.yaml, which extends ui-jig's site-design): the shared
+ * midnight, mist and greys and Gantry's signal-blue accent. The few colours
+ * left as literals are this page's own and have no token yet.
  */
 
 @import "./generated/tokens.css";
@@ -29,17 +34,17 @@
 
 :root {
   color-scheme: dark;
-  --midnight: #101e30;
+  --midnight: var(--site-ground);
   --surface: #132337;
-  --mist: #f5f7f8;
-  --soft: #c9d3dc;
+  --mist: var(--site-section);
+  --soft: var(--site-gray-2);
   --ink-muted: #33475b;
-  --accent: #a9cbff;
+  --accent: var(--site-accent);
   --accent-hover: #c6ddff;
   --mint: #68dbc6;
   --dark-rule: #66768a;
   --light-rule: #a7b2bf;
-  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --mono: var(--site-font-mono);
   --gutter: clamp(1.25rem, 3.2vw, 3rem);
   background: var(--midnight);
   color: var(--mist);

@@ -1,0 +1,17 @@
+version: 1
+# The uijig sites' shared rulings (site footer, buttons, contrast, related
+# tools, markdown for agents, social card) come from ui-jig's site-design
+# base, pinned at one commit; this site's e2e tests hold to them. The
+# repository root's gantry.yaml is the app's (it extends app-design): a
+# project extends one base, so the site is a project of its own.
+extends:
+  name: site-design
+  repo: https://github.com/c65llc/ui-jig
+  commit: fb2ccfbb914995a552746d8e8ec3d775385cee03
+  path: site-design
+content: docs/design
+platforms:
+  web:
+    label: Web
+    tests: ["e2e/*.spec.ts"]
+appearances: [dark, light]

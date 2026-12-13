@@ -2,35 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 //
-// Starlight's Footer override (astro.config.mjs, components.Footer): the
-// default footer, unchanged (edit link, pagination), then links to the sibling
-// uijig tools' sites and the C65 credit.
-
-import Default from '@astrojs/starlight/components/Footer.astro';
-
-import C65Credit from './C65Credit.astro';
-import Siblings from './Siblings.astro';
+// The docs' Footer override (astro.config.mjs, components.Footer): the
+// shared uijig docs footer (ui-jig packages/site-kit): the default footer,
+// then Gantry's sibling tools and the C65 credit.
+import DocsFooter from '@uijig/site-kit/components/DocsFooter.astro';
 ---
 
-<Default {...Astro.props} />
-<div class="c65-footer">
-  <Siblings />
-  <C65Credit />
-</div>
-
-<style>
-  .c65-footer {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.75rem;
-    margin-top: 2rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--sl-color-hairline);
-    font-size: var(--sl-text-sm);
-    color: var(--sl-color-gray-3);
-  }
-  .c65-footer :global(.c65-credit:hover) {
-    color: var(--sl-color-white);
-  }
-</style>
+<DocsFooter current="gantry" {...Astro.props} />

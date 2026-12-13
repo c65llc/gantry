@@ -12,10 +12,14 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'astro/config';
-import starlight from '@astrojs/starlight';
+import starlight from '@sagegrouse/docs';
+import { socialCardHead } from '@uijig/site-kit/head';
+import { agentMarkdown } from '@sagegrouse/astro/agent-markdown';
 import starlightBlog from 'starlight-blog';
 
 import { blogSidebar } from './scripts/blog-sidebar.mjs';
+import { landingMarkdown, readLanding } from './scripts/landing-markdown.mjs';
+import { releases, releasesMarkdown } from './scripts/releases.mjs';
 
 const site = 'https://gantry.uijig.com';
 const github = 'https://github.com/c65llc/gantry';
@@ -69,7 +73,7 @@ export default defineConfig({
       // build that there is none; a docs/404.md instead collides with the
       // /[...slug] route and warns too.
       disable404Route: true,
-      // The default footer and, under it, the C65 credit (src/components/C65Credit.astro).
+      // The shared uijig docs footer: the default footer, the sibling tools and the C65 credit.
       components: { Footer: './src/components/Footer.astro' },
       social: [
         { icon: 'github', label: 'GitHub', href: github },
@@ -81,7 +85,13 @@ export default defineConfig({
       lastUpdated: false,
       defaultLocale: 'root',
       locales: { root: { label: 'English', lang: 'en' } },
-      customCss: ['./src/styles/starlight.css'],
+      customCss: [
+        // The shared uijig docs theme reads the site tokens, which
+        // website/airframe.yaml builds with Gantry's signal-blue accent.
+        './src/styles/generated/tokens.css',
+        '@uijig/site-kit/styles/docs-theme.css',
+        './src/styles/starlight.css',
+      ],
       sidebar: [
         {
           label: 'Getting Started',
@@ -101,9 +111,27 @@ export default defineConfig({
         { label: 'More', items: [{ label: 'Release history', link: '/releases/' }, { label: 'Web app', link: '/app/' }, 'agpl'] },
       ],
       head: [
+        // The social card (ruling site-social-card); sync-content.sh copies it from the site kit.
+        ...socialCardHead(site, 'Gantry'),
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/gantry-icon-180.png' } },
         { tag: 'link', attrs: { rel: 'alternate', type: 'application/rss+xml', title: 'Gantry releases', href: `${site}/releases/rss.xml` } },
       ],
+    }),
+    // Every page is also written as markdown for agents, beside its HTML
+    // (page/index.md). The docs come from their markdown source; the
+    // landing page and the release history are generated from the data
+    // they render. The build fails if a page has none (ruling
+    // site-agent-markdown, from ui-jig's site-design). The Worker serves
+    // assets only, so an agent reads page/index.md directly.
+    agentMarkdown({
+      collections: [{ base: 'src/content/docs', layout: 'files', route: (slug) => (slug ? `/${slug}/` : '/') }],
+      generate: async () => [
+        { route: '/', markdown: landingMarkdown(readLanding(fileURLToPath(new URL('./content/site/landing/index.md', import.meta.url)))) },
+        { route: '/releases/', markdown: releasesMarkdown(await releases()) },
+      ],
+      // The not-found page, the PWA, and the blog's listing pages, which
+      // only list posts that each have their own markdown.
+      exclude: ['/404', /^\/app(\/|$)/, /^\/blog(\/(tags|authors)\/.*|\/\d+)?$/],
     }),
   ],
 });
