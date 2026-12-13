@@ -21,3 +21,29 @@ No retry, deadline, capability guard, dependency or baseline was changed. Full
 production builds, browser/native editor checks, current-head CI, Windows queue
 behavior and clean automated review are not yet verified for this integration.
 Mixed legacy gates remain exclusive; only updated registrations share fair order.
+
+## Current integrated source
+
+Tested implementation: `f38020d589c808ab93daf9e16b03a59fa7ae0a93`.
+A deterministic reset-observation regression reproduced a finishing older peer
+resetting its admission probe. The foundation correction preserves that peer's
+registration for the next check and reports the original cause. The integrated
+source now passes all 24 process controls and four CI governance controls, with
+99.42% line, 83.95% branch and 100% function coverage against the unchanged 95%
+line floor. The approved existing-job macOS/Linux/Windows checks are included;
+no runner jobs were added.
+
+`make web-test` passed CLI/WASM/workspace production builds, lint/types, 769 units
+(50 core, 545 app, 174 extension) and 219 browser tests, including serial
+performance, with 12 unchanged capability skips. `make vscode-test` passed all
+63 native macOS tests across eight suites. Both ran through the shared resource
+coordinator, without bypassing its port or stopping another owner.
+
+The full Go/design gate remains blocked by the published Airframe v0.23.0 module
+ZIP: the ordinary Go downloader rejects its Unicode fixture directory, even
+when the downstream command pins v0.22.0. Airframe #263 is merged and its exact
+merged archive passes Go ZIP validation, but a valid newer release is still
+required. No real checksum policy was disabled or unchanged failing gate retried.
+Current-head integration CI, Windows/Linux queue behavior and mixed-version
+rollout remain unverified. Keep this layer draft until the upstream release
+repairs the full local gate and all required CI and automated review pass.
