@@ -33,3 +33,16 @@ static builds and CEM generation were repeated successfully, and all ten browser
 states plus computed colors passed again. Captures and source hashes were then
 refreshed from that exact corrected fixture. The waiting full-gate process was
 stopped before changing its expected commit; no running test was interrupted.
+
+
+## Completed local gate
+
+Exact source `8226bd5bb9e1d28420ea523c15164e90f5084094` passed complete
+`make ci build`: browser/merge-queue checks, formatting, SPDX, lint, WASM vet,
+full Go race/coverage suite with all enforced package floors, module tidiness,
+example validation and CLI build. Final fixture hashes, ten-story browser result,
+real indexes and React/CEM metadata consistency also pass. This follow-up records
+evidence only. The fixture dependency audit reports zero high/critical and two
+moderate dependencies (glob/minimatch); it is not claimed advisory-free. No
+production application dependency changed. Current-head remote CI and completed
+clean automated review remain required before protected queue admission.
