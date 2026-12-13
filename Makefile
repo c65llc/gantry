@@ -16,7 +16,7 @@ help: ## Show this help message
 	@echo "Available targets:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
-ci: merge-queue-check fmt-check spdx lint wasm-vet test cover tidy-check examples-check ## The Go gate; mirrors ci.yml's test and lint jobs (the web job is make web-test, which runs the e2e too)
+ci: browser-gate-check merge-queue-check fmt-check spdx lint wasm-vet test cover tidy-check examples-check ## The Go gate; mirrors ci.yml's test and lint jobs (the web job is make web-test, which runs the e2e too)
 
 test: ## Run every test with the race detector and write coverage.out
 	go test -race -coverprofile=$(COVERPROFILE) ./...
@@ -252,3 +252,7 @@ browser-site-test: site
 .PHONY: merge-queue-check
 merge-queue-check: ## Verify merge-group events and routing
 	node --test scripts/merge-queue.test.mjs
+
+.PHONY: browser-gate-check
+browser-gate-check: ## Verify shared resource lifecycle and module coverage
+	cd web && node --test --experimental-test-coverage --test-coverage-include=../scripts/browser-queue.mjs --test-coverage-lines=95 ../scripts/browser-gate.test.mjs

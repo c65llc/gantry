@@ -3,6 +3,7 @@
 // Shared shell: byte-identical in Starboard, Gantry and Airframe
 
 import { spawn } from "node:child_process";
+import { registerBrowserWaiter } from "./browser-queue.mjs";
 import { hasRunningGroup } from "./browser-processes.mjs";
 import { once } from "node:events";
 import { connect, createServer } from "node:net";
@@ -50,24 +51,38 @@ async function inheritedOwnership() {
 
 async function acquire() {
   const owner = `${process.pid}:${port}`;
-  const server = createServer((socket) => socket.end(`uijig-browser:${owner}\n`));
+  const sockets = new Set();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    socket.on("error", (cause) => console.error("A browser gate peer disconnected; the running command keeps its lease. Inspect the connecting gate if it did not cancel.", cause));
+    socket.end(`uijig-browser:${owner}\n`);
+  });
   let announced = false;
-  while (!cancellation.signal.aborted) {
-    try {
-      const listening = once(server, "listening");
-      server.listen({ host: "127.0.0.1", port, exclusive: true });
-      await listening;
-      return { server, owner };
-    } catch (error) {
-      if (error.code !== "EADDRINUSE") throw error;
+  const queue = await registerBrowserWaiter(port, { signal: cancellation.signal });
+  try {
+    while (!cancellation.signal.aborted) {
+      if (await queue.hasPriority()) {
+        try {
+          const listening = once(server, "listening");
+          server.listen({ host: "127.0.0.1", port, exclusive: true });
+          await listening;
+          return { server, owner, queue, sockets };
+        } catch (error) {
+          if (error.code !== "EADDRINUSE") throw error;
+        }
+      }
       if (!announced) {
         console.error(`Waiting for UIJig browser resources on 127.0.0.1:${port}; let the owning gate finish. No process will be stopped.`);
         announced = true;
       }
       await setTimeout(250, undefined, { signal: cancellation.signal });
     }
+    throw cancellation.signal.reason;
+  } catch (error) {
+    await queue.close();
+    throw error;
   }
-  throw cancellation.signal.reason;
 }
 
 async function waitForDescendants(pid) {
@@ -93,7 +108,11 @@ async function main() {
     if (interrupted) await waitForDescendants(child.pid);
     process.exitCode = code ?? 128 + (constants.signals[signal] ?? 1);
   } finally {
-    if (lease) await new Promise((resolve) => lease.server.close(resolve));
+    if (lease) {
+      for (const socket of lease.sockets) socket.destroy();
+      await new Promise((resolve) => lease.server.close(resolve));
+      await lease.queue.close();
+    }
   }
 }
 
