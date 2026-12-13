@@ -223,7 +223,9 @@ expects:
   (Shift+Cmd/Ctrl+M); macOS adds Enter Full Screen.
 - **Project**: **Format Files** (`gantry fmt`) and **Generate Pages**
   (`gantry generate`). The toolbar's project menu has them too, in the
-  browser as well.
+  browser as well. The desktop app writes only under the content
+  directory, so Format Files leaves a root `gantry.yaml` alone; run
+  `gantry fmt` for that.
 - **Window**: Minimize and Zoom (macOS and Windows).
 - **Help**: Gantry Help, Release Notes, Report an Issue and Source Code,
   which open in your browser. On Windows and Linux it also has Check for

@@ -206,11 +206,12 @@ function fakeCore(log: string[] = []) {
     model: (): Promise<Model> => Promise.resolve(EMPTY_MODEL),
     lint: (): Promise<LintResult> => Promise.resolve({ diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true }),
     rules: (): Promise<RuleInfo[]> => Promise.resolve([]),
-    // fmt appends "# formatted" to gantry.yaml; generate rewrites the
-    // generated index from it and removes an obsolete page.
-    format: (files: Files) => Promise.resolve({ "gantry.yaml": `${files["gantry.yaml"] ?? ""}# formatted\n` }),
+    // fmt appends "# formatted" to gantry.yaml and a ruling; generate
+    // rewrites the generated index from the ruling and removes an obsolete page.
+    format: (files: Files) =>
+      Promise.resolve({ "gantry.yaml": `${files["gantry.yaml"] ?? ""}# formatted\n`, [RULING]: `${files[RULING] ?? ""}# formatted\n` }),
     generate: (files: Files) =>
-      Promise.resolve({ write: { [GENERATED]: `index of ${files["gantry.yaml"]?.length ?? 0}\n` }, remove: [`${CONTENT}/generated/old.md`] }),
+      Promise.resolve({ write: { [GENERATED]: `index of ${files[RULING]?.length ?? 0}\n` }, remove: [`${CONTENT}/generated/old.md`] }),
   };
   return core satisfies HostCore;
 }
@@ -463,17 +464,19 @@ describe("TauriHost writes only what core computed from its own read", () => {
     expect(desk.called("write")).toEqual([]);
   });
 
-  it("writes fmt's and generate's changes, an obsolete generated page deleted, as an edit's, and nothing else", async () => {
+  it("writes fmt's and generate's changes under content, an obsolete generated page deleted, as an edit's, and nothing else", async () => {
     const { desk, host } = await opened({ ...project(), [`${CONTENT}/generated/old.md`]: "old\n" });
     await host.readAll();
     const formatted = await host.tidy({}, "format");
-    expect(formatted).toEqual({ "gantry.yaml": `${desk.text("gantry.yaml")}# formatted\n` });
+    // gantry.yaml is outside content, which the desktop app never writes:
+    // fmt's change to it is left out, not kept to fail every later save.
+    expect(formatted).toEqual({ [RULING]: `${desk.text(RULING)}# formatted\n` });
     const generated = await host.tidy({}, "generate");
-    // generate runs on the formatted gantry.yaml, laid over the read.
-    expect(generated).toEqual({ [GENERATED]: `index of ${formatted["gantry.yaml"]?.length}\n`, [`${CONTENT}/generated/old.md`]: null });
+    // generate runs on the formatted ruling, laid over the read.
+    expect(generated).toEqual({ [GENERATED]: `index of ${formatted[RULING]?.length}\n`, [`${CONTENT}/generated/old.md`]: null });
     await expect(host.write(generated)).rejects.toBeInstanceOf(WriteRefusedError);
     await host.write({ ...formatted, ...generated });
-    expect(desk.text("gantry.yaml")).toBe(formatted["gantry.yaml"]);
+    expect(desk.text(RULING)).toBe(formatted[RULING]);
     expect(desk.files.has(`${CONTENT}/generated/old.md`)).toBe(false);
   });
 

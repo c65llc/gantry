@@ -277,12 +277,17 @@ export class TauriHost implements Host {
   /**
    * tidy is `gantry fmt` or `gantry generate` on the host's own read with
    * every pending edit laid over, kept with them as an edit is, so that a
-   * write takes only what core made.
+   * write takes only what core made. Only changes under the content
+   * directory are kept: Rust refuses any write outside it (fmt can format
+   * gantry.yaml, at the root), and one refused file would fail the whole
+   * write and every later save. `gantry fmt` formats the rest.
    */
   tidy(_files: Files, kind: Tidy): Promise<Record<string, string | null>> {
     const run = async () => {
       const mark = this.edits.mark();
-      const changes = await tidyChanges(this.core, this.edits.over(this.view), kind);
+      const all = await tidyChanges(this.core, this.edits.over(this.view), kind);
+      const prefix = this.content === "." ? "" : `${this.content}/`;
+      const changes = Object.fromEntries(Object.entries(all).filter(([path]) => path.startsWith(prefix)));
       this.edits.add(changes, mark);
       return changes;
     };
