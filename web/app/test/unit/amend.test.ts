@@ -98,6 +98,10 @@ describe("saveMode", () => {
 
 
 describe("current ruling content", () => {
+  it("preserves an explicit app reset when no original ruling was supplied", () => {
+    const draft = { ...emptyDraft(), cells: { android: { apps: { slides: null } } } };
+    expect(amendOp("outline-row", draft, "2026-12-12").cells).toEqual(draft.cells);
+  });
   const current = {
     body: "## Answer\n\nCafé 🐟\n",
     cells: { macos: { default: "Native rows", apps: { corten: "Editable rows" } }, android: { default: "Compose rows", apps: {} } },

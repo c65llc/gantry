@@ -65,7 +65,8 @@ export function amendOp(ruling: string, draft: AmendDraft, date: string, current
     if (update.default !== undefined && update.default !== original?.default) changed.default = update.default;
     const apps = Object.fromEntries(Object.entries(update.apps ?? {}).filter(([app, value]) => {
       const previous = original && Object.hasOwn(original.apps, app) ? original.apps[app] : undefined;
-      return value === null ? previous !== undefined : value !== previous;
+      // Without an original snapshot, core must receive the explicit reset.
+      return value === null ? current === undefined || previous !== undefined : value !== previous;
     }));
     if (Object.keys(apps).length > 0) changed.apps = apps;
     return Object.keys(changed).length > 0 ? [[platform, changed]] : [];
