@@ -410,3 +410,34 @@ make web-test     # lint, build and test web/ (needs Node 24 and corepack)
 The tests run the real `gantry.wasm` in a worker thread and compare it with
 `bin/gantry` on the example projects. They also hold the size budget:
 `gantry.wasm` is at most 10.5 MB raw and 2.1 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel).
+
+
+### Updating an existing answer with its amendment
+
+The existing `amend` operation optionally accepts `body` and `cells`. `body` is the
+full current Markdown answer, including its sections; omit it to preserve the
+body, or send an explicit empty string to clear it. `cells` patches named platform
+values using the ruling's existing `default`/`apps` grammar:
+
+```ts
+const result = await core.edit(files, [{
+  op: "amend", ruling: "safe-area", date: "2026-12-12",
+  summary: "Clarify native focus", replaces: "none", change: "answer",
+  body: "Use the platform's native field and focus.\n",
+  cells: { ios: { default: "Keep native input focus." } },
+}]);
+```
+
+Omitted platforms, defaults and app entries remain unchanged. Within a named
+cell, `apps: { tasks: null }` removes that override, restoring its platform default;
+assigning an override requires a configured app. A new platform cell requires a
+nonblank default. Empty/unknown targets, blank cell answers and inherited/vendor
+writes refuse the entire operation. Go callers can test `ErrInvalidRulingChange`
+and `ErrReadOnly` with `errors.Is`; the JavaScript client rejects with `GantryError`.
+
+The current answer/cells and their amendment return as one file change. A later
+invalid operation returns no partial batch, and input files are never mutated.
+Comments and profile metadata outside edited fields remain, as do the Markdown
+body and app answers when omitted. Metadata-only operations retain CLI parity;
+these optional content fields are part of the typed edit API. Actual UI/host
+round trips are delivered by the dependent authoring layer.

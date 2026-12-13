@@ -16,13 +16,27 @@ import (
 	"github.com/c65llc/gantry/internal/scaffold"
 )
 
+// CellUpdate changes named values of one platform cell. Omitted values are
+// preserved; a nil app answer removes that override and restores the default.
+// A new cell needs a nonblank Default. Unknown platforms/apps and blank answers
+// return ErrInvalidRulingChange. Existing configured app answers are not replaced
+// by omission. For example, set answer := "Native focus" and use
+// CellUpdate{Default: &answer}.
+type CellUpdate struct {
+	// Default replaces the platform answer; nil preserves it.
+	Default *string `json:"default,omitempty"`
+	// Apps changes named overrides; nil values remove those overrides.
+	Apps map[string]*string `json:"apps,omitempty"`
+}
+
 // EditOp is one edit to the project. Op names it and the other fields are
-// that op's arguments; the string fields use the CLI's grammar.
+// that op's arguments. Metadata follows the CLI grammar; optional Body/Cells
+// changes use the existing ruling Markdown and cell grammar.
 //
 //	new-ruling: ID, Noun
 //	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames
 //	new-pass:   Slug, Title, Date
-//	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence
+//	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence, Body, Cells
 //	close:      Defect, Owes
 //
 // The host always passes Date: core reads no clock.
@@ -47,8 +61,12 @@ type EditOp struct {
 	Pass       string   `json:"pass,omitempty"`
 	Assertions []string `json:"assertions,omitempty"`
 	Evidence   []string `json:"evidence,omitempty"`
-	Defect     string   `json:"defect,omitempty"`
-	Owes       []string `json:"owes,omitempty"`
+	// Body replaces the current Markdown answer when present, including empty.
+	Body *string `json:"body,omitempty"`
+	// Cells updates only named platform defaults and app overrides.
+	Cells  map[string]*CellUpdate `json:"cells,omitempty"`
+	Defect string                 `json:"defect,omitempty"`
+	Owes   []string               `json:"owes,omitempty"`
 }
 
 // EditResult is what an edit changed: the full new content of every
@@ -64,7 +82,9 @@ type EditResult struct {
 // before, through the scaffolding `gantry new`, `amend` and `close` use. Any
 // op's error fails the whole call, with a zero result, as
 // "op <i> (<op>): <message>"; an amend or close of a record that does not
-// exist wraps ErrUnknownRecord, and an op whose file would not be a
+// exist wraps ErrUnknownRecord. Invalid cell targets/answers wrap
+// ErrInvalidRulingChange; the answer and amendment are both left untouched.
+// An op whose file would not be a
 // project-relative path (a content directory outside the project) wraps
 // ErrInvalidPath. new-pass and amend need a Date in YYYY-MM-DD form. Edit changes nothing it was given.
 func Edit(f Files, ops []EditOp) (EditResult, error) {
@@ -136,7 +156,15 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 		}
 		var a records.Amendment
 		if a, err = amendment(op); err == nil {
-			file, data, err = scaffold.Amend(p, op.Ruling, a)
+			cells := make(map[string]*scaffold.CellUpdate, len(op.Cells))
+			for platform, update := range op.Cells {
+				if update != nil {
+					cells[platform] = &scaffold.CellUpdate{Default: update.Default, Apps: update.Apps}
+				} else {
+					cells[platform] = nil
+				}
+			}
+			file, data, err = scaffold.AmendContent(p, op.Ruling, a, op.Body, cells)
 		}
 	case "close":
 		if _, ok := p.Defects[op.Defect]; !ok {

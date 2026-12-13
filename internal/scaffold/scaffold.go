@@ -151,11 +151,22 @@ func ReadOnly(r *records.Ruling) error {
 // Amend appends a to the ruling's amendments. Empty optional fields are
 // left out.
 func Amend(p *project.Project, rulingID string, a records.Amendment) (file string, data []byte, err error) {
+	return AmendContent(p, rulingID, a, nil, nil)
+}
+
+// AmendContent saves optional current-answer/cell changes with their amendment.
+// It preserves omitted fields and returns ErrInvalidRulingChange for invalid
+// configured targets/blank cell answers, or ErrBaseRuling for inherited rulings.
+// Body nil preserves Markdown; a nil app value restores default inheritance.
+func AmendContent(p *project.Project, rulingID string, a records.Amendment, body *string, cells map[string]*CellUpdate) (file string, data []byte, err error) {
 	r, ok := p.Rulings[rulingID]
 	if !ok {
 		return "", nil, fmt.Errorf("no ruling %s", rulingID)
 	}
 	if err := ReadOnly(r); err != nil {
+		return "", nil, err
+	}
+	if err := checkCellUpdates(p, r, cells); err != nil {
 		return "", nil, err
 	}
 	for _, id := range a.Evidence {
@@ -189,7 +200,8 @@ func Amend(p *project.Project, rulingID string, a records.Amendment) (file strin
 		add(node, "accepts", mapping("screen", str(a.Accepts.Screen),
 			"score", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: strconv.FormatFloat(a.Accepts.Score, 'f', -1, 64)}))
 	}
-	data, err = edit(p, file, func(root *yaml.Node) error {
+	data, err = editWithBody(p, file, body, func(root *yaml.Node) error {
+		applyCellUpdates(root, cells)
 		cur := value(root, "amendments")
 		switch {
 		case cur == nil:
@@ -326,6 +338,10 @@ func render(p *project.Project, file string, front *yaml.Node, body []byte) ([]b
 // edit applies change to the front matter of the record file, leaving its
 // comments and body, and returns it in canonical form.
 func edit(p *project.Project, file string, change func(root *yaml.Node) error) ([]byte, error) {
+	return editWithBody(p, file, nil, change)
+}
+
+func editWithBody(p *project.Project, file string, replacement *string, change func(root *yaml.Node) error) ([]byte, error) {
 	src := p.Sources[file]
 	_, body, line, err := frontmatter.Split(src)
 	if err != nil {
@@ -344,6 +360,9 @@ func edit(p *project.Project, file string, change func(root *yaml.Node) error) (
 	}
 	res := append([]byte("---\n"), encode(&doc)...)
 	res = append(res, "---\n"...)
+	if replacement != nil {
+		body = []byte(*replacement)
+	}
 	return format.File(file, append(res, body...), p.Config)
 }
 

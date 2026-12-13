@@ -10,7 +10,7 @@
 // but for one: the CRLF test needs D-043 never opened, so it runs first.
 
 import * as assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -19,6 +19,7 @@ import * as vscode from "vscode";
 import { goldenPath } from "../../fixtures/fixtures.ts";
 import type { NewDefectGolden } from "../../fixtures/fixtures.ts";
 import { localDate } from "../../../../app/src/model/amend.ts";
+import { writeFixtureFile } from "../../fixtures/fixture-file.ts";
 import { api, fileIn, open, Script } from "./helpers.ts";
 import type { Answer } from "./helpers.ts";
 import type { GantryApi } from "../../../src/extension.ts";
@@ -62,7 +63,7 @@ describe("commands", () => {
     for (const name of readdirSync(fileIn(root, DEFECTS).fsPath)) {
       if (!defectsBefore.includes(name)) rmSync(fileIn(root, `${DEFECTS}/${name}`).fsPath);
     }
-    if (disk(fileIn(root, RULING)) !== rulingBefore) writeFileSync(fileIn(root, RULING).fsPath, rulingBefore);
+    if (disk(fileIn(root, RULING)) !== rulingBefore) writeFixtureFile(fileIn(root, RULING).fsPath, rulingBefore);
     for (const p of gantry.projects.all()) gantry.projects.invalidate(p);
     await gantry.diagnostics.settled();
   });
@@ -165,7 +166,7 @@ describe("commands", () => {
   it("a close whose owed amendment is removed while the preview is open is refused, and writes nothing", async () => {
     await fileGolden();
     // Class contested owes an amendment, which mobile-tab-bar's 2026-09-15 one pays.
-    writeFileSync(defect.fsPath, disk(defect).replace(/^class: .*$/m, "class: contested"));
+    writeFixtureFile(defect.fsPath, disk(defect).replace(/^class: .*$/m, "class: contested"));
     for (const p of gantry.projects.all()) gantry.projects.invalidate(p);
     await gantry.diagnostics.settled();
     const before = disk(defect);
@@ -181,7 +182,7 @@ describe("commands", () => {
         const text = disk(ruling);
         const cut = text.replace(/^amendments:\n(?:[ \t-].*\n)*/m, "");
         assert.notEqual(cut, text, "the ruling has no amendments block to remove");
-        writeFileSync(ruling.fsPath, cut);
+        writeFixtureFile(ruling.fsPath, cut);
         return true;
       },
     ]);
