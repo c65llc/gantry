@@ -16,6 +16,14 @@ packages:
 # The dependency age rule: pnpm resolves no version, direct or transitive,
 # published less than 3 days (4320 minutes) ago.
 minimumReleaseAge: 4320
+# Except the suite's own packages, published from the c65llc and dalbrecht
+# repositories (Sagegrouse, the uijig site kit, the tools' own packages):
+# they are released in step with this repository, so a release of theirs
+# does not wait three days.
+minimumReleaseAgeExclude:
+  - '@sagegrouse/*'
+  - '@uijig/*'
+  - '@c65llc/*'
 
 # Install scripts: esbuild's checks its platform binary; vsce-sign's
 # installs a signing binary that packaging a .vsix does not use.
