@@ -8,5 +8,7 @@ f2a5136d15f1dcb351708f481baca69fb9c27ce9c5842316de9d4d899ca058e3  src/shell.ts
 d5756eb60723fc1055936ca8de524a50b0c3a1d017eb55459997acceb3fb5630  test/unit/menu-commands.test.ts
 579a0c9380203b36c68291f54b1f63817ff0895ea3f0fe6c9a1c699a156b0fef  test/unit/shared-shell.test.ts
 a47b7af50088e1e1eba6fa10c7a3b020783148a32e81500fa2cf66536a652bb8  ../../scripts/browser-gate.mjs
-06cc78b1f4676f80a34664b44be24f3f5e1f518440ab5dee6df106c928db80bd  ../../scripts/browser-gate.test.mjs
+3ff73267da9f8b35f0f77a5514990c9aaaa3c110e84c4ffe84c669f300ff17e6  ../../scripts/browser-gate.test.mjs
 c3309d4898b3e609d15fedb0f86e73da76d9e860cfa1672802d8429a6aa870fb  ../../scripts/browser-processes.mjs
+1032baad4f160d0e72a78ea16a31949e923c3ef8e386d8bb477629bb2909fd65  ../../scripts/browser-queue.mjs
+d7549cf452438da8c96df9e38189ac4aa07fc774a43c786471d09e4c667ee3da  ../../tests/scripts/browser-queue.test.mjs
