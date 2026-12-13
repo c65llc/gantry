@@ -1,0 +1,11 @@
+# The uijig sites' shared rulings. Each site's website/gantry.yaml extends
+# this folder (path: site-design), pinned at one commit, and holds its own
+# tests to these rulings. The assertions name the sites' tests, so this
+# project has none of its own.
+version: 1
+base: true
+content: docs/design
+platforms:
+  web:
+    label: Web
+appearances: [dark, light]

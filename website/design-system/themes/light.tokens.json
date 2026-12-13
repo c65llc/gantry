@@ -1,0 +1,21 @@
+{
+  "$extensions": {
+    "com.c65llc.airframe": {
+      "mode": "appearance:light"
+    }
+  },
+  "site": {
+    "accent-low": {
+      "$value": "{signal.light-low}"
+    },
+    "accent": {
+      "$value": "{signal.light-base}"
+    },
+    "accent-high": {
+      "$value": "{signal.light-high}"
+    },
+    "text-accent": {
+      "$value": "{signal.light-base}"
+    }
+  }
+}

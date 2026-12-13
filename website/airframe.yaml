@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026 C65 LLC
+#
+# The website's design tokens (gantry.uijig.com). They extend the uijig
+# sites' shared design system, site-design in the ui-jig repository, pinned
+# at one commit: midnight, mist and slate, the type, the site button, and
+# the contrast invariants every site holds. Gantry's own part is its
+# accent, signal blue, as the overridable accent roles. Separate from the
+# app's chrome (web/app/airframe.yaml, which extends app-design).
+version: 1
+content: design-system
+extends:
+  name: site-design
+  repo: https://github.com/c65llc/ui-jig.git
+  commit: d2b9c6934853123a3f949e13bdbb7e48781bb25d
+  path: site-design
+  overrides:
+    - {token: site-accent-low, reason: Gantry's accent is signal blue.}
+    - {token: site-accent, reason: Gantry's accent is signal blue.}
+    - {token: site-accent-high, reason: Gantry's accent is signal blue.}
+    - {token: site-text-accent, reason: Gantry's accent is signal blue.}
+    - {token: site-section-accent-text, reason: Gantry's light-section links are signal blue.}
+# Restated as the base has it: declarations below cannot name an inherited
+# axis otherwise.
+modes:
+  appearance: {values: [dark, light], base: dark, binding: runtime, web: {dark: ":root", light: [":root[data-theme='light']"]}}
+platforms:
+  web:
+    emit: [css]
+    out: {css: src/styles/generated/tokens.css}
+    # Only Gantry's own accent family; the other tools' are left out.
+    tokens: {exclude: [jig-*, lagoon-*, sea-*, ember-*, rust-*]}
+    consumers: [src/styles/landing.css]
+    options:
+      declarations:
+        base: {color-scheme: dark}
+        "appearance:light": {color-scheme: light}

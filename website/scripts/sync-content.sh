@@ -198,6 +198,8 @@ mkdir -p "$ASSETS_DIR" "$PUBLIC_DIR/fonts"
 for f in favicon.svg gantry-icon-180.png gantry-logo.svg gantry-diagram.svg; do
 	cp "$REPO_ROOT/docs/brand/$f" "$PUBLIC_DIR/$f"
 done
+# The 1200 x 630 social card, from the shared site kit (ui-jig site-design).
+cp "$WEBSITE_DIR/node_modules/@uijig/site-kit/src/social/gantry.png" "$PUBLIC_DIR/social-card.png"
 for f in gantry-logo.svg gantry-logo-light.svg inter.woff2 jetbrains-mono.woff2; do
 	cp "$REPO_ROOT/docs/brand/$f" "$ASSETS_DIR/$f"
 done

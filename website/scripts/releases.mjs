@@ -50,6 +50,7 @@ export function toRelease(r) {
     date: new Date(r.published_at ?? r.created_at),
     prerelease: r.prerelease === true,
     notes: cleanNotes(r.body_html ?? ''),
+    body: (r.body ?? '').trim(),
   };
 }
 
@@ -64,7 +65,8 @@ export function normalize(list) {
 async function fetchAll(env) {
   const token = env.GITHUB_TOKEN || env.GH_TOKEN;
   const headers = {
-    Accept: 'application/vnd.github.html+json',
+    // full: body (the notes' markdown, for the agents' copy) and body_html.
+    Accept: 'application/vnd.github.full+json',
     'User-Agent': 'uijig-site-build',
     'X-GitHub-Api-Version': '2022-11-28',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -78,6 +80,30 @@ async function fetchAll(env) {
     if (batch.length < 100) break;
   }
   return all;
+}
+
+/**
+ * /releases/ as markdown for agents (astro.config.mjs, agentMarkdown's
+ * generate): each release's heading, date and link, then its notes as
+ * written on GitHub.
+ */
+export function releasesMarkdown(list) {
+  const day = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
+  const head = [
+    '---',
+    'title: "Release history"',
+    'description: "Every Gantry release, newest first, with its notes and a link to its downloads on GitHub."',
+    '---',
+    '',
+    '# Release history',
+    '',
+    `Every published release of Gantry, newest first. Downloads, checksums and installers are on each release's GitHub page. Feed: /releases/rss.xml.`,
+  ];
+  if (list.length === 0) head.push('', `The release list could not be loaded for this build. See ${RELEASES_URL}.`);
+  const items = list.map((r) =>
+    [`## ${r.name}`, '', `${day.format(r.date)}${r.prerelease ? ' (pre-release)' : ''}: ${r.url}`, ...(r.body ? ['', r.body] : [])].join('\n'),
+  );
+  return [head.join('\n'), ...items].join('\n\n') + '\n';
 }
 
 let cached;

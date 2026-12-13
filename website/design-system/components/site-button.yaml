@@ -1,7 +1,7 @@
 id: site-button
 noun: Landing page button
-ruling: "@ruling:site-entry"
+ruling: "@ruling:site-button"
 tokens: [site-button-height, site-button-compact-height]
-owners: [website/src/styles/landing.css]
+owners: [src/styles/landing.css]
 implementations:
-  web: website/src/styles/landing.css
+  web: src/styles/landing.css

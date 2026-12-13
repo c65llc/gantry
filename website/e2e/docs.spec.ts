@@ -83,7 +83,8 @@ test("the docs use the brand's fonts", async ({ page }) => {
   await page.goto("/getting-started/install/");
   await page.evaluate(() => document.fonts.ready);
   const family = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-  expect(family.split(",")[0]?.trim().replace(/"/g, "")).toBe("Inter");
+  // The shared stack names "Inter Variable" first, then the brand's own "Inter", self-hosted.
+  expect(family.split(",").map((f) => f.trim().replace(/"/g, ""))).toContain("Inter");
   const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")));
   expect(loaded).toContain("Inter");
 });

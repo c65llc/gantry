@@ -90,7 +90,7 @@ examples-check: build ## Lint --strict and generate --check every project under 
 
 # The app's chrome (web/app/airframe.yaml) extends Airframe's app-design base
 # by path (extends.path), pinned at the same release's commit.
-AIRFRAME_APP := go run github.com/c65llc/airframe/cmd/airframe@v0.22.0
+AIRFRAME_APP := go run github.com/c65llc/airframe/cmd/airframe@v0.25.0
 
 app-chrome-check: ## Check the app's chrome tokens: lint, and web/app/src/generated/chrome.css current
 	$(AIRFRAME_APP) --root web/app lint --strict
@@ -103,8 +103,10 @@ app-chrome-check: ## Check the app's chrome tokens: lint, and web/app/src/genera
 # said and skipped rather than failing as base-unavailable.
 GANTRY_BASE ?= origin/main
 
-design-check: build app-chrome-check ## Check the design system, screen registry and rulings in this repository (history rules against GANTRY_BASE)
-	airframe lint --strict
+design-check: build app-chrome-check ## Check the website's tokens and rulings (ui-jig site-design), the screen registry and rulings in this repository (history rules against GANTRY_BASE)
+	airframe --root website lint --strict
+	airframe --root website build --check
+	./bin/gantry --dir website lint --strict
 	starboard lint --strict
 	@base='$(GANTRY_BASE)'; \
 	if [ -n "$$base" ] && git rev-parse --verify --quiet "$$base^{commit}" >/dev/null; then \

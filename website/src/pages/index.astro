@@ -16,11 +16,12 @@
 import { getEntry } from "astro:content";
 
 import '../styles/landing.css';
-import C65Credit from '../components/C65Credit.astro';
+import C65Credit from '@uijig/site-kit/components/C65Credit.astro';
 import HomeVisual from '../components/HomeVisual.astro';
-import RelatedTools from '../components/RelatedTools.astro';
+import RelatedTools from '@uijig/site-kit/components/RelatedTools.astro';
 import '../styles/home-redesign.css';
-import DesktopDownload from '../components/DesktopDownload.astro';
+import DesktopDownload from '@uijig/site-kit/components/DesktopDownload.astro';
+import SocialMeta from '@uijig/site-kit/components/SocialMeta.astro';
 // Written by scripts/version.mjs (sync-content.sh): the release the site was built for, or "dev".
 import built from '../generated/version.json';
 
@@ -63,10 +64,7 @@ const evidenceGuide = '/guides/evidence/';
     <link rel="apple-touch-icon" href="/gantry-icon-180.png" />
     <link rel="alternate" type="application/rss+xml" title="Gantry blog" href={`${site}/blog/rss.xml`} />
     <link rel="alternate" type="application/rss+xml" title="Gantry releases" href={`${site}/releases/rss.xml`} />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content={`${site}/`} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
+    <SocialMeta title={title} description={description} url={`${site}/`} />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -93,7 +91,7 @@ const evidenceGuide = '/guides/evidence/';
 
       </section>
       <div class="home-checks"><strong>Keep it in check.</strong><code>gantry lint --strict</code><span>Run locally. Enforce in CI.</span></div>
-      <RelatedTools />
+      <RelatedTools current="gantry" />
       <section class="features" id="features" aria-labelledby="features-title">
         <div class="wrap corners">
           <h2 id="features-title">{features.title}</h2>
@@ -197,6 +195,7 @@ const evidenceGuide = '/guides/evidence/';
         </div>
       </section>
       <DesktopDownload
+        corners
         app="Gantry"
         github={github}
         version={version}

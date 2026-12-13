@@ -8,6 +8,12 @@
 # The dependency age rule: pnpm resolves no version, direct or transitive,
 # published less than 3 days (4320 minutes) ago.
 minimumReleaseAge: 4320
+# Except the suite's own packages: Sagegrouse (the content pipeline and docs
+# theme) and the uijig site kit move in step with this site, and a release
+# of theirs must not wait three days to reach it.
+minimumReleaseAgeExclude:
+  - '@sagegrouse/*'
+  - '@uijig/*'
 
 # The Sagegrouse CLI loads its TypeScript config through tsx and esbuild.
 allowBuilds:

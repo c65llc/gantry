@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// The C65 credit (src/components/C65Credit.astro): the landing page's
+// The C65 credit (@uijig/site-kit C65Credit): the landing page's
 // footer and every Starlight page's footer link to https://c65llc.com with
 // C65's mark, the mark hidden from assistive technology and the link named
 // for C65 LLC. At rest the mark is monochrome, in the link's colour; on hover
@@ -32,7 +32,15 @@ function contrast(a: number[], b: number[]): number {
 /** The fill of one of the mark's shapes and the first opaque background behind the credit, as RGB. */
 async function fillAndGround(page: Page, shape: string): Promise<{ fill: number[]; ground: number[] }> {
   return page.evaluate((shape) => {
-    const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number);
+    const rgb = (s: string) => {
+      // Any CSS colour (the site tokens are OKLCH) as sRGB, through a canvas.
+      const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = s;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return a === 255 ? [r!, g!, b!] : [r!, g!, b!, a! / 255];
+    };
     const link = document.querySelector('a.c65-credit[href="https://c65llc.com"]')!;
     const fill = rgb(getComputedStyle(link.querySelector(shape)!).fill);
     let el: Element | null = link;

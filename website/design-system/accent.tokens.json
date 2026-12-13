@@ -1,0 +1,19 @@
+{
+  "site": {
+    "accent-low": {
+      "$value": "{signal.dark-low}"
+    },
+    "accent": {
+      "$value": "{signal.dark-base}"
+    },
+    "accent-high": {
+      "$value": "{signal.dark-high}"
+    },
+    "text-accent": {
+      "$value": "{signal.dark-base}"
+    },
+    "section-accent-text": {
+      "$value": "{signal.light-base}"
+    }
+  }
+}
