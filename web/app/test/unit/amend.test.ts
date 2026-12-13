@@ -95,3 +95,38 @@ describe("saveMode", () => {
     expect(saveMode(null)).toBe("none");
   });
 });
+
+
+describe("current ruling content", () => {
+  it("preserves an explicit app reset when no original ruling was supplied", () => {
+    const draft = { ...emptyDraft(), cells: { android: { apps: { slides: null } } } };
+    expect(amendOp("outline-row", draft, "2026-12-12").cells).toEqual(draft.cells);
+  });
+  const current = {
+    body: "## Answer\n\nCafé 🐟\n",
+    cells: { macos: { default: "Native rows", apps: { corten: "Editable rows" } }, android: { default: "Compose rows", apps: {} } },
+  } as unknown as Ruling;
+  it("includes an explicit empty answer and changed defaults with one app reset", () => {
+    const draft = { ...emptyDraft(), body: "", cells: { macos: { default: "Keyboard rows", apps: { corten: null } } } };
+    const op = amendOp("outline-row", draft, "2026-12-12", current);
+    expect(op.body).toBe("");
+    expect(op.cells).toEqual({ macos: { default: "Keyboard rows", apps: { corten: null } } });
+    expect(current.cells.macos?.apps.corten).toBe("Editable rows");
+  });
+  it("omits reverted content and resets of apps that already inherit", () => {
+    const draft = { ...emptyDraft(), body: current.body, cells: { macos: { default: "Native rows", apps: { corten: "Editable rows" } }, android: { apps: { corten: null } } } };
+    const op = amendOp("outline-row", draft, "2026-12-12", current);
+    expect(op).not.toHaveProperty("body");
+    expect(op).not.toHaveProperty("cells");
+  });
+  it("preserves significant whitespace in answers and app values", () => {
+    const draft = { ...emptyDraft(), body: "  Café\n\n", cells: { android: { apps: { corten: "  العربية 🐟  " } } } };
+    const op = amendOp("outline-row", draft, "2026-12-12", current);
+    expect(op.body).toBe(draft.body);
+    expect(op.cells).toEqual(draft.cells);
+  });
+  it("treats prototype-like app names as literal configured keys", () => {
+    const draft = { ...emptyDraft(), cells: { android: { apps: { constructor: "Native constructor rows", toString: null } } } };
+    expect(amendOp("outline-row", draft, "2026-12-12", current).cells).toEqual({ android: { apps: { constructor: "Native constructor rows" } } });
+  });
+});
