@@ -1,0 +1,1 @@
+export default { stories: ['./*.stories.@(ts|tsx)'], framework: '@storybook/web-components-vite', addons: ['@storybook/addon-docs'], features: { componentsManifest: true }, core: { disableTelemetry: true } };

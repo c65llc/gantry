@@ -1,0 +1,76 @@
+{
+  "records": [
+    {
+      "framework": "react",
+      "id": "fixture-button--default",
+      "label": "Continue",
+      "disabled": false
+    },
+    {
+      "framework": "react",
+      "id": "fixture-button--disabled",
+      "label": "Continue",
+      "disabled": true
+    },
+    {
+      "framework": "react",
+      "id": "fixture-factorybutton--default",
+      "label": "Factory continue",
+      "disabled": false
+    },
+    {
+      "framework": "react",
+      "id": "fixture-factorybutton--disabled",
+      "label": "Factory continue",
+      "disabled": true
+    },
+    {
+      "framework": "react",
+      "id": "stable-button--primary",
+      "label": "Stable identity",
+      "disabled": false
+    },
+    {
+      "framework": "react",
+      "id": "auto--playable",
+      "label": "Auto title fixture",
+      "disabled": false
+    },
+    {
+      "framework": "web-components",
+      "id": "fixture-webbutton--default",
+      "label": "Continue",
+      "disabled": false
+    },
+    {
+      "framework": "web-components",
+      "id": "fixture-webbutton--disabled",
+      "label": "Continue",
+      "disabled": true
+    },
+    {
+      "framework": "web-components",
+      "id": "fixture-webfactorybutton--default",
+      "label": "Web factory continue",
+      "disabled": false
+    },
+    {
+      "framework": "web-components",
+      "id": "fixture-webfactorybutton--disabled",
+      "label": "Web factory continue",
+      "disabled": true
+    }
+  ],
+  "darkGlobalApplied": true,
+  "computedColors": [
+    {
+      "appearance": "light",
+      "color": "rgb(0, 0, 0)"
+    },
+    {
+      "appearance": "dark",
+      "color": "rgb(255, 255, 255)"
+    }
+  ],
+  "pageErrors": []
+}

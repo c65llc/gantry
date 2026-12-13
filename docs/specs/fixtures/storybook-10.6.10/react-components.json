@@ -1,0 +1,399 @@
+{
+  "v": 0,
+  "components": {
+    "auto": {
+      "id": "auto",
+      "name": "Button",
+      "path": "./react/Auto.stories.tsx",
+      "jsDocTags": {},
+      "description": "Synthetic button for integration protocol verification.",
+      "reactDocgen": {
+        "description": "Synthetic button for integration protocol verification.",
+        "methods": [],
+        "displayName": "Button",
+        "definedInFile": "/private/tmp/uijig-storybook-qa/react/Button.tsx",
+        "actualName": "Button",
+        "exportName": "Button",
+        "props": {
+          "label": {
+            "required": false,
+            "tsType": {
+              "name": "string"
+            },
+            "description": "Visible label.",
+            "defaultValue": {
+              "value": "'Continue'",
+              "computed": false
+            }
+          },
+          "disabled": {
+            "required": false,
+            "tsType": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "false",
+              "computed": false
+            }
+          },
+          "size": {
+            "required": false,
+            "tsType": {
+              "name": "union",
+              "raw": "'small' | 'medium'",
+              "elements": [
+                {
+                  "name": "literal",
+                  "value": "'small'"
+                },
+                {
+                  "name": "literal",
+                  "value": "'medium'"
+                }
+              ]
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "'medium'",
+              "computed": false
+            }
+          },
+          "count": {
+            "required": false,
+            "tsType": {
+              "name": "number"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "1",
+              "computed": false
+            }
+          },
+          "onClick": {
+            "required": false,
+            "tsType": {
+              "name": "signature",
+              "type": "function",
+              "raw": "() => void",
+              "signature": {
+                "arguments": [],
+                "return": {
+                  "name": "void"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      },
+      "stories": [
+        {
+          "id": "auto--playable",
+          "name": "Playable",
+          "snippet": "const Playable = () => <Button label=\"Auto title fixture\" />;"
+        }
+      ],
+      "import": "import { Button } from 'uijig-storybook-protocol-qa';"
+    },
+    "fixture-button": {
+      "id": "fixture-button",
+      "name": "Button",
+      "path": "./react/Button.stories.tsx",
+      "jsDocTags": {},
+      "description": "Synthetic button for integration protocol verification.",
+      "reactDocgen": {
+        "description": "Synthetic button for integration protocol verification.",
+        "methods": [],
+        "displayName": "Button",
+        "definedInFile": "/private/tmp/uijig-storybook-qa/react/Button.tsx",
+        "actualName": "Button",
+        "exportName": "Button",
+        "props": {
+          "label": {
+            "required": false,
+            "tsType": {
+              "name": "string"
+            },
+            "description": "Visible label.",
+            "defaultValue": {
+              "value": "'Continue'",
+              "computed": false
+            }
+          },
+          "disabled": {
+            "required": false,
+            "tsType": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "false",
+              "computed": false
+            }
+          },
+          "size": {
+            "required": false,
+            "tsType": {
+              "name": "union",
+              "raw": "'small' | 'medium'",
+              "elements": [
+                {
+                  "name": "literal",
+                  "value": "'small'"
+                },
+                {
+                  "name": "literal",
+                  "value": "'medium'"
+                }
+              ]
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "'medium'",
+              "computed": false
+            }
+          },
+          "count": {
+            "required": false,
+            "tsType": {
+              "name": "number"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "1",
+              "computed": false
+            }
+          },
+          "onClick": {
+            "required": false,
+            "tsType": {
+              "name": "signature",
+              "type": "function",
+              "raw": "() => void",
+              "signature": {
+                "arguments": [],
+                "return": {
+                  "name": "void"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      },
+      "stories": [
+        {
+          "id": "fixture-button--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Button label=\"Continue\" disabled={false} size=\"medium\" count={1} onClick={fn()} />;"
+        },
+        {
+          "id": "fixture-button--disabled",
+          "name": "Unavailable action",
+          "snippet": "const Disabled = () => <Button label=\"Continue\" disabled size=\"medium\" count={1} onClick={fn()} />;"
+        }
+      ],
+      "import": "import { Button } from 'uijig-storybook-protocol-qa';\nimport { fn } from 'storybook/test';"
+    },
+    "fixture-factorybutton": {
+      "id": "fixture-factorybutton",
+      "name": "Button",
+      "path": "./react/Factory.stories.tsx",
+      "jsDocTags": {},
+      "description": "Synthetic button for integration protocol verification.",
+      "reactDocgen": {
+        "description": "Synthetic button for integration protocol verification.",
+        "methods": [],
+        "displayName": "Button",
+        "definedInFile": "/private/tmp/uijig-storybook-qa/react/Button.tsx",
+        "actualName": "Button",
+        "exportName": "Button",
+        "props": {
+          "label": {
+            "required": false,
+            "tsType": {
+              "name": "string"
+            },
+            "description": "Visible label.",
+            "defaultValue": {
+              "value": "'Continue'",
+              "computed": false
+            }
+          },
+          "disabled": {
+            "required": false,
+            "tsType": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "false",
+              "computed": false
+            }
+          },
+          "size": {
+            "required": false,
+            "tsType": {
+              "name": "union",
+              "raw": "'small' | 'medium'",
+              "elements": [
+                {
+                  "name": "literal",
+                  "value": "'small'"
+                },
+                {
+                  "name": "literal",
+                  "value": "'medium'"
+                }
+              ]
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "'medium'",
+              "computed": false
+            }
+          },
+          "count": {
+            "required": false,
+            "tsType": {
+              "name": "number"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "1",
+              "computed": false
+            }
+          },
+          "onClick": {
+            "required": false,
+            "tsType": {
+              "name": "signature",
+              "type": "function",
+              "raw": "() => void",
+              "signature": {
+                "arguments": [],
+                "return": {
+                  "name": "void"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      },
+      "stories": [
+        {
+          "id": "fixture-factorybutton--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Button label=\"Factory continue\" />;"
+        },
+        {
+          "id": "fixture-factorybutton--disabled",
+          "name": "Factory unavailable",
+          "snippet": "const Disabled = () => <Button label=\"Factory continue\" disabled />;"
+        }
+      ],
+      "import": "import { Button } from 'uijig-storybook-protocol-qa';"
+    },
+    "stable-button": {
+      "id": "stable-button",
+      "name": "Button",
+      "path": "./react/Identity.stories.tsx",
+      "jsDocTags": {},
+      "description": "Synthetic button for integration protocol verification.",
+      "reactDocgen": {
+        "description": "Synthetic button for integration protocol verification.",
+        "methods": [],
+        "displayName": "Button",
+        "definedInFile": "/private/tmp/uijig-storybook-qa/react/Button.tsx",
+        "actualName": "Button",
+        "exportName": "Button",
+        "props": {
+          "label": {
+            "required": false,
+            "tsType": {
+              "name": "string"
+            },
+            "description": "Visible label.",
+            "defaultValue": {
+              "value": "'Continue'",
+              "computed": false
+            }
+          },
+          "disabled": {
+            "required": false,
+            "tsType": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "false",
+              "computed": false
+            }
+          },
+          "size": {
+            "required": false,
+            "tsType": {
+              "name": "union",
+              "raw": "'small' | 'medium'",
+              "elements": [
+                {
+                  "name": "literal",
+                  "value": "'small'"
+                },
+                {
+                  "name": "literal",
+                  "value": "'medium'"
+                }
+              ]
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "'medium'",
+              "computed": false
+            }
+          },
+          "count": {
+            "required": false,
+            "tsType": {
+              "name": "number"
+            },
+            "description": "",
+            "defaultValue": {
+              "value": "1",
+              "computed": false
+            }
+          },
+          "onClick": {
+            "required": false,
+            "tsType": {
+              "name": "signature",
+              "type": "function",
+              "raw": "() => void",
+              "signature": {
+                "arguments": [],
+                "return": {
+                  "name": "void"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      },
+      "stories": [
+        {
+          "id": "stable-button--primary",
+          "name": "Friendly label",
+          "snippet": "const Primary = () => <Button label=\"Stable identity\" />;"
+        }
+      ],
+      "import": "import { Button } from 'uijig-storybook-protocol-qa';"
+    }
+  },
+  "meta": {
+    "docgen": "react-docgen",
+    "durationMs": 38
+  }
+}
