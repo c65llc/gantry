@@ -173,6 +173,24 @@ https://github.com/OWNER/REPO/blob/SHA` links the comps and captures.
 Without a readable Starboard registry it exits 1 rather than guess that
 no screen was touched.
 
+## Figma-backed comps
+
+A Starboard comp may name its source alongside its committed PNG:
+
+```yaml
+comp:
+  phone:
+    figma: https://www.figma.com/design/ExampleKey/Plans?node-id=1-2
+    file: docs/design/comps/plans-phone.png
+    version: "opaque-version"
+```
+
+Gantry reads `file` as the comp path. It ignores provider/version metadata and
+compares that local PNG using the existing fidelity command, thresholds and
+capture provenance. Export or refresh the PNG from Figma and commit it before
+comparison. Gantry does not contact Figma or need a Figma token. Plain comp paths
+can share the same form-factor mapping with source objects.
+
 ## A scheduled fidelity pass
 
 Drift that nobody is looking for shows up late. A scheduled pass turns it
