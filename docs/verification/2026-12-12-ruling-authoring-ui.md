@@ -1,6 +1,6 @@
 # Existing ruling content authoring UI verification
 
-- **Status:** Focused model/control tests and workspace lint/type checks passed; browser and full gates pending
+- **Status:** Full browser/workspace/native gates passed; Corten dogfood remains pending
 - **Related:** #132; c65llc/corten#35
 
 The model regressions failed first because current-answer and cell fields were
@@ -36,3 +36,13 @@ snapshot, a requested app reset was discarded as if it already inherited. The
 new failing regression now passes, and all 16 focused model/control cases pass.
 Known-baseline no-op filtering is retained; unknown-baseline reset intent reaches
 core for authoritative validation.
+
+Final UI validation passed at c431f5e: full make ci, 18 focused content/keyboard
+browser cases and 215 full browser cases including performance (12 existing
+capability skips), plus all eight native suites (63 cases including content/reset).
+After inheriting the fixture repair, 151ab69 passed the complete workspace gate
+(50 core + 174 extension + 523 app cases) and all 63 native cases again. Only
+fixture tests and verification docs differ; production UI/core sources are
+byte-identical. Corten authoring dogfood, manual visual inspection and full
+assistive-technology certification are not claimed yet. Current-head CI and
+automated review remain required before merge.
