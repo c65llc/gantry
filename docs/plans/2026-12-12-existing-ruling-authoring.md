@@ -13,3 +13,10 @@
    through the actual WASM/host boundary. Dogfood against Corten's outline-row.
 5. Full gates, fresh exact-head clean bot reviews, resolved threads and green CI;
    squash merge the stack, then consume the supported UI for Corten's ruling.
+
+Native verification prerequisite (#133): replace simulated external fixture edits
+and teardown restores atomically. A held native reader must retain its original
+bytes, pathname readers see the replacement, staging files are removed and the
+original filesystem cause is preserved. Keep native Local History enabled, all
+eight suites and existing assertions/deadlines. Revalidate native completion;
+the sampled/interrupted commands run is negative evidence.
