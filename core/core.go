@@ -54,6 +54,9 @@ var (
 	// vendored copy of a base (.gantry/base/), which the project follows
 	// but does not own.
 	ErrReadOnly = scaffold.ErrBaseRuling
+	// ErrInvalidRulingChange: an answer/cell update names an invalid target or
+	// would leave a blank platform/app answer. The error names the input to fix.
+	ErrInvalidRulingChange = scaffold.ErrInvalidRulingChange
 )
 
 // validName reports whether name is a project-relative slash path: no
