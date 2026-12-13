@@ -1,0 +1,18 @@
+{
+  "name": "uijig-storybook-protocol-qa",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@custom-elements-manifest/analyzer": "0.11.0",
+    "@storybook/addon-docs": "10.6.10",
+    "@storybook/react-vite": "10.6.10",
+    "@storybook/web-components-vite": "10.6.10",
+    "lit": "3.3.2",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "storybook": "10.6.10",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "customElements": "web-components-manifest/custom-elements.json"
+}

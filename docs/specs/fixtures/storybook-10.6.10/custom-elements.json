@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0.0",
+  "readme": "",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "web-components/fixture-button.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "Native custom element used only by the integration fixture.",
+          "name": "FixtureButton",
+          "members": [
+            {
+              "kind": "method",
+              "name": "render"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Visible label."
+            },
+            {
+              "name": "disabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether the action is unavailable."
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "fixture-button",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "fixture-button",
+          "declaration": {
+            "name": "FixtureButton",
+            "module": "web-components/fixture-button.ts"
+          }
+        }
+      ]
+    }
+  ]
+}
