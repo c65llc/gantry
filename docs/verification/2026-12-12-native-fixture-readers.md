@@ -1,6 +1,6 @@
 # Native fixture reader verification
 
-- **Status:** Reader regression failed before atomic replacement; full corrected native gate pending
+- **Status:** Reader regressions and complete corrected native gate passed
 - **Related:** #133; #132
 
 The old command fixture teardown truncated the ruling while VS Code Local History
@@ -21,3 +21,9 @@ The core layer already passed its Go gate (scaffold 97.0%), 50 core/172 extensio
 514 app unit cases and 207 browser cases before native cleanup stalled. The
 corrected native and complete workspace verification remains required. No Corten
 or normal user document was opened or changed by this diagnostic run.
+
+At 8f6ac2c both reader/refusal regressions, workspace lint/build/type checks,
+50 core + 174 extension + 514 app cases and all eight native suites (62 cases)
+passed. Local History stayed enabled; the command process exited normally and
+the evidence/panel suites completed. Production core/app sources are unchanged
+from the already-passing Go and 207-browser-case gate at 4761f53.

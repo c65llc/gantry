@@ -32,3 +32,11 @@ individual/final resets, missing cells and atomic input refusal. A reset of an a
 already inheriting also failed a source-fidelity regression by materializing a
 platform mapping; it now preserves the scalar cell. No coverage floor or test
 assertion was reduced.
+
+Final native verification passed at 8f6ac2c: all eight suites, 62 cases, after
+the reader-safe fixture repair (#133). Workspace lint/build/type checks and
+50 core + 174 extension + 514 app units pass. The Go and production app sources
+are unchanged from 4761f53, which passed make ci (scaffold 97.0%) and the full
+207-case browser gate. The interrupted native cleanup loop is retained as negative
+evidence; it was not retried unchanged or reported as a pass. Exact-head CI and
+automated review remain required before merge.
