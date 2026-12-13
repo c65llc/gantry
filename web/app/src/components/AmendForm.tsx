@@ -89,8 +89,8 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
     contextRevision.current++;
   }
   const inFlight = useRef<typeof context.current | null>(null);
-  const [saving, setSaving] = useState<{ request: number; context: typeof context.current } | null>(null);
-  const isSaving = saving !== null && saving.context === context.current && saving.request === request.current;
+  const [saving, setSaving] = useState<typeof context.current | null>(null);
+  const isSaving = saving === context.current;
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; request.current++; inFlight.current = null; };
@@ -105,9 +105,8 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   };
   /** cancel shuts the form; one holding a change says where its write went, and forgets the change. */
   const cancel = () => {
+    // Closing cancels UI completion, but cannot cancel a write already applied.
     request.current++;
-    inFlight.current = null;
-    setSaving(null);
     if (retained) {
       release();
       setDraft(emptyDraft());
@@ -170,11 +169,13 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
     const askedRequest = ++request.current;
     const askedContext = context.current;
     inFlight.current = askedContext;
-    const ownsRecord = () => mounted.current && request.current === askedRequest
-      && app.host.value === askedContext.host && context.current.host === askedContext.host
+    const sameRecord = () => mounted.current && app.host.value === askedContext.host && context.current.host === askedContext.host
       && context.current.ruling === askedContext.ruling;
-    const owns = () => ownsRecord() && context.current === askedContext && app.reads.value === askedContext.reads;
-    setSaving({ request: askedRequest, context: askedContext });
+    const ownsRecord = () => sameRecord() && request.current === askedRequest;
+    const ownsWrite = () => sameRecord() && inFlight.current === askedContext
+      && context.current === askedContext && app.reads.value === askedContext.reads;
+    const owns = () => ownsWrite() && request.current === askedRequest;
+    setSaving(askedContext);
     setStatus(null);
     try {
       let outcome: EditOutcome;
@@ -191,11 +192,17 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
         setStatus(OUTCOME.reloaded);
         return;
       }
-      if (!owns()) return;
-      if (outcome === "failed") {
+      // A cancelled form must still retain a failed write: applying its op
+      // again would append another amendment to the already changed files.
+      if (outcome === "failed" && ownsWrite()) {
         retainedRevision.current = submittedRevision;
         hold(null);
         setStatus(retainedStatus("Retry save writes the amendment again; it amends nothing twice."));
+        return;
+      }
+      if (!owns()) {
+        if (ownsWrite() && (outcome === "saved" || outcome === "pending")
+          && draftRevision.current === submittedRevision) setDraft(emptyDraft());
         return;
       }
       release();
@@ -213,7 +220,10 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
     } catch (err) {
       if (owns()) setStatus(`Not saved: ${message(err)} Review the Preview, then save again.`);
     } finally {
-      if (owns()) { inFlight.current = null; setSaving(null); }
+      if (inFlight.current === askedContext) {
+        inFlight.current = null;
+        if (mounted.current) setSaving((current) => current === askedContext ? null : current);
+      }
     }
   }
 

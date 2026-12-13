@@ -26,14 +26,14 @@ function control<T extends HTMLInputElement | HTMLTextAreaElement>(root: HTMLEle
   if (!element) throw new Error(`Missing control ${name}`);
   return element as T;
 }
-it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", "unchanged pending", "cancel saved", "cancel error", "project saved", "ruling saved", "reload saved", "double saved", "project error", "ruling error", "reload error", "unchanged error", "unmounted saved", "unmounted error", "own reload", "cancel reloaded", "project reloaded", "ruling reloaded", "unmounted reloaded"] as const)("keeps newer content after an earlier amendment finishes: %s", async (scenario) => {
+it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", "unchanged pending", "cancel saved", "cancel error", "project saved", "ruling saved", "reload saved", "double saved", "project error", "ruling error", "reload error", "unchanged error", "unmounted saved", "unmounted error", "own reload", "cancel reloaded", "project reloaded", "ruling reloaded", "unmounted reloaded", "cancel failed", "cancel same failed", "cancel same saved"] as const)("keeps newer content after an earlier amendment finishes: %s", async (scenario) => {
   core.edit.mockResolvedValue({ files: { "ruling.md": "First" }, diagnostics: [] });
   app.host.value = new MemoryHost({}, { name: "Corten" }); app.files.value = { "ruling.md": "Original" };
   let finish!: () => void;
   let reject!: (error: Error) => void;
   const pending = new Promise<"saved" | "pending" | "failed" | "reloaded">((resolve, no) => {
     reject = no;
-    finish = () => resolve((scenario === "own reload" || scenario.endsWith("reloaded")) ? "reloaded" : scenario.startsWith("retry") ? "failed" : scenario.endsWith("pending") ? "pending" : "saved");
+    finish = () => resolve((scenario === "own reload" || scenario.endsWith("reloaded")) ? "reloaded" : (scenario.startsWith("retry") || scenario.endsWith("failed")) ? "failed" : scenario.endsWith("pending") ? "pending" : "saved");
   });
   const retry = vi.spyOn(app, "retrySave").mockResolvedValue(scenario === "retry pending" ? "pending" : "saved");
   const applied = scenario === "own reload" ? pending.then((outcome) => { app.reads.value++; return outcome; }) : pending;
@@ -81,7 +81,7 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
     } else if (scenario.startsWith("reload")) {
       await act(async () => { app.reads.value++; render(h(AmendForm, { model, ruling }), element); });
     }
-    if (!scenario.startsWith("unchanged")) await act(async () => {
+    if (!scenario.startsWith("unchanged") && !scenario.startsWith("cancel same")) await act(async () => {
       const currentBody = control<HTMLTextAreaElement>(element, "Current answer (Markdown)");
       currentBody.value = "Newer answer 🐟"; currentBody.dispatchEvent(new Event("input", { bubbles: true }));
       const currentSummary = control<HTMLInputElement>(element, "Summary");
@@ -93,27 +93,39 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
       const application = control<HTMLTextAreaElement>(element, "macos / corten override");
       application.value = "Newer app answer"; application.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    if (isObsolete) await vi.waitFor(async () => {
+    if (scenario.startsWith("cancel")) {
+      expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+      expect(element.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(false);
+      await act(async () => element.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+      expect(apply).toHaveBeenCalledTimes(1);
+    }
+    if (isObsolete && !scenario.startsWith("cancel")) await vi.waitFor(async () => {
       await act(async () => {});
       expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
     });
+    if (scenario === "cancel same saved") control<HTMLInputElement>(element, "Summary").focus();
     await act(async () => {
       if (scenario.endsWith("error")) reject(new Error("Original disk failure")); else finish();
       await applied.catch(() => undefined);
     });
-    if (scenario.startsWith("retry")) {
-      const retryButton = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (scenario.startsWith("retry") || scenario.endsWith("failed")) {
+      const retryButton = element.querySelector<HTMLButtonElement>('button[type="submit"]');
       if (!retryButton) throw new Error("Missing retry control");
       expect(retryButton.textContent).toBe("Retry save");
       await act(async () => retryButton.click());
       expect(retry).toHaveBeenCalledTimes(1);
     }
-    if (scenario === "unchanged error") {
+    if (scenario === "cancel same saved") {
+      expect(element.querySelector("form")).not.toBeNull();
+      expect(control<HTMLInputElement>(element, "Summary").value).toBe("");
+      expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+      expect(document.activeElement).not.toBe(toggle);
+    } else if (scenario === "unchanged error") {
       expect(element.querySelector("form")).not.toBeNull();
       expect(control<HTMLTextAreaElement>(element, "Current answer (Markdown)").value).toBe("First answer");
       expect(element.querySelector('[role="status"]')?.textContent).toContain("Original disk failure");
       expect(element.querySelector('[role="status"]')?.textContent).toContain("save again");
-    } else if (scenario.startsWith("unchanged")) {
+    } else if (scenario.startsWith("unchanged") || scenario === "cancel same failed") {
       expect(element.querySelector("form")).toBeNull();
       expect(document.activeElement).toBe(toggle);
     } else {
@@ -124,7 +136,7 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
       expect(control<HTMLTextAreaElement>(element, "android default").value).toBe("Newer touch answer");
       expect(control<HTMLTextAreaElement>(element, "macos / corten override").value).toBe("Newer app answer");
       if (scenario === "own reload") expect(element.querySelector('[role="status"]')?.textContent).toContain("changed on disk");
-      else if (isObsolete) expect(element.querySelector('[role="status"]')?.textContent).toBe("");
+      else if (isObsolete && !scenario.endsWith("failed")) expect(element.querySelector('[role="status"]')?.textContent).toBe("");
       else expect(element.querySelector('[role="status"]')?.textContent).toContain("newer draft");
     }
     expect(apply.mock.calls[0]?.[0]).toEqual([expect.objectContaining({ body: "First answer" })]);

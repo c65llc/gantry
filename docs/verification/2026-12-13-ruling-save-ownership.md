@@ -75,3 +75,14 @@ design source is byte-identical to 848bb4c; only CI/Makefile/queue-test/docs cha
 The expanded local gate is recorded separately. Current-head platform CI, clean
 completed automated review and resolved threads remain required before merge.
 Native outliner foreground/IME/assistive-technology acceptance remains separate.
+
+## Review correction: cancellation during an outstanding write
+
+The clean production results above precede this correction and do not certify
+it. Review exposed a missing Retry save after closing a pending amendment.
+New regression tests fail on both newer and unchanged cancelled failed writes,
+and on unchanged cancelled success leaving an already-saved draft. The fix
+keeps the applied write locked across close/reopen, while preserving editable
+fields, and separates its retained-write bookkeeping from stale UI completion.
+All 32 focused rendered controls pass; full build, production dogfood and full
+local/browser/native gates remain pending for the corrected source.

@@ -12,8 +12,12 @@ Preview and save it separately. Do not mark newer content saved.
 A failed write retains the already-applied amendment for Retry save. Keep any
 newer draft intact while retrying the earlier write; do not apply the amendment
 twice. After a successful retry, keep the newer draft open for its own save.
-Cancellation, unmount and project/ruling/read changes prevent stale completions
-or errors from altering the current form. Preserve original causes and recovery.
+Unmount and project/ruling/read changes prevent stale completions or errors
+from altering the current form. Closing the same form cancels UI completion,
+but its applied write stays outstanding: reopening allows draft edits while
+Save waits. A failed write becomes Retry save even after cancellation. A
+successful cancelled write clears only its unchanged submitted draft, without
+closing or refocusing a reopened form. Preserve original causes and recovery.
 
 The design keeps the existing native controls and focus rules. Successful current
 saves return focus to the toggle; older saves never close or refocus a newer
