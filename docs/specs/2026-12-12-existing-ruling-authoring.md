@@ -29,3 +29,8 @@ remain read-only. No new dependencies or private project vocabulary are needed.
 
 Delivery is two focused layers: consumer-tested core/typed boundary first, then UI
 and actual WASM/host round trips. The first layer does not claim the UI gap closed.
+
+Content controls must compose updates from the latest draft. Batched metadata,
+body, platform and app edits must not replace one another with a rendered
+snapshot. Creating an app override in the same batch as a platform-default edit
+uses the updated default. Capture native event values before queued updates.

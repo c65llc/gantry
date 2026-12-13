@@ -46,3 +46,12 @@ fixture tests and verification docs differ; production UI/core sources are
 byte-identical. Corten authoring dogfood, manual visual inspection and full
 assistive-technology certification are not claimed yet. Current-head CI and
 automated review remain required before merge.
+
+## Batched field ownership
+
+Two new regressions reproduced lost updates when body, platform defaults and app
+inheritance changed before a rerender, and when content followed a metadata edit
+in the same batch. Content callbacks now derive their patch from the latest
+parent draft. Enabling an app override copies the latest platform default. The
+18 focused control/model cases and workspace lint/typecheck pass. Full build,
+browser and native validation of this follow-up remains pending.

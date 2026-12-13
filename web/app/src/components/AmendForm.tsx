@@ -247,7 +247,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
                 One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
               </span>
             </div>
-            <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(content) => setDraft((previous) => ({ ...previous, ...content }))} />
+            <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(update) => setDraft((previous) => ({ ...previous, ...update(previous) }))} />
             <fieldset class="amend__evidence">
               <legend>Evidence</legend>
               {model.frames.length === 0 ? (
