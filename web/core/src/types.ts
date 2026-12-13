@@ -186,6 +186,12 @@ export interface Cell {
   apps: Record<string, string>;
 }
 
+/** Changes named cell values. A null app answer resets that override to the default. */
+export interface CellUpdate {
+  default?: string;
+  apps?: Record<string, string | null>;
+}
+
 /** core.Replaces: what an amendment replaces. */
 export interface Replaces {
   ruling: string;
@@ -345,7 +351,7 @@ export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "c
  *   new-ruling: id, noun
  *   new-defect: title, class, severity, rulings, platforms, apps, frames
  *   new-pass:   slug, title, date
- *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence
+ *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence, body, cells
  *   close:      defect, owes
  *
  * The host always passes date: core reads no clock.
@@ -371,6 +377,10 @@ export interface EditOp {
   pass?: string;
   assertions?: string[];
   evidence?: string[];
+  /** Replace the current Markdown answer, including an explicit empty string. Omission preserves it. */
+  body?: string;
+  /** Patch named defaults/overrides only; unknown targets and blank cell answers refuse the whole edit. */
+  cells?: Record<string, CellUpdate>;
   defect?: string;
   owes?: string[];
 }
