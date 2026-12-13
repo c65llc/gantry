@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import "../tests/scripts/browser-queue.test.mjs";
 import { belongsToRunningGroup } from "./browser-processes.mjs";
 
 const wrapper = fileURLToPath(new URL("./browser-gate.mjs", import.meta.url));
