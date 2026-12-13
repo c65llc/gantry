@@ -19,7 +19,7 @@
     "test:site-check": "bash scripts/test-site-check.sh",
     "test:unit": "node --test scripts/version.test.mjs scripts/rule-pages.test.mjs scripts/blog-sidebar.test.mjs scripts/releases.test.mjs scripts/home-motion.test.mjs",
     "check": "node scripts/site-check.mjs && node scripts/check-links.mjs",
-    "e2e": "playwright test"
+    "e2e": "node ../scripts/browser-gate.mjs -- pnpm exec playwright test"
   },
   "dependencies": {
     "@astrojs/rss": "4.0.19",

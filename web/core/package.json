@@ -24,7 +24,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "node ../../scripts/browser-gate.mjs -- pnpm exec vitest run"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

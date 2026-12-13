@@ -126,8 +126,9 @@
   "scripts": {
     "build": "node esbuild.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
-    "test:integration": "node esbuild.mjs --tests && node dist-test/runTest.js"
+    "test": "node ../../scripts/browser-gate.mjs -- pnpm exec vitest run",
+    "test:integration": "node ../../scripts/browser-gate.mjs -- pnpm run integration:run",
+    "integration:run": "node esbuild.mjs --tests && node dist-test/runTest.js"
   },
   "devDependencies": {
     "@c65llc/gantry-core": "workspace:*",
