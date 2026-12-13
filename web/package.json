@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "eslint . && pnpm -r typecheck",
     "build": "pnpm -r build",
-    "test": "node --test ../scripts/browser-gate.test.mjs && node ../scripts/browser-gate.mjs -- pnpm -r test"
+    "test": "node --test --experimental-test-coverage --test-coverage-include=../scripts/browser-queue.mjs --test-coverage-lines=95 ../scripts/browser-gate.test.mjs && node ../scripts/browser-gate.mjs -- pnpm -r test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -16,7 +16,10 @@ const closeServer = (server) => new Promise((resolve, reject) => server.close((e
 function readTicket(directory, name) {
   let ticket;
   try { ticket = JSON.parse(readFileSync(join(directory, name), "utf8")); }
-  catch (error) { if (error.code === "ENOENT") return null; throw error; }
+  catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw new Error(`Could not read browser queue entry ${join(directory, name)}: ${error.message}. Inspect its owner and directory permissions before removing the entry.`, { cause: error });
+  }
   if (!ticket || ticket.version !== 1 || !Number.isInteger(ticket.pid) || ticket.pid < 1
       || !Number.isInteger(ticket.probePort) || ticket.probePort < 1 || ticket.probePort > 65535
       || typeof ticket.order !== "string" || !/^[0-9]{1,24}$/.test(ticket.order)
@@ -71,7 +74,10 @@ export async function registerBrowserWaiter(resourcePort, options = {}) {
   const token = randomUUID();
   const probes = [];
   const openProbe = async () => {
-    const listener = createServer((socket) => socket.end(identity(token)));
+    const listener = createServer((socket) => {
+      socket.on("error", (cause) => report("A browser queue peer disconnected; this waiter keeps its place. Inspect the connecting gate's error if it did not cancel.", cause));
+      socket.end(identity(token));
+    });
     probes.push(listener);
     const listening = once(listener, "listening");
     listener.listen({ host: "127.0.0.1", port: 0 });

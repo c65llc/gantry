@@ -8,5 +8,5 @@ bb9ae49d7e2fd8d98543f9c31054ceac090c0420dce12481c24a205bb37e9558  src/components
 a47b7af50088e1e1eba6fa10c7a3b020783148a32e81500fa2cf66536a652bb8  ../../scripts/browser-gate.mjs
 3ff73267da9f8b35f0f77a5514990c9aaaa3c110e84c4ffe84c669f300ff17e6  ../../scripts/browser-gate.test.mjs
 c3309d4898b3e609d15fedb0f86e73da76d9e860cfa1672802d8429a6aa870fb  ../../scripts/browser-processes.mjs
-83b4f00676270b8973a4757a376bcde3312d4140f2f47b89b573052a87565624  ../../scripts/browser-queue.mjs
-5f0599186aab9055c389943864276e3909b092c29cd2656d131b4420ed8abd5d  ../../tests/scripts/browser-queue.test.mjs
+bb3b308623f94d77c71cb3961e74ed7fd2ae6e14f9ef1610114c3a291a004c14  ../../scripts/browser-queue.mjs
+62241f525a335be5a9645be27d0b3febc5981e5a8c315cd388ca7369a9ead492  ../../tests/scripts/browser-queue.test.mjs

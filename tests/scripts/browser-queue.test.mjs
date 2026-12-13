@@ -151,3 +151,58 @@ test("a failed replacement probe releases the resource-port collision", { timeou
   const [code] = await once(child, "close");
   assert.equal(code, 0, output);
 });
+
+
+for (const [name, contents] of [["invalid JSON", "not-json"], ["unsupported version", JSON.stringify({ version: 2 })]]) {
+  test(`an invalid peer entry names its file and recovery: ${name}`, async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "uijig-invalid-queue-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const token = randomUUID();
+    const path = join(directory, `1-${token}.json`);
+    await writeFile(path, contents);
+    const waiter = await registerBrowserWaiter(Number(await freePort()), { directory });
+    t.after(() => waiter.close());
+    await assert.rejects(waiter.hasPriority(), (error) => {
+      assert.ok(error.message.includes(path));
+      assert.match(error.message, /Inspect its owner/);
+      if (name === "invalid JSON") assert.ok(error.cause instanceof SyntaxError);
+      return true;
+    });
+    assert.equal((await readdir(directory)).length, 2, "an invalid peer must not be silently deleted");
+  });
+}
+
+
+test("a peer connection error leaves the registered waiter alive", { timeout: 10000 }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "uijig-peer-error-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const moduleUrl = new URL("../../scripts/browser-queue.mjs", import.meta.url).href;
+  const source = `
+    import assert from "node:assert/strict";
+    import net from "node:net";
+    import { syncBuiltinESMExports } from "node:module";
+    const create = net.createServer;
+    net.createServer = (handler) => create((socket) => {
+      handler(socket);
+      queueMicrotask(() => socket.emit("error", Object.assign(new Error("peer disconnected"), { code: "ECONNRESET" })));
+    });
+    syncBuiltinESMExports();
+    const { registerBrowserWaiter } = await import(${JSON.stringify(moduleUrl)});
+    const errors = [];
+    const options = { directory: ${JSON.stringify(directory)}, report: (message, cause) => errors.push({ message, cause }) };
+    const older = await registerBrowserWaiter(43897, options);
+    const later = await registerBrowserWaiter(43897, options);
+    try {
+      assert.equal(await later.hasPriority(), false);
+      assert.equal(await older.hasPriority(), true);
+      assert.equal(errors[0]?.cause.code, "ECONNRESET");
+      assert.match(errors[0].message, /keeps its place/);
+    } finally { await later.close(); await older.close(); }
+  `;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", source], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => child.kill());
+  let output = "";
+  child.stderr.on("data", (chunk) => { output += chunk; });
+  const [code] = await once(child, "close");
+  assert.equal(code, 0, output);
+});

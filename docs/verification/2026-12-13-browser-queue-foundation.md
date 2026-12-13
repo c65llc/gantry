@@ -22,3 +22,20 @@ owners and reclaims only proven dead/mismatched identities. Mixed gate versions
 remain exclusive; fairness requires the coordinated three-tool rollout. Ordinary
 interruption remains required because this is not a process supervisor.
 No dependency, lockfile, CI, test deadline or capability change is included.
+
+Malformed-peer hardening: an invalid JSON entry initially failed to name its
+file. The reader now preserves its SyntaxError cause and identifies the exact
+entry and owner/permission recovery. An unsupported-version control and the
+malformed-input regression both prove invalid peers stay untouched. All 18
+queue/process cases pass on the corrected source; the correction is mirrored
+with its checksum entries across all three repositories.
+
+A controlled peer-socket reset previously crashed a healthy waiter. The RPC
+listener now reports the original socket cause while preserving the waiter's
+place; the regression passes with all 19 queue/process cases. Node's built-in
+coverage gate targets the actual queue module (a relative path from web/),
+enforcing its 95% infrastructure line floor without adding dependencies. The
+focused gate reports 99.35% lines, 81.58% branches and 100% functions. An initial
+recursive-glob filter selected no files and is not treated as coverage proof.
+Full validation at the next committed head remains pending. The admission module
+is still unused by the active browser gate until the integration layer.
