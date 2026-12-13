@@ -78,6 +78,23 @@ pnpm icons                         # re-render public/icons
 `make web-test` from the repository root runs all of it, the e2e on all
 three browsers included.
 
+Browser and native editor gates share `127.0.0.1:43897` across the three tools
+and their worktrees. Updated gates register in arrival order under
+`~/.cache/uijig/browser-queue-v1/<port>`. A delayed older registered waiter keeps
+its turn; nested commands verify and inherit their parent's lease. Mixed legacy
+gates still exclude one another, but do not participate in ordered admission.
+
+Let an owner finish, or normally interrupt a job you own. Never change the port
+to run overlapping suites, or delete a live waiter's registration. Dead process
+registrations are reclaimed automatically; malformed entries report their exact
+file and recovery instructions. Cleanup closes only that gate's owned identity
+connections, so an idle observer cannot keep a completed command alive. This is
+coordination, not supervision of SIGKILL-orphaned children.
+
+`make browser-gate-check` runs the process regressions and the queue module's
+95% line coverage floor. The same command runs in the existing macOS, Linux and
+Windows CI jobs without building the GUI or installing web dependencies.
+
 The production build carries the deployment's Content-Security-Policy as a
 meta tag, and `vite preview` also sends it as a header (`vite.config.ts`),
 so the e2e tests prove that the app and the core's worker (which a meta tag

@@ -5,11 +5,11 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
-import { createServer } from "node:net";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import "../tests/scripts/browser-queue.test.mjs";
 import { belongsToRunningGroup } from "./browser-processes.mjs";
@@ -166,4 +166,115 @@ test("Linux process groups ignore exited zombies, not live descendants", () => {
   for (const state of ["Z", "X"]) assert.equal(belongsToRunningGroup(stat(state), 42), false, state);
   assert.equal(belongsToRunningGroup(stat("S", 43), 42), false);
   assert.throws(() => belongsToRunningGroup("unreadable process state", 42), /process state/);
+});
+
+test("a disconnected inherited peer does not kill the resource owner", { timeout: 10000 }, async (t) => {
+  const port = await freePort();
+  const directory = await mkdtemp(join(tmpdir(), "uijig-owner-peer-"));
+  const preload = join(directory, "reset-peer.mjs");
+  await writeFile(preload, `
+    import net from "node:net";
+    import { syncBuiltinESMExports } from "node:module";
+    const create = net.createServer;
+    net.createServer = (handler) => {
+      const server = create((socket) => {
+        handler(socket);
+        if (server.address()?.port === Number(process.env.UIJIG_BROWSER_RESOURCE_PORT)) {
+          queueMicrotask(() => socket.emit("error", Object.assign(new Error("inherited peer reset"), { code: "ECONNRESET" })));
+        }
+      });
+      return server;
+    };
+    syncBuiltinESMExports();
+  `);
+  const owner = start(port, held, undefined, {
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`.trim(),
+  });
+  t.after(async () => {
+    if (owner.child.exitCode === null) owner.child.kill();
+    await owner.result;
+    await rm(directory, { recursive: true, force: true });
+  });
+  await owner.wait("entered");
+  const nested = start(port, [process.execPath, "-e", 'console.log("inherited command completed")'], undefined, {
+    UIJIG_BROWSER_RESOURCE_OWNER: `${owner.child.pid}:${port}`,
+  });
+  t.after(() => { if (nested.child.exitCode === null) nested.child.kill(); });
+  assert.equal((await nested.result).code, 0, nested.output());
+  assert.equal(owner.child.exitCode, null, owner.output());
+  assert.match(owner.output(), /inherited peer reset/);
+  owner.child.stdin.write("release\n");
+  assert.equal((await owner.result).code, 0);
+});
+
+test("an older waiter keeps priority when its next bind is delayed", { timeout: 10000 }, async (t) => {
+  const port = await freePort();
+  const directory = await mkdtemp(join(tmpdir(), "uijig-fair-"));
+  const preload = join(directory, "delayed-bind.cjs");
+  await writeFile(preload, `
+    const { Server } = require("node:net");
+    const listen = Server.prototype.listen;
+    const attempts = new WeakMap();
+    Server.prototype.listen = function (...args) {
+      if (args[0]?.port === Number(process.env.UIJIG_BROWSER_RESOURCE_PORT)) {
+        const count = (attempts.get(this) ?? 0) + 1;
+        attempts.set(this, count);
+        if (count <= 2) {
+          setTimeout(() => listen.apply(this, args), 1000);
+          return this;
+        }
+      }
+      return listen.apply(this, args);
+    };
+  `);
+  const gates = [];
+  t.after(async () => {
+    for (const gate of gates) if (gate.child.exitCode === null) gate.child.kill();
+    await Promise.all(gates.map((gate) => gate.result));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const owner = start(port, held);
+  gates.push(owner);
+  await owner.wait("entered");
+  const older = start(port, held, undefined, {
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`.trim(),
+  });
+  gates.push(older);
+  await older.wait("Waiting for UIJig browser resources");
+  const later = start(port, held);
+  gates.push(later);
+  await later.wait("Waiting for UIJig browser resources");
+  owner.child.stdin.write("release\n");
+  assert.equal((await owner.result).code, 0);
+  const first = await Promise.race([
+    older.wait("entered").then(() => "older"),
+    later.wait("entered").then(() => "later"),
+  ]);
+  assert.equal(first, "older", "a later contender must not overtake a registered waiter");
+  older.child.stdin.write("release\n");
+  assert.equal((await older.result).code, 0);
+  await later.wait("entered");
+  later.child.stdin.write("release\n");
+  assert.equal((await later.result).code, 0);
+});
+
+
+
+test("an idle resource peer cannot retain a completed command's lease", { timeout: 10000 }, async (t) => {
+  const port = await freePort();
+  const owner = start(port, held);
+  t.after(async () => { if (owner.child.exitCode === null) owner.child.kill(); await owner.result; });
+  await owner.wait("entered");
+  const peer = connect({ host: "127.0.0.1", port: Number(port), allowHalfOpen: true });
+  peer.on("error", () => {});
+  t.after(() => peer.destroy());
+  await once(peer, "data");
+  peer.pause();
+  let neededPeerCleanup = false;
+  const guard = setTimeout(() => { neededPeerCleanup = true; peer.destroy(); }, 1000);
+  try {
+    owner.child.stdin.write("release\n");
+    assert.equal((await owner.result).code, 0, owner.output());
+    assert.equal(neededPeerCleanup, false, "an idle peer must not retain a completed command's lease");
+  } finally { clearTimeout(guard); peer.destroy(); }
 });

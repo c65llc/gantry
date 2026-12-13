@@ -62,3 +62,16 @@ test('merge group routing uses the complete base-to-head diff', () => {
     assert.equal(runGroup().site, 'true');
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+
+test('browser coordination is exercised on every supported CI operating system', () => {
+  const job = workflow.split('\n  test:\n')[1]?.split(/\n  [a-z][a-z-]*:\n/)[0] ?? '';
+  for (const operatingSystem of ['ubuntu-latest', 'macos-latest', 'windows-latest']) {
+    assert.ok(job.includes(operatingSystem), `Missing resource lifecycle coverage on ${operatingSystem}`);
+  }
+  const expected = JSON.parse(readFileSync(new URL('../web/package.json', import.meta.url), 'utf8')).scripts.test.split(' && ')[0];
+  assert.ok(job.includes('node-version-file: web/.nvmrc'), 'The process suite needs the supported Node version');
+  assert.ok(job.includes(`working-directory: web\n        run: ${expected}`), 'Every OS must run the actual process suite and module coverage floor');
+  const makefile = readFileSync(new URL('../Makefile', import.meta.url), 'utf8');
+  assert.ok(makefile.includes(`browser-gate-check:`) && makefile.includes(`cd web && ${expected}`), 'The local gate must mirror the process check in CI');
+});
