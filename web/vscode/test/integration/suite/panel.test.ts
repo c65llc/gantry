@@ -66,6 +66,38 @@ describe("panel", () => {
     assert.ok(readFileSync(ruling.fsPath, "utf8").includes(summary), "the file has no amendment");
   });
 
+
+  it("saves current answer and platform/app content through the native panel host", async () => {
+    const doc = await vscode.workspace.openTextDocument(ruling);
+    const body = "## Native current answer\n\nCafé 🐟 العربية\n";
+    const first = amendOp("mobile-tab-bar", {
+      ...emptyDraft(), summary: "Native current content", replaces: "none", by: "panel",
+      body, cells: { android: { default: "Native Android default", apps: { slides: "Native slides override", tasks: "Native tasks override" } } },
+    }, localDate(new Date()));
+    const apply = (op: ReturnType<typeof amendOp>) => gantry.panels.testApply("ruling", "mobile-tab-bar", [op as unknown as Record<string, unknown>]);
+    assert.equal(await apply(first), "saved");
+    assert.equal(doc.isDirty, false);
+    const saved = readFileSync(ruling.fsPath, "utf8");
+    assert.equal(doc.getText(), saved);
+    assert.ok(saved.includes(body), "the native write lost the current answer");
+    assert.ok(saved.includes("Native Android default") && saved.includes("Native slides override") && saved.includes("Native tasks override"), "the native write lost platform/app values");
+    assert.equal(saved.split("Native current content").length - 1, 1);
+
+    const reset = amendOp("mobile-tab-bar", {
+      ...emptyDraft(), summary: "Native app reset", replaces: "none", by: "panel",
+      cells: { android: { apps: { slides: null } } },
+    }, localDate(new Date()));
+    assert.equal(await apply(reset), "saved");
+    const restored = readFileSync(ruling.fsPath, "utf8");
+    assert.equal(doc.getText(), restored);
+    assert.equal(doc.isDirty, false);
+    assert.ok(restored.includes(body) && restored.includes("Native Android default"), "reset changed the answer/default");
+    assert.ok(restored.includes("Native tasks override"), "reset changed another app");
+    assert.ok(!restored.includes("Native slides override"), "reset retained the explicit app answer");
+    assert.equal(restored.split("Native current content").length - 1, 1);
+    assert.equal(restored.split("Native app reset").length - 1, 1);
+  });
+
   it("refuses to overwrite a buffer typed in since the panel read it", async () => {
     // Beside the panel, which a hidden webview would not survive.
     const doc = await vscode.workspace.openTextDocument(ruling);
