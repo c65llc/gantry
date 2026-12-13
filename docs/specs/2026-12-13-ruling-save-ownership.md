@@ -18,3 +18,7 @@ or errors from altering the current form. Preserve original causes and recovery.
 The design keeps the existing native controls and focus rules. Successful current
 saves return focus to the toggle; older saves never close or refocus a newer
 form. There are no new dialogs, schema fields, platform axes or dependencies.
+
+When the current save reloads a changed outside file instead of writing it, keep
+the recovery notice for its still-current request/host/ruling even though that
+read changed revision. Cancelled/replaced records still reject the notice.

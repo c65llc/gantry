@@ -26,17 +26,18 @@ function control<T extends HTMLInputElement | HTMLTextAreaElement>(root: HTMLEle
   if (!element) throw new Error(`Missing control ${name}`);
   return element as T;
 }
-it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", "unchanged pending", "cancel saved", "cancel error", "project saved", "ruling saved", "reload saved", "double saved", "project error", "ruling error", "reload error", "unchanged error", "unmounted saved", "unmounted error"] as const)("keeps newer content after an earlier amendment finishes: %s", async (scenario) => {
+it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", "unchanged pending", "cancel saved", "cancel error", "project saved", "ruling saved", "reload saved", "double saved", "project error", "ruling error", "reload error", "unchanged error", "unmounted saved", "unmounted error", "own reload", "cancel reloaded", "project reloaded", "ruling reloaded", "unmounted reloaded"] as const)("keeps newer content after an earlier amendment finishes: %s", async (scenario) => {
   core.edit.mockResolvedValue({ files: { "ruling.md": "First" }, diagnostics: [] });
   app.host.value = new MemoryHost({}, { name: "Corten" }); app.files.value = { "ruling.md": "Original" };
   let finish!: () => void;
   let reject!: (error: Error) => void;
-  const pending = new Promise<"saved" | "pending" | "failed">((resolve, no) => {
+  const pending = new Promise<"saved" | "pending" | "failed" | "reloaded">((resolve, no) => {
     reject = no;
-    finish = () => resolve(scenario.startsWith("retry") ? "failed" : scenario.endsWith("pending") ? "pending" : "saved");
+    finish = () => resolve((scenario === "own reload" || scenario.endsWith("reloaded")) ? "reloaded" : scenario.startsWith("retry") ? "failed" : scenario.endsWith("pending") ? "pending" : "saved");
   });
   const retry = vi.spyOn(app, "retrySave").mockResolvedValue(scenario === "retry pending" ? "pending" : "saved");
-  const apply = vi.spyOn(app, "apply").mockReturnValue(pending);
+  const applied = scenario === "own reload" ? pending.then((outcome) => { app.reads.value++; return outcome; }) : pending;
+  const apply = vi.spyOn(app, "apply").mockReturnValue(applied);
   const element = document.body.appendChild(document.createElement("div")); root = element;
   await act(async () => render(h(AmendForm, { model, ruling }), element));
   const toggle = element.querySelector("button");
@@ -96,7 +97,10 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
       await act(async () => {});
       expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
     });
-    await act(async () => { if (scenario.endsWith("error")) reject(new Error("Original disk failure")); else finish(); });
+    await act(async () => {
+      if (scenario.endsWith("error")) reject(new Error("Original disk failure")); else finish();
+      await applied.catch(() => undefined);
+    });
     if (scenario.startsWith("retry")) {
       const retryButton = form.querySelector<HTMLButtonElement>('button[type="submit"]');
       if (!retryButton) throw new Error("Missing retry control");
@@ -119,9 +123,10 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
       expect(control<HTMLTextAreaElement>(element, "macos default").value).toBe("Newer keyboard answer");
       expect(control<HTMLTextAreaElement>(element, "android default").value).toBe("Newer touch answer");
       expect(control<HTMLTextAreaElement>(element, "macos / corten override").value).toBe("Newer app answer");
-      if (isObsolete) expect(element.querySelector('[role="status"]')?.textContent).toBe("");
+      if (scenario === "own reload") expect(element.querySelector('[role="status"]')?.textContent).toContain("changed on disk");
+      else if (isObsolete) expect(element.querySelector('[role="status"]')?.textContent).toBe("");
       else expect(element.querySelector('[role="status"]')?.textContent).toContain("newer draft");
     }
     expect(apply.mock.calls[0]?.[0]).toEqual([expect.objectContaining({ body: "First answer" })]);
-  } finally { await act(async () => { finish(); }); }
+  } finally { await act(async () => { finish(); await applied.catch(() => undefined); }); }
 });

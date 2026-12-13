@@ -170,8 +170,10 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
     const askedRequest = ++request.current;
     const askedContext = context.current;
     inFlight.current = askedContext;
-    const owns = () => mounted.current && request.current === askedRequest && context.current === askedContext
-      && app.host.value === askedContext.host && app.reads.value === askedContext.reads;
+    const ownsRecord = () => mounted.current && request.current === askedRequest
+      && app.host.value === askedContext.host && context.current.host === askedContext.host
+      && context.current.ruling === askedContext.ruling;
+    const owns = () => ownsRecord() && context.current === askedContext && app.reads.value === askedContext.reads;
     setSaving({ request: askedRequest, context: askedContext });
     setStatus(null);
     try {
@@ -179,6 +181,16 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
       if (retained) outcome = await app.retrySave();
       else if (preview && !("error" in preview)) outcome = await app.apply([preview.op]);
       else return;
+      // Save itself can reload a changed file instead of writing it. Its
+      // recovery belongs to this record even though that read changed context.
+      if (outcome === "reloaded" && ownsRecord()) {
+        release();
+        retainedRevision.current = null;
+        inFlight.current = null;
+        setSaving(null);
+        setStatus(OUTCOME.reloaded);
+        return;
+      }
       if (!owns()) return;
       if (outcome === "failed") {
         retainedRevision.current = submittedRevision;

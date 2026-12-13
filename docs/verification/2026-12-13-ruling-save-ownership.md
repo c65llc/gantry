@@ -26,3 +26,20 @@ real Corten Preview/save/reopen, complete platform CI and exact-head review
 remain required. No Android outliner runtime, VoiceOver/TalkBack or complete
 platform/environment coverage is claimed. No dependencies, lockfiles, generated
 outputs, CI configuration, test deadlines or capability rules changed.
+
+## Save-owned reload correction
+
+At 68c974d, full Go/design checks, production builds and all 767 unit cases
+passed. The full browser run passed 212 cases and failed the existing outside-
+answer recovery assertion on Chromium and WebKit: the new read fence hid the
+current save's changed-on-disk status. Twelve existing capability skips remained;
+the dependent performance case and native suites did not run. Those failures
+remain recorded, without changing their assertions or deadlines.
+
+A controlled new unit case reproduced that blank status while the other 18
+ownership controls passed. The current save may now report its own reload only
+while request, host, ruling and mounted lifetime still match. Four additional
+controls reject reload notices after cancel, host/ruling replacement or unmount.
+All 29 focused controls pass. The harness awaits the actual apply promise so the
+new reload's additional async boundary is observed before assertions. Fresh full
+production validation is required for this correction before merge.
