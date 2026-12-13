@@ -1,7 +1,7 @@
 # Browser queue foundation verification
 
 - **Related:** c65llc/starboard#171; c65llc/starboard#177
-- **Status:** Foundation; full local gates and platform CI pending
+- **Status:** Foundation; full local Go/design/web gates pass, platform CI pending
 
 Gantry carries the same queue module, process regressions and coordinator test
 as the Starboard foundation. All three queue-related checksum entries match
@@ -53,3 +53,16 @@ previous 19-case full receipts precede this correction. Fresh full validation an
 review are required. The queued Starboard web gate was verified childless and
 cancelled before tests began so its checkout could be updated; no live owner or
 other job was interrupted.
+
+## Current committed full verification
+
+At 3b5f1599609d600832aff6f3beb121dd191915b7 (including main e11de46),
+full `make ci` and `make web-test` pass: Go race tests and coverage floors,
+Go/WASM vet/lint, merge-queue workflow regressions, strict design/examples and
+drift checks, production CLI/WASM/workspace builds, lint/types, 20 coordinator/
+queue controls with 99.39% module line coverage, all 769 units (50 core, 545 app,
+174 extension), and all 219 browser cases including serial performance. Twelve
+existing browser capability skips remain unchanged. The final evidence commit
+changes only this record. Fresh current-head CI and automated review remain
+required before merge. This does not verify Windows queue process behavior or
+new native runtime UI behavior; ordered admission is still the next layer.
