@@ -4,7 +4,7 @@
 - **Related:** c65llc/ui-jig#34 (the kit's `agent-worker` export)
 
 The site now takes its release history, landing markdown and llms.txt check
-from `@uijig/site-kit` (pinned at ui-jig `1c2ea7e`), and its Worker runs a
+from `@uijig/site-kit` (pinned at ui-jig `181d60b`), and its Worker runs a
 script in front of the static assets that answers `Accept: text/markdown`
 with the page's Sagegrouse markdown copy.
 

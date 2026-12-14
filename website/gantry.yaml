@@ -7,7 +7,7 @@ version: 1
 extends:
   name: site-design
   repo: https://github.com/c65llc/ui-jig
-  commit: 1c2ea7e0cc918bf8f7c89ab83049ac4965386cae
+  commit: 181d60b3b2b875d9895ec26052e6fedb12e35d91
   path: site-design
 content: docs/design
 platforms:
