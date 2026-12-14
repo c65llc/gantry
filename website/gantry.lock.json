@@ -3,7 +3,7 @@
   "extends": {
     "name": "site-design",
     "repo": "https://github.com/c65llc/ui-jig",
-    "commit": "d2b9c6934853123a3f949e13bdbb7e48781bb25d",
+    "commit": "181d60b3b2b875d9895ec26052e6fedb12e35d91",
     "path": "site-design",
     "digest": "sha256:38703c93b4d0b59f9b8322b471508099142049f96359169256d6b52d290d84df"
   }

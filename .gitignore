@@ -1,5 +1,6 @@
 .superpowers/
 dist/
+/website/dist-worker/
 coverage.out
 bin/
 web/core/dist/

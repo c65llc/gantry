@@ -12,7 +12,7 @@ content: design-system
 extends:
   name: site-design
   repo: https://github.com/c65llc/ui-jig.git
-  commit: d2b9c6934853123a3f949e13bdbb7e48781bb25d
+  commit: 181d60b3b2b875d9895ec26052e6fedb12e35d91
   path: site-design
   overrides:
     - {token: site-accent-low, reason: Gantry's accent is signal blue.}
