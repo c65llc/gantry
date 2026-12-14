@@ -98,6 +98,15 @@ func Scope(f Files) (ScopeResult, error) {
 	for _, root := range airframeRoots {
 		airframeScope(f, root, read)
 	}
+	if _, root := f[airframeFile]; cfg != nil && len(cfg.Airframe) == 0 && !root {
+		// sibling-unlisted looks for an Airframe project gantry.yaml
+		// does not name; a host linting only these files must see it too.
+		for name := range f {
+			if lint.NestedAirframeConfig(name) {
+				read[name] = true
+			}
+		}
+	}
 	if cfg != nil && cfg.Extends != nil {
 		// The base's vendored copy and its lock: core reads the base from
 		// there (project.Vendored).

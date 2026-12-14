@@ -388,9 +388,25 @@ func ruleSiblingUnlisted(p *project.Project, _ *Context) ([]diag.Diagnostic, int
 // enough for website/ or web/app/, shallow enough to stay cheap.
 const airframeMaxDepth = 3
 
-// airframeFolders is the folders below the root, sorted, that hold an
-// airframe.yaml. Dot folders (.git, a vendored .gantry/base or
-// .airframe/base) and node_modules are skipped.
+// NestedAirframeConfig reports whether name is an airframe.yaml below the
+// project root that sibling-unlisted looks for: at most airframeMaxDepth
+// folders deep (deep enough for website/ or web/app/x/, shallow enough to
+// stay cheap), and not under a dot folder (.git, a vendored .gantry/base)
+// or node_modules. core.Scope keeps these for hosts that lint only the
+// files it scopes.
+func NestedAirframeConfig(name string) bool {
+	if path.Base(name) != "airframe.yaml" || name == "airframe.yaml" || strings.Count(name, "/") > airframeMaxDepth {
+		return false
+	}
+	for _, folder := range strings.Split(path.Dir(name), "/") {
+		if strings.HasPrefix(folder, ".") || folder == "node_modules" {
+			return false
+		}
+	}
+	return true
+}
+
+// airframeFolders is the folders, sorted, holding a NestedAirframeConfig.
 func airframeFolders(p *project.Project) []string {
 	var out []string
 	_ = fs.WalkDir(p.FS, ".", func(name string, d fs.DirEntry, err error) error {
@@ -404,7 +420,7 @@ func airframeFolders(p *project.Project) []string {
 			}
 			return nil
 		}
-		if path.Base(name) == "airframe.yaml" && name != "airframe.yaml" {
+		if NestedAirframeConfig(name) {
 			out = append(out, path.Dir(name))
 		}
 		return nil

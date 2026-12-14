@@ -241,3 +241,59 @@ func TestScopeDefaultCitationInventory(t *testing.T) {
 	assert.Empty(t, got.Ignore)
 	assert.Contains(t, got.Read, "packages/p/dist/copy.go")
 }
+
+const unlistedConfig = "version: 1\nplatforms:\n  web: {}\n"
+
+func TestScopeKeepsUnlistedAirframeConfigs(t *testing.T) {
+	listing := Files{
+		"gantry.yaml":                     unlistedConfig,
+		"website/airframe.yaml":           "",
+		"web/app/x/airframe.yaml":         "",
+		"a/b/c/d/airframe.yaml":           "",
+		"node_modules/pkg/airframe.yaml":  "",
+		".gantry/base/site/airframe.yaml": "",
+		"website/src/page.astro":          "",
+	}
+	res, err := Scope(listing)
+	require.NoError(t, err)
+	assert.Contains(t, res.Read, "website/airframe.yaml", "sibling-unlisted looks for it")
+	assert.Contains(t, res.Read, "web/app/x/airframe.yaml")
+	assert.NotContains(t, res.Read, "a/b/c/d/airframe.yaml", "deeper than the rule looks")
+	assert.NotContains(t, res.Read, "node_modules/pkg/airframe.yaml")
+	assert.NotContains(t, res.Read, ".gantry/base/site/airframe.yaml")
+	assert.NotContains(t, res.Read, "website/src/page.astro")
+
+	// Listed, or a root project: nothing to look for.
+	listing["gantry.yaml"] = unlistedConfig + "airframe: [web/app/x]\n"
+	res, err = Scope(listing)
+	require.NoError(t, err)
+	assert.NotContains(t, res.Read, "website/airframe.yaml")
+	listing["gantry.yaml"] = unlistedConfig
+	listing["airframe.yaml"] = "version: 1\n"
+	res, err = Scope(listing)
+	require.NoError(t, err)
+	assert.NotContains(t, res.Read, "website/airframe.yaml")
+}
+
+func TestScopedLintWarnsOfAnUnlistedAirframeProject(t *testing.T) {
+	listing := Files{
+		"gantry.yaml": "version: 1\nplatforms:\n  web: {}\n  ios: {}\n",
+		"docs/design/rulings/tab-bar.md": "---\nid: tab-bar\nnoun: Tab bar\nstatus: ruled\nowner: split\ncells:\n" +
+			"  web: \"n/a: web has no tab bar\"\n  ios: i\nassertions:\n  - {kind: ui-test, ref: T.a, platform: ios}\n---\n@component:site-button\n",
+		"website/airframe.yaml":  "version: 1\n",
+		"website/src/page.astro": "",
+	}
+	res, err := Scope(listing)
+	require.NoError(t, err)
+	scoped := Files{}
+	for _, name := range res.Read {
+		scoped[name] = listing[name]
+	}
+	lint, err := Lint(scoped, LintOptions{})
+	require.NoError(t, err)
+	var found bool
+	for _, d := range lint.Diagnostics {
+		found = found || d.Rule == "sibling-unlisted"
+	}
+	assert.True(t, found, "a host that lints only the scoped files still warns: %v", lint.Diagnostics)
+}
