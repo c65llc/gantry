@@ -83,6 +83,12 @@ info sibling-unchecked: 1 @screen refs unchecked (no starboard.yaml)
 …
 ```
 
+When the root has no `airframe.yaml` but a folder does (a `website/`
+holding the site's own Airframe project, say) and gantry.yaml's `airframe`
+list does not name it, the unchecked references are also a warning,
+[`sibling-unlisted`](../rules/sibling-unlisted.md), which names the folder
+to add.
+
 A sibling config that is present but cannot be read is
 [`sibling-unreadable`](../rules/sibling-unreadable.md), and its references stay unchecked. One Airframe
 token or component file that cannot be read is skipped on its own, also as
