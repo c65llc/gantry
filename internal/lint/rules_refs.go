@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -35,6 +36,10 @@ var refsRules = []Rule{
 	{
 		ID: "sibling-unchecked", Rung: diag.RungRefs, Default: diag.Info, Run: ruleSiblingUnchecked,
 		Summary: "@screen, @widget, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.",
+	},
+	{
+		ID: "sibling-unlisted", Rung: diag.RungRefs, Default: diag.Warn, Run: ruleSiblingUnlisted,
+		Summary: "@component or @token references go unchecked because the root has no airframe.yaml, while a folder of the project holds an Airframe project that gantry.yaml's airframe list does not name.",
 	},
 	{
 		ID: "sibling-unreadable", Rung: diag.RungRefs, Default: diag.Info,
@@ -343,6 +348,85 @@ func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, in
 		out = append(out, d)
 	}
 	return out, screens + widgets + airframe
+}
+
+// ruleSiblingUnlisted names the Airframe projects in the project's folders
+// when @component and @token references go unchecked for want of one at the
+// root: moving a repository's airframe.yaml into a folder (a website/, say)
+// otherwise leaves those references quietly unchecked, behind an info.
+func ruleSiblingUnlisted(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	if p.Siblings.Airframe || (p.Config != nil && len(p.Config.Airframe) > 0) {
+		return nil, 0
+	}
+	refs := 0
+	for _, c := range citations(p) {
+		if sibling(c) == siblingAirframe && unchecked(p, c) {
+			refs++
+		}
+	}
+	if refs == 0 {
+		return nil, 0
+	}
+	folders := airframeFolders(p)
+	if len(folders) == 0 {
+		return nil, 1
+	}
+	files := make([]string, len(folders))
+	for i, f := range folders {
+		files[i] = f + "/airframe.yaml"
+	}
+	what := files[0] + " is an Airframe project"
+	if len(files) > 1 {
+		what = strings.Join(files[:len(files)-1], ", ") + " and " + files[len(files)-1] + " are Airframe projects"
+	}
+	d := finding("sibling-unlisted", "", "", 0, fmt.Sprintf("%d @component/@token refs go unchecked, but %s: add `airframe: [%s]` to gantry.yaml", refs, what, strings.Join(folders, ", ")))
+	d.Subject = "airframe"
+	return []diag.Diagnostic{d}, 1
+}
+
+// airframeMaxDepth is how deep in the project airframeFolders looks: deep
+// enough for website/ or web/app/, shallow enough to stay cheap.
+const airframeMaxDepth = 3
+
+// NestedAirframeConfig reports whether name is an airframe.yaml below the
+// project root that sibling-unlisted looks for: at most airframeMaxDepth
+// folders deep (deep enough for website/ or web/app/x/, shallow enough to
+// stay cheap), and not under a dot folder (.git, a vendored .gantry/base)
+// or node_modules. core.Scope keeps these for hosts that lint only the
+// files it scopes.
+func NestedAirframeConfig(name string) bool {
+	if path.Base(name) != "airframe.yaml" || name == "airframe.yaml" || strings.Count(name, "/") > airframeMaxDepth {
+		return false
+	}
+	for _, folder := range strings.Split(path.Dir(name), "/") {
+		if strings.HasPrefix(folder, ".") || folder == "node_modules" {
+			return false
+		}
+	}
+	return true
+}
+
+// airframeFolders is the folders, sorted, holding a NestedAirframeConfig.
+func airframeFolders(p *project.Project) []string {
+	var out []string
+	_ = fs.WalkDir(p.FS, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || name == "." {
+			return nil
+		}
+		if d.IsDir() {
+			base := path.Base(name)
+			if strings.HasPrefix(base, ".") || base == "node_modules" || strings.Count(name, "/") >= airframeMaxDepth {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if NestedAirframeConfig(name) {
+			out = append(out, path.Dir(name))
+		}
+		return nil
+	})
+	slices.Sort(out)
+	return out
 }
 
 // exists reports whether name is a file in the project.

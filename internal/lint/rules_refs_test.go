@@ -532,3 +532,31 @@ func TestAirframeUnreadableCountsInWords(t *testing.T) {
 	p.Siblings.AirframeUnreadable = 3
 	assert.Equal(t, " (3 Airframe files unreadable)", airframeUnreadable(p))
 }
+
+func TestSiblingUnlistedNamesAnUnlistedAirframeProject(t *testing.T) {
+	m := clean()
+	m["website/airframe.yaml"] = []byte("version: 1\n")
+	m["node_modules/pkg/airframe.yaml"] = []byte("version: 1\n")
+	m[".gantry/base/site/airframe.yaml"] = []byte("version: 1\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@component:site-button @token:accent\n"))
+	res := lintFS(t, m)
+	got := only(res, "sibling-unlisted")
+	require.Len(t, got, 1)
+	assert.Equal(t, diag.Warn, got[0].Severity)
+	assert.Equal(t, "2 @component/@token refs go unchecked, but website/airframe.yaml is an Airframe project: add `airframe: [website]` to gantry.yaml", got[0].Message)
+	assert.Equal(t, "airframe", got[0].Subject)
+	assert.Len(t, only(res, "sibling-unchecked"), 1, "the info still counts them")
+}
+
+func TestSiblingUnlistedIsQuietWhenRefsAreChecked(t *testing.T) {
+	m := clean()
+	m["gantry.yaml"] = []byte(cleanConfig + "airframe: [website]\n")
+	m["website/airframe.yaml"] = []byte("version: 1\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@component:site-button\n"))
+	assert.Empty(t, only(lintFS(t, m), "sibling-unlisted"))
+
+	// No Airframe project anywhere: the info alone.
+	m = clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@component:site-button\n"))
+	assert.Empty(t, only(lintFS(t, m), "sibling-unlisted"))
+}
