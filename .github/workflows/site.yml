@@ -120,7 +120,7 @@ jobs:
         run: bash website/scripts/test-csp-postbuild.sh
       - name: Test the link checker
         run: bash website/scripts/test-check-links.sh
-      - name: Unit tests (version.mjs, rule-pages.mjs, blog-sidebar.mjs, releases.mjs)
+      - name: Unit tests (version.mjs, rule-pages.mjs, blog-sidebar.mjs, home motion)
         run: pnpm test:unit
         working-directory: website
       - name: The site matches the binary and the repository
@@ -152,5 +152,15 @@ jobs:
           name: ${{ inputs.artifact }}
           path: website/dist/
           include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+      # The Worker in front of the site (website/scripts/agent-worker.mjs,
+      # run by `pnpm build`), which publish.yml puts in `live`'s worker/.
+      - name: Upload the built Worker
+        if: inputs.artifact != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact }}-worker
+          path: website/dist-worker/
           if-no-files-found: error
           retention-days: 3

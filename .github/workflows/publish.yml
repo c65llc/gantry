@@ -8,7 +8,8 @@
 # `live` holds ONE orphan commit whose tree is a deployable Wrangler project:
 # the BUILT site in public/, and at the root wrangler.jsonc, package.json,
 # pnpm-lock.yaml, pnpm-workspace.yaml (copied from website/deploy/) and .nvmrc
-# (from website/.nvmrc). The `gantry` Worker (static assets only) is
+# (from website/.nvmrc), and in worker/ the BUILT script that serves agents
+# markdown in front of the static assets. The `gantry` Worker is
 # connected to this repository in Cloudflare with production branch `live`:
 # on every new `live` commit, Workers Builds installs wrangler from that
 # lockfile and runs `npx --no wrangler deploy`, with no build command. The
@@ -25,12 +26,14 @@
 #            (workflow_dispatch) from a branch other than main, with or
 #            without a tag, and anything before the first stable release;
 #   build    site.yml, the same build and checks as CI (site-check, links,
-#            CSP tests, Playwright and axe), which uploads website/dist as an
-#            artifact only when all of them pass; read-only token;
+#            CSP tests, Playwright and axe), which uploads website/dist and
+#            website/dist-worker as artifacts only when all of them pass;
+#            read-only token;
 #   publish  (the only job with contents: write, and it runs no project code)
 #            takes website/deploy/ and website/.nvmrc from the commit it
 #            publishes as data (a sparse checkout, no credentials persisted;
-#            nothing in it is executed) and the artifact into public/. It
+#            nothing in it is executed), the site artifact into public/ and
+#            the Worker artifact into worker/. It
 #            refuses a tree holding any `.git*` path (in any case); a
 #            website/deploy/ tracking anything but wrangler.jsonc,
 #            package.json, pnpm-lock.yaml and pnpm-workspace.yaml (each a
@@ -39,11 +42,14 @@
 #            but its seven, a `scripts` key, or any dependency but the pinned
 #            wrangler; a pnpm-workspace.yaml or pnpm-lock.yaml that is not
 #            byte for byte the reviewed one (both pinned by SHA-256); a wrangler.jsonc with any key but name,
-#            compatibility_date, routes, workers_dev and assets (directory,
-#            not_found_handling, html_handling), each at its required value:
-#            the `gantry` Worker, the two Gantry custom domains,
-#            workers.dev off, ./public; a live root holding anything but
-#            those files and public/; or a site missing a file it needs. Write access to `live` is
+#            compatibility_date, routes, workers_dev, main and assets
+#            (directory, binding, run_worker_first, not_found_handling,
+#            html_handling), each at its required value: the `gantry`
+#            Worker, the two Gantry custom domains, workers.dev off,
+#            ./worker/index.js, ./public, ASSETS, "/*" then exclusions; a
+#            Worker artifact without index.js or holding anything but
+#            regular .js files; a live root holding anything but those
+#            files, public/ and worker/; or a site missing a file it needs. Write access to `live` is
 #            deploy access (docs/releasing.md, "Who can deploy"): these
 #            guards cover only this workflow's path. Then it replaces `live`
 #            with ONE orphan commit holding exactly that tree (so `live`
@@ -212,6 +218,10 @@ jobs:
         with:
           name: site-dist
           path: site/public
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-dist-worker
+          path: site/worker
       - name: Commit the deployable site to live
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -306,14 +316,28 @@ jobs:
           jq -e '.routes == [{"pattern": "gantry.uijig.com", "custom_domain": true}, {"pattern": "gantry.c65llc.com", "custom_domain": true}]
                  and (has("route") | not) and .workers_dev == false' >/dev/null <<< "$config" \
             || fail "website/deploy/wrangler.jsonc routes outside the two Gantry custom domains; refusing to publish"
-          # Nothing else: no `main` (a Worker script), no `build`, no
-          # bindings, and only these assets settings, at these values.
-          jq -e '(keys - ["name", "compatibility_date", "routes", "workers_dev", "assets"]) == []
+          # Nothing else: the one script, the built agent-markdown Worker
+          # (worker/, checked below), no `build`, no bindings but the
+          # assets' own, and only these assets settings, at these values:
+          # run_worker_first is every route ("/*") less exclusions.
+          jq -e '(keys - ["name", "compatibility_date", "routes", "workers_dev", "main", "assets"]) == []
                  and (.compatibility_date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
-                 and (((.assets | objects | keys) // ["(not an object)"]) - ["directory", "not_found_handling", "html_handling"]) == []
+                 and .main == "./worker/index.js"
+                 and (((.assets | objects | keys) // ["(not an object)"]) - ["directory", "binding", "run_worker_first", "not_found_handling", "html_handling"]) == []
+                 and .assets.binding == "ASSETS"
+                 and (.assets.run_worker_first | type == "array" and length > 0 and .[0] == "/*"
+                      and all(.[1:][]; type == "string" and test("^!/[A-Za-z0-9._/*-]*$")))
                  and .assets.not_found_handling == "404-page"
                  and .assets.html_handling == "auto-trailing-slash"' >/dev/null <<< "$config" \
-            || fail "website/deploy/wrangler.jsonc has a key outside its allow-list (name, compatibility_date, routes, workers_dev, assets: directory, not_found_handling, html_handling), or an unexpected value; refusing to publish"
+            || fail "website/deploy/wrangler.jsonc has a key outside its allow-list (name, compatibility_date, routes, workers_dev, main, assets: directory, binding, run_worker_first, not_found_handling, html_handling), or an unexpected value; refusing to publish"
+
+          # The Worker artifact (website/scripts/agent-worker.mjs): its entry
+          # and the vendored @sagegrouse/astro modules it imports, regular
+          # .js files and nothing else (no symlink, no other file).
+          [ -d site/worker ] && [ ! -L site/worker ] || fail "the Worker artifact is missing; refusing to publish"
+          [ -f site/worker/index.js ] && [ ! -L site/worker/index.js ] || fail "the Worker artifact has no index.js; refusing to publish"
+          n=$(find site/worker ! -type d ! \( -type f -name '*.js' \) | wc -l | tr -d ' ')
+          [ "$n" -eq 0 ] || fail "the Worker artifact holds $n path(s) that are not regular .js files; refusing to publish"
 
           # The tree is data, never git metadata: a .git directory or file
           # would be git config (hooks, fsmonitor) in the one job that can
@@ -327,15 +351,15 @@ jobs:
           # harmless.
           n=$(find site -iname '.git*' | wc -l | tr -d ' ')
           [ "$n" -eq 0 ] || fail "the tree holds $n .git* path(s); refusing to publish"
-          # live's root holds exactly the deploy files and public/, nothing
-          # else (a stray file there is in the Wrangler project Cloudflare
-          # runs).
+          # live's root holds exactly the deploy files, public/ and worker/,
+          # nothing else (a stray file there is in the Wrangler project
+          # Cloudflare runs).
           while IFS= read -r -d '' entry; do
             name=${entry#site/}
             case "$name" in
-              public) [ -d "$entry" ] && [ ! -L "$entry" ] || fail "live's public is not a directory; refusing to publish" ;;
+              public | worker) [ -d "$entry" ] && [ ! -L "$entry" ] || fail "live's $name is not a directory; refusing to publish" ;;
               wrangler.jsonc | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | .nvmrc) ;;
-              *) fail "live's root would hold $name, which is neither a deploy file nor public/; refusing to publish" ;;
+              *) fail "live's root would hold $name, which is neither a deploy file nor public/ or worker/; refusing to publish" ;;
             esac
           done < <(find site -mindepth 1 -maxdepth 1 -print0)
           for f in index.html 404.html _headers app/index.html app/sw.js app/core/gantry.wasm \

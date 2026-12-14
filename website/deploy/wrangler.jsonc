@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 //
-// The `gantry` Worker that serves https://gantry.uijig.com: static assets
-// only, no script. This directory (website/deploy/) is the source of the
+// The `gantry` Worker that serves https://gantry.uijig.com: the static
+// site, behind a small script (worker/, from scripts/agent-worker.mjs) that
+// answers a request preferring text/markdown with the page's markdown copy,
+// for agents (it replaces Cloudflare's zone-level "Markdown for Agents").
+// Static folders with no markdown copy skip the script (run_worker_first;
+// the build refuses an excluded folder holding a copy). This directory (website/deploy/) is the source of the
 // deploy half of the `live` branch: publish.yml's `publish` job copies its
 // tracked files (this file, package.json, pnpm-lock.yaml,
-// pnpm-workspace.yaml) and website/.nvmrc to the root of `live`, and the
-// built site into `live`'s public/. Cloudflare Workers Builds, connected to
+// pnpm-workspace.yaml) and website/.nvmrc to the root of `live`, the built
+// site into `live`'s public/, and the built Worker into `live`'s worker/. Cloudflare Workers Builds, connected to
 // `live`, installs wrangler from the lockfile and runs `wrangler deploy` at
 // that root, so `./public` below is `live`'s public/. Cloudflare builds
 // nothing. The `name` must match the Worker's name in the dashboard, or the
 // Workers Build fails. publish.yml refuses a file that names another Worker,
-// another assets directory, or routes outside the two Gantry custom
+// another assets directory or script, or routes outside the two Gantry custom
 // domains. Comments stay on lines of their own: publish.yml drops
 // them to read this file as JSON. See docs/releasing.md, "Publishing the
 // website".
@@ -23,8 +27,29 @@
     { "pattern": "gantry.c65llc.com", "custom_domain": true }
   ],
   "workers_dev": false,
+  "main": "./worker/index.js",
   "assets": {
     "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/*",
+      "!/_astro/*",
+      "!/pagefind/*",
+      "!/app/*",
+      "!/fonts/*",
+      "!/schema/*",
+      "!/screens/*",
+      "!/showcase/*",
+      "!/favicon.svg",
+      "!/gantry-diagram.svg",
+      "!/gantry-icon-180.png",
+      "!/gantry-logo.svg",
+      "!/social-card.png",
+      "!/llms.txt",
+      "!/robots.txt",
+      "!/sitemap-index.xml",
+      "!/sitemap-0.xml"
+    ],
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash"
   }

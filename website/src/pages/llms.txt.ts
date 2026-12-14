@@ -3,7 +3,7 @@
 //
 // /llms.txt: src/llms.txt, the site's plain-text summary for language models
 // (https://llmstxt.org), with the release the site was built for filled in.
-// scripts/llms-check.mjs (run by site-check.mjs) holds it to the binary.
+// @uijig/site-kit/checks/llms.mjs (run by site-check.mjs) holds it to the binary.
 
 import type { APIRoute } from 'astro';
 
