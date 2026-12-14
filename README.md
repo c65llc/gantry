@@ -1,6 +1,11 @@
 # Gantry
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![Docs: gantry.uijig.com](https://img.shields.io/badge/docs-gantry.uijig.com-blue.svg)](https://gantry.uijig.com/)
+[![Latest release](https://img.shields.io/github/v/release/c65llc/gantry?sort=semver)](https://github.com/c65llc/gantry/releases/latest)
+
+Part of [UI Jig](https://uijig.com/), with [Airframe](https://airframe.uijig.com/)
+(design tokens) and [Starboard](https://starboard.uijig.com/) (screens and flows).
 
 **Design decisions, defects and the loop that connects them, kept as plain
 text in your repo — so every platform follows one ruling per pattern, and CI
@@ -45,7 +50,9 @@ has `gantry_<version>_<os>_<arch>.tar.gz` (`.zip` for Windows) and a
 `checksums.txt` of SHA-256 sums. Verify before you run it:
 
 ```bash
-v=0.10.0 os=linux arch=amd64   # os: linux | darwin | windows; arch: amd64 | arm64
+# The latest release (or set v to the one you want, without the "v").
+v=$(curl -fsSL https://api.github.com/repos/c65llc/gantry/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
+os=linux arch=amd64   # os: linux | darwin | windows; arch: amd64 | arm64
 base="https://github.com/c65llc/gantry/releases/download/v$v"
 curl -fsSLO "$base/gantry_${v}_${os}_${arch}.tar.gz"
 curl -fsSLO "$base/checksums.txt"
@@ -56,7 +63,7 @@ tar -xzf "gantry_${v}_${os}_${arch}.tar.gz" gantry && ./gantry version
 **Go.** With Go installed:
 
 ```bash
-go install github.com/c65llc/gantry/cmd/gantry@v0.10.1
+go install github.com/c65llc/gantry/cmd/gantry@latest
 ```
 
 ## Use it
@@ -193,7 +200,8 @@ The recommended pull-request job:
 - uses: actions/checkout@v7
   with: { fetch-depth: 0 }      # --base needs history; LFS not needed for lint
 - uses: c65llc/gantry@v0
-  with: { version: v0.10.1, args: "lint --format github --base origin/${{ github.base_ref }}" }
+  # version: the exact release to download (the latest is on the badge above)
+  with: { version: vX.Y.Z, args: "lint --format github --base origin/${{ github.base_ref }}" }
 ```
 
 With `--format github` the findings become annotations on the pull request,
@@ -289,7 +297,7 @@ Install Airframe and Starboard at the versions used by CI, then run the
 design checks from the repository root.
 
 ```sh
-go install github.com/c65llc/airframe/cmd/airframe@v0.22.0
+go install github.com/c65llc/airframe/cmd/airframe@v0.25.0
 go install github.com/c65llc/starboard/cmd/starboard@v0.11.0
 make design-check
 ```

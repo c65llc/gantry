@@ -99,11 +99,11 @@ for (const path of PAGES) {
   }
 }
 
-test("the landing page's footer links the siblings, the blog, releases and GitHub", async ({ page }) => {
+test("the landing page's footer links the siblings, the blog, releases, GitHub and llms.txt", async ({ page }) => {
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
   const siblings = footer.getByRole("navigation", { name: "Footer navigation" }).getByRole("link");
-  await expect(siblings).toHaveText(["Starboard", "Airframe", "Blog", "Releases", "GitHub"]);
+  await expect(siblings).toHaveText(["Starboard", "Airframe", "Blog", "Releases", "GitHub", "llms.txt"]);
 });
 
 // The sibling uijig tools (src/components/Siblings.astro): every docs page's
