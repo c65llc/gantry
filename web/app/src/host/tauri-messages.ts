@@ -412,3 +412,7 @@ export function checkCaptureReady(payload: unknown): Checked<CaptureReady> {
   const got = checkIntake("capture-ready", payload["files"], payload["refused"]);
   return got.ok ? { ok: true, value: { rootId: payload["rootId"], ...got.value } } : got;
 }
+
+
+/** The workspace reads its native metadata through the shell adapter. */
+export const STUDIO_COMMANDS: readonly string[] = ["studio_branch", "studio_path"];
