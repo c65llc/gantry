@@ -106,14 +106,18 @@ test("native Compare keeps capture dimensions visible when its toolbar wraps", a
   const compare = page.getByRole("main");
   await expect(compare.getByRole("heading", { name: "Compare", level: 1 })).toBeVisible();
   const dimensions = compare.getByText("1600 × 1000 px", { exact: true });
+  const workspace = page.locator(".window--studio .window-main");
   for (const viewport of [{ width: 1280, height: 860 }, { width: 960, height: 700 }]) {
     await page.setViewportSize(viewport);
     for (const mode of ["Split wipe", "Onion skin", "Side by side"]) {
       await test.step(`${mode} in a ${viewport.width} × ${viewport.height} window`, async () => {
         await compare.getByRole("radio", { name: mode }).check();
         await expect(dimensions).toHaveCount(2);
+        const workspaceBottom = await workspace.evaluate(element => element.getBoundingClientRect().bottom);
         for (const caption of await dimensions.all()) {
           await expect(caption).toBeInViewport({ ratio: 1 });
+          const captionBottom = await caption.evaluate(element => element.getBoundingClientRect().bottom);
+          expect(captionBottom).toBeLessThanOrEqual(workspaceBottom);
         }
         const canvas = compare.locator(".compare__box").first();
         await expect(canvas).toBeInViewport({ ratio: 1 });
