@@ -38,7 +38,12 @@ type CellUpdate struct {
 //	new-pass:   Slug, Title, Date
 //	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence, Body, Cells
 //	close:      Defect, Owes
+//	new-primer-line:    Platform, ID, Wrong, Right, Defect, Reference, Why
+//	rename-primer-line: Platform, ID, NewID
 //
+// rename-primer-line is `gantry rename-id primer:<platform>:<id> <new-id>`:
+// it changes the primer, the defects' owes and citations that name the line,
+// and the generated pages, so it may change several files.
 // The host always passes Date: core reads no clock.
 type EditOp struct {
 	Op         string   `json:"op"`
@@ -67,6 +72,14 @@ type EditOp struct {
 	Cells  map[string]*CellUpdate `json:"cells,omitempty"`
 	Defect string                 `json:"defect,omitempty"`
 	Owes   []string               `json:"owes,omitempty"`
+	// Platform, Wrong, Right, Reference and Why describe a primer line;
+	// NewID is the ID rename-primer-line gives it.
+	Platform  string `json:"platform,omitempty"`
+	Wrong     string `json:"wrong,omitempty"`
+	Right     string `json:"right,omitempty"`
+	Reference string `json:"reference,omitempty"`
+	Why       string `json:"why,omitempty"`
+	NewID     string `json:"newId,omitempty"`
 }
 
 // EditResult is what an edit changed: the full new content of every
@@ -92,17 +105,21 @@ func Edit(f Files, ops []EditOp) (EditResult, error) {
 	changed := map[string]string{}
 	created := []string{}
 	for i, op := range ops {
-		file, data, id, err := apply(work, op)
+		files, id, err := applyAll(work, op)
 		if err != nil {
 			return EditResult{}, fmt.Errorf("op %d (%s): %w", i, op.Op, err)
 		}
-		if !validName(file) {
-			return EditResult{}, fmt.Errorf("op %d (%s): %w: %q", i, op.Op, ErrInvalidPath, file)
+		for _, file := range slices.Sorted(maps.Keys(files)) {
+			if !validName(file) {
+				return EditResult{}, fmt.Errorf("op %d (%s): %w: %q", i, op.Op, ErrInvalidPath, file)
+			}
+			if project.InVendor(file) {
+				return EditResult{}, fmt.Errorf("op %d (%s): %w: %s is in the vendored copy of a base, which gantry extends vendor writes", i, op.Op, ErrReadOnly, file)
+			}
 		}
-		if project.InVendor(file) {
-			return EditResult{}, fmt.Errorf("op %d (%s): %w: %s is in the vendored copy of a base, which gantry extends vendor writes", i, op.Op, ErrReadOnly, file)
+		for file, data := range files {
+			work[file], changed[file] = string(data), string(data)
 		}
-		work[file], changed[file] = string(data), string(data)
 		if id != "" {
 			created = append(created, id)
 		}
@@ -118,6 +135,31 @@ func Edit(f Files, ops []EditOp) (EditResult, error) {
 		}
 	}
 	return EditResult{Files: changed, Created: created, Diagnostics: found}, nil
+}
+
+// applyAll runs one op on the project in f and returns every file it
+// writes with its content, and the ID of the record it created, if any.
+// rename-primer-line is the one op that may write several files.
+func applyAll(f Files, op EditOp) (files map[string][]byte, id string, err error) {
+	if op.Op != "rename-primer-line" {
+		file, data, id, err := apply(f, op)
+		if err != nil {
+			return nil, "", err
+		}
+		return map[string][]byte{file: data}, id, nil
+	}
+	_, p, _, err := load(f)
+	if err != nil {
+		return nil, "", err
+	}
+	if p == nil {
+		return nil, "", ErrNotLoaded
+	}
+	rename, err := scaffold.RenamePrimerLine(p, op.Platform, op.ID, op.NewID)
+	if err != nil {
+		return nil, "", err
+	}
+	return rename.Changes(), "", nil
 }
 
 // apply runs one op on the project in f and returns the file it writes, its
@@ -179,6 +221,10 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 			owes = append(owes, o)
 		}
 		file, data, err = scaffold.Close(p, op.Defect, owes)
+	case "new-primer-line":
+		file, data, err = scaffold.NewPrimerLine(p, op.Platform, records.PrimerLine{
+			ID: op.ID, Wrong: op.Wrong, Right: op.Right, Defect: op.Defect, Reference: op.Reference, Why: op.Why,
+		})
 	default:
 		err = fmt.Errorf("unknown op %q", op.Op)
 	}

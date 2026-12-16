@@ -1,4 +1,10 @@
-# The Gantry app
+---
+title: "The Gantry app"
+art:
+  image: /tutorials/ledger/ledger.webp
+  tools: [gantry]
+  alt: "The Gantry app showing the ledger of a sudoku game, twelve rulings across iOS, Android and the web."
+---
 
 The Gantry app is a local-first web app (a PWA) for reading and editing a
 project's design ledger: its rulings, defects, design passes and evidence.
@@ -53,6 +59,12 @@ Use the toolbar to switch between **Ledger**, **Defects**, **Passes**, and
 Inspector shows the current selection, and the problems indicator opens Lint.
 The project menu includes **Close Project** and **About Gantry**.
 
+
+<figure class="shot">
+  <a href="/tutorials/ledger/ledger.webp"><img src="/tutorials/ledger/ledger.webp" width="1400" height="880" alt="The ledger: twelve rulings with their status on iOS, Android and the web, and the Inspector." loading="lazy" decoding="async"></a>
+  <figcaption>The Ledger view. Step-by-step tutorials for each view are under <a href="/tutorials/">Tutorials</a>.</figcaption>
+</figure>
+
 - **Ledger** shows the current ruling for each platform. The cells report
   whether the ruling applies, has a supporting assertion, or has an open
   defect. Select a row to see its answer, platform rules, assertions, and
@@ -97,6 +109,17 @@ checks the file on disk. If the file changed since it was read (by an editor,
 by an agent, or by `git pull`), the app reloads the project instead of
 overwriting the file.
 
+The project menu (the File menu in the desktop app) has **New Primer Line…**,
+which is `gantry new primer-line`: a platform, what went wrong, the right
+way, the defect that taught it, and an optional ID, reference and reason.
+**Rename Primer Line…** is
+`gantry rename-id primer:<platform>:<id> <new-id> --apply`: it renames the
+line and rewrites the defects that owe it, the citations that name it and the
+generated pages. Each shows its preview first. The desktop app and the editor
+panel write only inside the content folder, so when a rename also rewrites a
+citation in a source file outside it, they say so and give the command to run
+in a terminal instead.
+
 In **Chromium**, the folder opens read-write and a change is saved to disk
 straight away.
 
@@ -139,7 +162,10 @@ folder (or reconnect it).
   **Copy** button.
 - **It does not run the history rules**, which need git. They show as
   skipped (see the lint panel above).
-- **It does not run gates.** `gantry sweep` runs the project's own checks.
+- **It does not run gates in the browser.** `gantry sweep` runs the
+  project's own checks; the desktop app runs it (and `gantry doctor`,
+  `gantry evidence pull` and `gantry evidence verify`) from the Project
+  menu once you confirm ([Desktop app](desktop.md)).
 - **It does not commit or push.** The app writes files; what you commit is
   up to you and git.
 

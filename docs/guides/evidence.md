@@ -1,6 +1,10 @@
 ---
 title: Working with evidence
 description: Add screenshots as evidence with their provenance, cite them from records, and pull and verify them through Git LFS.
+art:
+  image: /showcase/evidence-light.webp
+  tools: [gantry]
+  alt: "Evidence frames for a ruling in the Gantry app."
 ---
 
 Evidence is the screenshots behind your rulings and defects, stored in the

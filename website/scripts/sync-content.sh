@@ -7,7 +7,7 @@
 # writes is committed (.gitignore); the repository's own files are the only
 # source:
 #
-#   docs/{getting-started,concepts,reference,guides}/*.md
+#   docs/{getting-started,tutorials,concepts,reference,guides}/*.md (and .mdx)
 #                       -> src/content/docs/<section>/, each page given
 #                          front matter (a page that opens with "# Title"
 #                          has it moved into a title), an editUrl naming
@@ -54,7 +54,7 @@ GITHUB="https://github.com/c65llc/gantry"
 # The docs sections the site publishes, each the directory of the same name
 # under docs/; docs/rules is published too, by rule-pages.mjs. A link to a
 # page in any other part of the repository goes to GitHub.
-SECTIONS=(getting-started concepts reference guides)
+SECTIONS=(getting-started tutorials concepts reference guides)
 
 echo "[sync-content] syncing docs, rules, examples, schemas, the app, the community pages, the license and the brand"
 
@@ -72,15 +72,18 @@ mkdir -p "$CONTENT_DIR"
 PAGES="$(mktemp)"
 trap 'rm -f "$PAGES"' EXIT
 
-# Docs sections: only their Markdown pages.
+# Docs sections: only their Markdown pages (.mdx where a page needs a
+# component, such as the tutorials' index of cards).
+shopt -s nullglob
 for section in "${SECTIONS[@]}"; do
 	mkdir -p "$CONTENT_DIR/$section"
-	for src in "$REPO_ROOT/docs/$section"/*.md; do
+	for src in "$REPO_ROOT/docs/$section"/*.md "$REPO_ROOT/docs/$section"/*.mdx; do
 		name="$(basename "$src")"
 		cp "$src" "$CONTENT_DIR/$section/$name"
 		printf '%s\t%s\t%s\n' "$CONTENT_DIR/$section/$name" "docs/$section/$name" "$GITHUB/edit/main/docs/$section/$name" >> "$PAGES"
 	done
 done
+shopt -u nullglob
 
 # The rule pages, /rules/<id>/: titled by ID and described by the summary
 # `gantry rules --json` gives, from the built binary (rule-pages.mjs).

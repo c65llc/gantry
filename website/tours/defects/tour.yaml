@@ -1,0 +1,25 @@
+project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+viewport: {width: 1400, height: 880}
+shots:
+  - {id: list, app: gantry, route: "#/defects"}
+  - id: new
+    app: gantry
+    route: "#/defects"
+    steps: &new
+      - click: "role=button[name='New defect']"
+      - wait: 500
+      - fill: {selector: "role=dialog >> role=textbox >> nth=0", value: Keypad counts are hard to read in dark mode}
+      - select: {selector: "role=dialog >> role=combobox >> nth=0", value: residue}
+      - select: {selector: "role=dialog >> role=combobox >> nth=1", value: polish}
+      - click: "role=dialog >> role=checkbox[name=/^keypad/]"
+      - click: "role=dialog >> role=checkbox[name='web']"
+      - wait: 400
+  - id: board
+    app: gantry
+    route: "#/defects"
+    steps:
+      - *new
+      - click: "role=button[name='File defect']"
+      - wait: 800
+      - click: "role=button[name='Board']"
+      - wait: 500

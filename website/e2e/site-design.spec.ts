@@ -75,11 +75,19 @@ test("every page has its markdown copy", async ({ request }) => {
   }
 });
 
+// Pages whose front matter has `art` share their own 1200 by 630 card
+// (scripts/content-art.mjs); every other page shares the site's.
+const ART_PAGES = new Set(["/blog/introducing-gantry/"]);
+
 test("every page has a 1200 by 630 social card", async ({ page, request }) => {
   for (const path of PAGES) {
     await page.goto(path);
     const image = await page.locator('meta[property="og:image"]').getAttribute("content");
-    expect(image, path).toMatch(/\/social-card\.png$/);
+    if (ART_PAGES.has(path)) {
+      expect(image, path).toBe(`https://gantry.uijig.com/art/docs${path}card.jpg`);
+      await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200");
+      await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute("content", "630");
+    } else expect(image, path).toMatch(/\/social-card\.png$/);
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
   }
   // The card itself, served from this site: its PNG header holds the size.

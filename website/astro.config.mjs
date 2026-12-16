@@ -79,8 +79,11 @@ export default defineConfig({
       // build that there is none; a docs/404.md instead collides with the
       // /[...slug] route and warns too.
       disable404Route: true,
-      // The shared uijig docs footer: the default footer, the sibling tools and the C65 credit.
-      components: { Footer: './src/components/Footer.astro' },
+      // The shared uijig docs footer: the default footer, the sibling tools and the C65 credit;
+      // the page title with the page's header art above it (@uijig/site-kit docs-art).
+      components: { Footer: './src/components/Footer.astro', PageTitle: '@uijig/site-kit/components/ArtPageTitle.astro' },
+      // A page with art gets its own link card as og:image (src/route-middleware.ts).
+      routeMiddleware: './src/route-middleware.ts',
       social: [
         { icon: 'github', label: 'GitHub', href: github },
         { icon: 'rss', label: 'RSS feed', href: `${site}/blog/rss.xml` },
@@ -102,6 +105,17 @@ export default defineConfig({
         {
           label: 'Getting Started',
           items: ['getting-started/install', 'getting-started/first-project', 'getting-started/ci'],
+        },
+        // One tutorial per feature of the app (docs/tutorials/), each with
+        // screenshots replayed by scripts/tutorial-tours.mjs. Listed by slug:
+        // sync-content.sh publishes each page as <slug>/index.md, which
+        // autogenerate would show as a group per page.
+        {
+          label: 'Tutorials',
+          items: [
+            { label: 'Overview', link: '/tutorials/' },
+            ...['ledger', 'rulings', 'amend', 'passes', 'compare', 'defects', 'gates'].map((slug) => `tutorials/${slug}`),
+          ],
         },
         { label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },
         { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },

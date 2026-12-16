@@ -1,4 +1,10 @@
-# The Gantry desktop app
+---
+title: "The Gantry desktop app"
+art:
+  image: /showcase/editor.webp
+  tools: [gantry]
+  alt: "The Gantry desktop app."
+---
 
 The desktop app is the [web app](app.md) in a window of its own, with native
 access to your files. It opens a project by path, so Safari and Firefox users,
@@ -218,9 +224,9 @@ Settings… (Cmd+, on macOS; File → Settings… on Windows and Linux) has an
 project, and is kept in the app's settings file in your config folder.
 
 Turned off, Gantry runs no `git` and reads nothing in a project's `.git`
-folder: it shows no branch, and actions that need git (such as fetching or
-pulling) are refused before they start, with a message naming the setting.
-Every program the app starts, its command line tool and a local agent, gets
+folder: it shows no branch, and actions that need git (Pull Evidence…) are refused before they start, with a message naming the setting.
+Every program the app starts, its command line tool (Run Sweep…, Run Doctor…,
+Verify Evidence…) and a local agent, gets
 `UIJIG_DENY_GIT=1`, and the `gantry` command then runs no git either. (A
 local agent's own use of git is up to the agent.)
 
@@ -251,7 +257,16 @@ expects:
   (`gantry generate`). The toolbar's project menu has them too, in the
   browser as well. The desktop app writes only under the content
   directory, so Format Files leaves a root `gantry.yaml` alone; run
-  `gantry fmt` for that.
+  `gantry fmt` for that. Below them, in the desktop app only: **Run
+  Sweep…** (`gantry sweep`), **Run Doctor…** (`gantry doctor`), **Pull
+  Evidence…** (`gantry evidence pull`) and **Verify Evidence…** (`gantry
+  evidence verify`). Each asks first, in the app's own dialog, naming the
+  command and the project's folder, then runs the command line tool the
+  app carries in that folder and shows what it printed and how it ended.
+  It runs with your login shell's PATH, so it finds `git-lfs` and a
+  gate's tools as your terminal does. A run still going after 15 minutes
+  is told to stop (a running gate is stopped with it) and killed 5
+  seconds later; its output is cut at 1 MB.
 - **Window**: Minimize and Zoom (macOS and Windows).
 - **Help**: Gantry Help, Release Notes, Report an Issue and Source Code,
   which open in your browser. On Windows and Linux it also has Check for
@@ -264,13 +279,18 @@ the app's sidebar, and the toolbar is the title bar you drag the window by.
 
 ## What the app never does
 
-- It **runs no process** of the project's. It reads the repository's files to find the commit
-  `HEAD` names, rather than running `git`, because a checkout's own config can
-  make git run programs, and opening a project must run nothing of the
-  project's. With [Git access](#git-access) off it does not read
-  them either, and shows no commit. The only processes it starts are an update's installer and,
-  when you install the command line tools, `osascript` (macOS, for the
-  password prompt) or PowerShell (Windows, for your PATH).
+- It **runs nothing of the project's unless you ask and confirm.** It
+  reads the repository's files to find the commit `HEAD` names, rather
+  than running `git`, because a checkout's own config can make git run
+  programs, and opening a project must run nothing of the project's. With
+  [Git access](#git-access) off it does not read them either, and shows no
+  commit. The processes it starts are an update's installer; when you install the
+  command line tools, `osascript` (macOS, for the password prompt) or
+  PowerShell (Windows, for your PATH); and the command line tool it
+  carries, for Run Sweep…, Run Doctor…, Pull Evidence… and Verify
+  Evidence…, each only after you confirm it in the app's dialog. Those
+  run what the CLI runs: a sweep runs the commands the project's gates
+  name, and Pull Evidence runs git and git-lfs, so it is refused while Git access is off.
 - It **writes only inside the project's content directory** (the one
   `gantry.yaml` names), and each write is atomic: a temporary file, then a
   rename.

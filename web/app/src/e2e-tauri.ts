@@ -136,6 +136,13 @@ export class StubDesktop {
       case "clear_watch_folder":
         this.captureWatchName = null;
         return Promise.resolve(null);
+      case "cli_run": {
+        // Rust's confirmation, then the CLI: doctor passes, sweep fails a gate, and evidence pull is declined.
+        const ran = (code: number, stdout: string, stderr = "") => ({ command: `gantry ${String(a["action"]).replace("-", " ")}`, code, stdout, stderr, truncated: false, timedOut: false });
+        if (a["action"] === "evidence-pull") return Promise.resolve(null);
+        if (a["action"] === "sweep") return Promise.resolve(ran(1, "gate web-build: fail\n", "1 gate failed\n"));
+        return Promise.resolve(ran(0, "gantry.yaml: ok\n"));
+      }
       default:
         return Promise.reject({ name: "UnknownCommand", message: `the stand-in has no command ${cmd}` });
     }

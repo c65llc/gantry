@@ -141,6 +141,28 @@ pub fn find_programs(names: &[&str]) -> Option<Vec<String>> {
     run_finding(sh, &["-l", "-c", &script], FIND_WITHIN).map(|out| found_in(&out, names))
 }
 
+/// login_path is the PATH the user's login shell sets (an app opened from
+/// the Finder or the Dock has a bare one), so a program the app runs finds
+/// what their terminal finds. None on Windows, where the app's PATH is the
+/// user's, and when the shell did not answer in time.
+pub fn login_path() -> Option<std::ffi::OsString> {
+    if cfg!(windows) {
+        return None;
+    }
+    let user_shell = std::env::var("SHELL").ok();
+    let sh = user_shell
+        .as_deref()
+        .filter(|s| s.starts_with('/'))
+        .unwrap_or("/bin/sh");
+    let out = run_finding(
+        sh,
+        &["-l", "-c", "exec /bin/sh -c 'printf %s \"$PATH\"'"],
+        FIND_WITHIN,
+    )?;
+    let path = out.trim();
+    (!path.is_empty()).then(|| path.into())
+}
+
 /// run_finding runs program with args in a process group of its own and
 /// returns what it printed, or None when it did not start or finish within
 /// the time given. On a timeout it ends the whole group, so a command a
@@ -484,7 +506,7 @@ impl Drop for Running {
 /// preset's child is npx, or a shell, and the agent is its descendant.
 /// On Unix the agent runs in its own process group (see start); on
 /// Windows taskkill ends the tree.
-fn end_tree(pid: u32) {
+pub fn end_tree(pid: u32) {
     #[cfg(unix)]
     let mut cmd = {
         let mut c = Command::new("kill");

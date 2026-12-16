@@ -47,6 +47,8 @@ describe("checkArgs (page → Rust)", () => {
       ["recents", {}],
       ["open_recent", { path: "/home/someone/project" }],
       ["initialize_project", { files: { "gantry.yaml": "version: 1\n", "docs/design/rulings/.gitkeep": "" } }],
+      ["cli_run", { rootId: 0, action: "sweep" }],
+      ["cli_run", { rootId: 2, action: "evidence-pull" }],
       ["list", { rootId: 0 }],
       ["read_text", { rootId: 1, path: "gantry.yaml" }],
       ["read_head", { rootId: 1, path: "docs/design/evidence/blobs/x.png", n: 1024 }],
@@ -103,6 +105,8 @@ describe("checkArgs (page → Rust)", () => {
     expect(checkArgs("initialize_project", { files: { "../x": "" } }).ok).toBe(false);
     expect(checkArgs("initialize_project", { files: { "gantry.yaml": 1 } }).ok).toBe(false);
     expect(checkArgs("initialize_project", { files: [] }).ok).toBe(false);
+    for (const action of ["rm", "sweep --gate x", "Sweep", "", 1]) expect(checkArgs("cli_run", { rootId: 0, action }).ok, String(action)).toBe(false);
+    expect(checkArgs("cli_run", { rootId: 0, action: "doctor", args: ["--dir", "/"] }).ok).toBe(false);
   });
 });
 
@@ -114,6 +118,9 @@ describe("checkResult (Rust → page)", () => {
       ["open_recent", { rootId: 3, name: "x" }],
       ["initialize_project", null],
       ["initialize_project", { rootId: 4, name: "fresh" }],
+      ["cli_run", null],
+      ["cli_run", { command: "gantry doctor", code: 0, stdout: "ok\n", stderr: "", truncated: false, timedOut: false }],
+      ["cli_run", { command: "gantry sweep", code: null, stdout: "", stderr: "", truncated: true, timedOut: true }],
       ["recents", [{ path: "/p/x", name: "x", openedAt: 1 }]],
       ["list", ["gantry.yaml", "docs/a.md"]],
       ["write", ["docs/a.md"]],
@@ -138,6 +145,8 @@ describe("checkResult (Rust → page)", () => {
       ["open_dialog", { rootId: -1, name: "x" }],
       ["open_recent", null],
       ["initialize_project", { name: "fresh" }],
+      ["cli_run", { command: "gantry doctor", code: 1.5, stdout: "", stderr: "", truncated: false, timedOut: false }],
+      ["cli_run", { command: "gantry doctor", code: 0, stdout: "", stderr: "", truncated: false }],
       ["recents", [{ path: "", name: "x", openedAt: 1 }]],
       ["recents", {}],
       ["list", ["../escape"]],
@@ -158,7 +167,7 @@ describe("checkResult (Rust → page)", () => {
 
   it("knows every command Rust registers", () => {
     expect([...COMMANDS].sort()).toEqual(
-      ["clear_watch_folder", "get_watch_folder", "git_head", "initialize_project", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
+      ["clear_watch_folder", "cli_run", "get_watch_folder", "git_head", "initialize_project", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
     );
     const all = [...COMMANDS, ...AGENT_COMMANDS, ...CLI_COMMANDS, ...MENU_COMMANDS, ...STUDIO_COMMANDS, ...GIT_ACCESS_COMMANDS].sort();
     // build.rs lists the commands each needing a permission; capabilities/default.json grants them.

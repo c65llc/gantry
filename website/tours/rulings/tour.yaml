@@ -1,0 +1,19 @@
+project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+viewport: {width: 1400, height: 880}
+shots:
+  - id: dialog
+    app: gantry
+    route: "#/ledger"
+    steps: &dialog
+      - click: "role=button[name=/^sudoku/]"
+      - click: "role=menuitem[name='New Ruling…']"
+      - wait: 500
+      - fill: {selector: "role=dialog >> role=textbox >> nth=0", value: hint-button}
+      - fill: {selector: "role=dialog >> role=textbox >> nth=1", value: Hint button}
+  - id: proposed
+    app: gantry
+    route: "#/ledger"
+    steps:
+      - *dialog
+      - click: "role=dialog >> button[type=submit]"
+      - wait: 800

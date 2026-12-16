@@ -19,7 +19,7 @@ import { DELETED_LIST, fromDirectoryInput, fromDrop, ReadonlyHost } from "./host
 import type { CliSetup } from "./components/CliPrompt.tsx";
 import type { Bridge, TauriHost } from "./host/tauri.ts";
 import { inTauri } from "./host/tauri-messages.ts";
-import type { RecentCheckout } from "./host/tauri-messages.ts";
+import type { CliAction, CliRan, RecentCheckout } from "./host/tauri-messages.ts";
 import { badgeFor, noBadge } from "./model/badge.ts";
 import type { Badge } from "./model/badge.ts";
 import { addIntake, byteSize, dropWithoutProject, MAX_HELD_BYTES, readCaptureFiles } from "./model/ingest.ts";
@@ -256,6 +256,48 @@ export async function chooseWatchFolder(): Promise<void> {
   }
 }
 
+/** The labels of the CLI runs the desktop app offers in the Project menu. */
+export const CLI_RUN_LABELS: Record<CliAction, string> = {
+  sweep: "Run Sweep",
+  doctor: "Run Doctor",
+  "evidence-pull": "Pull Evidence",
+  "evidence-verify": "Verify Evidence",
+};
+
+/** The CLI run in progress (its label) or its output; null when no run is shown. */
+export const cliRun = signal<{ label: string; ran: CliRan | null } | null>(null);
+let cliRunRequest = 0;
+
+/**
+ * runCli is Project → Run Sweep, Run Doctor, Pull Evidence and Verify
+ * Evidence in the desktop app: Rust asks first, then runs the CLI the app
+ * carries in the open project, and the output shows in a dialog. A run the
+ * user declines shows nothing; one that finishes after the project changed
+ * is dropped.
+ */
+export async function runCli(action: CliAction): Promise<void> {
+  const host = app.host.value;
+  if (host?.kind !== "tauri") return;
+  const request = ++cliRunRequest;
+  const label = CLI_RUN_LABELS[action];
+  cliRun.value = { label, ran: null };
+  try {
+    const ran = await (host as TauriHost).runCli(action);
+    if (request !== cliRunRequest || app.host.value !== host) return;
+    cliRun.value = ran === null ? null : { label, ran };
+  } catch (err) {
+    if (request !== cliRunRequest || app.host.value !== host) return;
+    cliRun.value = null;
+    app.notices.value = describe(err);
+  }
+}
+
+/** closeCliRun hides the run's output, and forgets a run still going. */
+export function closeCliRun(): void {
+  ++cliRunRequest;
+  cliRun.value = null;
+}
+
 /** Starts intake by asking for a folder, or stops the current watch. */
 export async function toggleWatchFolder(): Promise<void> {
   const host = app.host.value;
@@ -307,7 +349,7 @@ export const nativeMenu: NativeMenu | null = desktop
   : null;
 
 /** The File menu's New Ruling…, New Defect… or New Pass… dialog to show (App.tsx), or null. */
-export const newRecord = signal<"ruling" | "defect" | "pass" | null>(null);
+export const newRecord = signal<"ruling" | "defect" | "pass" | "primer-line" | "rename-primer-line" | null>(null);
 
 // A dialog's form is of the project it was opened on: opening another (or
 // closing this one) dismisses it, so its save can never file the record in

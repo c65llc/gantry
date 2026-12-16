@@ -2,7 +2,8 @@
 // Copyright 2026 C65 LLC
 
 //! git_head is the commit a capture is stamped with, read from the
-//! repository's files. The app runs no process at all, git included: a
+//! repository's files. Opening a project runs no process, git included
+//! (cli_run runs the CLI only when the user asks and confirms): a
 //! checkout's own config can make `git status` run programs of its choosing
 //! (filter drivers, textconv, includeIf, fsmonitor), so opening a hostile
 //! repository would run its code. Reading files runs nothing.

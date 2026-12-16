@@ -291,6 +291,13 @@ comes back.
   | `new-pass` | `slug`, `title`, `date` |
   | `amend` | `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `date`, `assertions` |
   | `close` | `defect`, `owes` |
+  | `new-primer-line` | `platform`, `id`, `wrong`, `right`, `defect`, `reference`, `why` |
+  | `rename-primer-line` | `platform`, `id`, `newId` |
+
+  `new-primer-line` is `gantry new primer-line`; `rename-primer-line` is
+  `gantry rename-id primer:<platform>:<id> <new-id> --apply`, which also
+  rewrites the defects' owes and the citations that name the line and the
+  generated pages, so it can change several files.
 
   Core reads no clock, so the host always passes `date`, as `YYYY-MM-DD`:
   `new-pass` and `amend` fail with `date is required` without one and
