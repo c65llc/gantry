@@ -65,11 +65,15 @@ impl Action {
         }
     }
 
-    /// needs_git says whether the command itself runs git, so it is refused
-    /// up front while Settings' Git access is off. The others still start
-    /// with UIJIG_DENY_GIT=1, so a gate that runs git is refused by the CLI.
-    pub fn needs_git(self) -> bool {
-        matches!(self, Action::EvidencePull)
+    /// git_action names the command for Settings' Git access when the
+    /// command itself runs git, so it is refused up front while git is off.
+    /// None for the others: they still start with UIJIG_DENY_GIT=1, so a
+    /// gate that runs git is refused by the CLI.
+    pub fn git_action(self) -> Option<&'static str> {
+        match self {
+            Action::EvidencePull => Some("Pull evidence"),
+            Action::Sweep | Action::Doctor | Action::EvidenceVerify => None,
+        }
     }
 
     /// command is the command as a person would type it.
@@ -293,9 +297,9 @@ mod tests {
 
     #[test]
     fn should_name_only_evidence_pull_as_needing_git() {
-        assert!(Action::EvidencePull.needs_git());
+        assert_eq!(Action::EvidencePull.git_action(), Some("Pull evidence"));
         for action in [Action::Sweep, Action::Doctor, Action::EvidenceVerify] {
-            assert!(!action.needs_git(), "{action:?}");
+            assert_eq!(action.git_action(), None, "{action:?}");
         }
     }
 

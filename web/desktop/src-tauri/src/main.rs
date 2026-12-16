@@ -827,8 +827,8 @@ async fn cli_run<R: Runtime>(
 ) -> Reply<Option<cli_run::Ran>> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     // Refused before the dialog: asking to run what will be refused helps no one.
-    if action.needs_git() {
-        git.check("Pull evidence").map_err(git_access::refusal)?;
+    if let Some(what) = action.git_action() {
+        git.check(what).map_err(git_access::refusal)?;
     }
     let git = Arc::clone(&git);
     let root = desktop.root(root_id)?;
