@@ -77,7 +77,9 @@ describe("the Git access setting", () => {
   it("ends a running local agent when the setting changes, so it restarts under the new one", async () => {
     const reset = vi.fn();
     const running = signal<string | null>("claude");
-    localAgent.value = { running, reset } as unknown as typeof localAgent.value;
+    let starting = false;
+    const live = () => running.value !== null || starting;
+    localAgent.value = { running, live, reset } as unknown as typeof localAgent.value;
     await connectGitAccess(async (cmd, args) => (cmd === "git_access_state" ? allowed : { ...allowed, denied: args?.["denied"] === true }));
     await expect(setGitAccess(false)).resolves.toBe(false);
     expect(reset).not.toHaveBeenCalled();
@@ -85,6 +87,10 @@ describe("the Git access setting", () => {
     expect(reset).toHaveBeenCalledTimes(1);
     running.value = null;
     await expect(setGitAccess(false)).resolves.toBe(false);
+    // An agent still starting already has the old environment.
+    starting = true;
+    await expect(setGitAccess(true)).resolves.toBe(true);
+    expect(reset).toHaveBeenCalledTimes(2);
   });
 
   it("checks answers and messages", () => {
@@ -165,7 +171,7 @@ describe("the Settings dialog", () => {
   });
 
   it("says when it ended a running agent", async () => {
-    localAgent.value = { running: signal<string | null>("claude"), reset: vi.fn() } as unknown as typeof localAgent.value;
+    localAgent.value = { running: signal<string | null>("claude"), live: () => true, reset: vi.fn() } as unknown as typeof localAgent.value;
     await connectGitAccess(async (cmd, args) => (cmd === "git_access_state" ? allowed : { ...allowed, denied: args?.["denied"] === true }));
     settingsOpen.value = true;
     await show();

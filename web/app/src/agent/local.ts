@@ -347,10 +347,15 @@ export function createLocalSession(deps: LocalDeps) {
     push({ kind: "note", tone: "info", text: "Stopped." });
   }
 
+  /** live says whether an agent is running for this chat or still starting. */
+  function live(): boolean {
+    return running.value !== null || starting !== null;
+  }
+
   /** reset ends the agent and starts a new chat. */
   function reset(): void {
     chat++;
-    const was = running.value !== null || starting !== null;
+    const was = live();
     starting = null;
     turn = null;
     draining = false;
@@ -363,7 +368,7 @@ export function createLocalSession(deps: LocalDeps) {
     if (was) void call("acp_stop").catch(() => undefined);
   }
 
-  return { entries, busy, permission, running, list, setCustom, send, answer, stop, reset };
+  return { entries, busy, permission, running, list, setCustom, send, answer, stop, live, reset };
 }
 
 export type LocalSession = ReturnType<typeof createLocalSession>;
