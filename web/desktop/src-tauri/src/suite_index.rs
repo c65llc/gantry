@@ -266,7 +266,13 @@ impl SuiteIndex {
         let packet = read_packet::<Jump>(&claim);
         let cleanup = fs::remove_file(&claim);
         let jump = packet?;
-        cleanup?;
+        // A Windows receiver can lose its claim to another rename. Only the
+        // receiver that removes its own claim may return the record.
+        match cleanup {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        }
         let Some(jump) = jump else { return Ok(None) };
         if jump.project != self.project || jump.target != target {
             return Err(SuiteIndexError::Invalid(
