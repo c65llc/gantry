@@ -3,6 +3,7 @@
 
 //! Optional links between records in the same open desktop project.
 
+pub(crate) use crate::suite_index::SuiteCatalogPublisher;
 use crate::suite_index::{
     SuiteApp, SuiteEntry, SuiteIndex, SuiteIndexError, SuiteRecord, MAX_CATALOG_ENTRIES,
 };
@@ -82,11 +83,12 @@ fn activate_destination(_app: SuiteApp) -> Result<(), SuiteIndexError> {
 #[tauri::command]
 pub async fn studio_publish(
     desktop: tauri::State<'_, Desktop>,
+    publisher: tauri::State<'_, SuiteCatalogPublisher>,
     root_id: u32,
     entries: Vec<SuiteEntry>,
 ) -> Reply<()> {
     index_for(&desktop, root_id)?
-        .publish(own_app()?, &entries)
+        .publish(&publisher, own_app()?, &entries)
         .map_err(index_refusal)
 }
 

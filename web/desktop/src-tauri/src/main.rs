@@ -1093,6 +1093,7 @@ fn main() {
             app.manage(agent::Agent::new(Box::new(agent::Keychain)));
             app.manage(Arc::new(acp::Acp::new(acp::settings_file())));
             app.manage(Desktop::new(recents::recents_file()));
+            app.manage(studio_index::SuiteCatalogPublisher::default());
             app.manage(IntakeQueue::start());
             // Without the menu the app still opens: the page does all it does.
             if let Err(e) = menu::install(app.handle()) {

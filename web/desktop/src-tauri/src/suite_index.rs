@@ -9,6 +9,7 @@ use std::fs;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -130,7 +131,72 @@ impl From<serde_json::Error> for SuiteIndexError {
 struct Catalog {
     project: String,
     app: SuiteApp,
+    generation: CatalogGeneration,
     entries: Vec<SuiteEntry>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CatalogGeneration {
+    process: u32,
+    epoch_nanos: u128,
+    sequence: u64,
+}
+
+/// Keep the publishing app's current project's lease alive in native app state.
+#[derive(Default)]
+pub(crate) struct SuiteCatalogPublisher {
+    lease: Mutex<Option<CatalogLease>>,
+}
+
+struct CatalogLease {
+    app: SuiteApp,
+    project_directory: PathBuf,
+    generation: CatalogGeneration,
+    path: PathBuf,
+    handle: Option<fs::File>,
+}
+
+impl CatalogLease {
+    fn is_for(&self, index: &SuiteIndex, app: SuiteApp) -> bool {
+        self.app == app && self.project_directory == index.directory
+    }
+
+    fn acquire(index: &SuiteIndex, app: SuiteApp) -> Result<Self, SuiteIndexError> {
+        let generation = CatalogGeneration {
+            process: std::process::id(),
+            epoch_nanos: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            sequence: UNIQUE.fetch_add(1, Ordering::Relaxed),
+        };
+        let path = index.lease_path(app, generation);
+        let handle = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        if let Err(error) = handle.try_lock() {
+            drop(handle);
+            let _ = fs::remove_file(&path);
+            return Err(io::Error::from(error).into());
+        }
+        Ok(Self {
+            app,
+            project_directory: index.directory.clone(),
+            generation,
+            path,
+            handle: Some(handle),
+        })
+    }
+}
+
+impl Drop for CatalogLease {
+    fn drop(&mut self) {
+        drop(self.handle.take());
+        let _ = fs::remove_file(&self.path);
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -155,7 +221,7 @@ impl SuiteIndex {
             "No local cache is available for UI Jig.",
         ))?;
         fs::create_dir_all(&cache)?;
-        Self::at(&cache.join("uijig-suite-index-v1"), open_project_root)
+        Self::at(&cache.join("uijig-suite-index-v2"), open_project_root)
     }
 
     fn at(cache: &Path, open_project_root: &Path) -> Result<Self, SuiteIndexError> {
@@ -182,24 +248,54 @@ impl SuiteIndex {
         Ok(Self { directory, project })
     }
 
-    /// Atomically replace an app's catalog for this root after validating every entry.
+    /// Replace the catalog for this root while the publishing app holds a live lease.
     pub(crate) fn publish(
         &self,
+        publisher: &SuiteCatalogPublisher,
         app: SuiteApp,
         entries: &[SuiteEntry],
     ) -> Result<(), SuiteIndexError> {
         validate_entries(app, entries)?;
+        let mut active = publisher
+            .lease
+            .lock()
+            .unwrap_or_else(|cause| cause.into_inner());
+        let existing = active.as_ref().filter(|lease| lease.is_for(self, app));
+        if entries.is_empty() {
+            // The packet may already belong to another process that opened this project.
+            if existing.is_some() {
+                *active = None;
+            }
+            return Ok(());
+        }
+        if let Some(lease) = existing {
+            return self.write_catalog(app, lease.generation, entries);
+        }
+        // Taking the new lock cannot bring the previous publisher's packet back to life.
+        let next = CatalogLease::acquire(self, app)?;
+        self.write_catalog(app, next.generation, entries)?;
+        *active = Some(next);
+        Ok(())
+    }
+
+    fn write_catalog(
+        &self,
+        app: SuiteApp,
+        generation: CatalogGeneration,
+        entries: &[SuiteEntry],
+    ) -> Result<(), SuiteIndexError> {
         write_packet(
             &self.catalog_path(app),
             &Catalog {
                 project: self.project.clone(),
                 app,
+                generation,
                 entries: entries.to_vec(),
             },
         )
     }
 
-    /// Read one app's catalog for this root. An unpublished catalog is empty.
+    /// Read records for this checkout only while their publishing app is still active.
     pub(crate) fn read(&self, app: SuiteApp) -> Result<Vec<SuiteEntry>, SuiteIndexError> {
         let Some(catalog) = read_packet::<Catalog>(&self.catalog_path(app))? else {
             return Ok(Vec::new());
@@ -209,8 +305,43 @@ impl SuiteIndex {
                 "The suite catalog belongs to a different project or app.",
             ));
         }
+        if !self.is_live(app, catalog.generation)? {
+            return Ok(Vec::new());
+        }
         validate_entries(app, &catalog.entries)?;
         Ok(catalog.entries)
+    }
+
+    fn is_live(
+        &self,
+        app: SuiteApp,
+        generation: CatalogGeneration,
+    ) -> Result<bool, SuiteIndexError> {
+        let path = self.lease_path(app, generation);
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() => (),
+            Ok(_) => {
+                return Err(SuiteIndexError::Invalid(
+                    "The suite catalog lease is invalid.",
+                ))
+            }
+            Err(cause) if cause.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(cause) => return Err(cause.into()),
+        }
+        let observer = match fs::File::open(&path) {
+            Ok(observer) => observer,
+            Err(cause) if cause.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(cause) => return Err(cause.into()),
+        };
+        match observer.try_lock_shared() {
+            Err(fs::TryLockError::WouldBlock) => Ok(true),
+            Err(fs::TryLockError::Error(cause)) => Err(cause.into()),
+            Ok(()) => {
+                drop(observer);
+                let _ = fs::remove_file(path);
+                Ok(false)
+            }
+        }
     }
 
     /// Validate a destination, prepare its app, then replace its pending jump.
@@ -297,6 +428,16 @@ impl SuiteIndex {
 
     fn catalog_path(&self, app: SuiteApp) -> PathBuf {
         self.directory.join(format!("{}.catalog.json", app.name()))
+    }
+
+    fn lease_path(&self, app: SuiteApp, generation: CatalogGeneration) -> PathBuf {
+        self.directory.join(format!(
+            "{}.lease.{}.{}.{}",
+            app.name(),
+            generation.process,
+            generation.epoch_nanos,
+            generation.sequence,
+        ))
     }
 
     fn jump_path(&self, target: SuiteApp) -> PathBuf {
@@ -427,6 +568,7 @@ mod tests {
 
     struct Fixture {
         directory: PathBuf,
+        publisher: SuiteCatalogPublisher,
     }
 
     impl Fixture {
@@ -437,7 +579,10 @@ mod tests {
                 UNIQUE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             ));
             fs::create_dir(&directory).unwrap();
-            Self { directory }
+            Self {
+                directory,
+                publisher: SuiteCatalogPublisher::default(),
+            }
         }
 
         fn index(&self, project: &str) -> SuiteIndex {
@@ -471,7 +616,9 @@ mod tests {
         let peer = fixture.index("greenhouse");
         let different_project = fixture.index("other");
         let entries = vec![token("button-bg"), token("button-ink")];
-        sender.publish(SuiteApp::Airframe, &entries).unwrap();
+        sender
+            .publish(&fixture.publisher, SuiteApp::Airframe, &entries)
+            .unwrap();
         assert_eq!(peer.read(SuiteApp::Airframe).unwrap(), entries);
         assert!(peer.read(SuiteApp::Starboard).unwrap().is_empty());
         assert!(different_project
@@ -485,13 +632,22 @@ mod tests {
         let fixture = Fixture::new();
         let index = fixture.index("greenhouse");
         let old_entries = vec![token("button-bg")];
-        index.publish(SuiteApp::Airframe, &old_entries).unwrap();
-        assert!(index.publish(SuiteApp::Starboard, &old_entries).is_err());
+        index
+            .publish(&fixture.publisher, SuiteApp::Airframe, &old_entries)
+            .unwrap();
         assert!(index
-            .publish(SuiteApp::Airframe, &[token("../button-ink")])
+            .publish(&fixture.publisher, SuiteApp::Starboard, &old_entries)
             .is_err());
         assert!(index
             .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                &[token("../button-ink")]
+            )
+            .is_err());
+        assert!(index
+            .publish(
+                &fixture.publisher,
                 SuiteApp::Airframe,
                 &[token("button-ink"), token("button-ink")]
             )
@@ -517,7 +673,11 @@ mod tests {
         let source = fixture.index("greenhouse");
         let other = fixture.index("other");
         source
-            .publish(SuiteApp::Airframe, &[token("button-bg")])
+            .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                &[token("button-bg")],
+            )
             .unwrap();
         fs::copy(
             source.catalog_path(SuiteApp::Airframe),
@@ -542,16 +702,87 @@ mod tests {
     }
 
     #[test]
+    fn an_exited_publisher_cannot_keep_a_catalog_actionable() {
+        const EXIT_PROJECT: &str = "UIJIG_TEST_EXITED_CATALOG_PROJECT";
+        const PROJECT: &str = "greenhouse";
+        let entry = token("button-bg");
+        if let Some(directory) = std::env::var_os(EXIT_PROJECT) {
+            let directory = PathBuf::from(directory);
+            let index = SuiteIndex::at(&directory.join("cache"), &directory.join(PROJECT)).unwrap();
+            let publisher = SuiteCatalogPublisher::default();
+            index
+                .publish(&publisher, SuiteApp::Airframe, std::slice::from_ref(&entry))
+                .unwrap();
+            std::process::exit(0);
+        }
+
+        let fixture = Fixture::new();
+        let peer = fixture.index(PROJECT);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "suite_index::tests::an_exited_publisher_cannot_keep_a_catalog_actionable",
+            ])
+            .env(EXIT_PROJECT, &fixture.directory)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{:?}", child);
+        assert!(peer.catalog_path(SuiteApp::Airframe).is_file());
+        let _successor = CatalogLease::acquire(&peer, SuiteApp::Airframe).unwrap();
+        assert!(peer.read(SuiteApp::Airframe).unwrap().is_empty());
+        assert!(peer
+            .request_jump(SuiteApp::Airframe, &entry.record, || panic!(
+                "exited app activated"
+            ))
+            .is_err());
+    }
+
+    #[test]
+    fn withdrawal_cannot_hide_a_catalog_replaced_by_another_publisher() {
+        let fixture = Fixture::new();
+        let index = fixture.index("greenhouse");
+        let successor = SuiteCatalogPublisher::default();
+        let current = token("button-ink");
+        index
+            .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                &[token("button-bg")],
+            )
+            .unwrap();
+        index
+            .publish(
+                &successor,
+                SuiteApp::Airframe,
+                std::slice::from_ref(&current),
+            )
+            .unwrap();
+
+        index
+            .publish(&fixture.publisher, SuiteApp::Airframe, &[])
+            .unwrap();
+        assert_eq!(index.read(SuiteApp::Airframe).unwrap(), vec![current]);
+        drop(successor);
+        assert!(index.read(SuiteApp::Airframe).unwrap().is_empty());
+    }
+
+    #[test]
     fn an_empty_publication_withdraws_the_closed_project_from_reads_and_jumps() {
         let fixture = Fixture::new();
         let destination = fixture.index("greenhouse");
         let peer = fixture.index("greenhouse");
         let entry = token("button-bg");
         destination
-            .publish(SuiteApp::Airframe, std::slice::from_ref(&entry))
+            .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                std::slice::from_ref(&entry),
+            )
             .unwrap();
         assert_eq!(peer.read(SuiteApp::Airframe).unwrap().len(), 1);
-        destination.publish(SuiteApp::Airframe, &[]).unwrap();
+        destination
+            .publish(&fixture.publisher, SuiteApp::Airframe, &[])
+            .unwrap();
         assert!(peer.read(SuiteApp::Airframe).unwrap().is_empty());
         assert!(peer
             .request_jump(SuiteApp::Airframe, &entry.record, || panic!(
@@ -571,7 +802,11 @@ mod tests {
             ))
             .is_err());
         index
-            .publish(SuiteApp::Airframe, std::slice::from_ref(&entry))
+            .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                std::slice::from_ref(&entry),
+            )
             .unwrap();
         index
             .request_jump(SuiteApp::Airframe, &entry.record, || Ok(()))
@@ -605,7 +840,11 @@ mod tests {
         let index = fixture.index("greenhouse");
         let entry = token("button-bg");
         index
-            .publish(SuiteApp::Airframe, std::slice::from_ref(&entry))
+            .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                std::slice::from_ref(&entry),
+            )
             .unwrap();
         index
             .request_jump(SuiteApp::Airframe, &entry.record, || Ok(()))
@@ -619,7 +858,7 @@ mod tests {
             .unwrap();
         inbox.lock().unwrap();
         assert_eq!(index.take_jump(SuiteApp::Airframe, |_| true).unwrap(), None);
-        drop(inbox);
+        inbox.unlock().unwrap();
         assert_eq!(
             index.take_jump(SuiteApp::Airframe, |_| true).unwrap(),
             Some(entry.record),
@@ -632,7 +871,11 @@ mod tests {
         let index = fixture.index("greenhouse");
         let entry = token("button-bg");
         index
-            .publish(SuiteApp::Airframe, std::slice::from_ref(&entry))
+            .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                std::slice::from_ref(&entry),
+            )
             .unwrap();
         index
             .request_jump(SuiteApp::Airframe, &entry.record, || Ok(()))
@@ -678,7 +921,11 @@ mod tests {
         let index = fixture.index("greenhouse");
         let entry = token("button-bg");
         index
-            .publish(SuiteApp::Airframe, std::slice::from_ref(&entry))
+            .publish(
+                &fixture.publisher,
+                SuiteApp::Airframe,
+                std::slice::from_ref(&entry),
+            )
             .unwrap();
         let result = index.request_jump(SuiteApp::Airframe, &entry.record, || {
             Err(SuiteIndexError::Io(io::Error::other("Could not open app")))
