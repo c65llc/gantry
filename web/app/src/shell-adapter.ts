@@ -58,6 +58,9 @@ export const newProject = (profile: string) => afterOpen(createProject(profile))
 const desktopList = { recents: () => desktopRecents() };
 
 /** say puts the outcome of a project command in the notice when it is not plain success. */
+/** extendsBase reports whether the open project's gantry.yaml extends a base (as its loader reads it), which the base runs need. */
+const extendsBase = () => app.model.value?.config?.extends !== undefined;
+
 function say(done: Promise<EditOutcome>, what: string): void {
   done.then(
     (outcome) => {
@@ -77,8 +80,10 @@ function say(done: Promise<EditOutcome>, what: string): void {
  * app, Watch Folder… (a project's captures folder); in Project, Format
  * Files and Generate Pages (`gantry fmt`, `gantry generate`), and in the
  * desktop app Run Sweep…, Run Doctor…, Pull Evidence… and Verify Evidence…
- * (`gantry sweep`, `doctor`, `evidence pull`, `evidence verify`). The editor's
- * panel in VS Code leaves the project commands to the extension.
+ * (`gantry sweep`, `doctor`, `evidence pull`, `evidence verify`) and Base
+ * Status…, Check Base for Updates…, Vendor Base… and Update Base… (`gantry
+ * extends`), enabled when gantry.yaml extends a base. The editor's panel in
+ * VS Code leaves the project commands to the extension.
  */
 export function gantryCommands(): MenuCommand[] {
   const host = app.host.value;
@@ -114,7 +119,10 @@ export function gantryCommands(): MenuCommand[] {
     { id: "generate", label: "Generate Pages", menu: "project", run: () => say(app.tidy("generate"), "Generate Pages") },
     // The desktop app runs the CLI it carries for these, asking first (store.ts runCli, src-tauri/src/cli_run.rs).
     ...(host.kind === "tauri"
-      ? CLI_ACTIONS.map((action, i): MenuCommand => ({ id: `cli-${action}`, label: `${CLI_RUN_LABELS[action]}…`, menu: "project", separator: i === 0, run: () => void runCli(action) }))
+      ? CLI_ACTIONS.map((action, i): MenuCommand => {
+          const base = action.startsWith("extends-");
+          return { id: `cli-${action}`, label: `${CLI_RUN_LABELS[action]}…`, menu: "project", separator: i === 0 || action === "extends-status", ...(base ? { enabled: extendsBase() } : {}), run: () => void runCli(action) };
+        })
       : []),
   ];
 }

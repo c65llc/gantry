@@ -3,10 +3,12 @@
 // @vitest-environment jsdom
 
 // Project → Run Sweep… and the other CLI runs, from the page's side: the
-// menu offers them only in the desktop app, the dialog's wording says how a
-// run ended, and a run that ends after the project changed is dropped.
+// menu offers them only in the desktop app (the base runs only when
+// gantry.yaml extends a base), the dialog's wording says how a run ended, a
+// run that ends after the project changed is dropped, and a run that writes
+// reads the project again.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { outcome } from "../../src/components/CliRun.tsx";
 import type { Bridge } from "../../src/host/tauri.ts";
@@ -34,6 +36,8 @@ function desktop(refusal?: { name: string; message: string }) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  app.dirty.value = new Set();
   closeCliRun();
   app.host.value = null;
   app.notices.value = null;
@@ -89,11 +93,69 @@ describe("CLI runs", () => {
         ["cli-doctor", "Run Doctor…", "project"],
         ["cli-evidence-pull", "Pull Evidence…", "project"],
         ["cli-evidence-verify", "Verify Evidence…", "project"],
+        ["cli-extends-status", "Base Status…", "project"],
+        ["cli-extends-check", "Check Base for Updates…", "project"],
+        ["cli-extends-vendor", "Vendor Base…", "project"],
+        ["cli-extends-update", "Update Base…", "project"],
       ]);
+      expect(runs.filter((c) => c.id.startsWith("cli-extends-")).every((c) => c.enabled === false)).toBe(true);
       app.host.value = createMemoryHost({ "gantry.yaml": "version: 1\n" }, { name: "p" });
       expect(shellHost.commands().filter((c) => c.id.startsWith("cli-"))).toEqual([]);
     } finally {
       app.model.value = null;
     }
+  });
+
+  it("enables the base runs only when gantry.yaml extends a base, as its loader reads it", () => {
+    const { host } = desktop();
+    app.host.value = host;
+    // A quoted key or a flow mapping loads the same: the model says what gantry.yaml extends.
+    app.model.value = { rulings: [], defects: [], passes: [], primers: [], config: { extends: { name: "house", repo: "r", commit: "c", path: "" } } } as never;
+    try {
+      const base = shellHost.commands().filter((c) => c.id.startsWith("cli-extends-"));
+      expect(base.map((c) => c.enabled)).toEqual([true, true, true, true]);
+      expect(base[0]?.separator).toBe(true);
+    } finally {
+      app.model.value = null;
+    }
+  });
+
+  it("reads the project again after a run that writes, and refuses one over unsaved edits", async () => {
+    const reload = vi.spyOn(app, "reload").mockResolvedValue();
+    const { host, answer } = desktop();
+    app.host.value = host;
+    const going = runCli("extends-vendor");
+    answer(ran({ command: "gantry extends vendor" }));
+    await going;
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(app.notices.value).toBe("Read the project again after Vendor Base.");
+
+    const checked = desktop();
+    app.host.value = checked.host;
+    const checking = runCli("extends-check");
+    checked.answer(ran({ command: "gantry extends update --dry-run" }));
+    await checking;
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    closeCliRun();
+    app.dirty.value = new Set(["rulings/r-1.md"]);
+    await runCli("extends-update");
+    expect(cliRun.value).toBeNull();
+    expect(app.notices.value).toMatch(/^Save your changes first: Update Base reads the project again/);
+  });
+
+  it("keeps edits made while a writing run went, reading nothing over them", async () => {
+    const reload = vi.spyOn(app, "reload").mockResolvedValue();
+    const { host, answer } = desktop();
+    const refresh = vi.spyOn(host, "refresh").mockResolvedValue();
+    app.host.value = host;
+    const going = runCli("extends-update");
+    app.dirty.value = new Set(["rulings/r-1.md"]);
+    answer(ran({ command: "gantry extends update" }));
+    await going;
+    expect(reload).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(app.notices.value).toBe("Update Base changed files on disk while you were editing. Save your changes, then reopen the project to read what it wrote.");
+    expect(cliRun.value?.label).toBe("Update Base");
   });
 });
