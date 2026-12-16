@@ -26,7 +26,7 @@ browser: art, screenshots (none broken), code blocks and the sidebar.
 
 ## Not verified
 
-- The Playwright end-to-end suite (`pnpm e2e`) was not run.
+- `pnpm exec playwright test` (Chromium): all pass except the two release-history specs, which fail locally because this sandbox's GitHub API call returns 401 and the build writes an empty history; CI has a token.
 - Phone widths and the dark theme were not checked by eye.
 - The Cloudflare build itself; it runs `content-art.mjs --check` against the
   committed art, which passes locally.
