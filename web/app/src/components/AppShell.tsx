@@ -288,6 +288,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
   const [presenting, setPresenting] = useState(false);
   const [searching, setSearching] = useState(false);
   const [inspectorContent, setInspectorContent] = useState(false);
+  const mainRef = useRef<HTMLDivElement>(null);
   const slot = inspectorSlot.value;
   useEffect(() => {
     if (!studio || !slot) return;
@@ -446,11 +447,11 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
           </>
         ) : null}
       </header>
-      <div class="window-main">{children}</div>
+      <div class="window-main" ref={mainRef} tabIndex={-1}>{children}</div>
       {inProject ? (
         <div class="pane" hidden={shows === null}>
-          {agentOffered && !studio ? (
-            <div class="pane__head">
+          <div class={`pane__head${agentOffered && !studio ? "" : " pane__head--dismiss-only"}`}>
+            {agentOffered && !studio ? (
               <div class="segmented segmented--small" role="tablist" aria-label="Right pane">
                 {(["inspector", "agent"] as const).map((t) => (
                   <button
@@ -469,8 +470,13 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                   </button>
                 ))}
               </div>
-            </div>
-          ) : null}
+            ) : null}
+            <button type="button" class="tb-btn pane__close" aria-label="Close panel" title="Close panel" onClick={() => {
+              if (paneShows() !== tab) return;
+              togglePane(tab);
+              mainRef.current?.focus();
+            }}><Icon name="close" /></button>
+          </div>
           <div class="pane__body" id="pane-inspector" role={agentOffered && !studio ? "tabpanel" : undefined} aria-labelledby={agentOffered && !studio ? "pane-tab-inspector" : undefined} aria-label={studio ? "Inspector" : undefined} hidden={tab !== "inspector"}>
             <div class="pane__slot" ref={inspectorRef} />
             <p class="pane__empty">No selection</p>
