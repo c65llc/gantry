@@ -50,7 +50,17 @@ describe("the shell's commands", () => {
   });
 
   it("uses the visible desktop panes for the menu and opens Agent settings in a wide view", () => {
-    app.host.value = { kind: "tauri" } as NonNullable<typeof app.host.value>;
+    const host = {
+      kind: "memory" as const,
+      name: "Workspace",
+      canWrite: true,
+      readAll: async () => ({}),
+      readHead: async () => null,
+      readBlob: async () => null,
+      stat: async () => null,
+      write: async () => { throw new Error("Pane commands must not write project files."); },
+    };
+    app.host.value = host;
     studioPaneLayout.value = { presenting: false, wide: false, hasInspector: true, hasAgent: true };
     const command = (id: string) => shellCommands(true).find(entry => entry.id === id);
 

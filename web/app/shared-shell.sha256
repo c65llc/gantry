@@ -5,7 +5,7 @@ a282d71716985820062cefe1b69b3bb3aa7c65244297b1739c7749b094a8e7ee  src/menu-comma
 7e85c5079997f8b8cd649b7ef7de5a74cf84c0745534f8371d3fa78b00ab3c45  src/shell-host.ts
 544ef7b27b3415e0409b5d28eacdc3ce4b7131a44dfc88d1eb271af085056ed3  src/shell.ts
 3716f01518229f37a8415f4106892d5772cd22047cf84cf6896509f9ec7d5311  src/views/Open.tsx
-a169be41f7573f1aa65bc64cffd0d26b93428eff77249a61ecbf3121f341ce12  test/unit/menu-commands.test.ts
+f854dc150e5ef41804e1c798c6d2af6938d8a2c744cc7cb2e2a480d0e001f161  test/unit/menu-commands.test.ts
 579a0c9380203b36c68291f54b1f63817ff0895ea3f0fe6c9a1c699a156b0fef  test/unit/shared-shell.test.ts
 4abf433364c8e574fbb497cb1e95c8d5fedc2bcd44208463b1119719ed1bfdcd  ../../scripts/browser-gate.mjs
 00aeb39d700660ccad6f11c64be21fa45e303bd9c21ec8eba879ef539bf14002  ../../scripts/browser-gate.test.mjs
