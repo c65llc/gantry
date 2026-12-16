@@ -110,6 +110,33 @@ test.describe("Compare", () => {
     expect(csp).toEqual([]);
   });
 
+  test("split wipe supports the keyboard and warns when frame viewports differ", async ({ page }) => {
+    const csp = cspViolations(page);
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-light-home");
+    await expect(main.getByLabel("Frame compatibility")).toContainText("Different viewport");
+    await main.getByRole("radio", { name: "Split wipe" }).check();
+    const wipe = main.getByRole("slider", { name: "Split wipe position" });
+    await expect(wipe).toHaveValue("50");
+    await wipe.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(wipe).toHaveValue("51");
+    await expect(main.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
+    await expect(main.getByRole("img", { name: "Frame 038-ios-light-home" })).toBeVisible();
+    await expectNoAxeViolations(page);
+    expect(csp).toEqual([]);
+  });
+
+  test("pixel diff counts changed pixels and carries comparison evidence into a defect", async ({ page }) => {
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=037-ios-light-home");
+    await expect(main.getByLabel("Frame compatibility")).toContainText("Match");
+    await main.getByRole("radio", { name: "Pixel diff" }).check();
+    await expect(main.getByRole("status", { name: "Pixel difference" })).toHaveText("0 of 12 pixels changed");
+    await main.getByRole("button", { name: "Flag Discrepancy → Defect" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("037-ios-light-home", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("checkbox", { name: "ios", exact: true })).toBeChecked();
+  });
+
   test("a frame not pulled is its placeholder, in both modes", async ({ page }) => {
     const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-dark-home");
     await expect(main.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
