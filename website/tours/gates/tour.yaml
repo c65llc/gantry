@@ -1,0 +1,9 @@
+project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+viewport: {width: 1400, height: 880}
+shots:
+  - id: assertions
+    app: gantry
+    route: "#/ruling/primary-button"
+    steps:
+      - scroll: "text=Assertions"
+      - wait: 300

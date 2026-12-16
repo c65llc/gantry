@@ -1,0 +1,11 @@
+project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+viewport: {width: 1400, height: 880}
+shots:
+  - {id: empty, app: gantry, route: "#/compare"}
+  - id: side-by-side
+    app: gantry
+    route: "#/compare"
+    steps:
+      - select: {selector: "role=combobox >> nth=0", value: 001-web-play-board-web-narrow}
+      - select: {selector: "role=combobox >> nth=1", value: 001-web-play-board-hint-dark}
+      - wait: 1000

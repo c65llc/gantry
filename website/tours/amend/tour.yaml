@@ -1,0 +1,26 @@
+project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+viewport: {width: 1400, height: 880}
+shots:
+  - id: ruling
+    app: gantry
+    route: "#/ruling/keypad"
+  - id: form
+    app: gantry
+    route: "#/ruling/keypad"
+    steps: &form
+      - click: "role=button[name='Amend this ruling']"
+      - wait: 600
+      - fill: {selector: "main form input >> nth=0", value: "Dark keypad counts use the secondary text colour, so they pass 4.5:1 on the key fill."}
+      - eval: "(() => { const s = document.querySelectorAll('main form select')[0]; s.selectedIndex = 1; s.dispatchEvent(new Event('change', { bubbles: true })); s.dispatchEvent(new Event('input', { bubbles: true })); })()"
+      - select: {selector: "main select >> nth=1", value: answer}
+      - fill: {selector: "main form input >> nth=1", value: design}
+      - eval: "(() => { const t = document.querySelectorAll('main form textarea')[1]; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, t.value + ' In the dark appearance the counts use text-secondary.'); t.dispatchEvent(new Event('input', { bubbles: true })); })()"
+      - eval: &scroll "(() => { const el = [...document.querySelectorAll('main h2, main h3')].find((h) => h.textContent.trim() === 'Amend'); let p = el?.parentElement; while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement; if (el && p) p.scrollTop += el.getBoundingClientRect().top - p.getBoundingClientRect().top - 16; })()"
+      - wait: 300
+  - id: amended
+    app: gantry
+    route: "#/ruling/keypad"
+    steps:
+      - *form
+      - click: "role=button[name='Save amendment']"
+      - wait: 1000

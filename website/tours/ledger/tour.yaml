@@ -1,0 +1,13 @@
+project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+viewport: {width: 1400, height: 880}
+shots:
+  - {id: ledger, app: gantry, route: "#/ledger"}
+  - id: search
+    app: gantry
+    route: "#/ledger"
+    steps:
+      - fill: {selector: "input[placeholder='Search rulings']", value: "keypad"}
+      - wait: 400
+  - id: ruling
+    app: gantry
+    route: "#/ruling/conflict-is-red"
