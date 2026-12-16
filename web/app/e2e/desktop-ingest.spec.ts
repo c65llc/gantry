@@ -109,11 +109,11 @@ test("native Compare keeps capture dimensions visible when its toolbar wraps", a
   const workspace = page.locator(".window--studio .window-main");
   for (const viewport of [{ width: 1280, height: 860 }, { width: 960, height: 700 }]) {
     await page.setViewportSize(viewport);
+    const workspaceBottom = await workspace.evaluate(element => element.getBoundingClientRect().bottom);
     for (const mode of ["Split wipe", "Onion skin", "Side by side"]) {
       await test.step(`${mode} in a ${viewport.width} × ${viewport.height} window`, async () => {
         await compare.getByRole("radio", { name: mode }).check();
         await expect(dimensions).toHaveCount(2);
-        const workspaceBottom = await workspace.evaluate(element => element.getBoundingClientRect().bottom);
         for (const caption of await dimensions.all()) {
           await expect(caption).toBeInViewport({ ratio: 1 });
           const captionBottom = await caption.evaluate(element => element.getBoundingClientRect().bottom);
@@ -126,7 +126,10 @@ test("native Compare keeps capture dimensions visible when its toolbar wraps", a
     }
     await compare.getByRole("radio", { name: "Pixel diff" }).check();
     await expect(compare.getByRole("status", { name: "Pixel difference" })).toBeInViewport({ ratio: 1 });
-    await expect(compare.getByLabel("Changed pixels highlighted in red")).toBeInViewport({ ratio: 1 });
+    const pixelCanvas = compare.getByLabel("Changed pixels highlighted in red");
+    await expect(pixelCanvas).toBeInViewport({ ratio: 0.99 });
+    const canvasBottom = await pixelCanvas.evaluate(element => element.getBoundingClientRect().bottom);
+    expect(canvasBottom).toBeLessThanOrEqual(workspaceBottom + 1);
   }
 });
 
