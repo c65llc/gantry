@@ -18,9 +18,9 @@
 
 import { effect } from "@preact/signals";
 
-import { agentAvailable, agentOpen, agentSettingsOpen } from "./agent/store.ts";
+import { agentAvailable, agentSettingsOpen } from "./agent/store.ts";
 import { navigate, route } from "./router.ts";
-import { paneOpen, paneShows, sidebarOpen, togglePane } from "./shell.ts";
+import { openPane, paneShows, sidebarShows, togglePane, toggleSidebar } from "./shell.ts";
 import { shellHost } from "./shell-adapter.ts";
 import type { ShellMenuEntry } from "./shell-host.ts";
 import { app } from "./store.ts";
@@ -80,11 +80,11 @@ export function shellCommands(mac: boolean = isMac()): MenuCommand[] {
     ...views,
     {
       id: "pane:sidebar",
-      label: sidebarOpen.value ? "Hide Sidebar" : "Show Sidebar",
+      label: sidebarShows() ? "Hide Sidebar" : "Show Sidebar",
       menu: "view",
       key: mac ? "Ctrl+Cmd+S" : "Ctrl+B",
       separator: true,
-      run: () => (sidebarOpen.value = !sidebarOpen.value),
+      run: toggleSidebar,
     },
     {
       id: "pane:inspector",
@@ -121,8 +121,7 @@ export function shellCommands(mac: boolean = isMac()): MenuCommand[] {
             menu: "app",
             key: "CmdOrCtrl+,",
             run: () => {
-              paneOpen.value = true;
-              agentOpen.value = true;
+              openPane("agent");
               agentSettingsOpen.value = true;
             },
           } satisfies MenuCommand,

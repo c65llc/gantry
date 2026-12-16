@@ -19,9 +19,9 @@
 
 import type { ComponentChildren } from "preact";
 import "./studio.css";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import { agentAvailable, agentOpen } from "../agent/store.ts";
+import { agentAvailable } from "../agent/store.ts";
 import { canOpenInPlace, restoreRecent } from "../host/fsaccess.ts";
 import type { RecentEntry } from "../host/fsaccess.ts";
 import { ReadonlyHost } from "../host/readonly.ts";
@@ -29,13 +29,13 @@ import { appCommands, followNativeMenu, projectMenuEntries } from "../menu-comma
 import { hrefFor, navigate, route } from "../router.ts";
 import { shellHost } from "../shell-adapter.ts";
 import type { ShellMenuEntry, ShellRecent } from "../shell-host.ts";
-import { aboutOpen, closeProject, inspectorSlot, isNarrowWindow, NARROW_WINDOW, paneOpen, paneShows, sidebarOpen, sidebarSlot, togglePane } from "../shell.ts";
+import { aboutOpen, closeProject, inspectorSlot, isNarrowWindow, NARROW_WINDOW, openPane, paneShows, resetStudioPaneChoices, setSidebarVisibility, sidebarOpen, sidebarShows, sidebarSlot, studioPaneLayout, togglePane, toggleSidebar } from "../shell.ts";
 import { app, openInPlace, openRecent } from "../store.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { Icon } from "./icons.tsx";
 import { lintSummary } from "./lint-summary.ts";
 import { StudioPalette, StudioTitlebar } from "./StudioChrome.tsx";
-import { displayedInspector, shortcutFor } from "../studio.ts";
+import { shortcutFor } from "../studio.ts";
 import { Pending } from "./Pending.tsx";
 import { inShell } from "./Slots.tsx";
 
@@ -287,8 +287,6 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
   const studio = inProject ? shellHost.studio : undefined;
   const [presenting, setPresenting] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [sidebarChoice, setSidebarChoice] = useState<boolean | null>(null);
-  const [inspectorChoice, setInspectorChoice] = useState<boolean | null>(null);
   const [inspectorContent, setInspectorContent] = useState(false);
   const slot = inspectorSlot.value;
   useEffect(() => {
@@ -299,36 +297,26 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     update();
     return () => observer.disconnect();
   }, [studio, slot]);
-  useEffect(() => {
-    setSidebarChoice(null);
-    setInspectorChoice(null);
-  }, [current, host]);
-  const agentSelected = agentOpen.value && agentAvailable(host?.kind);
-  const shows = studio
-    ? displayedInspector(inspectorChoice, inspectorContent, agentSelected, presenting) ? (agentSelected ? "agent" : "inspector") : null
-    : paneShows();
   const agentOffered = agentAvailable(host?.kind);
+  const wideStage = studio?.wideStage(r) ?? false;
+  useLayoutEffect(() => () => { studioPaneLayout.value = null; }, []);
+  useLayoutEffect(resetStudioPaneChoices, [current, host]);
+  useLayoutEffect(() => {
+    studioPaneLayout.value = studio
+      ? { presenting, wide: wideStage, hasInspector: inspectorContent, hasAgent: agentOffered }
+      : null;
+  }, [studio, presenting, wideStage, inspectorContent, agentOffered]);
+  const shows = paneShows();
   // The Agent tab exists only where the agent is offered; elsewhere the pane is the inspector's alone.
   const tab = shows === "agent" && agentOffered ? "agent" : "inspector";
   const [narrow, setNarrow] = useState(isNarrowWindow);
   // The start screen's sidebar is its Recent list: on a wide window it shows
   // whether or not the project hid its navigator, and on a narrow one it is
   // shown and hidden from the toolbar, as a project's is.
-  const sidebar = studio
-    ? sidebarChoice ?? (sidebarOpen.value && !presenting && !studio.wideStage(r))
-    : sidebarOpen.value || (!inProject && !narrow);
-  function toggleStudioPane(tabName: "agent" | "inspector") {
-    if (!studio) {
-      togglePane(tabName);
-    } else {
-      setInspectorChoice(shows !== tabName);
-      agentOpen.value = tabName === "agent" && shows !== "agent";
-    }
-  }
+  const sidebar = studio ? sidebarShows() : sidebarOpen.value || (!inProject && !narrow);
   function togglePresentation() {
     setPresenting(!presenting);
-    setSidebarChoice(null);
-    setInspectorChoice(null);
+    resetStudioPaneChoices();
   }
   useEffect(() => {
     if (!studio) return;
@@ -339,11 +327,11 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
       switch (action) {
         case "search": setSearching(true); break;
         case "presentation": togglePresentation(); break;
-        case "sidebar": setSidebarChoice(!sidebar); break;
-        case "inspector": toggleStudioPane("inspector"); break;
+        case "sidebar": toggleSidebar(); break;
+        case "inspector": togglePane("inspector"); break;
         case "agent":
           if (!agentOffered) return;
-          toggleStudioPane("agent");
+          togglePane("agent");
           break;
         case "problems": navigate(shellHost.problems.to); break;
         case "back": history.back(); break;
@@ -351,7 +339,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
         case "filter": {
           const filter = document.querySelector<HTMLInputElement>(".sidebar input[type=search]");
           if (!filter) return;
-          setSidebarChoice(true);
+          setSidebarVisibility(true);
           requestAnimationFrame(() => filter.focus());
           break;
         }
@@ -395,7 +383,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
       </a>
       {studio ? (
         <StudioTitlebar projectPath={studio.projectPath() ?? host?.name ?? ""} sidebar={sidebar} presenting={presenting}
-          toggleSidebar={() => setSidebarChoice(!sidebar)} togglePresentation={togglePresentation} openSearch={() => setSearching(true)} />
+          toggleSidebar={toggleSidebar} togglePresentation={togglePresentation} openSearch={() => setSearching(true)} />
       ) : null}
       <aside class="sidebar" aria-label={inProject ? "Navigator" : "Recent projects"} hidden={!sidebar}>
         <div class="sidebar__top" data-tauri-drag-region>
@@ -440,7 +428,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                 aria-label="Agent"
                 title="Agent"
                 aria-pressed={tab === "agent" && shows !== null}
-                onClick={() => toggleStudioPane("agent")}
+                onClick={() => togglePane("agent")}
               >
                 {studio ? "Agent" : <Icon name="sparkle" />}
               </button>
@@ -451,7 +439,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
               aria-label="Inspector"
               title="Inspector"
               aria-pressed={tab === "inspector" && shows !== null}
-              onClick={() => toggleStudioPane("inspector")}
+              onClick={() => togglePane("inspector")}
             >
               {studio ? "Inspector" : <Icon name="inspector" />}
             </button>
@@ -474,8 +462,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                     aria-controls={`pane-${t}`}
                     tabIndex={tab === t ? 0 : -1}
                     onClick={() => {
-                      paneOpen.value = true;
-                      agentOpen.value = t === "agent";
+                      openPane(t);
                     }}
                   >
                     {t === "agent" ? "Agent" : "Inspector"}
