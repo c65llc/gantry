@@ -103,7 +103,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
   // What is still owed, from the class's owes and the picks; when lint
   // still finds the close owing (or an owe naming nothing) for a reason
   // those do not cover, lint's words.
-  let owed = stillOwed(classOwes, owes);
+  let owed = stillOwed(classOwes, owes, "checklist");
   if (owed.length === 0) owed = blocking.map((x) => x.message);
 
   useEffect(() => {
