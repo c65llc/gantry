@@ -46,6 +46,18 @@ test.describe("Defects board", () => {
     await expectNoAxeViolations(page);
   });
 
+  test("opens in a grouped list and can switch to the board", async ({ page }) => {
+    await openBoard(page);
+    const list = page.getByRole("button", { name: "List", exact: true });
+    const board = page.getByRole("button", { name: "Board", exact: true });
+    await expect(list).toHaveAttribute("aria-pressed", "true");
+    await board.click();
+    await expect(board).toHaveAttribute("aria-pressed", "true");
+    await expect(column(page, "Wontfix").getByRole("article", { name: /D-045/ })).toBeVisible();
+    await list.click();
+    await expect(list).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("filters by platform, class and severity, and keeps them in the URL", async ({ page }) => {
     await openBoard(page);
     const filters = page.getByRole("group", { name: "Filter defects" });

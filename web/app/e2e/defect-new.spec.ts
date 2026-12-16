@@ -65,6 +65,15 @@ test.describe("New defect", () => {
     await expect(page.getByRole("region", { name: /^Open\b/ }).getByRole("article", { name: /D-043/ })).toContainText(op.title);
   });
 
+  test("requires class and severity and previews the whole project's lint findings", async ({ page }) => {
+    const dialog = await openForm(page);
+    await dialog.getByLabel("Title", { exact: true }).fill(golden.op.title);
+    await expect(dialog.getByLabel("Class", { exact: true })).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByLabel("Severity", { exact: true })).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByRole("button", { name: "File defect" })).toBeDisabled();
+    await expect(dialog.getByRole("region", { name: "Preview" })).toContainText("Project preflight");
+  });
+
   test("a defect with no title is refused, and nothing is written", async ({ page }) => {
     const dialog = await openForm(page);
     const before = await hostFiles(page);

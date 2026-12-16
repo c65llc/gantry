@@ -48,6 +48,7 @@ function message(err: unknown): string {
 }
 
 /** What a save that keeps the dialog open says. */
+const EMPTY_PATHS: readonly string[] = [];
 const STAYS: Partial<Record<EditOutcome, string>> = {
   reloaded: "The project changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then file again.",
 };
@@ -104,10 +105,15 @@ export function NewDefect({ model, initial, onDone }: Props) {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
-  const mode = saveMode(app.host.value);
+  const host = app.host.value;
+  const mode = saveMode(host);
   const op = touched(draft) ? newDefectOp(draft) : null;
-  const preview = usePreview(op, app.files.value, app.reads.value);
-  const ready = preview !== null && !("error" in preview);
+  // The embedded editor lints its own disk snapshot. Its edit operation carries the prospective diagnostics.
+  const projectScope = host?.kind !== "vscode";
+  const projectPaths = projectScope ? host?.paths ?? EMPTY_PATHS : undefined;
+  const preview = usePreview(op, app.files.value, app.reads.value, projectPaths);
+  const missingRequired = draft.class === "" || draft.severity === "";
+  const ready = preview !== null && !("error" in preview) && !missingRequired;
   const canSave = retained ? !saving : ready && !saving && mode !== "none";
 
   useEffect(() => {
@@ -182,8 +188,8 @@ export function NewDefect({ model, initial, onDone }: Props) {
           <div class="defect-form__row">
             <div class="defect-form__field">
               <label for={id("class")}>Class</label>
-              <select id={id("class")} value={draft.class} onChange={(e) => set("class", e.currentTarget.value)}>
-                <option value="">No class</option>
+              <select id={id("class")} value={draft.class} required aria-invalid={draft.title.trim() && draft.class === "" ? true : undefined} onChange={(e) => set("class", e.currentTarget.value)}>
+                <option value="">Choose a class</option>
                 {config.classes.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -193,8 +199,8 @@ export function NewDefect({ model, initial, onDone }: Props) {
             </div>
             <div class="defect-form__field">
               <label for={id("severity")}>Severity</label>
-              <select id={id("severity")} value={draft.severity} onChange={(e) => set("severity", e.currentTarget.value)}>
-                <option value="">No severity</option>
+              <select id={id("severity")} value={draft.severity} required aria-invalid={draft.title.trim() && draft.severity === "" ? true : undefined} onChange={(e) => set("severity", e.currentTarget.value)}>
+                <option value="">Choose a severity</option>
                 {config.severities.map((s) => (
                   <option key={s} value={s}>
                     {s}
@@ -250,8 +256,15 @@ export function NewDefect({ model, initial, onDone }: Props) {
           />
         </fieldset>
 
-        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="defect" />}
+        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="defect" projectScope={projectScope} />}
 
+        {draft.title.trim() && missingRequired ? (
+          <p class="defect-form__hint">
+            {config.classes.length === 0 || config.severities.length === 0
+              ? "Set defects.classes and defects.severities in gantry.yaml before filing."
+              : "Choose a class and severity before filing."}
+          </p>
+        ) : null}
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         <div class="defect-form__actions">
           <button type="submit" class="button button--primary" disabled={!canSave}>

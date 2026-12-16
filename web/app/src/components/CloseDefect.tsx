@@ -103,7 +103,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
   // What is still owed, from the class's owes and the picks; when lint
   // still finds the close owing (or an owe naming nothing) for a reason
   // those do not cover, lint's words.
-  let owed = stillOwed(classOwes, owes);
+  let owed = stillOwed(classOwes, owes, "checklist");
   if (owed.length === 0) owed = blocking.map((x) => x.message);
 
   useEffect(() => {
@@ -151,9 +151,9 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
   const amendments = amendmentChoices(model, d);
   const classLine = d.class
     ? classOwes
-      ? `Class ${d.class} owes ${stillOwed(classOwes, []).join(" and ")}.`
-      : `Class ${d.class} is not in gantry.yaml, so any owe closes it.`
-    : "This defect has no class, so any owe closes it.";
+      ? `Closure proof for ${d.class}`
+      : `Add closure proof for ${d.class}. Any proof type is allowed.`
+    : "Add closure proof. Any proof type is allowed.";
 
   return (
     <dialog ref={dialog} class="defect-dialog" aria-labelledby={id("h")} onClose={() => onDone(result.current)}>
@@ -169,9 +169,9 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
         </p>
 
         <section class="defect-form__owes" aria-labelledby={id("owes")}>
-          <h3 id={id("owes")}>Owes</h3>
+          <h3 id={id("owes")}>Closure proof</h3>
           {owes.length === 0 ? (
-            <p class="defect-form__hint">No owe yet: add one below.</p>
+            <p class="defect-form__hint">Add proof that the defect is resolved.</p>
           ) : (
             <ul aria-label="Owes to close with" class="defect-form__owe-list">
               {owes.map((o) => (
@@ -193,10 +193,10 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
             <div class="defect-form__field">
               <label for={id("kind")}>Kind</label>
               <select id={id("kind")} value={pick.kind} onChange={(e) => setPick(freshPick(e.currentTarget.value as OweKind, model, d))}>
-                <option value="assertion">assertion: a test that holds it</option>
-                <option value="primer">primer: a primer line</option>
-                <option value="gate">gate: a gate check</option>
-                <option value="amendment">amendment: a ruling amendment</option>
+                <option value="assertion">Automated Test Assertion</option>
+                <option value="primer">Primer Guideline</option>
+                <option value="gate">Gate Check</option>
+                <option value="amendment">Ruling Amendment</option>
               </select>
             </div>
             {pick.kind === "assertion" ? (
@@ -230,7 +230,9 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                     value={pick.symbol}
                     onInput={(e) => setPick({ ...pick, symbol: e.currentTarget.value })}
                     onKeyDown={addOnEnter}
+                    aria-describedby={id("symbol-hint")}
                   />
+                  <span id={id("symbol-hint")} class="defect-form__hint">Referenced in repo. Gantry verifies the symbol exists, and the test runner executes it.</span>
                 </div>
               </>
             ) : null}
@@ -294,7 +296,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
         </section>
 
         <section class="defect-form__owed" aria-labelledby={id("owed")} aria-live="polite">
-          <h3 id={id("owed")}>Still owed</h3>
+          <h3 id={id("owed")}>Missing proof</h3>
           {owed.length === 0 ? (
             <p class="defect-form__hint">Nothing more is owed.</p>
           ) : (

@@ -27,13 +27,22 @@ import (
 	"github.com/c65llc/gantry/internal/evidence"
 )
 
-// readTree reads every file under dir as Files.
+// readTree snapshots the project files, without the Git metadata the app host skips.
 func readTree(t *testing.T, dir string) Files {
 	t.Helper()
 	f := Files{}
 	require.NoError(t, filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		if d.Name() == ".git" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
 		}
 		data, err := os.ReadFile(p) //nolint:gosec // a path under a test directory
 		if err != nil {
@@ -59,6 +68,15 @@ func writeTree(t *testing.T, f Files) string {
 		require.NoError(t, os.WriteFile(full, []byte(data), 0o600))
 	}
 	return dir
+}
+
+func TestReadTreeOmitsGitMetadata(t *testing.T) {
+	project := Files{"gantry.yaml": "version: 1", "sample/.gantry/settings.json": "{}"}
+	files := maps.Clone(project)
+	files[".git/objects/maintenance.lock"] = "Git may remove this while maintaining the repository"
+	files["sample/.git"] = "gitdir: ../.git/worktrees/sample"
+
+	assert.Equal(t, project, readTree(t, writeTree(t, files)))
 }
 
 // scoped reads dir as a host would, in the two steps docs/reference/core.md

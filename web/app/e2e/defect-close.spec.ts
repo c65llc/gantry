@@ -27,8 +27,8 @@ test.describe("Close defect", () => {
     const before = (await hostFiles(page))[FILE];
     const owed = dialog.getByRole("list", { name: "Still owed" });
     const save = dialog.getByRole("button", { name: "Save", exact: true });
-    await expect(dialog).toContainText("Class unruled owes one owe of kind amendment.");
-    await expect(owed).toContainText("one owe of kind amendment");
+    await expect(dialog).toContainText("Closure proof for unruled");
+    await expect(owed).toContainText("Add a ruling amendment.");
     await expect(save).toBeDisabled();
 
     // A primer line is not what an unruled defect owes.
@@ -38,7 +38,7 @@ test.describe("Close defect", () => {
     await expect(dialog.getByRole("list", { name: "Owes to close with" })).toContainText("primer:ios:tab-bar-safe-area");
     const preview = dialog.getByRole("region", { name: "Preview" });
     await expect(preview).toContainText("defect-closed-owing");
-    await expect(owed).toContainText("one owe of kind amendment");
+    await expect(owed).toContainText("Add a ruling amendment.");
     await expect(save).toBeDisabled();
     await expectNoAxeViolations(page);
     expect((await hostFiles(page))[FILE]).toBe(before);
@@ -94,6 +94,6 @@ test.describe("Close defect", () => {
     await expect(save).toBeEnabled();
     await dialog.getByRole("button", { name: "Remove amendment:mobile-tab-bar@2026-09-15" }).click();
     await expect(save).toBeDisabled();
-    await expect(dialog.getByRole("list", { name: "Still owed" })).toContainText("one owe of kind amendment");
+    await expect(dialog.getByRole("list", { name: "Still owed" })).toContainText("Add a ruling amendment.");
   });
 });

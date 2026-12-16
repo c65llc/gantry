@@ -166,27 +166,53 @@ function article(word: string): string {
   return /^[aeiou]/.test(word) ? `an ${word}` : `a ${word}`;
 }
 
+const PROOF_NAMES: Readonly<Record<string, string>> = {
+  assertion: "automated test assertion",
+  primer: "primer guideline",
+  gate: "gate check",
+  amendment: "ruling amendment",
+};
+
+function proofName(kind: string): string {
+  return PROOF_NAMES[kind] ?? kind;
+}
+
 /**
  * stillOwed is what closing a defect of a class with owes (CLI grammar)
  * still lacks, in words, as defect-closed-owing judges it; empty when the
  * owes are enough. A class with no owes, or one gantry.yaml does not
  * know (classOwes undefined), owes only that some owe is given.
  */
-export function stillOwed(classOwes: ClassOwes | undefined, owes: readonly string[]): string[] {
+export function stillOwed(
+  classOwes: ClassOwes | undefined,
+  owes: readonly string[],
+  format: "sentence-fragment" | "checklist" = "sentence-fragment",
+): string[] {
+  const checklist = format === "checklist";
   const kinds = owes.map((o) => o.slice(0, Math.max(0, o.indexOf(":"))));
   const c = classOwes ?? { anyOf: [], allOf: [], assertionKinds: [] };
   const out: string[] = [];
-  if (c.anyOf.length > 0 && !c.anyOf.some((k) => kinds.includes(k))) out.push(`one owe of kind ${or(c.anyOf)}`);
-  for (const k of c.allOf) if (!kinds.includes(k)) out.push(`${article(k)} owe`);
+  if (c.anyOf.length > 0 && !c.anyOf.some((k) => kinds.includes(k))) {
+    if (checklist) {
+      const names = c.anyOf.map(proofName);
+      const first = names[0] ?? "";
+      out.push(names.length === 1 ? `Add ${article(first)}.` : `Add one of these: ${or(names)}.`);
+    } else out.push(`one owe of kind ${or(c.anyOf)}`);
+  }
+  for (const kind of c.allOf) {
+    if (!kinds.includes(kind)) out.push(checklist ? `Add ${article(proofName(kind))}.` : `${article(kind)} owe`);
+  }
   if (c.assertionKinds.length > 0) {
     const ok = owes.some((o) => {
       if (o.startsWith("gate:")) return c.assertionKinds.includes("ui-test");
       return o.startsWith("assertion:") && c.assertionKinds.includes(o.split(":")[1] ?? "");
     });
-    if (!ok) out.push(`an assertion of kind ${or(c.assertionKinds)}`);
+    if (!ok) out.push(checklist ? `Reference a repo test of kind ${or(c.assertionKinds)}.` : `an assertion of kind ${or(c.assertionKinds)}`);
   }
   if (out.length === 0 && owes.length === 0) {
-    out.push("one owe of any kind: a gate check, a primer line, an assertion or a ruling amendment");
+    out.push(checklist
+      ? "Add a gate check, primer guideline, automated test assertion or ruling amendment."
+      : "one owe of any kind: a gate check, a primer line, an assertion or a ruling amendment");
   }
   return out;
 }

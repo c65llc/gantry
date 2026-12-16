@@ -28,5 +28,12 @@ export function lintSummary(lint: LintResult | null): LintSummary {
   const warnings = count(lint.warnings, "warning");
   const tone = lint.errors > 0 ? "error" : lint.warnings > 0 ? "warn" : "ok";
   const shown = lint.errors > 0 ? lint.errors : lint.warnings;
-  return { text: `${errors} · ${warnings}`, label: `Lint: ${errors}, ${warnings}`, tone, shown };
+  const skipped = lint.tally.filter((check) => check.rung === "history" && check.skipped === "no --base").length;
+  const pending = skipped ? `${count(skipped, "git check")} skipped` : "";
+  return {
+    text: [errors, warnings, pending].filter(Boolean).join(" · "),
+    label: `Lint: ${[errors, warnings, pending].filter(Boolean).join(", ")}`,
+    tone,
+    shown,
+  };
 }

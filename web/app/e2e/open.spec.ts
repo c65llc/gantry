@@ -95,7 +95,7 @@ test.describe("Open a project", () => {
     });
     await lintPill(page, /0 errors/).click();
     await expect(page).toHaveURL(/#\/lint$/);
-    await expect(page.getByRole("main")).toContainText("No findings: the project lints clean.");
+    await expect(page.getByRole("main")).toContainText("No findings from the checks that ran.");
     const skipped = page.getByRole("region", { name: "Skipped (needs git)" });
     await expect(skipped).toContainText("ruling-edited-without-amendment");
     await expect(skipped).toContainText("defect-id-collision");

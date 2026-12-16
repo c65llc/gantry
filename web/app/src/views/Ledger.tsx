@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// The ledger: the project's rulings as a table (ID, noun, status, owner),
-// with the ruling × platform matrix, each cell's state in words (a status
-// dot only repeats it), the ID linking to the ruling. The window's sidebar
-// filters it by status and app, with the counts, and lists the passes with
-// New pass; superseded rulings are hidden until asked for. A ruling whose
-// apps are "all" (core reports none) matches every app. The selected row's
-// ruling shows below the table, and its record in the inspector.
+// The ledger: status and app filters on the left, the ruling-by-platform
+// matrix and coverage in the work area, and the selected ruling's answer,
+// proof and links in the inspector.
 
 import { useRef, useState } from "preact/hooks";
 import type { Model, Ruling } from "@c65llc/gantry-core";
 
+import { AmendForm } from "../components/AmendForm.tsx";
 import { Icon } from "../components/icons.tsx";
 import type { IconName } from "../components/icons.tsx";
 import { Markdown } from "../components/Markdown.tsx";
+import { RefChip } from "../components/RefChip.tsx";
 import { NewPass } from "../components/NewPass.tsx";
 import { InInspector, InSidebar } from "../components/Slots.tsx";
-import { cellState, overrideCount } from "../model/cells.ts";
+import { cellState, isActive, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
 import { hrefFor, navigate } from "../router.ts";
+import { paneShows } from "../shell.ts";
 import { app } from "../store.ts";
 import "./ledger.css";
 
@@ -35,7 +34,7 @@ function label(s: CellState): string {
     case "missing-assertion":
       return "No assertion";
     case "open-defect":
-      return `Open defect ${s.defects.join(", ")}`;
+      return `${s.defects.length} ${s.defects.length === 1 ? "Defect" : "Defects"}`;
   }
 }
 
@@ -78,7 +77,7 @@ function FilterRow({ icon, label, count, pressed, onPress }: { icon: IconName; l
 }
 
 /** Passes lists the design passes, newest first, in the sidebar, and starts a new one; a started pass opens. */
-function Passes({ model }: { model: Model }) {
+export function PassList({ model, heading = "Passes" }: { model: Model; heading?: string }) {
   const [asking, setAsking] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -86,7 +85,7 @@ function Passes({ model }: { model: Model }) {
   return (
     <section class="ledger__passes" aria-labelledby="ledger-passes">
       <h2 id="ledger-passes" class="src-head">
-        Passes
+        {heading}
       </h2>
       {passes.length === 0 ? (
         <p class="recent__empty">No design pass yet.</p>
@@ -139,6 +138,10 @@ function Passes({ model }: { model: Model }) {
 /** RulingRecord is a ruling's record as the inspector shows it: a label column and its values. */
 export function RulingRecord({ ruling, model }: { ruling: Ruling; model: Model }) {
   const citing = model.defects.filter((d) => d.rulings.includes(ruling.id));
+  const passes = model.passes.filter((pass) => pass.rulings.includes(ruling.id));
+  const amendment = useRef<HTMLDialogElement>(null);
+  const [amending, setAmending] = useState(false);
+  const [copied, setCopied] = useState("");
   return (
     <section class="inspector" aria-labelledby="inspector-ruling">
       <h2 id="inspector-ruling" class="inspector__title">
@@ -174,9 +177,66 @@ export function RulingRecord({ ruling, model }: { ruling: Ruling; model: Model }
           <code class="inspector__path">{ruling.file}</code>
         </dd>
       </dl>
-      <a class="button button--small" href={hrefFor({ name: "ruling", id: ruling.id })}>
-        Open ruling
-      </a>
+      <div class="ledger__inspector-section">
+        <h3>Current answer</h3>
+        {ruling.body.trim() ? <Markdown text={ruling.body} model={model} /> : <p>No answer recorded.</p>}
+      </div>
+      <div class="ledger__inspector-section">
+        <h3>Platform rules</h3>
+        <dl>
+          {model.config.platforms.map((platform) => (
+            <div key={platform}>
+              <dt>{platform}</dt>
+              <dd>{ruling.cells[platform]?.default || "No rule recorded."}</dd>
+              {Object.entries(ruling.cells[platform]?.apps ?? {}).map(([appName, answer]) => (
+                <dd key={appName}>{appName} · {answer}</dd>
+              ))}
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div class="ledger__inspector-section">
+        <h3>Assertions</h3>
+        {ruling.assertions.length === 0 ? <p>No assertions recorded.</p> : (
+          <ul class="ledger__assertions">
+            {ruling.assertions.map((assertion, index) => (
+              <li key={index}>
+                <button type="button" class="button button--small" onClick={() => {
+                  void navigator.clipboard.writeText(assertion.ref).then(
+                    () => setCopied("Assertion copied."),
+                    () => setCopied("Select the assertion symbol to copy it."),
+                  );
+                }}>{assertion.kind} · {assertion.platform}<span class="visually-hidden"> · Copy {assertion.ref}</span></button>
+                <code>{assertion.ref}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p class="ledger__copy-status" role="status">{copied}</p>
+      </div>
+      <div class="ledger__inspector-section">
+        <h3>Evidence and defects</h3>
+        <p>{citing.filter((defect) => !["closed", "wontfix"].includes(defect.status)).length} open · {passes.length} citing passes</p>
+        <ul class="ref-chips">
+          {passes.map((pass) => <RefChip key={`pass:${pass.id}`} model={model} target={`pass:${pass.id}`} />)}
+          {citing.map((defect) => <RefChip key={`defect:${defect.id}`} model={model} target={`defect:${defect.id}`} />)}
+        </ul>
+      </div>
+      <div class="ledger__inspector-actions">
+        {!ruling.base ? (
+          <button type="button" class="button button--primary" onClick={() => {
+            setAmending(true);
+            amendment.current?.showModal();
+          }}>Amend ruling</button>
+        ) : null}
+        <a class="button button--small" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
+      </div>
+      <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label="Amend ruling" onClose={() => setAmending(false)}>
+        <div class="defect-form">
+          {amending ? <AmendForm key={ruling.id} model={model} ruling={ruling} inDrawer /> : null}
+          <button class="button" type="button" onClick={() => amendment.current?.close()}>Close amendment</button>
+        </div>
+      </dialog>
     </section>
   );
 }
@@ -210,6 +270,9 @@ export function LedgerPanel({ model }: { model: Model }) {
   const statuses = [...STATUSES, ...extra.map((s) => ({ status: s, label: title(s), icon: "list" as IconName }))];
   const platforms = model.config.platforms;
   const selected = rulings.find((r) => r.id === picked) ?? rulings[0];
+  const obligations = model.rulings.filter(isActive).flatMap((ruling) => platforms.map((platform) => cellState(model, ruling.id, platform))).filter((state) => state.kind !== "na");
+  const covered = obligations.filter((state) => state.kind === "ruled").length;
+  const percent = obligations.length > 0 ? Math.round(covered * 100 / obligations.length) : null;
   return (
     <>
       <InSidebar>
@@ -242,12 +305,12 @@ export function LedgerPanel({ model }: { model: Model }) {
             </>
           ) : null}
         </div>
-        <Passes model={model} />
+        <PassList model={model} />
         </div>
       </InSidebar>
       {selected ? (
         <InInspector>
-          <RulingRecord ruling={selected} model={model} />
+          <RulingRecord key={selected.id} ruling={selected} model={model} />
         </InInspector>
       ) : null}
       <div class="subbar ledger__bar">
@@ -277,9 +340,7 @@ export function LedgerPanel({ model }: { model: Model }) {
             <caption class="visually-hidden">Rulings, and each one's state on each platform</caption>
             <thead>
               <tr>
-                <th scope="col">ID</th>
-                <th scope="col">Noun</th>
-                <th scope="col">Status</th>
+                <th scope="col">Ruling</th>
                 <th scope="col">Owner</th>
                 {platforms.map((p) => (
                   <th key={p} scope="col">
@@ -295,20 +356,21 @@ export function LedgerPanel({ model }: { model: Model }) {
                     <a href={hrefFor({ name: "ruling", id: r.id })} onFocus={() => setPicked(r.id)}>
                       <code>{r.id}</code>
                     </a>
+                    <span class="ledger__noun">{r.noun}</span>
+                    <span class="visually-hidden">{r.status}</span>
                   </th>
-                  <td>{r.noun}</td>
-                  <td>{r.status}</td>
                   <td>{r.owner}</td>
                   {platforms.map((p) => {
                     const s = cellState(model, r.id, p);
                     const extra = overrideCount(model, r.id, p);
                     return (
                       <td key={p} class={`ledger__cell ledger__cell--${s.kind}`} data-state={s.kind}>
-                        <span class="ledger__state">
+                        <span class="ledger__state" title={s.kind === "na" ? r.cells[p]?.default : s.kind === "open-defect" ? s.defects.join(", ") : undefined}>
+                          {s.kind !== "na" ? <Icon name={s.kind === "ruled" ? "ok" : "warn"} /> : null}
                           {label(s)}
                           <span class="visually-hidden">
                             {" "}
-                            for {r.id} on {p}
+                            for {r.id} on {p}{s.kind === "open-defect" ? `, ${s.defects.join(", ")}` : ""}
                           </span>
                         </span>
                         {extra > 0 ? (
@@ -325,7 +387,10 @@ export function LedgerPanel({ model }: { model: Model }) {
           </table>
         </div>
       )}
-      {selected ? <Detail ruling={selected} model={model} /> : null}
+      <div class="ledger__coverage" role="status" aria-label="Obligation coverage">
+        {percent === null ? "No applicable platform rules" : `Obligation coverage · ${percent}% · ${covered} of ${obligations.length} platform rules covered`}
+      </div>
+      {selected && paneShows() !== "inspector" ? <Detail ruling={selected} model={model} /> : null}
     </>
   );
 }

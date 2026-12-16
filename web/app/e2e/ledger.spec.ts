@@ -82,8 +82,19 @@ test.describe("Ledger", () => {
     await page.goto("./");
     await openFiles(page, files, "variant");
     await expect(page.getByRole("heading", { level: 1, name: "Ledger" })).toBeVisible();
-    await expect(await cell(page, "mobile-tab-bar", "ios")).toContainText("Open defect D-042");
+    await expect(await cell(page, "mobile-tab-bar", "ios")).toContainText("1 Defect");
     await expect(await cell(page, "editability", "macos")).toContainText("No assertion");
+  });
+
+  test("selecting a ruling opens its answer and platform rules in the inspector", async ({ page }) => {
+    await openLedger(page);
+    await page.getByRole("link", { name: "editability", exact: true }).focus();
+    const inspector = page.getByRole("region", { name: "Ruling", exact: true });
+    await expect(inspector.getByRole("heading", { name: "Current answer" })).toBeVisible();
+    await expect(inspector.getByRole("heading", { name: "Platform rules" })).toBeVisible();
+    await expect(inspector.getByRole("heading", { name: "Assertions" })).toBeVisible();
+    await expect(page.getByLabel("Obligation coverage")).toContainText("platform rules");
+    await expect(inspector.getByRole("button", { name: "Amend ruling" })).toBeVisible();
   });
 
   test("axe passes, light and dark, and the cells are reachable by keyboard", async ({ page }) => {
