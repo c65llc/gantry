@@ -96,7 +96,7 @@ describe("LintPanel", () => {
   it("says when the project lints clean, and still names the skipped rules", async () => {
     const lint: LintResult = { diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true };
     render(h(LintPanel, { lint, model: null, rules }), document.body);
-    expect(document.body.textContent).toContain("No findings: the project lints clean.");
+    expect(document.body.textContent).toContain("No findings from the checks that ran.");
     expect(section(/^Skipped/).querySelectorAll("li")).toHaveLength(6);
   });
 

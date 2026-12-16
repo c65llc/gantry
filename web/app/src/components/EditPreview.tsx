@@ -37,7 +37,7 @@ function message(err: unknown): string {
  * read (reads), or null while it is being worked out. A late answer for an
  * older op is dropped.
  */
-export function usePreview(op: EditOp | null, files: Files, reads: number): Preview | null {
+export function usePreview(op: EditOp | null, files: Files, reads: number, projectPaths?: readonly string[]): Preview | null {
   const key = JSON.stringify([reads, op]);
   const [preview, setPreview] = useState<Preview | null>(null);
   useEffect(() => {
@@ -48,8 +48,11 @@ export function usePreview(op: EditOp | null, files: Files, reads: number): Prev
     let live = true;
     getCore()
       .edit(files, [op])
-      .then(
-        (res) => {
+      .then(async (res) => {
+        const diagnostics = projectPaths === undefined ? res.diagnostics : (await getCore().lint(
+          { ...files, ...res.files },
+          { paths: [...new Set([...projectPaths, ...Object.keys(res.files)])] },
+        )).diagnostics;
           if (!live) return;
           setPreview({
             key,
@@ -58,17 +61,16 @@ export function usePreview(op: EditOp | null, files: Files, reads: number): Prev
               .sort()
               .map((path) => ({ path, diff: lineDiff(files[path] ?? "", res.files[path] ?? "") })),
             created: res.created,
-            diagnostics: res.diagnostics,
+            diagnostics,
           });
-        },
-        (err: unknown) => {
-          if (live) setPreview({ key, op, error: message(err) });
-        },
-      );
+      })
+      .catch((err: unknown) => {
+        if (live) setPreview({ key, op, error: message(err) });
+      });
     return () => {
       live = false;
     };
-  }, [key, files]);
+  }, [key, files, projectPaths]);
   return preview !== null && preview.key === key ? preview : null;
 }
 
@@ -91,10 +93,12 @@ interface Props {
   asked: boolean;
   /** What core refused, as "Core refused this <what>". */
   what: string;
+  projectScope?: boolean;
 }
 
-export function EditPreview({ preview, asked, what }: Props) {
+export function EditPreview({ preview, asked, what, projectScope = false }: Props) {
   const heading = useId();
+  const scope = projectScope ? "the project" : "the changed files";
   if (preview !== null && "error" in preview) {
     return (
       <p class="edit-preview__error" role="alert">
@@ -105,6 +109,7 @@ export function EditPreview({ preview, asked, what }: Props) {
   return (
     <section class="edit-preview" aria-labelledby={heading}>
       <h3 id={heading}>Preview</h3>
+      {projectScope ? <p class="edit-preview__hint">Project preflight · Git history checks require the CLI.</p> : null}
       {preview === null ? (
         <p class="edit-preview__hint">{asked ? "Working out the change…" : "Fill in the form to see what it writes."}</p>
       ) : (
@@ -132,9 +137,9 @@ export function EditPreview({ preview, asked, what }: Props) {
             </div>
           ))}
           {preview.diagnostics.length === 0 ? (
-            <p class="edit-preview__hint">Lint finds nothing in the changed files.</p>
+            <p class="edit-preview__hint">Lint finds nothing in {scope}.</p>
           ) : (
-            <ul class="edit-preview__findings" aria-label="Lint findings in the changed files">
+            <ul class="edit-preview__findings" aria-label={`Lint findings in ${scope}`}>
               {preview.diagnostics.map((d, i) => (
                 <li key={i}>
                   <span class={`finding__severity finding__severity--${d.severity}`}>{d.severity}</span> <code>{d.rule}</code>{" "}

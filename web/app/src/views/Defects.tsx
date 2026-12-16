@@ -69,6 +69,7 @@ type Open = { kind: "new" } | { kind: "close"; id: string } | null;
 
 export function DefectsBoard({ model, filter, focus }: { model: Model; filter: DefectFilter; focus?: string | undefined }) {
   const [open, setOpen] = useState<Open>(null);
+  const [layout, setLayout] = useState<"list" | "board">("list");
   const [status, setStatus] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
@@ -119,6 +120,10 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
           {shown.length} of {model.defects.length} defects
         </span>
         <span class="toolbar__spacer" />
+        <div class="segmented" role="group" aria-label="Defect layout">
+          <button type="button" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</button>
+          <button type="button" aria-pressed={layout === "board"} onClick={() => setLayout("board")}>Board</button>
+        </div>
         <button ref={newButton} type="button" class="button button--small button--primary" onClick={(e) => show({ kind: "new" }, e.currentTarget)}>
           New defect
         </button>
@@ -126,7 +131,7 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
       <p class="defects__status" role="status">
         {status}
       </p>
-      <div class="defects__board">
+      <div class="defects__board" data-layout={layout}>
         {columns(shown).map((c) => {
           const heading = `defects-col-${c.status}`;
           return (

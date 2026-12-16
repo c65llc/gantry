@@ -47,6 +47,8 @@ test.describe("A failed save", () => {
 
     const dialog = await newDefect(page);
     await dialog.getByLabel("Title", { exact: true }).fill("Filed once, saved on retry");
+    await dialog.getByLabel("Class", { exact: true }).selectOption("unseen");
+    await dialog.getByLabel("Severity", { exact: true }).selectOption("polish");
     await dialog.getByRole("button", { name: "File defect", exact: true }).click();
 
     // The dialog holds the defect: the reason, Retry save, the fields shut.
@@ -126,6 +128,8 @@ test.describe("A new record's ID", () => {
     const dialog = await newPass(page);
     await dialog.getByLabel("Slug", { exact: true }).fill("inside");
     await dialog.getByLabel("Title", { exact: true }).fill("Filed in the app");
+    await dialog.getByLabel("Class", { exact: true }).selectOption("unseen");
+    await dialog.getByLabel("Severity", { exact: true }).selectOption("polish");
     // The app read the project before the outside pass: its preview says 038.
     await expect(dialog.getByRole("region", { name: "Preview" })).toContainText(`${PASSES}038-inside/pass.md`);
     await dialog.getByRole("button", { name: "Start pass", exact: true }).click();
@@ -149,6 +153,8 @@ test.describe("A new record's ID", () => {
 
     const dialog = await newDefect(page);
     await dialog.getByLabel("Title", { exact: true }).fill("Filed in the app");
+    await dialog.getByLabel("Class", { exact: true }).selectOption("unseen");
+    await dialog.getByLabel("Severity", { exact: true }).selectOption("polish");
     await expect(dialog.getByRole("region", { name: "Preview" })).toContainText(`${DEFECTS}D-043.md`);
     await dialog.getByRole("button", { name: "File defect", exact: true }).click();
 

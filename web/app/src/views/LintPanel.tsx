@@ -111,13 +111,14 @@ interface Props {
 
 export function LintPanel({ lint, model, rules }: Props) {
   const diagnostics = lint?.diagnostics ?? [];
+  const [copyStatus, setCopyStatus] = useState("");
   const skipped = historyRules(rules ?? []);
   return (
     <div class="lint-panel">
       {!lint ? (
         <p class="lint-panel__note">Linting…</p>
       ) : diagnostics.length === 0 ? (
-        <p class="lint-panel__note">No findings: the project lints clean.</p>
+        <p class="lint-panel__note">No findings from the checks that ran.</p>
       ) : (
         SECTIONS.map((s) => {
           const findings = diagnostics.filter((d) => d.severity === s.severity);
@@ -135,6 +136,13 @@ export function LintPanel({ lint, model, rules }: Props) {
             These rules compare the project with an earlier version of it, which this app cannot read. Run{" "}
             <code>gantry lint --base &lt;ref&gt;</code> in a checkout to run them.
           </p>
+          <button type="button" class="button button--small" onClick={() => {
+            void navigator.clipboard.writeText("gantry lint --base main").then(
+              () => setCopyStatus("Command copied."),
+              () => setCopyStatus("Clipboard unavailable. Run gantry lint --base main in the project checkout."),
+            );
+          }}>Copy gantry lint --base main</button>
+          <p role="status" class="lint-panel__note">{copyStatus}</p>
           <ul class="lint-panel__list">
             {skipped.map((r) => (
               <li key={r.id} class="finding">

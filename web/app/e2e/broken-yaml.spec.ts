@@ -41,6 +41,6 @@ test("a ruling with broken YAML opens, and the lint panel says where it breaks",
   await putFile(page, BROKEN, good);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(lintPill(page, /0 errors, 0 warnings/)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("main")).toContainText("No findings: the project lints clean.");
+  await expect(page.getByRole("main")).toContainText("No findings from the checks that ran.");
   expect(csp).toEqual([]);
 });

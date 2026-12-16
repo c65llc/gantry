@@ -71,10 +71,10 @@ function touched(d: AmendDraft): boolean {
   return body !== undefined || Object.keys(cells ?? {}).length > 0 || Object.values(metadata).some((value) => Array.isArray(value) ? value.length > 0 : value !== "");
 }
 
-export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
+export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; ruling: Ruling; inDrawer?: boolean }) {
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(inDrawer);
   const [draft, setDraft] = useState<AmendDraft>(emptyDraft);
   const draftRevision = useRef(0);
   const retainedRevision = useRef<number | null>(null);
@@ -245,7 +245,12 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
         Amend this ruling
       </button>
       {open ? (
-        <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} onSubmit={save}>
+        <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} onSubmit={save} onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+            event.preventDefault();
+            if (canSave) event.currentTarget.requestSubmit();
+          }
+        }}>
           <fieldset class="form-fields" disabled={retained !== null}>
             <div class="amend__field">
               <label for={id("summary")}>Summary</label>
@@ -253,7 +258,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
             </div>
             <div class="amend__row">
               <div class="amend__field">
-                <label for={id("replaces")}>Replaces</label>
+                <label for={id("replaces")}>{inDrawer ? "What decision is being updated?" : "Replaces"}</label>
                 <select id={id("replaces")} value={draft.replaces} onChange={(e) => set("replaces", e.currentTarget.value)}>
                   <option value="">Choose what this replaces…</option>
                   {replacesOptions(
@@ -267,12 +272,12 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
                 </select>
               </div>
               <div class="amend__field">
-                <label for={id("change")}>Change</label>
+                <label for={id("change")}>{inDrawer ? "Change classification" : "Change"}</label>
                 <select id={id("change")} value={draft.change} onChange={(e) => set("change", e.currentTarget.value)}>
                   <option value="">Not said</option>
-                  <option value="answer">answer: the rule itself changed</option>
-                  <option value="scope">scope: where it applies changed</option>
-                  <option value="none">none: wording only</option>
+                  <option value="answer">{inDrawer ? "Reverse or change the rule" : "answer: the rule itself changed"}</option>
+                  <option value="scope">{inDrawer ? "Expand or narrow scope" : "scope: where it applies changed"}</option>
+                  <option value="none">{inDrawer ? "Clarify the wording" : "none: wording only"}</option>
                 </select>
               </div>
             </div>
@@ -333,12 +338,20 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
             </fieldset>
           </fieldset>
 
-          {retained ? null : <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={touched(draft) && !ready} />}
+          {retained ? null : <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={touched(draft) && !ready} split={inDrawer} />}
 
           {mode === "none" ? (
             <p class="amend__hint">This folder is open view-only and cannot take changes here.</p>
           ) : null}
-          <div class="amend__actions">
+          <div class={`amend__actions${inDrawer ? " amend__actions--sticky" : ""}`}>
+            {inDrawer && touched(draft) ? (
+              <>
+                <span role="status">1 pending change</span>
+                <button type="button" class="button" onClick={() => {
+                  document.getElementById(id("form"))?.querySelector<HTMLElement>(".amend__preview")?.scrollIntoView({ block: "start" });
+                }}>Preview Diff</button>
+              </>
+            ) : null}
             <button type="submit" class="button button--primary" disabled={!canSave}>
               {retained ? "Retry save" : mode === "queue" ? "Queue amendment for download" : "Save amendment"}
             </button>
@@ -352,7 +365,7 @@ export function AmendForm({ model, ruling }: { model: Model; ruling: Ruling }) {
   );
 }
 
-function PreviewPane({ preview, pendingPreview }: { preview: Preview | null; pendingPreview: boolean }) {
+function PreviewPane({ preview, pendingPreview, split }: { preview: Preview | null; pendingPreview: boolean; split: boolean }) {
   const heading = useId();
   if (preview !== null && "error" in preview) {
     return (
@@ -372,7 +385,17 @@ function PreviewPane({ preview, pendingPreview }: { preview: Preview | null; pen
             <div key={f.path} class="amend__file">
               <code class="amend__path">{f.path}</code>
               <div class="amend__diff" role="region" aria-label={`Changes to ${f.path}`} tabIndex={0}>
-                <pre>
+                {split ? (
+                  <div class="amend__split">
+                    <strong>Current</strong><strong>Draft</strong>
+                    {hunks(f.diff).map((line, index) => (
+                      <div class="amend__split-row" key={index}>
+                        <code class={line?.op === "del" ? "amend__line--del" : undefined}>{line === null ? "…" : line.op !== "add" ? line.text : ""}</code>
+                        <code class={line?.op === "add" ? "amend__line--add" : undefined}>{line === null ? "…" : line.op !== "del" ? line.text : ""}</code>
+                      </div>
+                    ))}
+                  </div>
+                ) : <pre>
                 {hunks(f.diff).map((l, i) =>
                   l === null ? (
                     <span key={i} class="amend__fold">
@@ -386,7 +409,7 @@ function PreviewPane({ preview, pendingPreview }: { preview: Preview | null; pen
                     </span>
                   ),
                 )}
-                </pre>
+                </pre>}
               </div>
             </div>
           ))}

@@ -343,3 +343,22 @@
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+
+.defects__board[data-layout="board"] {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(18rem, 1fr);
+  grid-template-columns: none;
+}
+
+.defects__board[data-layout="list"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.defects__board[data-layout="list"] .defects__column {
+  padding: 0;
+  background: transparent;
+}
+
+.defects__board[data-layout="list"] .defect-card {
+  border-radius: var(--radius-sm);
+}

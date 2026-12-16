@@ -46,6 +46,8 @@ test.describe("Disagrees with…", () => {
     await expect(form.getByRole("group", { name: "Apps" }).getByRole("checkbox", { name: "edit" })).toBeChecked();
     await expect(form.getByRole("group", { name: "Frames" }).getByRole("checkbox", { name: /^f-ios-dark-edit\b/ })).toBeChecked();
     await expect(form.getByRole("region", { name: "Preview" })).toContainText("D-043");
+    await form.getByLabel("Class", { exact: true }).selectOption("unseen");
+    await form.getByLabel("Severity", { exact: true }).selectOption("polish");
     await form.getByRole("button", { name: "File defect" }).click();
 
     // Saved, then on the defect.
