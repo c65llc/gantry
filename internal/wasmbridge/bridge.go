@@ -25,7 +25,7 @@ import (
 )
 
 // Names are the functions the bridge exposes.
-var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall", "init"}
+var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall", "init", "fidelity"}
 
 // funcs maps each of Names to its decoder and core call.
 var funcs = map[string]func(arg []byte) (any, error){
@@ -137,6 +137,19 @@ var funcs = map[string]func(arg []byte) (any, error){
 			return nil, err
 		}
 		return core.Capture(a.Files, a.Inputs, a.Options, a.Head)
+	},
+	// fidelity is called twice: with no images for the files it needs,
+	// then with them (core.Fidelity).
+	"fidelity": func(arg []byte) (any, error) {
+		var a struct {
+			Files   core.Files           `json:"files"`
+			Images  map[string]string    `json:"images"`
+			Options core.FidelityOptions `json:"options"`
+		}
+		if err := decode(arg, &a); err != nil {
+			return nil, err
+		}
+		return core.Fidelity(a.Files, a.Images, a.Options)
 	},
 }
 

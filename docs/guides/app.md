@@ -73,7 +73,11 @@ The project menu includes **Close Project** and **About Gantry**.
   **Onion skin** to adjust opacity, or **Pixel diff** to inspect changes
   between matching frames. Compare reports differences in platform,
   appearance, or dimensions. **Flag Discrepancy → Defect** opens a defect
-  prefilled with both frames and their review details.
+  prefilled with both frames and their review details. Under a capture of a
+  Starboard screen that has a comp, Compare shows its drift from the comp and
+  whether it is within the threshold, as `gantry fidelity` scores it (0.15, or
+  accepted by an amendment). It says why when a capture can't be scored, such as
+  a comp that is missing or an HTML board with no PNG rendered beside it.
 
 While the work area is focused, press **A** in Ledger to amend the selected
 ruling, or **N** to open a new pass. In Compare, **W**, **O**, **S**, and **X**

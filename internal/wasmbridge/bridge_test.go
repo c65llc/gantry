@@ -20,13 +20,19 @@ import (
 // minimal is examples/minimal as Files.
 func minimal(t *testing.T) core.Files {
 	t.Helper()
-	root := filepath.Join("..", "..", "examples", "minimal")
+	return example(t, "minimal")
+}
+
+// example is the repo's examples/<name> as Files.
+func example(t *testing.T, name string) core.Files {
+	t.Helper()
+	root := filepath.Join("..", "..", "examples", name)
 	f := core.Files{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		b, err := os.ReadFile(p) //nolint:gosec // G304: a file under the repo's own examples/minimal
+		b, err := os.ReadFile(p) //nolint:gosec // G304: a file under the repo's own examples
 		if err != nil {
 			return err
 		}
@@ -86,7 +92,7 @@ func TestAgentFunctionsMatchTheMCPPackage(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall", "init"}, Names)
+	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall", "init", "fidelity"}, Names)
 }
 
 func TestNamesMatchFuncs(t *testing.T) {
@@ -117,12 +123,23 @@ func TestCallEveryName(t *testing.T) {
 			"options": core.CaptureOptions{Platform: "web", Appearance: "light"},
 			"head":    core.Head{Commit: "abc"},
 		},
+		"fidelity": {"files": example(t, "reference-slice"), "images": map[string]string{}, "options": core.FidelityOptions{}},
 	}
 	for _, n := range Names {
 		t.Run(n, func(t *testing.T) {
 			ok, _, msg := call(t, n, args[n])
 			assert.True(t, ok, msg)
 		})
+	}
+}
+
+func TestFidelityMatchesCore(t *testing.T) {
+	f := example(t, "reference-slice")
+	for _, images := range []map[string]string{nil, {}} {
+		want, err := core.Fidelity(f, images, core.FidelityOptions{Pass: "037"})
+		ok, v, msg := call(t, "fidelity", map[string]any{"files": f, "images": images, "options": map[string]any{"pass": "037"}})
+		require.True(t, ok, msg)
+		assert.JSONEq(t, wire(t, want, err), string(v))
 	}
 }
 

@@ -196,6 +196,28 @@ test.describe("Compare", () => {
     await expectNoAxeViolations(page);
   });
 
+  test("a capture of a Starboard screen shows its score against the comp", async ({ page }) => {
+    const { files, blobs } = project();
+    const frame = (id: string) =>
+      `  - id: ${id}\n    sha256: "${sha256(SMALL)}"\n    bytes: ${SMALL.length}\n    mime: image/png\n    platform: ios\n    device: phone\n` +
+      `    app: edit\n    appearance: light\n    pass: "037"\n    width: 4\n    height: 3\n`;
+    files["docs/design/evidence/manifest.yaml"] += frame("037-ios-home-phone") + frame("037-ios-map-phone");
+    files["starboard.yaml"] = "version: 1\n";
+    files["docs/flows/screens.yaml"] = "screens:\n  home:\n    comp: comps/home.png\n  map:\n    comp: comps/map.png\n";
+    await page.goto("./");
+    // The comp is the capture at twice the size: the same screen, no drift.
+    await openFiles(page, files, "frames", { ...blobs, "comps/home.png": LARGE });
+    await page.evaluate(() => (location.hash = "#/compare?a=037-ios-home-phone&b=037-ios-map-phone"));
+    const main = page.getByRole("main");
+    await expect(main.locator(".compare__score").first()).toContainText("Comp drift 0.000, within the threshold 0.15");
+    await expect(main.locator(".compare__score").first()).toHaveAttribute("title", "Perceptual 0.000, structural 0.000, against comps/home.png");
+    await expect(main.locator(".compare__score").nth(1)).toContainText("Not scored against a comp: map's comp cannot be read");
+    // A frame of no comp says nothing.
+    await page.evaluate(() => (location.hash = "#/compare?a=037-ios-light-home&b=037-ios-home-phone"));
+    await expect(main.locator(".compare__score")).toHaveCount(1);
+    await expectNoAxeViolations(page);
+  });
+
   test("the pickers choose frames, and the address follows", async ({ page }) => {
     const main = await open(page, "#/compare");
     await main.getByLabel("Frame A").selectOption("037-ios-light-home");

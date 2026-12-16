@@ -394,11 +394,40 @@ checked before anything is returned.
   document is therefore `text/plain` and audio `application/octet-stream`
   (its extension then decides). A file over 64 MiB, or an empty one, is refused.
 
+### `fidelity(files, images, options) → FidelityResult`
+
+`gantry fidelity` as a pure call: each capture in a pass is scored against its
+Starboard comp, and the gate report the CLI prints is returned. Nothing is
+written: no side-by-sides, no frames (`--record`) and no defects
+(`--file-defects`). The host holds the project's text but not its images, so it
+calls twice. With `images` `null` the result's `needs` lists the files to read:
+the comp of each screen the pass captured (and the PNG beside an HTML board) and
+each capture's evidence blob. The second call passes back each of those it could
+read, base64, by path. A needed file left out is one that does not exist, as the
+CLI would find it, even when `files` holds text at that path (an evidence blob's
+head). A Go test runs the CLI and core on the same project and compares the reports.
+
+- Arguments: `{"files": Files, "images": {path: base64} | null, "options": FidelityOptions}`.
+  `FidelityOptions` are the CLI's scoring flags: `pass` (the latest pass when
+  empty), `gate` (`"fidelity"` when empty), `threshold` (0 to 1, 0.15 when 0)
+  and `areas` (the threshold of each Starboard area's screens).
+- Result: `{"needs"?, "pass", "report"?, "sides", "unpaired"}` (`FidelityResult`
+  in `types.ts`). `pass` is the pass scored. `report` is the gate report, absent
+  on the first call. `sides` are the captures scored: `frame`, `screen`, `comp`,
+  `perceptual`, `structural`, the `limit` held to and the `verdict` (`within`,
+  `accepted` by an amendment, or `over`). `unpaired` are the captures that could
+  not be scored, with the `reason`.
+- Errors: a project with load errors is `ErrNotLoaded`; no passes is
+  `ErrNoPasses`; an unknown pass `ErrUnknownPass`; a threshold outside 0 to 1
+  `ErrInvalidThreshold`; an image path that is not project-relative
+  `ErrInvalidPath`; an image that is not base64 `ErrInvalidImage`.
+
 ## The bridge
 
 `gantry.wasm` (`cmd/gantry-wasm`) sets `globalThis.__gantry` to an object
 holding one function per name: `scope`, `lint`, `format`, `generate`, `model`,
-`query`, `edit`, `rules`, `refs`, `symbols`, `capture`, `agentTools`, `agentCall` and `init`. Each takes one JSON string, the arguments
+`query`, `edit`, `rules`, `refs`, `symbols`, `capture`, `init`, `fidelity`, and the
+Agent panel's `agentTools` and `agentCall`. Each takes one JSON string, the arguments
 object, and returns one JSON string, the envelope:
 
 ```json

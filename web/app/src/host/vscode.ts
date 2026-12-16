@@ -212,6 +212,7 @@ export function vscodeCore(channel: Channel): GantryCore {
     refs: () => unavailable("refs"),
     symbols: () => unavailable("symbols"),
     capture: () => unavailable("capture"),
+    fidelity: () => unavailable("fidelity"),
     agentTools: () => unavailable("agentTools"),
     agentCall: () => unavailable("agentCall"),
     close: () => undefined,
