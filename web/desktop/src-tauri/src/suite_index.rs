@@ -291,12 +291,14 @@ impl SuiteIndex {
 }
 
 fn private_directory(path: &Path) -> Result<(), SuiteIndexError> {
-    let mut directory = fs::DirBuilder::new();
+    let directory = fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let directory = {
         use std::os::unix::fs::DirBuilderExt;
+        let mut directory = directory;
         directory.mode(0o700);
-    }
+        directory
+    };
     match directory.create(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
