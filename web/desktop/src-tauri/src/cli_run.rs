@@ -261,6 +261,7 @@ pub fn run(mut cmd: Command, command: String, limits: Limits) -> Result<Ran, Ref
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::testdir::TestDir;
 
     #[test]
@@ -396,6 +397,7 @@ mod tests {
         assert_eq!(ran.code, None);
     }
 
+    #[cfg(unix)]
     fn quick() -> Limits {
         Limits {
             timeout: Duration::from_millis(200),
