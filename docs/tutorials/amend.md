@@ -42,6 +42,6 @@ Write a **Summary**. Pick what it **Replaces** (an earlier section, or nothing f
 
 ```sh
 gantry amend --summary "Dark keypad counts use the secondary text colour." \
-  --change answer --by design keypad
+  --replaces none --change answer --by design keypad
 gantry lint
 ```
