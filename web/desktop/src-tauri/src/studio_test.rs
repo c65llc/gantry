@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-use super::{branch_from_head, studio_bundle_id};
-
-#[test]
-fn every_suite_app_uses_a_fixed_bundle_identifier() {
-    assert_eq!(studio_bundle_id("starboard"), Some("com.c65llc.starboard"));
-    assert_eq!(studio_bundle_id("gantry"), Some("com.c65llc.gantry"));
-    assert_eq!(studio_bundle_id("airframe"), Some("com.c65llc.airframe"));
-    assert_eq!(studio_bundle_id("--help"), None);
-    assert_eq!(studio_bundle_id("/Applications/example.app"), None);
-}
+use super::branch_from_head;
 
 #[test]
 fn head_decodes_branches_and_detached_commits() {
@@ -46,7 +37,7 @@ fn only_the_local_main_window_can_call_studio_commands() {
     let remote = Origin::Remote {
         url: "https://example.invalid".parse().unwrap(),
     };
-    for command in ["studio_activate", "studio_branch"] {
+    for command in ["studio_branch", "studio_path"] {
         assert!(authority
             .resolve_access(command, "main", "main", &Origin::Local)
             .is_some());

@@ -1072,8 +1072,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             open_dialog,
-            studio::studio_activate,
             studio::studio_branch,
+            studio::studio_path,
             open_recent,
             recents,
             list,

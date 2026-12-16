@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { displayedInspector, searchStudio, shortcutFor, viewAccelerator } from "../../src/studio.ts";
+import { displayedInspector, entriesForWorkspace, searchStudio, shortcutFor } from "../../src/studio.ts";
 import type { StudioEntry } from "../../src/studio.ts";
 
 const entries: StudioEntry[] = [
@@ -45,7 +45,7 @@ describe("desktop workspace controls", () => {
     const mac = { metaKey: true, ctrlKey: false, shiftKey: false, altKey: false };
     expect(shortcutFor({ ...mac, key: "k" }, true)).toBe("search");
     expect(shortcutFor({ ...mac, key: "p", shiftKey: true }, true)).toBe("presentation");
-    expect(shortcutFor({ ...mac, key: "2" }, true)).toBe("gantry");
+    expect(shortcutFor({ ...mac, key: "2" }, true)).toBeUndefined();
     expect(shortcutFor({ ...mac, key: "\\", altKey: true }, true)).toBe("inspector");
     expect(shortcutFor({ ...mac, key: "K", shiftKey: true }, true)).toBeUndefined();
     expect(shortcutFor({ ...mac, key: "k" }, false)).toBeUndefined();
@@ -53,10 +53,7 @@ describe("desktop workspace controls", () => {
   });
 });
 
-it("reserves the first three Mac workspace shortcuts for switching suite apps", () => {
-  expect(viewAccelerator(0, true)).toBe("Alt+CmdOrCtrl+1");
-  expect(viewAccelerator(2, true)).toBe("Alt+CmdOrCtrl+3");
-  expect(viewAccelerator(3, true)).toBe("CmdOrCtrl+4");
-  expect(viewAccelerator(0, false)).toBe("CmdOrCtrl+1");
-  expect(viewAccelerator(9, true)).toBeUndefined();
+it("searches the current app by default and includes linked project records on request", () => {
+  expect(entriesForWorkspace(entries, "starboard", false).map(entry => entry.app)).toEqual(["starboard", "suite"]);
+  expect(entriesForWorkspace(entries, "starboard", true)).toEqual(entries);
 });

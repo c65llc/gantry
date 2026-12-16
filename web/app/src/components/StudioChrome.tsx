@@ -5,35 +5,26 @@
 
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
-import type { ShellStudio } from "../shell-host.ts";
-import { searchStudio, SUITE_APPS } from "../studio.ts";
+import { entriesForWorkspace, searchStudio, SUITE_APPS } from "../studio.ts";
 import type { StudioEntry, SuiteApp } from "../studio.ts";
 import { Icon } from "./icons.tsx";
 
 interface TitlebarProps {
-  studio: ShellStudio;
+  projectPath: string;
   sidebar: boolean;
   presenting: boolean;
   toggleSidebar(): void;
   togglePresentation(): void;
   openSearch(): void;
-  switchApp(app: SuiteApp): void;
 }
 
-export function StudioTitlebar({ studio, sidebar, presenting, toggleSidebar, togglePresentation, openSearch, switchApp }: TitlebarProps) {
+export function StudioTitlebar({ projectPath, sidebar, presenting, toggleSidebar, togglePresentation, openSearch }: TitlebarProps) {
   return (
     <div class="studio-titlebar" data-tauri-drag-region>
       <button type="button" class="tb-btn" aria-label={sidebar ? "Hide sidebar" : "Show sidebar"} title={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={toggleSidebar}>
         <Icon name="sidebar" />
       </button>
-      <nav class="segmented studio-suite" aria-label="UIJIG apps">
-        {(Object.keys(SUITE_APPS) as SuiteApp[]).map(app => (
-          <button key={app} type="button" aria-current={app === studio.app ? "page" : undefined} onClick={() => switchApp(app)}>
-            <span class="studio-glyph" data-app={app} aria-hidden="true">{app === "gantry" ? "✚" : app === "airframe" ? "✧" : "✦"}</span>
-            {SUITE_APPS[app]}
-          </button>
-        ))}
-      </nav>
+      <span class="studio-project-path" title={projectPath} aria-label={"Project path " + projectPath}>{projectPath}</span>
       <span class="toolbar__spacer" data-tauri-drag-region />
       <button type="button" class="studio-search button" onClick={openSearch}>
         <span>Search or jump…</span><kbd aria-hidden="true">⌘K</kbd>
@@ -45,15 +36,18 @@ export function StudioTitlebar({ studio, sidebar, presenting, toggleSidebar, tog
   );
 }
 
-const SECTIONS = { starboard: "Starboard", gantry: "Gantry", airframe: "Airframe", suite: "Suite actions" } as const;
+const SECTIONS = { ...SUITE_APPS, suite: "Actions" } as const;
+const GLYPHS = { starboard: "✦", gantry: "✚", airframe: "✧" } as const;
 
-export function StudioPalette({ entries, close }: { entries: StudioEntry[]; close(): void }) {
+export function StudioPalette({ entries, workspaceApp, close }: { entries: StudioEntry[]; workspaceApp: SuiteApp; close(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
-  const hits = searchStudio(entries, query);
+  const [includeLinked, setIncludeLinked] = useState(false);
+  const hasLinked = entries.some(entry => entry.app !== workspaceApp && entry.app !== "suite");
+  const hits = searchStudio(entriesForWorkspace(entries, workspaceApp, includeLinked), query);
   // Keep related records together while retaining match score within their group.
   const order = [...new Set(hits.map(hit => hit.app))];
   const groups = order.map(app => ({ app, results: hits.filter(hit => hit.app === app) }));
@@ -108,7 +102,10 @@ export function StudioPalette({ entries, close }: { entries: StudioEntry[]; clos
       <div id={id} class="studio-palette__results" role="listbox" aria-label="Search results">
         {groups.map(({ app, results }) => (
           <div key={app} role="group" aria-label={SECTIONS[app]}>
-            <div class="studio-palette__group" aria-hidden="true">{SECTIONS[app]}</div>
+            <div class="studio-palette__group" aria-hidden="true">
+              {app === "suite" ? null : <span class="studio-glyph" data-app={app}>{GLYPHS[app]}</span>}
+              {SECTIONS[app]}
+            </div>
             {results.map((entry) => {
               const index = ordered.indexOf(entry);
               return (
@@ -122,7 +119,19 @@ export function StudioPalette({ entries, close }: { entries: StudioEntry[]; clos
         ))}
         {!hits.length ? <p role="status">No matches. Try a different name or identifier.</p> : null}
       </div>
-      <div class="studio-palette__hints"><span>↑ ↓ Navigate</span><span>↵ Open</span><span>@ Screens &amp; flows</span><span>! Ledger</span><span>$ Tokens</span><span>&gt; Actions</span></div>
+      <div class="studio-palette__hints">
+        <span>↑ ↓ Navigate</span><span>↵ Open</span>
+        {hasLinked ? (
+          <label class="studio-palette__linked">
+            <input type="checkbox" checked={includeLinked} onChange={event => {
+              setIncludeLinked(event.currentTarget.checked);
+              setSelected(0);
+              input.current?.focus();
+            }} />
+            Include linked project records
+          </label>
+        ) : null}
+      </div>
     </dialog>
   );
 }

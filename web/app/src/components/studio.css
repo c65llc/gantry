@@ -83,13 +83,15 @@
   border-bottom: 1px solid var(--separator);
 }
 
-.studio-suite button {
-  gap: 6px;
-}
-
-.studio-suite button[aria-current="page"] {
+.studio-project-path {
+  min-width: 0;
+  max-width: 61vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--label-primary);
-  background: var(--bg-canvas);
+  font-weight: var(--weight-medium);
+  user-select: text;
 }
 
 .studio-glyph {
@@ -217,6 +219,9 @@
 }
 
 .studio-palette__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
 }
@@ -253,6 +258,13 @@
   font-size: var(--text-caption);
   color: var(--label-secondary);
   border-top: 1px solid var(--separator);
+}
+
+.studio-palette__linked {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 24px;
 }
 
 @media (max-width: 1000px) {

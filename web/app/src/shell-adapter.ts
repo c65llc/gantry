@@ -14,7 +14,6 @@ import { navigate } from "./router.ts";
 import type { Route } from "./router.ts";
 import type { MenuCommand } from "./menu-commands.ts";
 import type { ShellHost, ShellStudio } from "./shell-host.ts";
-import { SUITE_APPS } from "./studio.ts";
 import type { StudioEntry } from "./studio.ts";
 import type { EditOutcome } from "./state.ts";
 import { app, chooseWatchFolder, cliSetup, desktop, desktopRecents, dropNotice, nativeMenu, newRecord, openDesktopFolder, openDesktopRecent } from "./store.ts";
@@ -129,6 +128,7 @@ interface StudioNativeBridge {
 }
 
 const studioBranch = signal<string | null>(null);
+const studioPath = signal<string | null>(null);
 const studioNative = signal<StudioNativeBridge | null>(null);
 
 export function enableStudio(bridge: StudioNativeBridge, rootOf: (host: unknown) => number | undefined): void {
@@ -136,10 +136,15 @@ export function enableStudio(bridge: StudioNativeBridge, rootOf: (host: unknown)
   effect(() => {
     const rootId = rootOf(app.host.value);
     studioBranch.value = null;
+    studioPath.value = null;
     if (rootId === undefined) return;
     let request = 0;
     const refresh = () => {
       const at = ++request;
+      void bridge.invoke("studio_path", { rootId }).then(
+        value => { if (at === request) studioPath.value = typeof value === "string" ? value : null; },
+        (error: unknown) => console.warn("Gantry could not read the opened project’s folder path.", error),
+      );
       void bridge.invoke("studio_branch", { rootId }).then(
         value => { if (at === request) studioBranch.value = typeof value === "string" ? value : null; },
         (error: unknown) => console.warn("Gantry could not read the opened project's branch.", error),
@@ -156,16 +161,11 @@ export function enableStudio(bridge: StudioNativeBridge, rootOf: (host: unknown)
 
 const studio: ShellStudio = {
   app: "gantry",
+  projectPath: () => studioPath.value,
   persistence: () => app.host.value?.kind === "memory"
     ? { label: "Example Sandbox", detail: "Example edits are held in this session. Open a folder to save changes to disk." }
     : { label: studioBranch.value ? "Disk · " + studioBranch.value : "Disk", detail: "Changes are written to the opened project folder." },
   entries: studioEntries,
-  switchApp: target => {
-    void studioNative.value?.invoke("studio_activate", { app: target }).catch((error: unknown) => {
-      const detail = typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error);
-      app.notices.value = "Could not open " + SUITE_APPS[target] + ". Check Applications, then retry. " + detail;
-    });
-  },
   wideStage: r => r.name === "compare",
   status: studioStatus,
 };

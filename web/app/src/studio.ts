@@ -34,6 +34,11 @@ function match(query: string, text: string): number {
   return 0;
 }
 
+/** Local app records are the default. Linked records are included after an explicit choice. */
+export function entriesForWorkspace(entries: StudioEntry[], app: SuiteApp, includeLinked: boolean): StudioEntry[] {
+  return includeLinked ? entries : entries.filter(entry => entry.app === app || entry.app === "suite");
+}
+
 /** Search stable identities and labels first, then match words and fuzzy abbreviations. */
 export function searchStudio(entries: StudioEntry[], query: string): StudioEntry[] {
   const input = query.toLowerCase().trim();
@@ -60,7 +65,7 @@ export function displayedInspector(manual: boolean | null, content: boolean, age
 
 type Chord = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey"> & { code?: string };
 
-export type StudioShortcut = SuiteApp | "search" | "presentation" | "sidebar" | "inspector" | "agent" | "back" | "forward" | "filter";
+export type StudioShortcut = "search" | "presentation" | "sidebar" | "inspector" | "agent" | "problems" | "back" | "forward" | "filter";
 
 /** Returns the workspace chord for the host platform, leaving typing and unrelated shortcuts alone. */
 export function shortcutFor(event: Chord, mac: boolean): StudioShortcut | undefined {
@@ -73,18 +78,10 @@ export function shortcutFor(event: Chord, mac: boolean): StudioShortcut | undefi
   switch (key) {
     case "k":
     case "p": return "search";
-    case "1": return "starboard";
-    case "2": return "gantry";
-    case "3": return "airframe";
     case "i": return "agent";
+    case "l": return "problems";
     case "[": return "back";
     case "]": return "forward";
     default: return undefined;
   }
-}
-
-/** Keep Command-1 through Command-3 available to the Mac suite switcher. */
-export function viewAccelerator(index: number, suiteOnMac: boolean): string | undefined {
-  if (index > 8) return undefined;
-  return (suiteOnMac && index < 3 ? "Alt+" : "") + "CmdOrCtrl+" + (index + 1);
 }

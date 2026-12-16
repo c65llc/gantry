@@ -55,9 +55,9 @@ export interface ShellView {
 /** Host callbacks for the redesigned macOS workspace. */
 export interface ShellStudio {
   app: SuiteApp;
+  projectPath(): string | null;
   persistence(): { label: string; detail: string };
   entries(): StudioEntry[];
-  switchApp(app: SuiteApp): void;
   wideStage(route: Route): boolean;
   status?(): { text: string; label: string; tone: string } | undefined;
 }

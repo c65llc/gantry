@@ -1,23 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-//! The studio can activate a fixed suite bundle and read the opened project's
-//! Git HEAD. It does not accept a launch command, path, or arbitrary Git ref.
+//! The workspace identifies the opened directory and the branch it is on.
 
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::{Desktop, Refusal, Reply};
-
-pub fn studio_bundle_id(app: &str) -> Option<&'static str> {
-    match app {
-        "starboard" => Some("com.c65llc.starboard"),
-        "gantry" => Some("com.c65llc.gantry"),
-        "airframe" => Some("com.c65llc.airframe"),
-        _ => None,
-    }
-}
 
 fn read_git_metadata(path: &Path) -> Option<String> {
     let metadata = fs::symlink_metadata(path).ok()?;
@@ -80,42 +70,8 @@ pub async fn studio_branch(
 }
 
 #[tauri::command]
-pub async fn studio_activate(app: String) -> Reply<()> {
-    let bundle = studio_bundle_id(&app).ok_or_else(|| {
-        Refusal::new(
-            "UnknownSuiteApp",
-            "Choose Starboard, Gantry or Airframe in the suite switcher.".into(),
-        )
-    })?;
-    #[cfg(target_os = "macos")]
-    {
-        let output = std::process::Command::new("/usr/bin/open")
-            .args(["-b", bundle])
-            .output()
-            .map_err(|error| {
-                Refusal::new(
-                    "SuiteAppLaunchFailed",
-                    format!("Could not open {app}: {error}. Try opening it from Applications."),
-                )
-            })?;
-        if output.status.success() {
-            return Ok(());
-        }
-        Err(Refusal::new(
-            "SuiteAppUnavailable",
-            format!(
-                "Could not open {app}. Check that it is installed in Applications, then try again."
-            ),
-        ))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = bundle;
-        Err(Refusal::new(
-            "SuiteSwitcherUnavailable",
-            format!("Open {app} from your system's app launcher."),
-        ))
-    }
+pub async fn studio_path(desktop: tauri::State<'_, Desktop>, root_id: u32) -> Reply<String> {
+    Ok(desktop.root(root_id)?.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

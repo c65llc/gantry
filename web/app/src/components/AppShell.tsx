@@ -26,7 +26,7 @@ import { canOpenInPlace, restoreRecent } from "../host/fsaccess.ts";
 import type { RecentEntry } from "../host/fsaccess.ts";
 import { ReadonlyHost } from "../host/readonly.ts";
 import { appCommands, followNativeMenu, projectMenuEntries } from "../menu-commands.ts";
-import { hrefFor, route } from "../router.ts";
+import { hrefFor, navigate, route } from "../router.ts";
 import { shellHost } from "../shell-adapter.ts";
 import type { ShellMenuEntry, ShellRecent } from "../shell-host.ts";
 import { aboutOpen, closeProject, inspectorSlot, isNarrowWindow, NARROW_WINDOW, paneOpen, paneShows, sidebarOpen, sidebarSlot, togglePane } from "../shell.ts";
@@ -35,8 +35,7 @@ import { AgentPanel } from "./AgentPanel.tsx";
 import { Icon } from "./icons.tsx";
 import { lintSummary } from "./lint-summary.ts";
 import { StudioPalette, StudioTitlebar } from "./StudioChrome.tsx";
-import { displayedInspector, shortcutFor, SUITE_APPS } from "../studio.ts";
-import type { SuiteApp } from "../studio.ts";
+import { displayedInspector, shortcutFor } from "../studio.ts";
 import { Pending } from "./Pending.tsx";
 import { inShell } from "./Slots.tsx";
 
@@ -331,9 +330,6 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     setSidebarChoice(null);
     setInspectorChoice(null);
   }
-  function switchApp(target: SuiteApp) {
-    if (studio && target !== studio.app) studio.switchApp(target);
-  }
   useEffect(() => {
     if (!studio) return;
     const keydown = (event: KeyboardEvent) => {
@@ -349,6 +345,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
           if (!agentOffered) return;
           toggleStudioPane("agent");
           break;
+        case "problems": navigate(shellHost.problems.to); break;
         case "back": history.back(); break;
         case "forward": history.forward(); break;
         case "filter": {
@@ -358,7 +355,6 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
           requestAnimationFrame(() => filter.focus());
           break;
         }
-        default: switchApp(action);
       }
       event.preventDefault();
     };
@@ -398,8 +394,8 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
         Skip to content
       </a>
       {studio ? (
-        <StudioTitlebar studio={studio} sidebar={sidebar} presenting={presenting} toggleSidebar={() => setSidebarChoice(!sidebar)}
-          togglePresentation={togglePresentation} openSearch={() => setSearching(true)} switchApp={switchApp} />
+        <StudioTitlebar projectPath={studio.projectPath() ?? host?.name ?? ""} sidebar={sidebar} presenting={presenting}
+          toggleSidebar={() => setSidebarChoice(!sidebar)} togglePresentation={togglePresentation} openSearch={() => setSearching(true)} />
       ) : null}
       <aside class="sidebar" aria-label={inProject ? "Navigator" : "Recent projects"} hidden={!sidebar}>
         <div class="sidebar__top" data-tauri-drag-region>
@@ -500,13 +496,10 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
         </div>
       ) : null}
       {studio && searching ? (
-        <StudioPalette close={() => setSearching(false)} entries={[
+        <StudioPalette workspaceApp={studio.app} close={() => setSearching(false)} entries={[
           ...studio.entries(),
           { app: "suite", kind: "action", id: "presentation", label: presenting ? "Exit presentation" : "Present workspace", detail: "⇧⌘P", run: togglePresentation },
           { app: "suite", kind: "action", id: "open-project", label: "Open Folder…", detail: "⌘O", run: () => void shellHost.openDesktopFolder() },
-          ...(Object.keys(SUITE_APPS) as SuiteApp[]).filter(target => target !== studio.app).map(target => ({
-            app: "suite" as const, kind: "action" as const, id: "open-" + target, label: "Open " + SUITE_APPS[target], run: () => switchApp(target),
-          })),
         ]} />
       ) : null}
       <AboutDialog externalLinks={externalLinks} />

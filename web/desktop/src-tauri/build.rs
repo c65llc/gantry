@@ -8,8 +8,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "open_dialog",
-            "studio_activate",
             "studio_branch",
+            "studio_path",
             "open_recent",
             "recents",
             "list",
