@@ -10,6 +10,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
 
+import { CompScore } from "../components/CompScore.tsx";
 import { Placeholder, useShown, where } from "../components/Frame.tsx";
 import { PixelDiff, SplitWipe } from "../components/CompareLayers.tsx";
 import { NewDefect } from "../components/NewDefect.tsx";
@@ -126,6 +127,7 @@ function Side({ name, f, model, sizes, report, onScroll }: SideProps) {
         {"url" in shown ? <SideImage f={f} shown={shown} class="compare__image" report={report} /> : <Placeholder f={f} shown={shown} />}
       </div>
       {"url" in shown ? <Dimensions f={f} sizes={sizes} /> : null}
+      <CompScore f={f} />
     </figure>
   );
 }

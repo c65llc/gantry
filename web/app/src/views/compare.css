@@ -117,6 +117,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.compare__score {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.compare__score[data-verdict="over"],
+.compare__score[data-verdict="error"] {
+  color: var(--status-error);
+}
+
 .onion {
   display: flex;
   flex: 1;

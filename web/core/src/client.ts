@@ -14,6 +14,8 @@ import type {
   CaptureResult,
   EditOp,
   EditResult,
+  FidelityOptions,
+  FidelityResult,
   Files,
   GenerateResult,
   Head,
@@ -77,6 +79,13 @@ export interface GantryCore {
    * GantryError, whose message is the CLI's finding text.
    */
   capture(files: Files, inputs: CaptureInput[], options: CaptureOptions, head: Head): Promise<CaptureResult>;
+  /**
+   * `gantry fidelity` as a pure call, writing nothing. Call it with images
+   * null for the result's needs (the comps and capture blobs to read),
+   * then with each of those the host could read, base64, by path: a file
+   * left out is one that does not exist.
+   */
+  fidelity(files: Files, images: Record<string, string> | null, options?: FidelityOptions): Promise<FidelityResult>;
   /** Stops the worker and rejects what is in flight; a later call starts a new one. */
   /** The agent chat panel's tools: the MCP server's, less gantry_evidence_add (no blobs or git in the page). */
   agentTools(): Promise<AgentCatalog>;
@@ -255,6 +264,7 @@ export function createClient(spawn: TransportFactory, opts: ClientOptions = {}):
     refs: (text, defectPrefix, markdown) => call("refs", { text, defectPrefix, markdown }),
     symbols: (path, text, platform) => call("symbols", { path, text, platform }),
     capture: (files, inputs, options, head) => call("capture", { files, inputs, options, head }),
+    fidelity: (files, images, options = {}) => call("fidelity", { files, images, options }),
     agentTools: () => call("agentTools", {}),
     agentCall: (files, name, args) => call("agentCall", { files, name, args: args ?? {} }),
     close: () => stop(new Error("gantry core closed")),

@@ -85,6 +85,8 @@ describe("createClient", () => {
     void core.refs("see @ruling:tabs", "D-", false);
     void core.symbols("a.test.ts", "it('x', f)", "web");
     void core.capture(files, inputs, options, head);
+    void core.fidelity(files, null);
+    void core.fidelity(files, { "comps/home.png": "AAAA" }, { pass: "001", threshold: 0.2 });
     expect(calls(at(spawned, 0)).map(({ fn, arg }) => ({ fn, arg }))).toEqual([
       { fn: "scope", arg: { files } },
       { fn: "lint", arg: { files, strict: false } },
@@ -99,6 +101,8 @@ describe("createClient", () => {
       { fn: "refs", arg: { text: "see @ruling:tabs", defectPrefix: "D-", markdown: false } },
       { fn: "symbols", arg: { path: "a.test.ts", text: "it('x', f)", platform: "web" } },
       { fn: "capture", arg: { files, inputs, options, head } },
+      { fn: "fidelity", arg: { files, images: null, options: {} } },
+      { fn: "fidelity", arg: { files, images: { "comps/home.png": "AAAA" }, options: { pass: "001", threshold: 0.2 } } },
     ]);
   });
 
