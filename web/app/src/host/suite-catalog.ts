@@ -46,7 +46,7 @@ function recordFrom(app: SuiteApp, value: unknown): StudioRecord | null {
   const kind = entry?.["kind"];
   const id = entry?.["id"];
   return kindFor(app, kind) && typeof id === "string" &&
-    id.trim().length > 0 && !/[\/\\\p{Cc}\p{Cs}]/u.test(id) && encoder.encode(id).length <= MAX_ID_BYTES
+    id.trim().length > 0 && !/[/\\\p{Cc}\p{Cs}]/u.test(id) && encoder.encode(id).length <= MAX_ID_BYTES
     ? { kind, id } : null;
 }
 
