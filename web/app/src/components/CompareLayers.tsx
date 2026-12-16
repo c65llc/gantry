@@ -64,16 +64,21 @@ async function image(url: string): Promise<HTMLImageElement> {
   return decoded;
 }
 
-function renderDifference(canvas: HTMLCanvasElement, a: HTMLImageElement, b: HTMLImageElement): string {
+interface Difference {
+  text: string;
+  rendered: boolean;
+}
+
+function renderDifference(canvas: HTMLCanvasElement, a: HTMLImageElement, b: HTMLImageElement): Difference {
   const width = a.naturalWidth;
   const height = a.naturalHeight;
-  if (width !== b.naturalWidth || height !== b.naturalHeight) return "Different viewports. Choose two frames with matching dimensions.";
+  if (width !== b.naturalWidth || height !== b.naturalHeight) return { rendered: false, text: "Different viewports. Choose two frames with matching dimensions." };
   const pixels = width * height;
-  if (pixels > 16_777_216) return "Pixel diff supports up to 16,777,216 pixels per frame. Choose smaller captures.";
+  if (pixels > 16_777_216) return { rendered: false, text: "Pixel diff supports up to 16,777,216 pixels per frame. Choose smaller captures." };
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) return "Could not open the comparison canvas. Switch to Split wipe to inspect the frames.";
+  if (!context) return { rendered: false, text: "Could not open the comparison canvas. Switch to Split wipe to inspect the frames." };
   context.drawImage(a, 0, 0);
   const before = context.getImageData(0, 0, width, height);
   context.clearRect(0, 0, width, height);
@@ -99,7 +104,7 @@ function renderDifference(canvas: HTMLCanvasElement, a: HTMLImageElement, b: HTM
     }
   }
   context.putImageData(after, 0, 0);
-  return `${changed.toLocaleString()} of ${pixels.toLocaleString()} pixels changed`;
+  return { rendered: true, text: `${changed.toLocaleString()} of ${pixels.toLocaleString()} pixels changed` };
 }
 
 export function PixelDiff({ a, b, model }: Pick<Props, "a" | "b" | "model">) {
@@ -108,27 +113,27 @@ export function PixelDiff({ a, b, model }: Pick<Props, "a" | "b" | "model">) {
   const urlA = "url" in shownA ? shownA.url : null;
   const urlB = "url" in shownB ? shownB.url : null;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [result, setResult] = useState<{ urlA: string; urlB: string; text: string } | null>(null);
+  const [result, setResult] = useState<(Difference & { urlA: string; urlB: string }) | null>(null);
   useEffect(() => {
     if (urlA === null || urlB === null) return;
     let live = true;
     void Promise.all([image(urlA), image(urlB)])
       .then(([first, second]) => {
-        if (live && canvas.current) setResult({ urlA, urlB, text: renderDifference(canvas.current, first, second) });
+        if (live && canvas.current) setResult({ urlA, urlB, ...renderDifference(canvas.current, first, second) });
       })
       .catch((error: unknown) => {
-        if (live) setResult({ urlA, urlB, text: `Could not decode the comparison frames. Reopen the captures and try again. ${String(error)}` });
+        if (live) setResult({ urlA, urlB, rendered: false, text: `Could not decode the comparison frames. Reopen the captures and try again. ${String(error)}` });
       });
     return () => {
       live = false;
     };
   }, [urlA, urlB]);
-  const current = result && result.urlA === urlA && result.urlB === urlB ? result.text : null;
+  const current = result && result.urlA === urlA && result.urlB === urlB ? result : null;
   return (
     <div class="compare__overlay">
-      <p class="compare__label" role="status" aria-label="Pixel difference">{current ?? "Reading both frames…"}</p>
+      <p class="compare__label" role="status" aria-label="Pixel difference">{current?.text ?? "Reading both frames…"}</p>
       <div class="compare__box">
-        <canvas ref={canvas} class="compare__pixel-diff" hidden={current === null} aria-label="Changed pixels highlighted in red" />
+        <canvas ref={canvas} class="compare__pixel-diff" hidden={current?.rendered !== true} aria-label="Changed pixels highlighted in red" />
       </div>
       {"url" in shownA ? null : <Placeholder f={a} shown={shownA} />}
       {"url" in shownB ? null : <Placeholder f={b} shown={shownB} />}
