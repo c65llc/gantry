@@ -9,6 +9,7 @@ import { App } from "./App.tsx";
 import { startPwa } from "./pwa.ts";
 import { startRouter } from "./router.ts";
 import { closeProject } from "./shell.ts";
+import { enableStudio } from "./shell-adapter.ts";
 import { checkFailedNotice } from "./state.ts";
 import { demoName } from "./demo.ts";
 import { app, desktop, openDemo } from "./store.ts";
@@ -45,6 +46,9 @@ if (desktop) {
   // the overlay title bar): the chrome leaves room for them (the titlebar
   // mode, data-chrome), but for in full screen, where macOS hides them.
   if (/Mac/.test(navigator.platform)) {
+    void import("./host/tauri.ts")
+      .then(module => enableStudio(module.tauriBridge(), host => host instanceof module.TauriHost ? host.rootId : undefined))
+      .catch((error: unknown) => console.warn("Gantry could not start the suite workspace.", error));
     document.documentElement.dataset["chrome"] = "mac-overlay";
     void import("./host/window-chrome.ts")
       .then((m) => m.followMacChrome(m.tauriWindow(), document.documentElement))

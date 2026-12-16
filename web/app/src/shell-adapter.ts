@@ -6,13 +6,16 @@
 // This file is Gantry's own; the shell files are the same in Starboard and
 // Airframe, whose adapters say the same things of them.
 
-import { signal } from "@preact/signals";
+import { effect, signal } from "@preact/signals";
 import { h } from "preact";
 
 import { ReadonlyHost } from "./host/readonly.ts";
+import { navigate } from "./router.ts";
 import type { Route } from "./router.ts";
 import type { MenuCommand } from "./menu-commands.ts";
-import type { ShellHost } from "./shell-host.ts";
+import type { ShellHost, ShellStudio } from "./shell-host.ts";
+import { SUITE_APPS } from "./studio.ts";
+import type { StudioEntry } from "./studio.ts";
 import type { EditOutcome } from "./state.ts";
 import { app, chooseWatchFolder, cliSetup, desktop, desktopRecents, dropNotice, nativeMenu, newRecord, openDesktopFolder, openDesktopRecent } from "./store.ts";
 
@@ -87,7 +90,88 @@ export function gantryCommands(): MenuCommand[] {
   ];
 }
 
+
+function studioEntries(): StudioEntry[] {
+  const model = app.model.value;
+  if (!model) return [];
+  return [
+    ...model.rulings.map((record): StudioEntry => ({
+      app: "gantry", kind: "ruling", id: record.id, label: record.noun || record.id, detail: "@ruling:" + record.id,
+      run: () => navigate({ name: "ruling", id: record.id }),
+    })),
+    ...model.defects.map((record): StudioEntry => ({
+      app: "gantry", kind: "defect", id: record.id, label: record.title || record.id, detail: record.id + " · " + record.status,
+      run: () => navigate({ name: "defects", query: { focus: record.id } }),
+    })),
+    ...model.passes.map((record): StudioEntry => ({
+      app: "gantry", kind: "pass", id: record.id, label: record.title || record.id, detail: record.id + " · " + record.status,
+      run: () => navigate({ name: "pass", id: record.id }),
+    })),
+  ];
+}
+
+function studioStatus() {
+  const lint = app.lint.value;
+  if (!lint) return undefined;
+  const skipped = lint.tally.filter(row => row.rung === "history" && row.skipped === "no --base").length;
+  if (skipped > 0) {
+    const skippedChecks = count(skipped, "git check") + " skipped";
+    const issueText = count(lint.errors, "error") + (lint.warnings ? " · " + count(lint.warnings, "warning") : "");
+    return { text: issueText + " · " + skippedChecks, label: "Lint: " + issueText + ", " + skippedChecks, tone: lint.errors > 0 ? "error" : "warn" };
+  }
+  if (lint.errors || lint.warnings) return undefined;
+  const synced = app.host.value?.canWrite && !app.dirty.value.size;
+  return { text: synced ? "Synced · 0 issues" : "0 issues", label: synced ? "Synced, no project issues" : "No project issues", tone: "ok" };
+}
+
+interface StudioNativeBridge {
+  invoke(command: string, values: Record<string, unknown>): Promise<unknown>;
+}
+
+const studioBranch = signal<string | null>(null);
+const studioNative = signal<StudioNativeBridge | null>(null);
+
+export function enableStudio(bridge: StudioNativeBridge, rootOf: (host: unknown) => number | undefined): void {
+  studioNative.value = bridge;
+  effect(() => {
+    const rootId = rootOf(app.host.value);
+    studioBranch.value = null;
+    if (rootId === undefined) return;
+    let request = 0;
+    const refresh = () => {
+      const at = ++request;
+      void bridge.invoke("studio_branch", { rootId }).then(
+        value => { if (at === request) studioBranch.value = typeof value === "string" ? value : null; },
+        (error: unknown) => console.warn("Gantry could not read the opened project's branch.", error),
+      );
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      request++;
+      window.removeEventListener("focus", refresh);
+    };
+  });
+}
+
+const studio: ShellStudio = {
+  app: "gantry",
+  persistence: () => app.host.value?.kind === "memory"
+    ? { label: "Example Sandbox", detail: "Example edits are held in this session. Open a folder to save changes to disk." }
+    : { label: studioBranch.value ? "Disk · " + studioBranch.value : "Disk", detail: "Changes are written to the opened project folder." },
+  entries: studioEntries,
+  switchApp: target => {
+    void studioNative.value?.invoke("studio_activate", { app: target }).catch((error: unknown) => {
+      const detail = typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error);
+      app.notices.value = "Could not open " + SUITE_APPS[target] + ". Check Applications, then retry. " + detail;
+    });
+  },
+  wideStage: r => r.name === "compare",
+  status: studioStatus,
+};
+
 export const shellHost: ShellHost = {
+  get studio() { return studioNative.value ? studio : undefined; },
   name: "Gantry",
   tagline: "Design decisions and defects, as plain files.",
   docs: "https://gantry.uijig.com",

@@ -24,6 +24,7 @@ import { paneOpen, paneShows, sidebarOpen, togglePane } from "./shell.ts";
 import { shellHost } from "./shell-adapter.ts";
 import type { ShellMenuEntry } from "./shell-host.ts";
 import { app } from "./store.ts";
+import { viewAccelerator } from "./studio.ts";
 
 /**
  * The menu a command goes in. "app" is Settings…: the app menu on macOS,
@@ -71,7 +72,7 @@ export function shellCommands(mac: boolean = isMac()): MenuCommand[] {
         id: `view:${v.label}`,
         label: v.label,
         menu: "view",
-        key: i < 9 ? `CmdOrCtrl+${i + 1}` : undefined,
+        key: viewAccelerator(i, mac && shellHost.studio !== undefined),
         checked: v.match.includes(r.name),
         run: () => navigate(v.to),
       }))
