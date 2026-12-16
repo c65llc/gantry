@@ -101,6 +101,33 @@ code {
   height: 12px;
 }
 
+/* Generated aliases inherit resolved colors from the system theme. Bind the
+   Gantry controls to the desktop palette where the studio sets that palette. */
+.window--studio {
+  --toolbar-bg: var(--bg-toolbar);
+  --sidebar-heading: var(--label-secondary);
+  --search-field-bg: var(--fill-quiet);
+  --search-field-glyph: var(--label-secondary);
+  --source-list-row-badge: var(--label-secondary);
+  --source-list-row-bg-hover: var(--fill-hover);
+  --source-list-row-bg-selected: var(--fill-selected);
+  --source-list-row-glyph: var(--label-secondary);
+  --inspector-form-row-label: var(--label-secondary);
+  --button-plain-bg-hover: var(--fill-hover);
+  --button-plain-label: var(--label-secondary);
+  --group-box-bg: var(--bg-window);
+  --group-box-border: var(--separator);
+  --color-accent: var(--accent);
+  --color-code: var(--fill-quiet);
+  --color-error-bg: var(--fill-quiet);
+  --color-focus: var(--focus-ring);
+  --color-nav-bg: var(--fill-selected);
+  --color-nav-ink: var(--label-primary);
+  --color-ok: var(--status-ok);
+  --color-ok-bg: var(--fill-quiet);
+  --status-warn-text: var(--suite-status-warn-text);
+}
+
 /* --- the window --------------------------------------------------------- */
 
 /* sidebar | main | pane, the toolbar over main and pane. Each part scrolls

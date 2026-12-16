@@ -37,7 +37,7 @@ const golden = JSON.parse(readFileSync(new URL("../test/fixtures/capture-golden-
 const DIRTY_UNCHECKED = "uncommitted changes were not checked: the desktop app does not run git";
 
 interface DesktopHook {
-  openDesktop(files: Record<string, string>, name: string, commit: string): Promise<void>;
+  openDesktop(files: Record<string, string>, name: string, commit: string, studio?: boolean): Promise<void>;
   desktopOpenScreen(): Promise<void>;
   desktopEmit(event: string, payload: unknown): void;
   desktopWrites(): { files: Record<string, string>; blobs: Record<string, string> } | null;
@@ -45,11 +45,11 @@ interface DesktopHook {
 
 type HookWindow = { __gantryE2E: DesktopHook };
 
-async function openDesktop(page: Page): Promise<void> {
+async function openDesktop(page: Page, studio = false): Promise<void> {
   await page.waitForFunction(() => "__gantryE2E" in globalThis);
   await page.evaluate(
-    ([files, commit]) => (globalThis as unknown as HookWindow).__gantryE2E.openDesktop(files, "reference-slice", commit),
-    [referenceSlice(), golden.head.commit] as const,
+    ([files, commit, showStudio]) => (globalThis as unknown as HookWindow).__gantryE2E.openDesktop(files, "reference-slice", commit, showStudio),
+    [referenceSlice(), golden.head.commit, studio] as const,
   );
 }
 
@@ -59,6 +59,31 @@ const emit = (page: Page, event: string, payload: unknown) =>
 const writes = (page: Page) => page.evaluate(() => (globalThis as unknown as HookWindow).__gantryE2E.desktopWrites());
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+
+test("native controls use the studio's dark surfaces and text when the system appearance is light", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("./");
+  await openDesktop(page, true);
+  await expect(page.getByText("/Projects/reference-slice", { exact: true })).toBeVisible();
+  const studio = page.locator(".window--studio");
+  const studioBackground = await studio.evaluate(element => getComputedStyle(element).backgroundColor);
+  await expect(studio.getByRole("banner")).toHaveCSS("background-color", studioBackground);
+
+  const leakedAliases = await studio.evaluate(element => {
+    const style = getComputedStyle(element);
+    return Object.entries({
+      "--button-plain-label": "--label-secondary",
+      "--group-box-bg": "--bg-window",
+      "--inspector-form-row-label": "--label-secondary",
+      "--search-field-bg": "--fill-quiet",
+      "--search-field-glyph": "--label-secondary",
+      "--sidebar-heading": "--label-secondary",
+      "--source-list-row-bg-selected": "--fill-selected",
+      "--status-warn-text": "--suite-status-warn-text",
+    }).filter(([alias, source]) => style.getPropertyValue(alias).trim() !== style.getPropertyValue(source).trim());
+  });
+  expect(leakedAliases).toEqual([]);
+});
 
 test("two dropped PNGs are recorded as gantry evidence add records them, and a dropped folder is refused", async ({ page }) => {
   const csp = cspViolations(page);

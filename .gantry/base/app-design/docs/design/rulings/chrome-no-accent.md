@@ -4,11 +4,16 @@ noun: No colour accent in the chrome
 status: ruled
 owner: system
 cells:
-  web: "The chrome has no accent hue. The primary button is neutral near-black in light and near-white in dark; selection, focus, the current view and the selected row are grey; links are underlined. Only the error and warning glyphs are red and amber."
+  web: "Structural surfaces, primary actions, navigation, and row selection are achromatic. Desktop may use colour for 16px app glyphs, semantic status, canvas focus, and user content. Pair status colour with text or an accessible name."
 assertions:
   - kind: ui-test
     ref: "the chrome has no colour accent: the primary button, the selection and the focus ring are grey, light and dark"
     platform: web
+amendments:
+  - date: "2026-12-15"
+    summary: Reserve hue for desktop glyphs, paired status, focus on the canvas, and content.
+    change: answer
+    replaces: none
 ---
 
-Each app's chrome reads this base's tokens through its web/app/airframe.yaml, and this base's chrome-no-hue invariant (design-system/invariants.yaml) rejects any hue outside the status colours. A pressed or selected state is a grey fill or a raised segment. What the app shows as content (a canvas, a state's dot, a token's swatch) may have colour; the chrome around it does not.
+Each app reads the shared colours through its Airframe configuration. The chrome-no-hue invariant reserves colour for declared status roles, app glyphs, and canvas focus. Desktop text contrast is held against its neutral panels and selected surfaces.

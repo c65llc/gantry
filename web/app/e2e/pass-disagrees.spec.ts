@@ -92,7 +92,11 @@ test.describe("Disagrees with…", () => {
 
     await open.click();
     await page.getByRole("dialog", { name: /disagrees with/ }).getByRole("button", { name: /naming-labels/ }).click();
-    await page.getByRole("dialog", { name: "New defect" }).getByRole("button", { name: "Cancel" }).click();
+    const form = page.getByRole("dialog", { name: "New defect" });
+    const cancel = form.getByRole("button", { name: "Cancel" });
+    await expect(form.getByLabel("Title", { exact: true })).toBeFocused();
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await cancel.click();
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(open).toBeFocused();
     await expect(page).toHaveURL(/#\/pass\/037$/);

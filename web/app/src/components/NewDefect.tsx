@@ -173,7 +173,7 @@ export function NewDefect({ model, initial, onDone }: Props) {
       }}
       onClose={() => onDone(result.current.said, result.current.filed)}
     >
-      <form class="defect-form" onSubmit={save}>
+      <form class="defect-form defect-form--filing" onSubmit={save}>
         <div class="defect-dialog__head">
           <h2 id={id("h")}>New defect</h2>
         </div>

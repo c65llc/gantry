@@ -6,7 +6,7 @@
 
 ### [Brand on the start screen only](../../../../.gantry/base/app-design/docs/design/rulings/chrome-brand-on-start-only.md) (base app-design)
 
-The app's icon, name and tagline appear on the start screen alone. A project window leads with the project's name; Close Project (Shift+Cmd+W, in the project menu and in the desktop app's File menu) is the way back to the start screen.
+The start screen shows the full brand header. Each desktop app has its own project window. The palette can identify a linked record with its app glyph. Close Project (Shift+Cmd+W) returns to the start screen.
 
 ### [Group boxes](../../../../.gantry/base/app-design/docs/design/rulings/chrome-group-box.md) (base app-design)
 
@@ -18,7 +18,7 @@ The inspector is a form in the docked right pane: right-aligned labels in a narr
 
 ### [No colour accent in the chrome](../../../../.gantry/base/app-design/docs/design/rulings/chrome-no-accent.md) (base app-design)
 
-The chrome has no accent hue. The primary button is neutral near-black in light and near-white in dark; selection, focus, the current view and the selected row are grey; links are underlined. Only the error and warning glyphs are red and amber.
+Structural surfaces, primary actions, navigation, and row selection are achromatic. Desktop may use colour for 16px app glyphs, semantic status, canvas focus, and user content. Pair status colour with text or an accessible name.
 
 ### [No footer](../../../../.gantry/base/app-design/docs/design/rulings/chrome-no-footer.md) (base app-design)
 
@@ -54,7 +54,7 @@ The window's left column, on the sidebar material, holds the current view's navi
 
 ### [The window toolbar](../../../../.gantry/base/app-design/docs/design/rulings/chrome-toolbar.md) (base app-design)
 
-The project window has one toolbar, which is also the title bar on macOS: the project menu (the project's name), the view switcher, the unsaved-changes and problems indicators, and the Agent and Inspector toggles. It holds no app name or brand.
+Each desktop app owns its window. The titlebar shows the open project folder path and Search or Jump. The workspace bar below holds project context and persistence, the app's views, validation, and Inspector and Agent controls. The browser keeps one toolbar.
 
 ### [Version in About](../../../../.gantry/base/app-design/docs/design/rulings/chrome-version-in-about.md) (base app-design)
 

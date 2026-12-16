@@ -1,0 +1,262 @@
+{
+  "suite-surface-canvas": {
+    "$type": "color",
+    "$value": "{gray.18}",
+    "$description": "Desktop canvas around editable or inspected content.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-surface-panel": {
+    "$type": "color",
+    "$value": "{gray.27}",
+    "$description": "Desktop titlebar, workspace bar, navigators, inspectors and table surfaces.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-surface-elevated": {
+    "$type": "color",
+    "$value": "{gray.34}",
+    "$description": "Desktop inputs, cards and transient surfaces.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-surface-active": {
+    "$type": "color",
+    "$value": "{gray.40}",
+    "$description": "Desktop selected rows, tabs and pressed controls.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-border-hairline": {
+    "$type": "color",
+    "$value": "{gray.46}",
+    "$description": "Desktop panel and table dividers.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-border-strong": {
+    "$type": "color",
+    "$value": "{gray.66}",
+    "$description": "Desktop popover frames and hover borders.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-text-primary": {
+    "$type": "color",
+    "$value": "{gray.242}",
+    "$description": "Desktop headings and primary labels.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-text-secondary": {
+    "$type": "color",
+    "$value": "{gray.160}",
+    "$description": "Desktop metadata and secondary labels.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-text-muted": {
+    "$type": "color",
+    "$value": "{gray.144}",
+    "$description": "Desktop placeholders and section labels, with a 4.5:1 floor on active surfaces.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-action-primary-bg": {
+    "$type": "color",
+    "$value": "{suite-text-primary}",
+    "$description": "Desktop primary action fill.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-action-primary-ink": {
+    "$type": "color",
+    "$value": "{suite-surface-canvas}",
+    "$description": "Desktop primary action text and glyphs.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-status-pass": {
+    "$type": "color",
+    "$value": "{pass.glyph}",
+    "$description": "Desktop success indicator and pass glyph.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-status-warn": {
+    "$type": "color",
+    "$value": "{warning.glyph}",
+    "$description": "Desktop warning indicator and warning glyph.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-status-fail": {
+    "$type": "color",
+    "$value": "{failure.glyph}",
+    "$description": "Desktop failure indicator and failure glyph.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-status-pass-text": {
+    "$type": "color",
+    "$value": "{pass.text}",
+    "$description": "Desktop success text on dark chrome.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-status-warn-text": {
+    "$type": "color",
+    "$value": "{warning.text}",
+    "$description": "Desktop warning text on dark chrome.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-status-fail-text": {
+    "$type": "color",
+    "$value": "{failure.text}",
+    "$description": "Desktop failure text on dark chrome.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-glyph-starboard": {
+    "$type": "color",
+    "$value": "{starboard.glyph}",
+    "$description": "Starboard suite-switcher and command-palette glyph.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-glyph-gantry": {
+    "$type": "color",
+    "$value": "{gantry.glyph}",
+    "$description": "Gantry suite-switcher and command-palette glyph.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-glyph-airframe": {
+    "$type": "color",
+    "$value": "{airframe.glyph}",
+    "$description": "Airframe suite-switcher and command-palette glyph.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "focus-canvas": {
+    "$type": "color",
+    "$value": "{canvas.focus}",
+    "$description": "Desktop canvas selection and walkthrough callouts.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "backdrop-mid": {
+    "$type": "color",
+    "$value": "{gray.118}",
+    "$description": "Mid-gray evidence and specimen backdrop.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "backdrop-light": {
+    "$type": "color",
+    "$value": "{gray.235}",
+    "$description": "Light evidence and specimen backdrop.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-titlebar-height": {
+    "$type": "dimension",
+    "$value": "{dim.38}",
+    "$description": "Height of the desktop titlebar containing the suite switcher and command palette trigger.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-workspace-height": {
+    "$type": "dimension",
+    "$value": "{dim.42}",
+    "$description": "Height of the desktop workspace bar containing project context, navigation and validation.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  },
+  "suite-glyph-size": {
+    "$type": "dimension",
+    "$value": "{dim.16}",
+    "$description": "Size of app identity glyphs in the desktop switcher and command palette.",
+    "$extensions": {
+      "com.c65llc.airframe": {
+        "tier": "semantic"
+      }
+    }
+  }
+}

@@ -267,6 +267,17 @@
   gap: var(--space-3);
 }
 
+/* The preview can expand after the title receives focus. Keep the actions
+   attached to the scrollport so that a click still reaches Cancel. */
+.defect-form--filing .defect-form__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+
 /* --- edit preview -------------------------------------------------------- */
 
 .edit-preview {

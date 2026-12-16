@@ -80,6 +80,10 @@ export class StubDesktop {
         return Promise.resolve({ rootId: 0, name: this.name });
       case "recents":
         return Promise.resolve([]);
+      case "studio_path":
+        return Promise.resolve(`/Projects/${this.name}`);
+      case "studio_branch":
+        return Promise.resolve("main");
       case "list":
         return Promise.resolve([...this.files.keys()].filter((p) => !p.split("/").some((s) => s === ".git" || s === "node_modules")).sort());
       case "read_text":

@@ -251,6 +251,186 @@
           "tier": "primitive"
         }
       }
+    },
+    "18": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.1822037,
+          0,
+          0
+        ],
+        "hex": "#121212"
+      },
+      "$description": "Neutral grey, sRGB 18/18/18. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "27": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.22212874,
+          0,
+          0
+        ],
+        "hex": "#1b1b1b"
+      },
+      "$description": "Neutral grey, sRGB 27/27/27. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "34": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.25196475,
+          0,
+          0
+        ],
+        "hex": "#222222"
+      },
+      "$description": "Neutral grey, sRGB 34/34/34. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "40": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.2768482,
+          0,
+          0
+        ],
+        "hex": "#282828"
+      },
+      "$description": "Neutral grey, sRGB 40/40/40. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "46": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.30118381,
+          0,
+          0
+        ],
+        "hex": "#2e2e2e"
+      },
+      "$description": "Neutral grey, sRGB 46/46/46. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "66": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.37909358,
+          0,
+          0
+        ],
+        "hex": "#424242"
+      },
+      "$description": "Neutral grey, sRGB 66/66/66. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "242": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.96115137,
+          0,
+          0
+        ],
+        "hex": "#f2f2f2"
+      },
+      "$description": "Neutral grey, sRGB 242/242/242. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "160": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.70575701,
+          0,
+          0
+        ],
+        "hex": "#a0a0a0"
+      },
+      "$description": "Neutral grey, sRGB 160/160/160. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "144": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.65335095,
+          0,
+          0
+        ],
+        "hex": "#909090"
+      },
+      "$description": "Neutral grey, sRGB 144/144/144. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "118": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.56583633,
+          0,
+          0
+        ],
+        "hex": "#767676"
+      },
+      "$description": "Neutral grey, sRGB 118/118/118. Zero chroma.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
     }
   },
   "black": {
@@ -953,6 +1133,32 @@
           "tier": "primitive"
         }
       }
+    },
+    "38": {
+      "$type": "dimension",
+      "$value": {
+        "value": 38,
+        "unit": "px"
+      },
+      "$description": "38px.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "42": {
+      "$type": "dimension",
+      "$value": {
+        "value": 42,
+        "unit": "px"
+      },
+      "$description": "42px.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
     }
   },
   "font": {
@@ -1312,6 +1518,199 @@
         }
       ],
       "$description": "A popover or menu over a dark window: a deeper drop and a light hairline.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
+  },
+  "pass": {
+    "glyph": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.18823529,
+          0.64313725,
+          0.42352941
+        ],
+        "hex": "#30a46c"
+      },
+      "$description": "Desktop success indicator and pass glyph.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "text": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.44705882,
+          0.82745098,
+          0.63137255
+        ],
+        "hex": "#72d3a1"
+      },
+      "$description": "Desktop success text on dark chrome.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
+  },
+  "warning": {
+    "glyph": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.89803922,
+          0.62745098,
+          0.05098039
+        ],
+        "hex": "#e5a00d"
+      },
+      "$description": "Desktop warning indicator and warning glyph.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "text": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.87,
+          0.12,
+          77.297
+        ]
+      },
+      "$description": "Desktop warning text on dark chrome.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
+  },
+  "failure": {
+    "glyph": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.89803922,
+          0.28235294,
+          0.30196078
+        ],
+        "hex": "#e5484d"
+      },
+      "$description": "Desktop failure indicator and failure glyph.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    },
+    "text": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          0.56470588,
+          0.57647059
+        ],
+        "hex": "#ff9093"
+      },
+      "$description": "Desktop failure text on dark chrome.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
+  },
+  "starboard": {
+    "glyph": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.17647059,
+          0.83137255,
+          0.74901961
+        ],
+        "hex": "#2dd4bf"
+      },
+      "$description": "Starboard suite-switcher and command-palette glyph.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
+  },
+  "gantry": {
+    "glyph": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.37647059,
+          0.64705882,
+          0.98039216
+        ],
+        "hex": "#60a5fa"
+      },
+      "$description": "Gantry suite-switcher and command-palette glyph.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
+  },
+  "airframe": {
+    "glyph": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.96078431,
+          0.61960784,
+          0.04313725
+        ],
+        "hex": "#f59e0b"
+      },
+      "$description": "Airframe suite-switcher and command-palette glyph.",
+      "$extensions": {
+        "com.c65llc.airframe": {
+          "tier": "primitive"
+        }
+      }
+    }
+  },
+  "canvas": {
+    "focus": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.23137255,
+          0.50980392,
+          0.96470588
+        ],
+        "hex": "#3b82f6"
+      },
+      "$description": "Desktop canvas selection and walkthrough callouts.",
       "$extensions": {
         "com.c65llc.airframe": {
           "tier": "primitive"

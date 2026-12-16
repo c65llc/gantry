@@ -46,13 +46,23 @@
 - {id: status-error-on-window, kind: contrast, fg: status-error, bg: bg-window, min: 3, forEach: [appearance]}
 - {id: status-warn-on-window, kind: contrast, fg: status-warn, bg: bg-window, min: 3, forEach: [appearance]}
 - {id: accent-on-window, kind: contrast, fg: accent, bg: bg-window, min: 3, forEach: [appearance]}
-# No colour accent: every colour is achromatic (OKLCH chroma below 0.02)
-# except the error and warning glyphs and text. A reserved hue of 0 with a
+# Chrome is achromatic (OKLCH chroma below 0.02) outside the status,
+# app glyph and canvas-focus exceptions. A reserved hue of 0 with a
 # tolerance of 180 covers the whole hue circle.
 - id: chrome-no-hue
   kind: hue-reserved
   hue: 0
   tolerance: 180
-  only: [status-error, status-warn, status-error-text, status-warn-text, red-*, orange-*, amber-*]
+  only: [status-error, status-warn, status-error-text, status-warn-text, red-*, orange-*, amber-*, suite-status-*, suite-glyph-*, focus-canvas, pass-*, warning-*, failure-*, starboard-*, gantry-*, airframe-*, canvas-focus]
 # No control is shorter than the spec's 22px small control, in any density.
 - {id: control-target-floor, kind: min-dimension, match: "*-h", min: 22, densities: all}
+# Desktop labels retain their contrast on the darkest stage and the lightest selected surface.
+- {id: suite-primary-on-panel, kind: contrast, fg: suite-text-primary, bg: suite-surface-panel, min: 4.5}
+- {id: suite-secondary-on-active, kind: contrast, fg: suite-text-secondary, bg: suite-surface-active, min: 4.5}
+- {id: suite-muted-on-active, kind: contrast, fg: suite-text-muted, bg: suite-surface-active, min: 4.5}
+- {id: suite-primary-action, kind: contrast, fg: suite-action-primary-ink, bg: suite-action-primary-bg, min: 4.5}
+- {id: suite-pass-label-on-active, kind: contrast, fg: suite-status-pass-text, bg: suite-surface-active, min: 4.5}
+- {id: suite-warn-label-on-active, kind: contrast, fg: suite-status-warn-text, bg: suite-surface-active, min: 4.5}
+- {id: suite-fail-label-on-active, kind: contrast, fg: suite-status-fail-text, bg: suite-surface-active, min: 4.5}
+- {id: suite-canvas-focus, kind: contrast, fg: focus-canvas, bg: suite-surface-canvas, min: 3}
+- {id: suite-desktop-zero-chroma, kind: max-chroma, only: [suite-surface-*, suite-border-*, suite-text-*, suite-action-primary-*, backdrop-*], max: 0}

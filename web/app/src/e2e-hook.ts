@@ -18,6 +18,8 @@ import type { EditOp, Files, Model } from "@c65llc/gantry-core";
 import { StubDesktop } from "./e2e-tauri.ts";
 import type { Written } from "./e2e-tauri.ts";
 import { MemoryHost } from "./host/memory.ts";
+import { TauriHost } from "./host/tauri.ts";
+import { enableStudio } from "./shell-adapter.ts";
 import type { EditOutcome } from "./state.ts";
 import { app, followDropsOn, openDesktopOn, openMemory } from "./store.ts";
 
@@ -31,7 +33,7 @@ export interface E2EHook {
   ready(): Promise<void>;
   apply(ops: EditOp[]): Promise<EditOutcome>;
   /** Opens files in the desktop app's host, over a stand-in for Rust whose HEAD is commit. */
-  openDesktop(files: Files, name: string, commit: string): Promise<void>;
+  openDesktop(files: Files, name: string, commit: string, studio?: boolean): Promise<void>;
   /** Listens, as the desktop app's Open screen does, for drops made before a project is open, over a fresh stand-in for Rust. */
   desktopOpenScreen(): Promise<void>;
   /** Sends an event as the desktop app's Rust side would. */
@@ -65,9 +67,11 @@ export function install(): void {
     model: () => app.model.value,
     ready: () => app.warm(),
     apply: (ops) => app.apply(ops),
-    openDesktop: (files, name, commit) => {
+    openDesktop: (files, name, commit, studio = false) => {
       desktop = new StubDesktop(files, name, commit);
-      return openDesktopOn(desktop.bridge());
+      const bridge = desktop.bridge();
+      if (studio) enableStudio(bridge, host => host instanceof TauriHost ? host.rootId : undefined);
+      return openDesktopOn(bridge);
     },
     desktopOpenScreen: async () => {
       desktop = new StubDesktop({}, "none", "");

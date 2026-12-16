@@ -4,7 +4,7 @@ noun: Brand on the start screen only
 status: ruled
 owner: system
 cells:
-  web: "The app's icon, name and tagline appear on the start screen alone. A project window leads with the project's name; Close Project (Shift+Cmd+W, in the project menu and in the desktop app's File menu) is the way back to the start screen."
+  web: "The start screen shows the full brand header. Each desktop app has its own project window. The palette can identify a linked record with its app glyph. Close Project (Shift+Cmd+W) returns to the start screen."
 assertions:
   - kind: ui-test
     ref: "the start screen alone shows the app's icon, name and tagline"
@@ -12,6 +12,17 @@ assertions:
   - kind: ui-test
     ref: "Close Project, in the project menu, goes back to the start screen"
     platform: web
+amendments:
+  - date: "2026-12-15"
+    summary: Allow compact app identity glyphs and names for suite navigation.
+    change: answer
+    replaces: none
+  - date: "2026-12-15"
+    summary: Keep one window per desktop app and reserve app glyphs for contextual links and related search results.
+    change: answer
+    replaces: none
 ---
 
-The start screen has the brand header; the project window has none, and its toolbar leads with the project menu.
+The project name anchors the workspace bar. The full icon, wordmark, and tagline belong to the start screen.
+
+A contextual link can open a matching record in an installed sibling app when both records belong to the same checkout. A reference stays readable as text when the linked project or record is unavailable.
