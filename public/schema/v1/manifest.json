@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gantry.uijig.com/schema/v1/manifest.json",
+  "title": "A Gantry evidence manifest",
+  "description": "evidence/manifest.yaml: one entry per captured frame, keyed by content hash.",
+  "type": "object",
+  "required": [
+    "frames"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "sha256",
+          "bytes",
+          "mime"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mime": {
+            "type": "string",
+            "minLength": 1
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "platform": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "appearance": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "pass": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
