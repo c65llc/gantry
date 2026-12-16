@@ -105,9 +105,13 @@ export function NewDefect({ model, initial, onDone }: Props) {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
-  const mode = saveMode(app.host.value);
+  const host = app.host.value;
+  const mode = saveMode(host);
   const op = touched(draft) ? newDefectOp(draft) : null;
-  const preview = usePreview(op, app.files.value, app.reads.value, app.host.value?.paths ?? EMPTY_PATHS);
+  // The embedded editor lints its own disk snapshot. Its edit operation carries the prospective diagnostics.
+  const projectScope = host?.kind !== "vscode";
+  const projectPaths = projectScope ? host?.paths ?? EMPTY_PATHS : undefined;
+  const preview = usePreview(op, app.files.value, app.reads.value, projectPaths);
   const missingRequired = draft.class === "" || draft.severity === "";
   const ready = preview !== null && !("error" in preview) && !missingRequired;
   const canSave = retained ? !saving : ready && !saving && mode !== "none";
@@ -252,7 +256,7 @@ export function NewDefect({ model, initial, onDone }: Props) {
           />
         </fieldset>
 
-        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="defect" projectScope />}
+        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="defect" projectScope={projectScope} />}
 
         {draft.title.trim() && missingRequired ? (
           <p class="defect-form__hint">
