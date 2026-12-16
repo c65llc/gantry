@@ -7,7 +7,8 @@
 // selected row's label too (its translucent fill composited over the
 // sidebar, which Airframe's invariants cannot stack), and the status
 // glyphs 3:1 (WCAG 1.4.11).
-// The chrome has no hue but the status glyphs' (@ruling:chrome-no-accent).
+// Structural chrome is achromatic. The desktop ruling permits hue for
+// app glyphs, status, and canvas focus (@ruling:chrome-no-accent).
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -105,6 +106,13 @@ function on(fg: string, stack: string[], appearance: Appearance): number {
 }
 
 const APPEARANCES: Appearance[] = ["light", "dark"];
+const APP_GLYPHS = ["starboard", "gantry", "airframe"];
+const DESKTOP_HUE_ROLES = new Set([
+  ...APP_GLYPHS.flatMap(name => [`${name}-glyph`, `suite-glyph-${name}`]),
+  "canvas-focus",
+  "focus-canvas",
+]);
+const STATUS_HUE_ROLES = /^(status-|suite-status-|red-|orange-|amber-|(?:pass|warning|failure)-(?:glyph|text)$)/;
 const SURFACES = [["bg-window"], ["bg-sidebar"], ["bg-toolbar"], ["bg-control"], ["bg-sidebar", "fill-selected"], ["bg-window", "fill-selected"], ["bg-sidebar", "fill-hover"]];
 
 describe("chrome contrast", () => {
@@ -133,9 +141,15 @@ describe("chrome contrast", () => {
     expect(opaque(colour("bg-window", "dark"))).toBe("#1e1e1e");
   });
 
-  it("has no hue but the status colours", () => {
+  for (const app of APP_GLYPHS) {
+    it(`desktop: the ${app} glyph is at least 3:1 on the suite panel`, () => {
+      expect(on(`suite-glyph-${app}`, ["suite-surface-panel"], "dark")).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  it("keeps structural chrome achromatic", () => {
     for (const [name, t] of Object.entries(contract.tokens)) {
-      if (t.type !== "color" || name.startsWith("status-") || /^(red|orange|amber)-/.test(name)) continue;
+      if (t.type !== "color" || STATUS_HUE_ROLES.test(name) || DESKTOP_HUE_ROLES.has(name)) continue;
       for (const appearance of APPEARANCES) expect(colour(name, appearance).components[1], `${name} (${appearance})`).toBeLessThan(0.02);
     }
   });
