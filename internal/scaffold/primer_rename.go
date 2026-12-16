@@ -36,6 +36,15 @@ func (r PrimerRename) Files() []string {
 	return slices.Sorted(maps.Keys(r))
 }
 
+// Changes returns each changed file's new content, keyed by path.
+func (r PrimerRename) Changes() map[string][]byte {
+	out := make(map[string][]byte, len(r))
+	for file, change := range r {
+		out[file] = change.after
+	}
+	return out
+}
+
 // RenamePrimerLine prepares edits to the primer, structured defect owes,
 // canonical citations, and generated pages. It writes nothing.
 func RenamePrimerLine(p *project.Project, platform, old, newID string) (PrimerRename, error) {

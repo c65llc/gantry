@@ -343,7 +343,7 @@ export type FrameState = "pulled" | "pointer" | "missing";
 export type QueryRecord = Record<string, unknown>;
 
 /** The operations core.EditOp knows. */
-export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "close";
+export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line";
 
 /**
  * core.EditOp: one edit, in the CLI's grammar. The fields each op takes:
@@ -353,6 +353,8 @@ export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "c
  *   new-pass:   slug, title, date
  *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence, body, cells
  *   close:      defect, owes
+ *   new-primer-line:    platform, id, wrong, right, defect, reference, why
+ *   rename-primer-line: platform, id, newId (may change several files)
  *
  * The host always passes date: core reads no clock.
  */
@@ -383,6 +385,14 @@ export interface EditOp {
   cells?: Record<string, CellUpdate>;
   defect?: string;
   owes?: string[];
+  /** new-primer-line and rename-primer-line: the primer's platform. */
+  platform?: string;
+  wrong?: string;
+  right?: string;
+  reference?: string;
+  why?: string;
+  /** rename-primer-line: the line's new ID (id is its current one). */
+  newId?: string;
 }
 
 /**

@@ -71,7 +71,8 @@ function say(done: Promise<EditOutcome>, what: string): void {
 /**
  * gantryCommands is Gantry's own commands for both menus: in File, New
  * Project… (`gantry init`; with no project open too, where a folder can be
- * written), New Ruling…, New Defect… and New Pass… (`gantry new`) and, in the desktop
+ * written), New Ruling…, New Defect…, New Pass… and New Primer Line…
+ * (`gantry new`), Rename Primer Line… (`gantry rename-id`) and, in the desktop
  * app, Watch Folder… (a project's captures folder); in Project, Format
  * Files and Generate Pages (`gantry fmt`, `gantry generate`). The editor's
  * panel in VS Code leaves the project commands to the extension.
@@ -87,6 +88,20 @@ export function gantryCommands(): MenuCommand[] {
     { id: "new-ruling", label: "New Ruling…", menu: "file", key: "CmdOrCtrl+N", run: () => (newRecord.value = "ruling") },
     { id: "new-defect", label: "New Defect…", menu: "file", key: "Shift+CmdOrCtrl+N", run: () => (newRecord.value = "defect") },
     { id: "new-pass", label: "New Pass…", menu: "file", run: () => (newRecord.value = "pass") },
+    {
+      id: "new-primer-line",
+      label: "New Primer Line…",
+      menu: "file",
+      enabled: app.model.value.defects.length > 0,
+      run: () => (newRecord.value = "primer-line"),
+    },
+    {
+      id: "rename-primer-line",
+      label: "Rename Primer Line…",
+      menu: "file",
+      enabled: app.model.value.primers.some((p) => p.lines.length > 0),
+      run: () => (newRecord.value = "rename-primer-line"),
+    },
   ];
   if (host.kind === "tauri") commands.push({ id: "watch-folder", label: "Watch Folder…", menu: "file", separator: true, run: () => void chooseWatchFolder() });
   if (host.kind === "vscode") return commands;

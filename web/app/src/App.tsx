@@ -14,6 +14,7 @@ import { NewDefect } from "./components/NewDefect.tsx";
 import { NewProject, NewProjectStartAction } from "./components/NewProject.tsx";
 import { NewPass } from "./components/NewPass.tsx";
 import { NewRuling } from "./components/NewRuling.tsx";
+import { NewPrimerLine, RenamePrimerLine } from "./components/PrimerLine.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { navigate, route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
@@ -84,6 +85,12 @@ function NewRecordSlot() {
   };
   if (kind === "ruling") return <NewRuling onDone={done((id) => ({ name: "ruling", id }))} />;
   if (kind === "pass") return <NewPass onDone={done((id) => ({ name: "pass", id }))} />;
+  const said = (status: string | null) => {
+    newRecord.value = null;
+    if (status !== null) app.notices.value = status;
+  };
+  if (kind === "primer-line") return <NewPrimerLine model={model} onDone={said} />;
+  if (kind === "rename-primer-line") return <RenamePrimerLine model={model} onDone={said} />;
   return <NewDefect model={model} onDone={done(() => ({ name: "defects" }))} />;
 }
 
