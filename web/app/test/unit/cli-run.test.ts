@@ -106,18 +106,16 @@ describe("CLI runs", () => {
     }
   });
 
-  it("enables the base runs only when gantry.yaml extends a base", () => {
+  it("enables the base runs only when gantry.yaml extends a base, as its loader reads it", () => {
     const { host } = desktop();
     app.host.value = host;
-    app.model.value = { rulings: [], defects: [], passes: [], primers: [] } as never;
-    const files = app.files.value;
+    // A quoted key or a flow mapping loads the same: the model says what gantry.yaml extends.
+    app.model.value = { rulings: [], defects: [], passes: [], primers: [], config: { extends: { name: "house", repo: "r", commit: "c", path: "" } } } as never;
     try {
-      app.files.value = { ...files, "gantry.yaml": "version: 1\nextends:\n  name: house\n" };
       const base = shellHost.commands().filter((c) => c.id.startsWith("cli-extends-"));
       expect(base.map((c) => c.enabled)).toEqual([true, true, true, true]);
       expect(base[0]?.separator).toBe(true);
     } finally {
-      app.files.value = files;
       app.model.value = null;
     }
   });
@@ -146,7 +144,7 @@ describe("CLI runs", () => {
     expect(app.notices.value).toMatch(/^Save your changes first: Update Base reads the project again/);
   });
 
-  it("keeps edits made while a writing run went, checking only the loaded files", async () => {
+  it("keeps edits made while a writing run went, reading nothing over them", async () => {
     const reload = vi.spyOn(app, "reload").mockResolvedValue();
     const { host, answer } = desktop();
     const refresh = vi.spyOn(host, "refresh").mockResolvedValue();
@@ -156,7 +154,8 @@ describe("CLI runs", () => {
     answer(ran({ command: "gantry extends update" }));
     await going;
     expect(reload).not.toHaveBeenCalled();
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(app.notices.value).toBe("Update Base changed files on disk while you were editing. Save your changes, then reopen the project to read what it wrote.");
     expect(cliRun.value?.label).toBe("Update Base");
   });
 });

@@ -300,8 +300,9 @@ export async function runCli(action: CliAction): Promise<void> {
     // loaded, which a check of the loaded files' stamps cannot find.
     if (ran !== null && CLI_WRITES.has(action) && app.host.value === host) {
       if (app.dirty.value.size > 0) {
-        // Edited while it ran: keep the edits, and only check the loaded files.
-        await (host as TauriHost).refresh().catch(() => undefined);
+        // Edited while it ran: a check of the disk now would read the project
+        // again over the edits, so leave that until they are saved.
+        app.notices.value = `${label} changed files on disk while you were editing. Save your changes, then reopen the project to read what it wrote.`;
       } else {
         await app.reload();
         if (app.host.value === host) app.notices.value = `Read the project again after ${label}.`;

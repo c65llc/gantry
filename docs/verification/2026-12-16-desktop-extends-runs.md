@@ -17,7 +17,9 @@ Base… and Update Base…, enabled when `gantry.yaml` has an extends block.
   other runs, behind a separator, disabled until `gantry.yaml` extends a base; after
   Vendor or Update the app reads the project again and says so, Check does not;
   Vendor and Update refuse to start over unsaved edits; edits made while a writing
-  run went are kept (only the loaded files are checked).
+  run went are kept (nothing is read over them, and a notice says to save and reopen);
+  the menu reads whether the project extends a base from the loaded model, so a quoted
+  key or a flow mapping counts as the loader reads it.
 - e2e (`e2e/desktop-cli-run.spec.ts`, Chromium, over the Rust stand-in): no base runs
   in the toolbar menu without an extends block; with one, Base Status… runs and
   shows that it finished; the browser app offers none.

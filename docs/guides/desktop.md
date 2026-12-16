@@ -249,7 +249,8 @@ expects:
   vendor`) and **Update Base…** (`gantry extends update`). Vendor Base and
   Update Base write the lock, the vendored copy and (Update) the pin, so the
   app reads the project again after them, and refuses to start them while
-  you have changes not yet saved. Each asks first, in the app's own dialog, naming the
+  you have changes not yet saved (if you edit while one runs, it leaves your
+  edits alone and asks you to save and reopen the project). Each asks first, in the app's own dialog, naming the
   command and the project's folder, then runs the command line tool the
   app carries in that folder and shows what it printed and how it ended.
   It runs with your login shell's PATH, so it finds `git-lfs` and a

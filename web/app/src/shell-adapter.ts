@@ -58,8 +58,8 @@ export const newProject = (profile: string) => afterOpen(createProject(profile))
 const desktopList = { recents: () => desktopRecents() };
 
 /** say puts the outcome of a project command in the notice when it is not plain success. */
-/** extendsBase reports whether the open project's gantry.yaml has an extends block, which the base runs need. */
-const extendsBase = () => /^extends\s*:/m.test(app.files.value["gantry.yaml"] ?? "");
+/** extendsBase reports whether the open project's gantry.yaml extends a base (as its loader reads it), which the base runs need. */
+const extendsBase = () => app.model.value?.config?.extends !== undefined;
 
 function say(done: Promise<EditOutcome>, what: string): void {
   done.then(
