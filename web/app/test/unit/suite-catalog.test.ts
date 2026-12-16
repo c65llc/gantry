@@ -1,6 +1,6 @@
-// @vitest-environment jsdom
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
+// @vitest-environment jsdom
 
 // Shared shell: byte-identical in Starboard, Gantry and Airframe.
 
