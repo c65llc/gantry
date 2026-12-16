@@ -190,17 +190,41 @@ fn taken(got: &Arc<Mutex<Captured>>) -> (String, bool) {
     (String::from_utf8_lossy(&c.kept).into_owned(), c.cut)
 }
 
+/// signal_group sends signal (as kill(1) names it) to the process group the
+/// run leads, and says whether kill reached any of it.
+#[cfg(unix)]
+fn signal_group(pgid: u32, signal: &str) -> bool {
+    Command::new("kill")
+        .args([signal, "--", &format!("-{pgid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// kill_group kills the run's whole process group (Unix; the run leads it),
 /// then the run itself.
 fn kill_group(child: &mut std::process::Child) {
     #[cfg(unix)]
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &format!("-{}", child.id())])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    signal_group(child.id(), "-KILL");
     let _ = child.kill();
+}
+
+/// finish_group ends what is left of a stopped run's group once the run
+/// itself has exited: a git or credential helper that ignored SIGTERM gets
+/// SIGKILL when the grace since `at` runs out. On Windows taskkill /T /F
+/// already ended the whole tree.
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn finish_group(pgid: u32, at: Instant, grace: Duration) {
+    #[cfg(unix)]
+    while signal_group(pgid, "-0") {
+        if at.elapsed() >= grace {
+            signal_group(pgid, "-KILL");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// run runs cmd (cli_command's) within limits, and gives what it printed.
@@ -215,9 +239,16 @@ pub fn run(mut cmd: Command, command: String, limits: Limits) -> Result<Ran, Ref
     let err = child.stderr.take().map(capture);
     let started = Instant::now();
     let mut stopping: Option<Instant> = None;
+    let pgid = child.id();
     let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
+            Ok(Some(status)) => {
+                // The run may exit on SIGTERM while what it started does not.
+                if let Some(at) = stopping {
+                    finish_group(pgid, at, limits.grace);
+                }
+                break Some(status);
+            }
             Ok(None) => match stopping {
                 None if started.elapsed() >= limits.timeout => {
                     // SIGTERM to the group (taskkill /T on Windows): the CLI kills its gate's group, then ends.
@@ -395,6 +426,45 @@ mod tests {
         .unwrap();
         assert!(ran.timed_out);
         assert_eq!(ran.code, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn should_kill_what_a_run_started_when_only_the_run_obeys_being_told_to_stop() {
+        let dir = TestDir::new();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        // The run exits on SIGTERM; the child it started, as a git or
+        // credential helper might, ignores it and holds stderr open.
+        let exe = script(
+            &dir,
+            "sh -c 'trap \"\" TERM; echo $$ > child.pid; exec sleep 30' & trap 'exit 0' TERM; while :; do sleep 0.05; done",
+        );
+        let start = Instant::now();
+        let ran = run(
+            cli_command(&exe, &root, Action::Sweep, None),
+            "gantry sweep".into(),
+            quick(),
+        )
+        .unwrap();
+        assert!(ran.timed_out);
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        let pid = std::fs::read_to_string(root.join("child.pid")).unwrap();
+        // Gone, or a zombie (dead, waiting on an init that may not reap it).
+        let state = Command::new("ps")
+            .args(["-o", "stat=", "-p", pid.trim()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&state.stdout);
+        assert!(
+            state.trim().is_empty() || state.trim_start().starts_with('Z'),
+            "the child {} outlived the stopped run ({})",
+            pid.trim(),
+            state.trim()
+        );
     }
 
     #[cfg(unix)]

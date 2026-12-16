@@ -13,9 +13,12 @@ each time. Project → Run Sweep…, Run Doctor…, Pull Evidence… and Verify 
   code, cut at 1 MB; a run that outlives its limit is told to stop (SIGTERM to its
   process group), killed after the grace period, and its output stops being read after
   a short drain, so a child holding the pipe (even one in its own process group, as a
-  gate is) cannot hold the run open; the login shell's PATH is passed when known; a CLI that is missing or
+  gate is) cannot hold the run open; when the CLI exits on SIGTERM but a child it
+  started ignores it, the group is still killed once the grace runs out
+  (`should_kill_what_a_run_started_when_only_the_run_obeys_being_told_to_stop`, which
+  failed before the fix); the login shell's PATH is passed when known; a CLI that is missing or
   cannot start says what to do; `cli_run` is allowed only from the main window and
-  the app's own origin. All 169 desktop tests pass; `cargo clippy -D warnings` and
+  the app's own origin. All 173 desktop tests pass; `cargo clippy -D warnings` and
   `cargo fmt --check` clean.
 - Go (`internal/hostexec`): when gantry gets SIGTERM or Ctrl-C while a gate runs, it
   kills the gate's own process group, then ends with that signal
