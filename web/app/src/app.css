@@ -1298,3 +1298,17 @@ code {
 .search-field input::placeholder {
   color: var(--label-secondary);
 }
+
+.ref-link--suite {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.ref-link--suite:not(.ref-chip__link) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}

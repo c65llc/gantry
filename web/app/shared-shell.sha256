@@ -12,8 +12,10 @@ f854dc150e5ef41804e1c798c6d2af6938d8a2c744cc7cb2e2a480d0e001f161  test/unit/menu
 c3309d4898b3e609d15fedb0f86e73da76d9e860cfa1672802d8429a6aa870fb  ../../scripts/browser-processes.mjs
 1032baad4f160d0e72a78ea16a31949e923c3ef8e386d8bb477629bb2909fd65  ../../scripts/browser-queue.mjs
 d7549cf452438da8c96df9e38189ac4aa07fc774a43c786471d09e4c667ee3da  ../../tests/scripts/browser-queue.test.mjs
-f50be438920b84489cf73bfe4070e8be8e9e867925fcd21d394568862e2d14f5  src/studio.ts
+1d4b1e45779772e9595eb295f18f37223edb06df7408b181e4bea72ac215818a  src/studio.ts
 eefd8b314526eab067f6e780e97b5cff66e8fc18aebee531c64080a9134a24e5  src/components/StudioChrome.tsx
 2b434127369a9ea6e676a0afe46dcad0c59c2976e206b0fca011d47f157dcb9d  src/components/studio.css
 55d145524dc5da12b37a078f82f672939c1cc092e52a3694ae7e5b776aa32e3d  test/unit/studio.test.ts
 8e895949d848d3f6dda9a2b97aae115d5dfa2e8fa83f76c7469cdb9d2b1f7591  test/unit/studio-titlebar.test.ts
+c393d7d0202ca3f71ce98e0153c921297e17d6092ee71599cdebcfaef6f4d77f  src/host/suite-catalog.ts
+99c5408e3423d3cc007d16909bdf57a50e3d7ed8082bf919b266259585e74bad  test/unit/suite-catalog.test.ts

@@ -8,6 +8,7 @@
 // http(s), mailto and in-app (#) targets, as in Starboard. References to
 // records in the text are linked as RefText links them, except in code.
 
+import { effect } from "@preact/signals";
 import DOMPurify from "dompurify";
 import type { DOMPurify as Purifier } from "dompurify";
 import { Marked } from "marked";
@@ -15,7 +16,8 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Model } from "@c65llc/gantry-core";
 
 import { inTauri } from "../host/tauri-messages.ts";
-import { refHref, splitRefs } from "../refs.ts";
+import { refHref, splitRefs, suiteReference } from "../refs.ts";
+import { hasSuiteRecord, jumpToSuiteRecord } from "../shell-adapter.ts";
 import { textLinks } from "./ExternalLink.tsx";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -76,6 +78,15 @@ function linkRefs(fragment: DocumentFragment, model: Model | null): void {
       ...pieces.map((p) => {
         if (!("ref" in p)) return doc.createTextNode(p.text);
         const href = refHref(p.ref.kind, p.ref.id, model);
+        const suite = suiteReference(p.ref.kind, p.ref.id, p.ref.fragment);
+        if (suite && hasSuiteRecord(suite.app, suite.kind, suite.id)) {
+          const button = doc.createElement("button");
+          button.type = "button";
+          button.className = "ref-link ref-link--suite";
+          button.textContent = p.ref.text;
+          button.addEventListener("click", () => jumpToSuiteRecord(suite.app, suite.kind, suite.id));
+          return button;
+        }
         const el = doc.createElement(href === null ? "code" : "a");
         el.className = href === null ? "ref-unknown" : "ref-link";
         if (href !== null) el.setAttribute("href", href);
@@ -110,8 +121,8 @@ interface Props {
 
 export function Markdown({ text, model, class: cls }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  useLayoutEffect(() => effect(() => {
     box.current?.replaceChildren(renderMarkdown(text, model));
-  }, [text, model]);
+  }), [text, model]);
   return <div ref={box} class={cls ? `markdown ${cls}` : "markdown"} />;
 }
