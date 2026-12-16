@@ -73,6 +73,21 @@ impl Action {
         }
     }
 
+    /// git_action names the command for Settings' Git access when the
+    /// command itself runs git, so it is refused up front while git is off.
+    /// None for the others: they still start with UIJIG_DENY_GIT=1, so a
+    /// gate that runs git is refused by the CLI.
+    pub fn git_action(self) -> Option<&'static str> {
+        match self {
+            Action::EvidencePull => Some("Pull evidence"),
+            Action::ExtendsStatus => Some("Base Status"),
+            Action::ExtendsCheck => Some("Check Base for Updates"),
+            Action::ExtendsVendor => Some("Vendor Base"),
+            Action::ExtendsUpdate => Some("Update Base"),
+            Action::Sweep | Action::Doctor | Action::EvidenceVerify => None,
+        }
+    }
+
     /// command is the command as a person would type it.
     pub fn command(self) -> String {
         format!("gantry {}", self.args().join(" "))
@@ -336,6 +351,46 @@ mod tests {
         ] {
             assert!(serde_json::from_str::<Action>(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn should_name_only_the_actions_that_run_git() {
+        assert_eq!(Action::EvidencePull.git_action(), Some("Pull evidence"));
+        for action in [
+            Action::ExtendsStatus,
+            Action::ExtendsCheck,
+            Action::ExtendsVendor,
+            Action::ExtendsUpdate,
+        ] {
+            assert!(action.git_action().is_some(), "{action:?}");
+        }
+        for action in [Action::Sweep, Action::Doctor, Action::EvidenceVerify] {
+            assert_eq!(action.git_action(), None, "{action:?}");
+        }
+    }
+
+    #[test]
+    fn should_tell_the_cli_when_git_access_is_off() {
+        use crate::git_access::APP;
+        use tarmac_desktop::git_access::GitAccess;
+        let file = std::env::temp_dir()
+            .join(format!("cli-run-git-{}", std::process::id()))
+            .join("settings.json");
+        let env = |forced: bool| {
+            let mut cmd = cli_command(
+                Path::new("/app/gantry"),
+                Path::new("/p"),
+                Action::Sweep,
+                None,
+            );
+            GitAccess::from_parts(APP, file.clone(), forced).apply(&mut cmd);
+            cmd.get_envs()
+                .find(|(k, _)| *k == "UIJIG_DENY_GIT")
+                .map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+        };
+        assert_eq!(env(true), Some(Some("1".into())));
+        // Allowed: the variable is removed, so an inherited one never leaks in.
+        assert_eq!(env(false), Some(None));
     }
 
     #[test]

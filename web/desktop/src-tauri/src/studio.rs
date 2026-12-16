@@ -61,9 +61,14 @@ fn branch_from_head(head: &str) -> Option<String> {
 #[tauri::command]
 pub async fn studio_branch(
     desktop: tauri::State<'_, Desktop>,
+    git: tauri::State<'_, std::sync::Arc<tarmac_desktop::git_access::GitAccess>>,
     root_id: u32,
 ) -> Reply<Option<String>> {
     let root = desktop.root(root_id)?;
+    // With Git access off, nothing in .git is read: no branch to show.
+    if git.denied() {
+        return Ok(None);
+    }
     Ok(git_dir(&root)
         .and_then(|directory| read_git_metadata(&directory.join("HEAD")))
         .and_then(|head| branch_from_head(&head)))

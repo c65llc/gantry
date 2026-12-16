@@ -21,7 +21,8 @@ import type { ComponentChildren } from "preact";
 import "./studio.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import { agentAvailable } from "../agent/store.ts";
+import { agentAvailable, agentSettingsOpen } from "../agent/store.ts";
+import { gitAccess, messageOf, setGitAccess, settingsOpen } from "../host/git-access.ts";
 import { canOpenInPlace, restoreRecent } from "../host/fsaccess.ts";
 import type { RecentEntry } from "../host/fsaccess.ts";
 import { ReadonlyHost } from "../host/readonly.ts";
@@ -252,6 +253,105 @@ export function AboutDialog({ externalLinks = true }: { externalLinks?: boolean 
       <form method="dialog" class="about__actions">
         <button type="submit" class="button button--primary">
           OK
+        </button>
+      </form>
+    </dialog>
+  );
+}
+
+/**
+ * SettingsDialog is the desktop app's Settings… (host/git-access.ts): the
+ * app-wide Git access switch, and the way on to the agent's settings where
+ * the open project has an agent. Rust keeps and enforces the switch; this
+ * shows what Rust answers, including why it cannot change.
+ */
+export function SettingsDialog() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const isOpen = settingsOpen.value;
+  const state = gitAccess.value;
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [agentEnded, setAgentEnded] = useState(false);
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (isOpen && !d.open) {
+      setProblem(null);
+      setAgentEnded(false);
+      d.showModal();
+    }
+    if (!isOpen && d.open) d.close();
+  }, [isOpen, state !== null]);
+  if (!state) return null;
+  const host = app.host.value;
+  const agent = host !== null && agentAvailable(host.kind);
+  const change = async (allowed: boolean) => {
+    setSaving(true);
+    setProblem(null);
+    try {
+      if (await setGitAccess(!allowed)) setAgentEnded(true);
+    } catch (err) {
+      setProblem(messageOf(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <dialog ref={dialog} class="about settings" aria-labelledby="settings-title" onClose={() => (settingsOpen.value = false)}>
+      <h2 id="settings-title" class="about__name">
+        Settings
+      </h2>
+      <section class="settings__group" aria-labelledby="settings-git">
+        <h3 id="settings-git" class="settings__heading">
+          Git
+        </h3>
+        <label class="settings__toggle">
+          <input
+            type="checkbox"
+            checked={!state.denied}
+            disabled={saving || state.locked !== null}
+            aria-describedby="settings-git-hint"
+            onChange={(e) => void change(e.currentTarget.checked)}
+          />
+          Allow Git access
+        </label>
+        <p id="settings-git-hint" class="settings__hint">
+          When off, {shellHost.name} runs no git and reads nothing in a project’s .git folder, in every project: no branch name, no comparing refs, no
+          fetching or pulling. The command line tool, when {shellHost.name} runs it, is told the same (UIJIG_DENY_GIT=1).
+        </p>
+        {state.locked ? <p class="settings__note">{state.locked}</p> : null}
+        {state.problem ? (
+          <p class="settings__note settings__note--error" role="alert">
+            {state.problem}
+          </p>
+        ) : null}
+        {problem ? (
+          <p class="settings__note settings__note--error" role="alert">
+            {problem}
+          </p>
+        ) : null}
+        {agentEnded ? (
+          <p class="settings__note" role="status">
+            The running agent was ended so it follows the new setting. Your next message starts it again, in a new chat.
+          </p>
+        ) : null}
+      </section>
+      <form method="dialog" class="about__actions settings__actions">
+        {agent ? (
+          <button
+            type="button"
+            class="button"
+            onClick={() => {
+              settingsOpen.value = false;
+              openPane("agent");
+              agentSettingsOpen.value = true;
+            }}
+          >
+            Agent Settings…
+          </button>
+        ) : null}
+        <button type="submit" class="button button--primary">
+          Done
         </button>
       </form>
     </dialog>
@@ -498,6 +598,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
         ]} />
       ) : null}
       <AboutDialog externalLinks={externalLinks} />
+      <SettingsDialog />
     </div>
   );
 }

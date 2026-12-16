@@ -38,6 +38,8 @@ fn only_the_local_main_window_can_call_studio_commands() {
         url: "https://example.invalid".parse().unwrap(),
     };
     for command in [
+        "git_access_state",
+        "git_access_set",
         "studio_branch",
         "studio_path",
         "studio_publish",

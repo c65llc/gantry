@@ -61,6 +61,28 @@ func repo(t *testing.T) string {
 	return dir
 }
 
+// UIJIG_DENY_GIT stops every git Gantry would run, reads and fetches alike,
+// before git starts, as the desktop apps' Git access setting does.
+func TestDenyEnvStopsEveryGit(t *testing.T) {
+	dir := repo(t)
+	for _, v := range []string{"", "0"} {
+		t.Setenv(DenyEnv, v)
+		assert.False(t, GitDenied(), "%q", v)
+	}
+	t.Setenv(DenyEnv, "1")
+	assert.True(t, GitDenied())
+	_, err := Snapshot(dir, "HEAD", []string{"a.txt"})
+	assert.ErrorIs(t, err, ErrGitDenied)
+	_, _, err = Head(dir)
+	assert.ErrorIs(t, err, ErrGitDenied)
+	assert.ErrorIs(t, LFSPull(dir, []string{"a.txt"}), ErrGitDenied)
+	_, err = Fetch("https://example.com/x.git", strings.Repeat("a", 40))
+	assert.ErrorIs(t, err, ErrGitDenied)
+	_, err = gitNet(t.TempDir(), "ls-remote")
+	assert.ErrorIs(t, err, ErrGitDenied)
+	assert.Contains(t, ErrGitDenied.Error(), "turn Git access on in Settings")
+}
+
 func TestSnapshotReadsRef(t *testing.T) {
 	dir := repo(t)
 	snap, err := Snapshot(dir, "HEAD~1", []string{"a.txt", "d"})

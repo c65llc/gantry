@@ -217,6 +217,23 @@ each OS shows for the count:
 
 At zero the badge clears and the title is **Gantry** again.
 
+## Git access
+
+Settings… (Cmd+, on macOS; File → Settings… on Windows and Linux) has an
+**Allow Git access** switch, on by default. It is for the whole app, every
+project, and is kept in the app's settings file in your config folder.
+
+Turned off, Gantry runs no `git` and reads nothing in a project's `.git`
+folder: it shows no branch, and actions that need git (Pull Evidence… and the four base runs) are refused before they start, with a message naming the setting.
+Every program the app starts, its command line tool (Run Sweep…, Run Doctor…,
+Verify Evidence…) and a local agent, gets
+`UIJIG_DENY_GIT=1`, and the `gantry` command then runs no git either. (A
+local agent's own use of git is up to the agent.)
+
+`UIJIG_DENY_GIT=1` works without the app too: set it in your shell and
+`gantry`, like the other uijig command line tools, runs no git. If the app
+itself is started with it set, the switch stays off and says why.
+
 ## Menus
 
 Gantry has no menu-bar or tray icon; everything is in its window's menus,
@@ -224,7 +241,7 @@ laid out the same way in Starboard, Airframe and Gantry, as each platform
 expects:
 
 - **Gantry** (macOS only): About Gantry (the version), Check for
-  Updates…, Settings… (Cmd+,; the agent's settings), Install Command Line
+  Updates…, Settings… (Cmd+,; [Git access](#git-access), and on to the agent's settings), Install Command Line
   Tools…, Hide and Quit.
 - **File**: Open Folder… (Cmd/Ctrl+O), Open Recent, New Ruling…
   (Cmd/Ctrl+N), New Defect… (Shift+Cmd/Ctrl+N) and New Pass… (as `gantry
@@ -272,15 +289,17 @@ the app's sidebar, and the toolbar is the title bar you drag the window by.
 - It **runs nothing of the project's unless you ask and confirm.** It
   reads the repository's files to find the commit `HEAD` names, rather
   than running `git`, because a checkout's own config can make git run
-  programs, and opening a project must run nothing of the project's. The
-  processes it starts are an update's installer; when you install the
+  programs, and opening a project must run nothing of the project's. With
+  [Git access](#git-access) off it does not read them either, and shows no
+  commit. The processes it starts are an update's installer; when you install the
   command line tools, `osascript` (macOS, for the password prompt) or
   PowerShell (Windows, for your PATH); and the command line tool it
   carries, for Run Sweep…, Run Doctor…, Pull Evidence…, Verify
   Evidence… and the four base runs, each only after you confirm it in the
   app's dialog. Those run what the CLI runs: a sweep runs the commands the
   project's gates name, Pull Evidence runs git and git-lfs, and the base
-  runs run git to read the base's repository.
+  runs run git to read the base's repository, so those five are refused while
+  Git access is off.
 - It **writes only inside the project's content directory** (the one
   `gantry.yaml` names), and each write is atomic: a temporary file, then a
   rename.

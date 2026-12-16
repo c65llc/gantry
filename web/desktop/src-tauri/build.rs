@@ -10,6 +10,8 @@ fn main() {
             "open_dialog",
             "initialize_project",
             "studio_branch",
+            "git_access_state",
+            "git_access_set",
             "studio_path",
             "studio_publish",
             "studio_read",

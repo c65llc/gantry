@@ -213,8 +213,11 @@ describe("local agents", () => {
     let finish: () => void = () => undefined;
     const fake = fakeBridge({ acp_start: () => new Promise<void>((r) => (finish = r)), acp_prompt: () => "end_turn" });
     const s = createLocalSession({ bridge: fake.bridge, rootId: () => 1 });
+    expect(s.live()).toBe(false);
     const sent = s.send("claude", "edit things");
     await new Promise((r) => setTimeout(r, 0));
+    expect(s.running.value).toBeNull();
+    expect(s.live()).toBe(true);
     s.stop();
     expect(s.busy.value).toBe(false);
     finish();
@@ -222,6 +225,7 @@ describe("local agents", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(fake.calls.map((c) => c.cmd)).toEqual(["acp_start", "acp_stop", "acp_stop"]);
     expect(s.running.value).toBeNull();
+    expect(s.live()).toBe(false);
     expect(s.entries.value.at(-1)).toEqual({ kind: "note", tone: "info", text: "Stopped." });
   });
 
