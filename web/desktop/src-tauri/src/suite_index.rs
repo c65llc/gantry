@@ -525,6 +525,25 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_publication_withdraws_the_closed_project_from_reads_and_jumps() {
+        let fixture = Fixture::new();
+        let destination = fixture.index("greenhouse");
+        let peer = fixture.index("greenhouse");
+        let entry = token("button-bg");
+        destination
+            .publish(SuiteApp::Airframe, std::slice::from_ref(&entry))
+            .unwrap();
+        assert_eq!(peer.read(SuiteApp::Airframe).unwrap().len(), 1);
+        destination.publish(SuiteApp::Airframe, &[]).unwrap();
+        assert!(peer.read(SuiteApp::Airframe).unwrap().is_empty());
+        assert!(peer
+            .request_jump(SuiteApp::Airframe, &entry.record, || panic!(
+                "closed project activated"
+            ))
+            .is_err());
+    }
+
+    #[test]
     fn confirms_a_pending_jump_in_the_current_model_before_returning_it() {
         let fixture = Fixture::new();
         let index = fixture.index("greenhouse");

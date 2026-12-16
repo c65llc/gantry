@@ -106,23 +106,39 @@ export function connectSuiteCatalog(options: CatalogOptions) {
   const active = signal<number | undefined>(undefined);
   let nextPublication: { rootId: number; entries: CatalogEntry[] } | undefined;
   let publishing = false;
+  let publishedRoot: number | undefined;
   let stopped = false;
   let sending = Promise.resolve();
   let latestDispatch = 0;
+
+  async function writePublication(publication: { rootId: number; entries: CatalogEntry[] }) {
+    try {
+      await options.invoke("studio_publish", publication);
+    } catch (error) {
+      console.warn("Could not publish workspace search records.", errorText(error));
+    }
+  }
 
   async function publishCurrent() {
     if (publishing) return;
     publishing = true;
     try {
-      while (nextPublication && !stopped) {
-        const publication = nextPublication;
-        nextPublication = undefined;
-        if (publication.rootId !== options.root()) continue;
-        try {
-          await options.invoke("studio_publish", publication);
-        } catch (error) {
-          console.warn("Could not publish workspace search records.", errorText(error));
+      while (nextPublication || publishedRoot !== undefined) {
+        const rootId = stopped ? undefined : options.root();
+        if (publishedRoot !== undefined && publishedRoot !== rootId) {
+          const departedRoot = publishedRoot;
+          publishedRoot = undefined;
+          // The native root ID remains authorized after closing. Empty its records
+          // before permitting another write, including a return to this root.
+          await writePublication({ rootId: departedRoot, entries: [] });
+          continue;
         }
+        const publication = nextPublication;
+        if (!publication) break;
+        nextPublication = undefined;
+        if (publication.rootId !== rootId) continue;
+        publishedRoot = publication.rootId;
+        await writePublication(publication);
       }
     } finally {
       publishing = false;
@@ -229,7 +245,15 @@ export function connectSuiteCatalog(options: CatalogOptions) {
       run: () => { jump(app, item.record.kind, item.record.id); },
     })));
   }
-  return { has, jump, entries, stop: () => { stopped = true; stopPublish(); stopFollow(); } };
+  return {
+    has, jump, entries,
+    stop: () => {
+      stopped = true;
+      stopPublish();
+      stopFollow();
+      void publishCurrent();
+    },
+  };
 }
 
 /** A shell uses local search until its native entry point enables project links. */

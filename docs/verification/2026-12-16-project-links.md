@@ -8,6 +8,8 @@ available in that catalog.
 The native entry point scopes the cache with the opened-project handle.
 Every destination belongs to one of the three installed apps. The receiving
 app checks the pending record against its current model before navigating.
+A project switch or close withdraws the departed project’s records before
+the bridge publishes another catalog.
 
 ## Automated checks
 
@@ -17,7 +19,8 @@ app checks the pending record against its current model before navigating.
 - Run `pnpm exec vitest run test/unit/suite-catalog.test.ts
   test/unit/shared-shell.test.ts test/unit/studio.test.ts
   test/unit/studio-titlebar.test.ts` from `web/app/` for serialized publishing,
-  current-project search, Unicode bounds and late-result handling.
+  current-project search, Unicode bounds, late-result handling, closed-project
+  withdrawal, and reopening a project while its withdrawal is pending.
 
 ## Native integration still to verify
 

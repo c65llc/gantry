@@ -47,11 +47,73 @@ describe("native same-project records", () => {
       expect(publish.mock.calls.map(([args]) => args["rootId"])).toEqual([10]);
       firstPublish.resolve();
       await vi.waitFor(() => {
-        expect(publish.mock.calls.map(([args]) => args["rootId"])).toEqual([10, 30]);
+        expect(publish.mock.calls.map(([args]) => args["rootId"])).toEqual([10, 10, 30]);
       });
-      expect(publish.mock.calls[1]?.[0]["entries"]).toMatchObject([{ record: { id: "current" } }]);
+      expect(publish.mock.calls[1]?.[0]["entries"]).toEqual([]);
+      expect(publish.mock.calls[2]?.[0]["entries"]).toMatchObject([{ record: { id: "current" } }]);
     } finally {
       firstPublish.resolve();
+      catalog.stop();
+    }
+  });
+
+  it.each(["close project", "stop bridge"])("withdraws an in-flight catalog when asked to %s", async action => {
+    const root = signal<number | undefined>(10);
+    const firstPublish = deferred();
+    const records = new Map<number, unknown[]>();
+    const publish = vi.fn(async ({ rootId, entries }: Record<string, unknown>) => {
+      if (typeof rootId !== "number" || !Array.isArray(entries)) throw new Error("Invalid publication");
+      if (entries.length > 0) await firstPublish.pending;
+      records.set(rootId, entries);
+    });
+    const catalog = connectSuiteCatalog({
+      app: "starboard", root: () => root.value, localEntries: () => [screen("trip.timeline")], notice: vi.fn(),
+      invoke: (command, args) => command === "studio_publish" ? publish(args) : Promise.resolve([]),
+    });
+    try {
+      if (action === "close project") root.value = undefined;
+      else catalog.stop();
+      expect(publish).toHaveBeenCalledOnce();
+      firstPublish.resolve();
+      await vi.waitFor(() => {
+        expect(publish).toHaveBeenLastCalledWith({ rootId: 10, entries: [] });
+        expect(records.get(10)).toEqual([]);
+      });
+    } finally {
+      firstPublish.resolve();
+      catalog.stop();
+    }
+  });
+
+  it("waits for a withdrawal before republishing a reopened root", async () => {
+    const root = signal<number | undefined>(10);
+    const local = signal([screen("first")]);
+    const withdrawal = deferred();
+    const publish = vi.fn((args: Record<string, unknown>) => (
+      args["rootId"] === 10 && (args["entries"] as unknown[]).length === 0
+        ? withdrawal.pending : Promise.resolve()
+    ));
+    const catalog = connectSuiteCatalog({
+      app: "starboard", root: () => root.value, localEntries: () => local.value, notice: vi.fn(),
+      invoke: (command, args) => command === "studio_publish" ? publish(args) : Promise.resolve([]),
+    });
+    try {
+      root.value = 20;
+      await vi.waitFor(() => {
+        expect(publish).toHaveBeenLastCalledWith({ rootId: 10, entries: [] });
+      });
+      batch(() => {
+        root.value = 10;
+        local.value = [screen("reopened")];
+      });
+      expect(publish).toHaveBeenCalledTimes(2);
+      withdrawal.resolve();
+      await vi.waitFor(() => {
+        expect(publish.mock.calls.map(([args]) => args["rootId"])).toEqual([10, 10, 10]);
+        expect(publish.mock.calls[2]?.[0]["entries"]).toMatchObject([{ record: { id: "reopened" } }]);
+      });
+    } finally {
+      withdrawal.resolve();
       catalog.stop();
     }
   });
