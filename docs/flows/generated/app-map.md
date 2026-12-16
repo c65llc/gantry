@@ -11,34 +11,61 @@ flowchart LR
   end
   subgraph area2["app"]
     app_about["app.about"]
+    app_capture__intake["app.capture-intake"]
     app_compare["app.compare"]
+    app_defect__new["app.defect-new"]
     app_defects["app.defects"]
     app_ledger["app.ledger"]
     app_open["app.open"]
+    app_pass["app.pass"]
+    app_passes["app.passes"]
     app_project__window["app.project-window"]
   end
   app_about --> app_project__window
+  app_capture__intake --> app_compare
+  app_capture__intake --> app_pass
   app_compare --> app_about
   app_compare --> app_compare
+  app_compare --> app_defect__new
   app_compare --> app_defects
   app_compare --> app_ledger
   app_compare --> app_open
+  app_compare --> app_passes
+  app_defect__new --> app_defects
   app_defects --> app_about
   app_defects --> app_compare
+  app_defects --> app_defect__new
   app_defects --> app_defects
   app_defects --> app_ledger
   app_defects --> app_open
+  app_defects --> app_passes
   app_ledger --> app_about
   app_ledger --> app_compare
   app_ledger --> app_defects
   app_ledger --> app_ledger
   app_ledger --> app_open
+  app_ledger --> app_passes
   app_open --> app_ledger
+  app_pass --> app_about
+  app_pass --> app_capture__intake
+  app_pass --> app_compare
+  app_pass --> app_defects
+  app_pass --> app_ledger
+  app_pass --> app_open
+  app_pass --> app_passes
+  app_passes --> app_about
+  app_passes --> app_compare
+  app_passes --> app_defects
+  app_passes --> app_ledger
+  app_passes --> app_open
+  app_passes --> app_pass
+  app_passes --> app_passes
   app_project__window --> app_about
   app_project__window --> app_compare
   app_project__window --> app_defects
   app_project__window --> app_ledger
   app_project__window --> app_open
+  app_project__window --> app_passes
   site_app --> app_ledger
   site_app --> app_open
   site_home --> site_app

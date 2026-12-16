@@ -9,9 +9,10 @@
 <text class="name" x="240" y="58" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/project</text>
 <rect class="region" x="254" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="262" y="61" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">t…</text>
-<rect class="item" x="258" y="64" width="2.5" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<rect class="item" x="268" y="64" width="2.5" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<rect class="item" x="278.5" y="64" width="2.5" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="258" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="266" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="274" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="282" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <rect class="region" x="293" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="301" y="66" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">P…</text>
 <rect class="region" x="332" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>

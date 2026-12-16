@@ -135,15 +135,46 @@ Reached from:
 - `app.compare`
 - `app.defects`
 - `app.ledger`
+- `app.pass`
+- `app.passes`
 - `app.project-window`
 
 Used in flows:
 
 - [Find the version, then close the project](../flows/about-and-close.md)
 
+### Record captures (`app.capture-intake`)
+
+- Purpose: Confirm capture metadata before writing evidence from the desktop app.
+- Presentation: dialog
+- Status: shipped
+- Platforms: web
+
+![app.capture-intake on web-narrow](wireframes/app.capture-intake.web-narrow.svg)
+![app.capture-intake on web-wide](wireframes/app.capture-intake.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/components/Ingest.tsx](../../../web/app/src/components/Ingest.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.compare`
+- `app.pass`
+
+Reached from:
+
+- `app.pass`
+
+Used in flows:
+
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
+
 ### Compare (`app.compare`)
 
-- Purpose: Put two captured frames side by side, or one over the other, on the canvas grey.
+- Purpose: Inspect two captures in an edge-to-edge canvas and file discrepancies with the evidence attached.
 - Presentation: tab
 - Status: shipped
 - Platforms: web
@@ -161,24 +192,58 @@ Navigates to:
 
 - `app.about`
 - `app.compare`
+- `app.defect-new`
 - `app.defects`
 - `app.ledger`
 - `app.open`
+- `app.passes`
+
+Reached from:
+
+- `app.capture-intake`
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.pass`
+- `app.passes`
+- `app.project-window`
+
+Used in flows:
+
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
+
+### New defect (`app.defect-new`)
+
+- Purpose: Preview a new defect and confirm its validation and evidence before filing it.
+- Presentation: dialog
+- Status: shipped
+- Platforms: web
+
+![app.defect-new on web-narrow](wireframes/app.defect-new.web-narrow.svg)
+![app.defect-new on web-wide](wireframes/app.defect-new.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/components/NewDefect.tsx](../../../web/app/src/components/NewDefect.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.defects`
 
 Reached from:
 
 - `app.compare`
 - `app.defects`
-- `app.ledger`
-- `app.project-window`
 
 Used in flows:
 
-- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
 
 ### Defects (`app.defects`)
 
-- Purpose: See every defect by state, filtered from the sidebar by platform, class and severity.
+- Purpose: Triage defects by status in a grouped list or board, using platform, class, and severity filters.
 - Presentation: tab
 - Status: shipped
 - Platforms: web
@@ -196,20 +261,25 @@ Navigates to:
 
 - `app.about`
 - `app.compare`
+- `app.defect-new`
 - `app.defects`
 - `app.ledger`
 - `app.open`
+- `app.passes`
 
 Reached from:
 
 - `app.compare`
+- `app.defect-new`
 - `app.defects`
 - `app.ledger`
+- `app.pass`
+- `app.passes`
 - `app.project-window`
 
 Used in flows:
 
-- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
 
 ### Ledger (`app.ledger`)
 
@@ -234,6 +304,7 @@ Navigates to:
 - `app.defects`
 - `app.ledger`
 - `app.open`
+- `app.passes`
 
 Reached from:
 
@@ -241,12 +312,14 @@ Reached from:
 - `app.defects`
 - `app.ledger`
 - `app.open`
+- `app.pass`
+- `app.passes`
 - `app.project-window`
 - `site.app`
 
 Used in flows:
 
-- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
 
 ### Start screen (`app.open`)
 
@@ -273,27 +346,64 @@ Reached from:
 - `app.compare`
 - `app.defects`
 - `app.ledger`
+- `app.pass`
+- `app.passes`
 - `app.project-window`
 - `site.app`
 
 Used in flows:
 
 - [Find the version, then close the project](../flows/about-and-close.md)
-- [Open the example and review its rulings and defects](../flows/review-the-ledger.md)
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
 
-### Project window (`app.project-window`)
+### Review pass (`app.pass`)
 
-- Purpose: The window every open project's views share; a sidebar, one toolbar with no app name or brand, and a right pane for the inspector and the agent.
-- Presentation: window
+- Purpose: Review a pass’s captures by platform, appearance, and app.
+- Presentation: push
 - Status: shipped
 - Platforms: web
 
-![app.project-window on web-narrow](wireframes/app.project-window.web-narrow.svg)
-![app.project-window on web-wide](wireframes/app.project-window.web-wide.svg)
+![app.pass on web-narrow](wireframes/app.pass.web-narrow.svg)
+![app.pass on web-wide](wireframes/app.pass.web-wide.svg)
 
 Files:
 
-- web: [web/app/src/App.tsx](../../../web/app/src/App.tsx)
+- web: [web/app/src/views/Pass.tsx](../../../web/app/src/views/Pass.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.about`
+- `app.capture-intake`
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.open`
+- `app.passes`
+
+Reached from:
+
+- `app.capture-intake`
+- `app.passes`
+
+Used in flows:
+
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
+
+### Passes (`app.passes`)
+
+- Purpose: Open a review pass or start a new one.
+- Presentation: tab
+- Status: shipped
+- Platforms: web
+
+![app.passes on web-narrow](wireframes/app.passes.web-narrow.svg)
+![app.passes on web-wide](wireframes/app.passes.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/views/Pass.tsx](../../../web/app/src/views/Pass.tsx)
 
 Screenshots: none.
 
@@ -304,6 +414,47 @@ Navigates to:
 - `app.defects`
 - `app.ledger`
 - `app.open`
+- `app.pass`
+- `app.passes`
+
+Reached from:
+
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.pass`
+- `app.passes`
+- `app.project-window`
+
+Used in flows:
+
+- [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
+
+### Project window (`app.project-window`)
+
+- Purpose: Identify the project by its folder, search this workspace, and arrange the current view with the sidebar and optional right pane.
+- Presentation: window
+- Status: shipped
+- Platforms: web
+
+![app.project-window on web-narrow](wireframes/app.project-window.web-narrow.svg)
+![app.project-window on web-wide](wireframes/app.project-window.web-wide.svg)
+
+Files:
+
+- web: [web/app/src/App.tsx](../../../web/app/src/App.tsx)
+- web: [web/app/src/components/StudioChrome.tsx](../../../web/app/src/components/StudioChrome.tsx)
+
+Screenshots: none.
+
+Navigates to:
+
+- `app.about`
+- `app.compare`
+- `app.defects`
+- `app.ledger`
+- `app.open`
+- `app.passes`
 
 Reached from:
 
