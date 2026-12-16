@@ -27,7 +27,7 @@
     "@sagegrouse/astro": "0.3.0",
     "@sagegrouse/core": "0.2.0",
     "@sagegrouse/docs": "0.1.0",
-    "@uijig/site-kit": "github:c65llc/ui-jig#181d60b3b2b875d9895ec26052e6fedb12e35d91&path:/packages/site-kit",
+    "@uijig/site-kit": "github:c65llc/ui-jig#7dd937b23e26920c150d6b2b9b6d4442fd43df4b&path:/packages/site-kit",
     "astro": "7.4.13",
     "sharp": "0.35.5",
     "starlight-blog": "0.30.2",
