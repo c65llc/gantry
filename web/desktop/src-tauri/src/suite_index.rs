@@ -381,10 +381,14 @@ fn read_packet<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, SuiteIndex
             "The suite cache file is invalid or too large.",
         ));
     }
+    // The claim can disappear after its metadata check while another receiver moves it.
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
     let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_PACKET_BYTES + 1)
-        .read_to_end(&mut bytes)?;
+    file.take(MAX_PACKET_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_PACKET_BYTES {
         return Err(SuiteIndexError::Invalid(
             "The suite cache data is too large.",
