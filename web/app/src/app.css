@@ -312,6 +312,15 @@ code {
     overflow-x: auto;
   }
   .toolbar__controls > * { flex-shrink: 0; }
+  /* Fixed narrow panels paint outside the controls' overflow clip. */
+  .toolbar__controls .pending__panel {
+    position: fixed;
+    top: calc(var(--toolbar-h) + var(--space-1));
+    right: var(--space-3);
+  }
+  .window--studio .toolbar__controls .pending__panel {
+    top: calc(var(--studio-inset) + var(--space-1));
+  }
   .pane__head { position: relative; }
   .pane__head--dismiss-only { display: flex; }
   .pane .pane__close {
