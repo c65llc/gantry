@@ -17,6 +17,7 @@ import { Toasts } from "./components/Toasts.tsx";
 import { navigate, route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
 import { app, desktop, intake, newRecord } from "./store.ts";
+import { viewShortcut } from "./view-shortcut.ts";
 import { CompareView } from "./views/Compare.tsx";
 import { DefectsView } from "./views/Defects.tsx";
 import { LedgerView } from "./views/Ledger.tsx";
@@ -132,6 +133,16 @@ export function App() {
   const inProject = app.host.value !== null && r.name !== "open";
   const View = inProject ? views[r.name as ProjectRoute] : undefined;
   useFocusOnNavigate(r);
+  useEffect(() => {
+    if (!inProject) return;
+    const startPass = (event: KeyboardEvent) => {
+      if (viewShortcut(event) !== "n" || newRecord.peek() !== null) return;
+      event.preventDefault();
+      newRecord.value = "pass";
+    };
+    window.addEventListener("keydown", startPass);
+    return () => window.removeEventListener("keydown", startPass);
+  }, [inProject]);
   return (
     <>
       <AppShell inProject={View !== undefined} externalLinks={!desktop}>

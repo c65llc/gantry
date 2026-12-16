@@ -97,6 +97,47 @@ test.describe("Ledger", () => {
     await expect(inspector.getByRole("button", { name: "Amend ruling" })).toBeVisible();
   });
 
+  test("restores its filters and selected ruling when returning from Compare", async ({ page }) => {
+    await openLedger(page);
+    const filters = page.getByRole("group", { name: "Filter rulings" });
+    const ruled = filters.getByRole("button", { name: /^Ruled\b/ });
+    const tasks = filters.getByRole("button", { name: "tasks", exact: true });
+    const superseded = page.getByLabel("Show superseded", { exact: true });
+    const search = page.getByRole("searchbox", { name: "Search rulings" });
+    await ruled.click();
+    await tasks.click();
+    await superseded.check();
+    await search.fill("i");
+    await page.getByRole("link", { name: "mobile-tab-bar", exact: true }).focus();
+
+    await page.getByRole("link", { name: "Compare", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Compare", level: 1 })).toBeVisible();
+    await page.goBack();
+
+    await expect(ruled).toHaveAttribute("aria-pressed", "true");
+    await expect(tasks).toHaveAttribute("aria-pressed", "true");
+    await expect(superseded).toBeChecked();
+    await expect(search).toHaveValue("i");
+    await expect(page.getByRole("region", { name: "Ruling", exact: true }).locator(".inspector__form code").first()).toHaveText("mobile-tab-bar");
+  });
+
+  test("amends the focused ruling with A while leaving filter typing alone", async ({ page }) => {
+    await openLedger(page);
+    const search = page.getByRole("searchbox", { name: "Search rulings" });
+    const dialog = page.getByRole("dialog", { name: "Amend ruling" });
+    await search.press("a");
+    await expect(search).toHaveValue("a");
+    await expect(dialog).toBeHidden();
+    await search.clear();
+
+    const ruling = page.getByRole("link", { name: "mobile-tab-bar", exact: true });
+    await ruling.press("a");
+    await expect(dialog.getByRole("form", { name: "Amend mobile-tab-bar" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(ruling).toBeFocused();
+  });
+
   test("axe passes, light and dark, and the cells are reachable by keyboard", async ({ page }) => {
     await openLedger(page);
     await expectNoAxeViolations(page);

@@ -5,7 +5,7 @@
 // matrix and coverage in the work area, and the selected ruling's answer,
 // proof and links in the inspector.
 
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Model, Ruling } from "@c65llc/gantry-core";
 
 import { AmendForm } from "../components/AmendForm.tsx";
@@ -13,13 +13,14 @@ import { Icon } from "../components/icons.tsx";
 import type { IconName } from "../components/icons.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
-import { NewPass } from "../components/NewPass.tsx";
 import { InInspector, InSidebar } from "../components/Slots.tsx";
 import { cellState, isActive, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
-import { hrefFor, navigate } from "../router.ts";
+import { hrefFor, replaceRoute, route } from "../router.ts";
+import type { Query, Route } from "../router.ts";
 import { paneShows } from "../shell.ts";
-import { app, watchFolderName } from "../store.ts";
+import { app, newRecord, watchFolderName } from "../store.ts";
+import { viewShortcut } from "../view-shortcut.ts";
 import "./ledger.css";
 
 const ALL = "";
@@ -78,9 +79,6 @@ function FilterRow({ icon, label, count, pressed, onPress }: { icon: IconName; l
 
 /** Passes lists the design passes, newest first, in the sidebar, and starts a new one; a started pass opens. */
 export function PassList({ model, heading = "Passes" }: { model: Model; heading?: string }) {
-  const [asking, setAsking] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
   const passes = [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
   return (
     <section class="ledger__passes" aria-labelledby="ledger-passes">
@@ -107,7 +105,10 @@ export function PassList({ model, heading = "Passes" }: { model: Model; heading?
         </ul>
       )}
       <div class="sidebar__bottom">
-        <button ref={button} type="button" class="button button--small button--plain" onClick={() => setAsking(true)}>
+        <button type="button" aria-keyshortcuts="N" class="button button--small button--plain" onClick={event => {
+          event.currentTarget.focus();
+          newRecord.value = "pass";
+        }}>
           <Icon name="plus" />
           New pass
         </button>
@@ -115,32 +116,14 @@ export function PassList({ model, heading = "Passes" }: { model: Model; heading?
           {passes.length} {passes.length === 1 ? "pass" : "passes"}
         </span>
       </div>
-      <p class="ledger__pass-status" role="status">
-        {status}
-      </p>
-      {asking ? (
-        <NewPass
-          onDone={(said, filed) => {
-            setAsking(false);
-            if (filed !== null) {
-              navigate({ name: "pass", id: filed });
-              return;
-            }
-            setStatus(said);
-            setTimeout(() => button.current?.focus());
-          }}
-        />
-      ) : null}
     </section>
   );
 }
 
 /** RulingRecord is a ruling's record as the inspector shows it: a label column and its values. */
-export function RulingRecord({ ruling, model }: { ruling: Ruling; model: Model }) {
+function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model; onAmend(): void }) {
   const citing = model.defects.filter((d) => d.rulings.includes(ruling.id));
   const passes = model.passes.filter((pass) => pass.rulings.includes(ruling.id));
-  const amendment = useRef<HTMLDialogElement>(null);
-  const [amending, setAmending] = useState(false);
   const [copied, setCopied] = useState("");
   return (
     <section class="inspector" aria-labelledby="inspector-ruling">
@@ -224,19 +207,14 @@ export function RulingRecord({ ruling, model }: { ruling: Ruling; model: Model }
       </div>
       <div class="ledger__inspector-actions">
         {!ruling.base ? (
-          <button type="button" class="button button--primary" onClick={() => {
-            setAmending(true);
-            amendment.current?.showModal();
+          <button type="button" class="button button--primary" aria-keyshortcuts="A" onClick={onAmend} onKeyDown={event => {
+            if (viewShortcut(event) !== "a") return;
+            event.preventDefault();
+            onAmend();
           }}>Amend ruling</button>
         ) : null}
         <a class="button button--small" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
       </div>
-      <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label="Amend ruling" onClose={() => setAmending(false)}>
-        <div class="defect-form">
-          {amending ? <AmendForm key={ruling.id} model={model} ruling={ruling} inDrawer /> : null}
-          <button class="button" type="button" onClick={() => amendment.current?.close()}>Close amendment</button>
-        </div>
-      </dialog>
     </section>
   );
 }
@@ -256,13 +234,23 @@ function Detail({ ruling, model }: { ruling: Ruling; model: Model }) {
   );
 }
 
-export function LedgerPanel({ model }: { model: Model }) {
-  const [status, setStatus] = useState(ALL);
-  const [appFilter, setAppFilter] = useState(ALL);
-  const [superseded, setSuperseded] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
+function LedgerPanel({ model, query }: { model: Model; query: Query | undefined }) {
+  const amendment = useRef<HTMLDialogElement>(null);
+  const [amendingId, setAmendingId] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (amendingId !== null) amendment.current?.showModal();
+  }, [amendingId]);
+  const status = query?.["status"] ?? ALL;
+  const appFilter = query?.["app"] ?? ALL;
+  const superseded = query?.["superseded"] === "1";
+  const picked = query?.["selected"];
+  const search = query?.["q"] ?? "";
+  const setFilter = (key: "status" | "app" | "superseded" | "selected" | "q", value: string) => {
+    const current = route.peek();
+    if (current.name !== "ledger" || (current.query?.[key] ?? "") === value) return;
+    replaceRoute({ name: "ledger", query: { ...current.query, [key]: value } });
+  };
+  const q = search.trim().toLowerCase();
   const rulings = filterRulings(model.rulings, { status, app: appFilter, superseded }).filter(
     (r) => q === "" || r.id.toLowerCase().includes(q) || r.noun.toLowerCase().includes(q),
   );
@@ -273,18 +261,27 @@ export function LedgerPanel({ model }: { model: Model }) {
   const obligations = model.rulings.filter(isActive).flatMap((ruling) => platforms.map((platform) => cellState(model, ruling.id, platform))).filter((state) => state.kind !== "na");
   const covered = obligations.filter((state) => state.kind === "ruled").length;
   const percent = obligations.length > 0 ? Math.round(covered * 100 / obligations.length) : null;
+  const amending = model.rulings.find(ruling => ruling.id === amendingId);
+  const amend = () => {
+    if (!selected || selected.base) return;
+    setAmendingId(selected.id);
+  };
   return (
-    <>
+    <main id="main" tabIndex={-1} class="view view--full ledger" onKeyDown={event => {
+      if (viewShortcut(event) !== "a" || !selected || selected.base) return;
+      event.preventDefault();
+      amend();
+    }}>
       <InSidebar>
         <label class="search-field">
           <Icon name="search" />
           <span class="visually-hidden">Search rulings</span>
-          <input type="search" value={query} placeholder="Search rulings" onInput={(e) => setQuery(e.currentTarget.value)} />
+          <input type="search" value={search} placeholder="Search rulings" onInput={(e) => setFilter("q", e.currentTarget.value)} />
         </label>
         <div class="sidebar__scroll">
         <div class="sidebar-filters ledger__filters" role="group" aria-label="Filter rulings">
           <h2 class="src-head">Rulings</h2>
-          <FilterRow icon="list" label="All rulings" count={model.rulings.length} pressed={status === ALL} onPress={() => setStatus(ALL)} />
+          <FilterRow icon="list" label="All rulings" count={model.rulings.length} pressed={status === ALL} onPress={() => setFilter("status", ALL)} />
           {statuses.map((s) => (
             <FilterRow
               key={s.status}
@@ -292,15 +289,15 @@ export function LedgerPanel({ model }: { model: Model }) {
               label={s.label}
               count={model.rulings.filter((r) => r.status === s.status).length}
               pressed={status === s.status}
-              onPress={() => setStatus(s.status)}
+              onPress={() => setFilter("status", s.status)}
             />
           ))}
           {model.config.apps.length > 0 ? (
             <>
               <h2 class="src-head">Apps</h2>
-              <FilterRow icon="app" label="All apps" pressed={appFilter === ALL} onPress={() => setAppFilter(ALL)} />
+              <FilterRow icon="app" label="All apps" pressed={appFilter === ALL} onPress={() => setFilter("app", ALL)} />
               {model.config.apps.map((a) => (
-                <FilterRow key={a} icon="app" label={a} pressed={appFilter === a} onPress={() => setAppFilter(a)} />
+                <FilterRow key={a} icon="app" label={a} pressed={appFilter === a} onPress={() => setFilter("app", a)} />
               ))}
             </>
           ) : null}
@@ -313,7 +310,7 @@ export function LedgerPanel({ model }: { model: Model }) {
       </InSidebar>
       {selected ? (
         <InInspector>
-          <RulingRecord key={selected.id} ruling={selected} model={model} />
+          <RulingRecord key={selected.id} ruling={selected} model={model} onAmend={amend} />
         </InInspector>
       ) : null}
       <div class="subbar ledger__bar">
@@ -327,7 +324,7 @@ export function LedgerPanel({ model }: { model: Model }) {
             type="checkbox"
             checked={superseded || status === "superseded"}
             disabled={status === "superseded"}
-            onChange={(e) => setSuperseded(e.currentTarget.checked)}
+            onChange={(e) => setFilter("superseded", e.currentTarget.checked ? "1" : "")}
           />{" "}
           Show superseded
         </label>
@@ -354,9 +351,9 @@ export function LedgerPanel({ model }: { model: Model }) {
             </thead>
             <tbody>
               {rulings.map((r) => (
-                <tr key={r.id} class={r.id === selected?.id ? "ledger__row ledger__row--selected" : "ledger__row"} onClick={() => setPicked(r.id)}>
+                <tr key={r.id} class={r.id === selected?.id ? "ledger__row ledger__row--selected" : "ledger__row"} onClick={() => setFilter("selected", r.id)}>
                   <th scope="row">
-                    <a href={hrefFor({ name: "ruling", id: r.id })} onFocus={() => setPicked(r.id)}>
+                    <a href={hrefFor({ name: "ruling", id: r.id })} onFocus={() => setFilter("selected", r.id)}>
                       <code>{r.id}</code>
                     </a>
                     <span class="ledger__noun">{r.noun}</span>
@@ -394,25 +391,26 @@ export function LedgerPanel({ model }: { model: Model }) {
         {percent === null ? "No applicable platform rules" : `Obligation coverage · ${percent}% · ${covered} of ${obligations.length} platform rules covered`}
       </div>
       {selected && paneShows() !== "inspector" ? <Detail ruling={selected} model={model} /> : null}
-    </>
+      <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label="Amend ruling" onClose={() => setAmendingId(null)}>
+        <div class="defect-form">
+          {amending ? <AmendForm key={amending.id} model={model} ruling={amending} inDrawer /> : null}
+          <button class="button" type="button" onClick={() => amendment.current?.close()}>Close amendment</button>
+        </div>
+      </dialog>
+    </main>
   );
 }
 
 /** LedgerView is the #/ledger page. */
-export function LedgerView() {
+export function LedgerView({ route }: { route: Route }) {
   const model = app.model.value;
+  if (model) return <LedgerPanel model={model} query={route.name === "ledger" ? route.query : undefined} />;
   return (
     <main id="main" tabIndex={-1} class="view view--full ledger">
-      {model === null ? (
-        <>
-          <div class="subbar">
-            <h1>Ledger</h1>
-          </div>
-          <p class="view__note ledger__note">Reading the project…</p>
-        </>
-      ) : (
-        <LedgerPanel model={model} />
-      )}
+      <div class="subbar">
+        <h1>Ledger</h1>
+      </div>
+      <p class="view__note ledger__note">Reading the project…</p>
     </main>
   );
 }
