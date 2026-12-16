@@ -26,6 +26,7 @@ fn main() {
             "git_head",
             "refresh",
             "set_watch_folder",
+            "cli_run",
             "get_watch_folder",
             "clear_watch_folder",
             "set_badge",

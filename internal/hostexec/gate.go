@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/c65llc/gantry/internal/config"
@@ -19,6 +21,25 @@ import (
 // its process group was killed. It is gate's, so gate can judge a timeout
 // without importing hostexec, which does not build for the browser.
 var ErrTimeout = gate.ErrTimeout
+
+// ErrInterrupted is returned by RunGate when this process was told to stop
+// (SIGTERM, as the desktop app's timeout sends, or Ctrl-C) while the gate
+// ran: the gate's process group was killed first, then reraise ended the
+// process; it returns only when reraise does.
+var ErrInterrupted = errors.New("gate interrupted: gantry was told to stop")
+
+// reraise ends this process with s, as it would have ended without RunGate
+// listening for it. A gate runs in its own process group, so a signal sent to
+// gantry's group never reaches it: RunGate kills the gate's group, then
+// reraises. A test replaces it.
+var reraise = func(s os.Signal) {
+	signal.Reset(s)
+	if p, err := os.FindProcess(os.Getpid()); err == nil {
+		_ = p.Signal(s)
+	}
+	time.Sleep(killDelay) // the signal ends the process; Windows cannot send one to itself
+	os.Exit(1)
+}
 
 // killDelay bounds how long RunGate waits for a killed gate's output pipes
 // to close.
@@ -42,6 +63,9 @@ func RunGate(dir string, g config.Gate) (stdout []byte, exit int, err error) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(stop)
 	var expired <-chan time.Time
 	if g.Timeout > 0 {
 		timer := time.NewTimer(g.Timeout)
@@ -54,6 +78,11 @@ func RunGate(dir string, g config.Gate) (stdout []byte, exit int, err error) {
 		killGate(cmd)
 		<-done //nolint:errcheck // the kill makes Wait return an error that says only that
 		return out.Bytes(), -1, ErrTimeout
+	case sig := <-stop:
+		killGate(cmd)
+		<-done //nolint:errcheck // as above
+		reraise(sig)
+		return out.Bytes(), -1, ErrInterrupted
 	}
 	var ee *exec.ExitError
 	switch {

@@ -36,7 +36,7 @@ import {
   MENU_COMMAND,
   MENU_OPEN,
 } from "./tauri-messages.ts";
-import type { Args, CaptureDropped, Command, GitHead, Opened, RecentCheckout, Results, WatchFolder } from "./tauri-messages.ts";
+import type { Args, CaptureDropped, CliAction, CliRan, Command, GitHead, Opened, RecentCheckout, Results, WatchFolder } from "./tauri-messages.ts";
 
 /** The two ends of Tauri the host needs: a command call, and an event to listen to. */
 export interface Bridge {
@@ -360,6 +360,15 @@ export class TauriHost implements Host {
   /** refresh asks Rust for files-changed, which runs the app's check of the files on disk. */
   async refresh(): Promise<void> {
     await this.call("refresh", {});
+  }
+
+  /**
+   * runCli runs one of the CLI commands the app carries (sweep, doctor,
+   * evidence pull, evidence verify) in this project; Rust asks the user
+   * first, and null is their no. Files it changes arrive as files-changed.
+   */
+  runCli(action: CliAction): Promise<CliRan | null> {
+    return this.call("cli_run", { action });
   }
 
   /** Returns the active capture watcher's folder name, or null if intake is off. */

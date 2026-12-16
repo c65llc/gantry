@@ -17,7 +17,8 @@ import type { ShellHost, ShellStudio } from "./shell-host.ts";
 import type { StudioEntry } from "./studio.ts";
 import { createSuiteLinks } from "./host/suite-catalog.ts";
 import type { EditOutcome } from "./state.ts";
-import { app, canCreateProject, chooseWatchFolder, cliSetup, createProject, desktop, desktopRecents, dropNotice, nativeMenu, newProjectBlocker, newProjectOpen, newRecord, openDesktopFolder, openDesktopRecent } from "./store.ts";
+import { CLI_ACTIONS } from "./host/tauri-messages.ts";
+import { app, canCreateProject, chooseWatchFolder, CLI_RUN_LABELS, cliSetup, createProject, desktop, desktopRecents, dropNotice, nativeMenu, newProjectBlocker, newProjectOpen, newRecord, openDesktopFolder, openDesktopRecent, runCli } from "./store.ts";
 
 /** count is "1 ruling" or "3 defects". */
 function count(n: number, one: string): string {
@@ -74,7 +75,9 @@ function say(done: Promise<EditOutcome>, what: string): void {
  * written), New Ruling…, New Defect…, New Pass… and New Primer Line…
  * (`gantry new`), Rename Primer Line… (`gantry rename-id`) and, in the desktop
  * app, Watch Folder… (a project's captures folder); in Project, Format
- * Files and Generate Pages (`gantry fmt`, `gantry generate`). The editor's
+ * Files and Generate Pages (`gantry fmt`, `gantry generate`), and in the
+ * desktop app Run Sweep…, Run Doctor…, Pull Evidence… and Verify Evidence…
+ * (`gantry sweep`, `doctor`, `evidence pull`, `evidence verify`). The editor's
  * panel in VS Code leaves the project commands to the extension.
  */
 export function gantryCommands(): MenuCommand[] {
@@ -109,6 +112,10 @@ export function gantryCommands(): MenuCommand[] {
     ...commands,
     { id: "format", label: "Format Files", menu: "project", run: () => say(app.tidy("format"), "Format Files") },
     { id: "generate", label: "Generate Pages", menu: "project", run: () => say(app.tidy("generate"), "Generate Pages") },
+    // The desktop app runs the CLI it carries for these, asking first (store.ts runCli, src-tauri/src/cli_run.rs).
+    ...(host.kind === "tauri"
+      ? CLI_ACTIONS.map((action, i): MenuCommand => ({ id: `cli-${action}`, label: `${CLI_RUN_LABELS[action]}…`, menu: "project", separator: i === 0, run: () => void runCli(action) }))
+      : []),
   ];
 }
 
