@@ -24,7 +24,7 @@ export function StudioTitlebar({ projectPath, sidebar, presenting, toggleSidebar
       <button type="button" class="tb-btn" aria-label={sidebar ? "Hide sidebar" : "Show sidebar"} title={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={toggleSidebar}>
         <Icon name="sidebar" />
       </button>
-      <span class="studio-project-path" title={projectPath} aria-label={"Project path " + projectPath}>{projectPath}</span>
+      <span class="studio-project-path" title={projectPath}>{projectPath}</span>
       <span class="toolbar__spacer" data-tauri-drag-region />
       <button type="button" class="studio-search button" onClick={openSearch}>
         <span>Search or jump…</span><kbd aria-hidden="true">⌘K</kbd>

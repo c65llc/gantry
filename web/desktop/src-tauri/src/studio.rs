@@ -7,7 +7,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crate::{Desktop, Refusal, Reply};
+use crate::{Desktop, Reply};
 
 fn read_git_metadata(path: &Path) -> Option<String> {
     let metadata = fs::symlink_metadata(path).ok()?;
