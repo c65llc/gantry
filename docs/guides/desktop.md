@@ -243,7 +243,13 @@ expects:
   `gantry fmt` for that. Below them, in the desktop app only: **Run
   Sweep…** (`gantry sweep`), **Run Doctor…** (`gantry doctor`), **Pull
   Evidence…** (`gantry evidence pull`) and **Verify Evidence…** (`gantry
-  evidence verify`). Each asks first, in the app's own dialog, naming the
+  evidence verify`), and, when `gantry.yaml` extends a base ([Extends](extends.md)),
+  **Base Status…** (`gantry extends status`), **Check Base for Updates…**
+  (`gantry extends update --dry-run`), **Vendor Base…** (`gantry extends
+  vendor`) and **Update Base…** (`gantry extends update`). Vendor Base and
+  Update Base write the lock, the vendored copy and (Update) the pin, so the
+  app reads the project again after them, and refuses to start them while
+  you have changes not yet saved. Each asks first, in the app's own dialog, naming the
   command and the project's folder, then runs the command line tool the
   app carries in that folder and shows what it printed and how it ended.
   It runs with your login shell's PATH, so it finds `git-lfs` and a
@@ -269,10 +275,11 @@ the app's sidebar, and the toolbar is the title bar you drag the window by.
   processes it starts are an update's installer; when you install the
   command line tools, `osascript` (macOS, for the password prompt) or
   PowerShell (Windows, for your PATH); and the command line tool it
-  carries, for Run Sweep…, Run Doctor…, Pull Evidence… and Verify
-  Evidence…, each only after you confirm it in the app's dialog. Those
-  run what the CLI runs: a sweep runs the commands the project's gates
-  name, and Pull Evidence runs git and git-lfs.
+  carries, for Run Sweep…, Run Doctor…, Pull Evidence…, Verify
+  Evidence… and the four base runs, each only after you confirm it in the
+  app's dialog. Those run what the CLI runs: a sweep runs the commands the
+  project's gates name, Pull Evidence runs git and git-lfs, and the base
+  runs run git to read the base's repository.
 - It **writes only inside the project's content directory** (the one
   `gantry.yaml` names), and each write is atomic: a temporary file, then a
   rename.

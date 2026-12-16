@@ -69,8 +69,12 @@ export interface WatchFolder {
   name: string;
 }
 
-/** The CLI commands the desktop app runs for the page (src-tauri/src/cli_run.rs): sweep, doctor, evidence pull, evidence verify. */
-export const CLI_ACTIONS = ["sweep", "doctor", "evidence-pull", "evidence-verify"] as const;
+/**
+ * The CLI commands the desktop app runs for the page (src-tauri/src/cli_run.rs):
+ * sweep, doctor, evidence pull, evidence verify, and extends status, update
+ * --dry-run (check), vendor and update.
+ */
+export const CLI_ACTIONS = ["sweep", "doctor", "evidence-pull", "evidence-verify", "extends-status", "extends-check", "extends-vendor", "extends-update"] as const;
 export type CliAction = (typeof CLI_ACTIONS)[number];
 
 /** What a CLI run printed and how it ended: code is null when it was stopped (timedOut) or ended by a signal. */

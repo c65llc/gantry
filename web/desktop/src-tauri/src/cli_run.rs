@@ -52,6 +52,10 @@ pub enum Action {
     Doctor,
     EvidencePull,
     EvidenceVerify,
+    ExtendsStatus,
+    ExtendsCheck,
+    ExtendsVendor,
+    ExtendsUpdate,
 }
 
 impl Action {
@@ -62,6 +66,10 @@ impl Action {
             Action::Doctor => &["doctor"],
             Action::EvidencePull => &["evidence", "pull"],
             Action::EvidenceVerify => &["evidence", "verify"],
+            Action::ExtendsStatus => &["extends", "status"],
+            Action::ExtendsCheck => &["extends", "update", "--dry-run"],
+            Action::ExtendsVendor => &["extends", "vendor"],
+            Action::ExtendsUpdate => &["extends", "update"],
         }
     }
 
@@ -77,6 +85,10 @@ impl Action {
             Action::Doctor => "It checks the project's setup and the tools it needs, and changes nothing.",
             Action::EvidencePull => "It runs git lfs to download the project's evidence frames from the repository's remote.",
             Action::EvidenceVerify => "It checks that every evidence frame the project records is present and matches its hash.",
+            Action::ExtendsStatus => "It runs git to read the base gantry.yaml extends into Gantry's cache, and says whether the pin, the cache and the vendored copy agree. It changes no project file.",
+            Action::ExtendsCheck => "It runs git to fetch the base's latest commit and reports the base rulings that moving the pin would change, writing nothing.",
+            Action::ExtendsVendor => "It runs git to fetch the pinned base, copies it into .gantry/base/ in the project, which the app reads, and writes gantry.lock.json.",
+            Action::ExtendsUpdate => "It runs git to fetch the base's latest commit, moves the pin in gantry.yaml to it, and refreshes the vendored copy and gantry.lock.json.",
         }
     }
 }
@@ -298,7 +310,7 @@ mod tests {
     #[test]
     fn should_map_each_action_to_one_fixed_command() {
         let parsed: Vec<Action> =
-            serde_json::from_str(r#"["sweep","doctor","evidence-pull","evidence-verify"]"#)
+            serde_json::from_str(r#"["sweep","doctor","evidence-pull","evidence-verify","extends-status","extends-check","extends-vendor","extends-update"]"#)
                 .unwrap();
         let commands: Vec<String> = parsed.iter().map(|a| a.command()).collect();
         assert_eq!(
@@ -307,10 +319,21 @@ mod tests {
                 "gantry sweep",
                 "gantry doctor",
                 "gantry evidence pull",
-                "gantry evidence verify"
+                "gantry evidence verify",
+                "gantry extends status",
+                "gantry extends update --dry-run",
+                "gantry extends vendor",
+                "gantry extends update"
             ]
         );
-        for bad in [r#""rm""#, r#""sweep --gate x""#, r#""Sweep""#, "1"] {
+        for bad in [
+            r#""rm""#,
+            r#""sweep --gate x""#,
+            r#""Sweep""#,
+            r#""extends-fetch""#,
+            r#""extends update --to x""#,
+            "1",
+        ] {
             assert!(serde_json::from_str::<Action>(bad).is_err(), "{bad}");
         }
     }
@@ -338,6 +361,25 @@ mod tests {
         assert_eq!(path, Some(OsStr::new("/opt/homebrew/bin:/usr/bin")));
         let bare = cli_command(Path::new("/app/gantry"), root, Action::Doctor, None);
         assert!(bare.get_envs().all(|(k, _)| k != "PATH"));
+    }
+
+    #[test]
+    fn should_say_which_extends_runs_write_and_that_each_runs_git() {
+        let check = confirm_text(Action::ExtendsCheck, Path::new("/p/proj"));
+        assert!(check.contains("writing nothing"), "{check}");
+        let update = confirm_text(Action::ExtendsUpdate, Path::new("/p/proj"));
+        assert!(update.contains("gantry.yaml"), "{update}");
+        for action in [
+            Action::ExtendsStatus,
+            Action::ExtendsCheck,
+            Action::ExtendsVendor,
+            Action::ExtendsUpdate,
+        ] {
+            assert!(
+                confirm_text(action, Path::new("/p")).contains("runs git"),
+                "{action:?}"
+            );
+        }
     }
 
     #[test]

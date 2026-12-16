@@ -325,7 +325,11 @@ base from the vendored copy: the files they read include
 with a `base` tag, its file in the copy, any exemption, and no amend form.
 They refuse to write into `.gantry/base/`. With no copy, the base is
 [`extends-unsupported`](../rules/extends-unsupported.md): run
-`gantry extends vendor` and commit the result.
+`gantry extends vendor` and commit the result. The desktop app runs
+`gantry extends status`, `update --dry-run`, `vendor` and `update` for you
+from its Project menu (Base Status…, Check Base for Updates…, Vendor Base…,
+Update Base…), asking first each time, and reads the project again after
+the two that write ([Desktop app](desktop.md)).
 
 The MCP server (`gantry mcp`) reads the base as the CLI does. A ruling it
 returns carries `base` (the base's name, empty for the project's own),

@@ -262,27 +262,51 @@ export const CLI_RUN_LABELS: Record<CliAction, string> = {
   doctor: "Run Doctor",
   "evidence-pull": "Pull Evidence",
   "evidence-verify": "Verify Evidence",
+  "extends-status": "Base Status",
+  "extends-check": "Check Base for Updates",
+  "extends-vendor": "Vendor Base",
+  "extends-update": "Update Base",
 };
+
+/** The runs that write project files (gantry.lock.json, the vendored base, gantry.yaml's pin). */
+const CLI_WRITES: ReadonlySet<CliAction> = new Set(["extends-vendor", "extends-update"]);
 
 /** The CLI run in progress (its label) or its output; null when no run is shown. */
 export const cliRun = signal<{ label: string; ran: CliRan | null } | null>(null);
 let cliRunRequest = 0;
 
 /**
- * runCli is Project → Run Sweep, Run Doctor, Pull Evidence and Verify
- * Evidence in the desktop app: Rust asks first, then runs the CLI the app
+ * runCli is Project → Run Sweep, Run Doctor, Pull Evidence, Verify Evidence
+ * and the base runs (Base Status, Check Base for Updates, Vendor Base, Update
+ * Base) in the desktop app: Rust asks first, then runs the CLI the app
  * carries in the open project, and the output shows in a dialog. A run the
  * user declines shows nothing; one that finishes after the project changed
- * is dropped.
+ * is dropped. A run that writes has the app read the project again, so it
+ * is refused while edits are not yet on disk.
  */
 export async function runCli(action: CliAction): Promise<void> {
   const host = app.host.value;
   if (host?.kind !== "tauri") return;
-  const request = ++cliRunRequest;
   const label = CLI_RUN_LABELS[action];
+  if (CLI_WRITES.has(action) && app.dirty.value.size > 0) {
+    app.notices.value = `Save your changes first: ${label} reads the project again afterwards, which would drop changes not yet on disk.`;
+    return;
+  }
+  const request = ++cliRunRequest;
   cliRun.value = { label, ran: null };
   try {
     const ran = await (host as TauriHost).runCli(action);
+    // Read the whole project again: a first vendor writes files the app never
+    // loaded, which a check of the loaded files' stamps cannot find.
+    if (ran !== null && CLI_WRITES.has(action) && app.host.value === host) {
+      if (app.dirty.value.size > 0) {
+        // Edited while it ran: keep the edits, and only check the loaded files.
+        await (host as TauriHost).refresh().catch(() => undefined);
+      } else {
+        await app.reload();
+        if (app.host.value === host) app.notices.value = `Read the project again after ${label}.`;
+      }
+    }
     if (request !== cliRunRequest || app.host.value !== host) return;
     cliRun.value = ran === null ? null : { label, ran };
   } catch (err) {
