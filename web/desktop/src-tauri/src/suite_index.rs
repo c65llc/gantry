@@ -231,6 +231,8 @@ impl SuiteIndex {
             ));
         }
         prepare_target()?;
+        let inbox = self.jump_lock(target)?;
+        inbox.lock()?;
         write_packet(
             &self.jump_path(target),
             &Jump {
@@ -250,6 +252,12 @@ impl SuiteIndex {
         target: SuiteApp,
         contains: impl FnOnce(&SuiteRecord) -> bool,
     ) -> Result<Option<SuiteRecord>, SuiteIndexError> {
+        let inbox = self.jump_lock(target)?;
+        match inbox.try_lock() {
+            Ok(()) => {}
+            Err(fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
         let claim = self.directory.join(format!(
             "{}.claim.{}.{}",
             target.name(),
@@ -262,12 +270,12 @@ impl SuiteIndex {
             Err(error) => return Err(error.into()),
         }
 
-        // Claiming by rename leaves a new incoming jump at the original path.
+        // Hold the inbox through cleanup so competing Windows receivers
+        // cannot move or remove the packet while this receiver claims it.
         let packet = read_packet::<Jump>(&claim);
         let cleanup = fs::remove_file(&claim);
+        drop(inbox);
         let jump = packet?;
-        // A Windows receiver can lose its claim to another rename. Only the
-        // receiver that removes its own claim may return the record.
         match cleanup {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -293,6 +301,15 @@ impl SuiteIndex {
 
     fn jump_path(&self, target: SuiteApp) -> PathBuf {
         self.directory.join(format!("{}.jump.json", target.name()))
+    }
+
+    fn jump_lock(&self, target: SuiteApp) -> io::Result<fs::File> {
+        fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.directory.join(format!("{}.jump.lock", target.name())))
     }
 }
 
@@ -583,6 +600,33 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_receiver_leaves_the_pending_jump_available() {
+        let fixture = Fixture::new();
+        let index = fixture.index("greenhouse");
+        let entry = token("button-bg");
+        index
+            .publish(SuiteApp::Airframe, std::slice::from_ref(&entry))
+            .unwrap();
+        index
+            .request_jump(SuiteApp::Airframe, &entry.record, || Ok(()))
+            .unwrap();
+        let inbox = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(index.directory.join("airframe.jump.lock"))
+            .unwrap();
+        inbox.lock().unwrap();
+        assert_eq!(index.take_jump(SuiteApp::Airframe, |_| true).unwrap(), None);
+        drop(inbox);
+        assert_eq!(
+            index.take_jump(SuiteApp::Airframe, |_| true).unwrap(),
+            Some(entry.record),
+        );
+    }
+
+    #[test]
     fn only_one_receiver_claims_a_pending_jump() {
         let fixture = Fixture::new();
         let index = fixture.index("greenhouse");
@@ -593,9 +637,15 @@ mod tests {
         index
             .request_jump(SuiteApp::Airframe, &entry.record, || Ok(()))
             .unwrap();
+        let start = std::sync::Barrier::new(4);
         std::thread::scope(|scope| {
             let receivers: Vec<_> = (0..4)
-                .map(|_| scope.spawn(|| index.take_jump(SuiteApp::Airframe, |_| true).unwrap()))
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        index.take_jump(SuiteApp::Airframe, |_| true).unwrap()
+                    })
+                })
                 .collect();
             let claims = receivers
                 .into_iter()
