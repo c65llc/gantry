@@ -30,6 +30,7 @@ mod git;
 mod intake;
 mod menu;
 mod navigate;
+mod new_project;
 mod recents;
 mod studio;
 mod studio_index;
@@ -703,6 +704,41 @@ async fn open_dialog<R: Runtime>(
     opened(&app, &desktop, desktop.open(&path)?).map(Some)
 }
 
+/// initialize_project is New Project: the page sends core.init's files,
+/// Rust's own dialog picks the folder (the page names none), new_project
+/// writes them into it if it is empty, and the new project opens.
+#[tauri::command]
+async fn initialize_project<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+    files: BTreeMap<String, String>,
+) -> Reply<Option<Opened>> {
+    use tauri_plugin_dialog::DialogExt;
+    new_project::validate_plan(&files)?;
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose an empty folder for the new Gantry project")
+        .blocking_pick_folder();
+    let destination = picked
+        .map(|picked| {
+            picked
+                .into_path()
+                .map_err(|e| Refusal::new("IoError", e.to_string()))
+        })
+        .transpose()?;
+    let Some(root) = new_project::create(destination, &files)? else {
+        return Ok(None);
+    };
+    let project = desktop.open(&root).map_err(|e| {
+        Refusal::new(
+            "ProjectCreationError",
+            format!("The project was written, but Gantry could not open it: {} Use Open Folder… to open it.", e.message),
+        )
+    })?;
+    opened(&app, &desktop, project).map(Some)
+}
+
 #[tauri::command]
 async fn open_recent<R: Runtime>(
     app: tauri::AppHandle<R>,
@@ -1111,6 +1147,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             open_dialog,
+            initialize_project,
             studio::studio_branch,
             studio::studio_path,
             studio_index::studio_publish,

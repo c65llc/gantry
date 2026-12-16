@@ -25,6 +25,15 @@ offers three ways in:
 
 The app picks between these by feature detection, never by browser name.
 
+To start a project instead, choose **New Project…** in the File menu (or the
+start screen's sidebar). Pick a profile, **Minimal** or **Reference**, as
+`gantry init --profile` takes them, then **Choose Empty Folder…**. The app
+writes the files `gantry init` writes (`gantry.yaml`, a `.gitkeep` for each
+kind of record, `.gitattributes` and the generated pages) and opens the new
+project. The folder must be empty, hidden files included. New Project needs a
+browser that edits folders in place (Chromium) or the desktop app; it is not
+offered where folders open view only, or in VS Code.
+
 The app reads what `gantry` would read: `gantry.yaml`, the content directory
 (`docs/design` by default) and the files your platforms' test globs match. It
 never reads `.git` or `node_modules`, so **a test glob that reaches into
