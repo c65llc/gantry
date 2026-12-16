@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 
 import type { Page } from "@playwright/test";
 
-import { expectNoAxeViolations, hostFiles, openFiles } from "./helpers.ts";
+import { expectNoAxeViolations, hostFiles, openExample, openFiles } from "./helpers.ts";
 import { referenceSlice } from "./fixtures/reference-slice.ts";
 import { expect, test } from "./test.ts";
 
@@ -48,6 +48,22 @@ test.describe("New pass", () => {
     await expect(page).toHaveURL(/#\/pass\/038$/);
     await expect(page.getByRole("heading", { level: 1, name: new RegExp(golden.op.title) })).toBeVisible();
     expect((await hostFiles(page))[golden.file]).toBe(golden.want);
+  });
+
+  test("opens the review pass with N while Passes is focused", async ({ page }) => {
+    await openExample(page);
+    await page.getByRole("link", { name: "Passes", exact: true }).click();
+    const heading = page.getByRole("heading", { name: "Passes", level: 1 });
+    await expect(heading).toBeFocused();
+    await heading.press("n");
+    const dialog = page.getByRole("dialog", { name: "New pass" });
+    const slug = dialog.getByLabel("Slug", { exact: true });
+    await expect(slug).toBeFocused();
+    await slug.press("n");
+    await expect(slug).toHaveValue("n");
+    await expect(dialog).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(heading).toBeFocused();
   });
 
   test("a bad slug is refused by core, and nothing is written", async ({ page }) => {

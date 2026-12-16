@@ -35,35 +35,42 @@ function project() {
   return { files, blobs: { [blobPath(sha256(LIGHT))]: LIGHT, [blobPath(sha256(LATER))]: LATER } };
 }
 
-/** Every route of the app inside a project, with the query forms that change what a view shows. */
-const ROUTES = [
-  "#/ledger",
-  "#/ruling/naming-labels",
-  "#/ruling/mobile-tab-bar",
-  "#/ruling/editability",
-  "#/defects",
-  "#/defects?platform=ios&class=unread",
-  "#/pass/037-editor-iphone",
-  "#/pass/038",
-  "#/compare",
-  "#/compare?a=037-ios-light-home&b=038-ios-light-home",
-  "#/compare?label=ios-light-home&passes=037,038",
-  "#/lint",
-  "#/nowhere",
-];
+type RouteView = readonly [hash: string, heading: string];
 
-async function checkEveryRoute(page: Page): Promise<void> {
+const ROUTE_GROUPS = {
+  workspace: [
+    ["#/ledger", "Ledger"],
+    ["#/defects", "Defects"],
+    ["#/defects?platform=ios&class=unread", "Defects"],
+    ["#/passes", "Passes"],
+    ["#/compare", "Compare"],
+    ["#/lint", "Lint"],
+    ["#/nowhere", "Not found"],
+  ],
+  evidence: [
+    ["#/ruling/naming-labels", "Naming labels naming-labels"],
+    ["#/ruling/mobile-tab-bar", "Mobile tab bar mobile-tab-bar"],
+    ["#/ruling/editability", "Editability editability"],
+    ["#/pass/037", "Editor on iPhone 037"],
+    ["#/pass/038", "Later 038"],
+    ["#/pass/037-editor-iphone", "Pass 037-editor-iphone"],
+    ["#/compare?a=037-ios-light-home&b=038-ios-light-home", "Compare"],
+    ["#/compare?label=ios-light-home&passes=037,038", "Compare"],
+  ],
+} as const satisfies Record<string, readonly RouteView[]>;
+
+async function checkRoutes(page: Page, routes: readonly RouteView[]): Promise<void> {
   await page.goto("./");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gantry");
   await expectNoAxeViolations(page);
   const { files, blobs } = project();
   await openFiles(page, files, "a11y", blobs);
   await expect(lintPill(page, /^Lint: /)).toBeVisible({ timeout: 30_000 });
-  for (const hash of ROUTES) {
+  for (const [hash, heading] of routes) {
     await test.step(hash, async () => {
       await page.evaluate((h) => (location.hash = h), hash);
-      await expect(page.getByRole("main")).toBeVisible();
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(heading);
       // Images decode before axe judges their contrast and names.
       await page.waitForFunction(() => [...document.images].every((i) => i.complete));
       await expectNoAxeViolations(page);
@@ -71,12 +78,11 @@ async function checkEveryRoute(page: Page): Promise<void> {
   }
 }
 
-test("every route passes axe in the light theme", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await checkEveryRoute(page);
-});
-
-test("every route passes axe in the dark theme", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await checkEveryRoute(page);
-});
+for (const scheme of ["light", "dark"] as const) {
+  for (const [group, routes] of Object.entries(ROUTE_GROUPS)) {
+    test(`${group} routes pass axe in the ${scheme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await checkRoutes(page, routes);
+    });
+  }
+}

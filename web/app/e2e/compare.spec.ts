@@ -112,6 +112,24 @@ test.describe("Compare", () => {
     expect(csp).toEqual([]);
   });
 
+  test("uses Compare accelerators only in the focused workspace", async ({ page }) => {
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-light-home");
+    const defaultMode = main.getByRole("radio", { name: "Side by side" });
+    const toolbarLink = page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Compare" });
+    await expect(defaultMode).toBeChecked();
+    await toolbarLink.press("w");
+    await expect(defaultMode).toBeChecked();
+
+    for (const [key, mode] of [["w", "Split wipe"], ["o", "Onion skin"], ["x", "Pixel diff"], ["s", "Side by side"]] as const) {
+      await main.press(key);
+      await expect(main.getByRole("radio", { name: mode })).toBeChecked();
+    }
+    await main.press("b");
+    await expect(main.getByRole("button", { name: "Mid-gray" })).toHaveAttribute("aria-pressed", "true");
+    await main.press("d");
+    await expect(page.getByRole("dialog", { name: "New defect" })).toBeVisible();
+  });
+
   test("split wipe supports the keyboard and warns when frame viewports differ", async ({ page }) => {
     const csp = cspViolations(page);
     const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-light-home");
