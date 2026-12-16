@@ -25,7 +25,7 @@ import (
 )
 
 // Names are the functions the bridge exposes.
-var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall"}
+var Names = []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall", "init"}
 
 // funcs maps each of Names to its decoder and core call.
 var funcs = map[string]func(arg []byte) (any, error){
@@ -48,6 +48,17 @@ var funcs = map[string]func(arg []byte) (any, error){
 			return nil, err
 		}
 		return mcp.AgentCall(a.Files, a.Name, a.Args)
+	},
+	// init is New Project: the files gantry init writes, for the host to
+	// write into the empty folder the person picked.
+	"init": func(arg []byte) (any, error) {
+		var a struct {
+			Profile string `json:"profile"`
+		}
+		if err := decode(arg, &a); err != nil {
+			return nil, err
+		}
+		return core.Init(a.Profile)
 	},
 	"scope":    filesOnly(func(f core.Files) (any, error) { return core.Scope(f) }),
 	"format":   filesOnly(func(f core.Files) (any, error) { return core.Format(f) }),

@@ -86,7 +86,7 @@ func TestAgentFunctionsMatchTheMCPPackage(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall"}, Names)
+	assert.Equal(t, []string{"scope", "lint", "format", "generate", "model", "query", "edit", "rules", "refs", "symbols", "capture", "agentTools", "agentCall", "init"}, Names)
 }
 
 func TestNamesMatchFuncs(t *testing.T) {
@@ -250,4 +250,23 @@ func sansAudit(t *testing.T, raw string) string {
 	b, err := json.Marshal(v)
 	require.NoError(t, err)
 	return string(b)
+}
+
+func TestInitMatchesCore(t *testing.T) {
+	ok, value, msg := call(t, "init", map[string]any{"profile": "reference"})
+	require.True(t, ok, msg)
+	files, err := core.Init("reference")
+	assert.JSONEq(t, wire(t, files, err), string(value))
+
+	ok, value, msg = call(t, "init", map[string]any{})
+	require.True(t, ok, msg)
+	files, err = core.Init("minimal")
+	assert.JSONEq(t, wire(t, files, err), string(value), "no profile is minimal")
+
+	ok, _, msg = call(t, "init", map[string]any{"profile": "nope"})
+	assert.False(t, ok)
+	assert.Contains(t, msg, "unknown profile")
+	ok, _, msg = call(t, "init", map[string]any{"platforms": []string{"web"}})
+	assert.False(t, ok, "unknown fields are refused")
+	assert.NotEmpty(t, msg)
 }

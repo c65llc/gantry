@@ -6,20 +6,16 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
-	"path"
 	"slices"
 	"strings"
 	"time"
 
 	rulepages "github.com/c65llc/gantry/docs/rules"
-	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
-	"github.com/c65llc/gantry/internal/format"
-	"github.com/c65llc/gantry/internal/generate"
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/lintrun"
 	"github.com/c65llc/gantry/internal/osfs"
@@ -119,80 +115,41 @@ func runInit(inv *invocation) int {
 
 // initProject writes a new project into fsys: gantry.yaml from the profile
 // src, an empty directory for each kind of record (kept by a .gitkeep),
-// the .gitattributes lines, and the generated pages. It lists every file it
-// writes, and returns 1 without writing anything when gantry.yaml exists, 2
-// when it cannot write.
+// the .gitattributes lines, and the generated pages (scaffold.Init and
+// scaffold.InitPages plan them). It lists every file it writes, and returns
+// 1 without writing anything when gantry.yaml exists, 2 when it cannot write.
 func initProject(fsys project.WriteFS, src []byte, stdout, stderr io.Writer) int {
-	if _, err := fs.Stat(fsys, config.FileName); err == nil {
-		_, _ = fmt.Fprintf(stderr, "gantry: %s already exists; init does not overwrite a project\n", config.FileName)
-		return ExitFindings
-	}
-	formatted, err := format.File(config.FileName, src, nil)
-	cfg, _ := config.Load(src)
-	if err != nil || cfg == nil {
-		_, _ = fmt.Fprintf(stderr, "gantry: the profile is not a valid %s: %v\n", config.FileName, err)
-		return ExitUsage
-	}
-	content := path.Clean(cfg.Content)
-	wrote := func(name string, data []byte) bool {
-		if err := fsys.WriteFile(name, data); err != nil {
-			_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
-			return false
+	write := func(files []scaffold.InitFile) bool {
+		for _, f := range files {
+			if err := fsys.WriteFile(f.Name, f.Data); err != nil {
+				_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+				return false
+			}
+			_, _ = fmt.Fprintln(stdout, f.Name)
 		}
-		_, _ = fmt.Fprintln(stdout, name)
 		return true
 	}
-	if !wrote(config.FileName, formatted) {
+	files, err := scaffold.Init(fsys, src)
+	if errors.Is(err, scaffold.ErrProjectExists) {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitFindings
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
-	for _, d := range []string{"rulings", "defects", "primers", "passes"} {
-		keep := path.Join(content, d, ".gitkeep")
-		if _, err := fs.Stat(fsys, keep); err != nil && !wrote(keep, nil) {
-			return ExitUsage
-		}
-	}
-	if lines := missingAttributes(fsys, content); len(lines) > 0 {
-		have, _ := fs.ReadFile(fsys, ".gitattributes") // absent is empty
-		if len(have) > 0 && !strings.HasSuffix(string(have), "\n") {
-			have = append(have, '\n')
-		}
-		if !wrote(".gitattributes", append(have, strings.Join(lines, "\n")+"\n"...)) {
-			return ExitUsage
-		}
-	}
-	p, _, err := project.Load(fsys)
-	if err != nil || p == nil { // the profile's content path does not load
-		_, _ = fmt.Fprintf(stderr, "gantry: the new project does not load: %v\n", err)
+	if !write(files) {
 		return ExitUsage
 	}
-	files := generate.All(p)
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		if !wrote(name, files[name]) {
-			return ExitUsage
-		}
+	pages, err := scaffold.InitPages(fsys)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
+		return ExitUsage
+	}
+	if !write(pages) {
+		return ExitUsage
 	}
 	return ExitOK
-}
-
-// missingAttributes are the .gitattributes lines init writes that the file
-// does not have yet.
-func missingAttributes(fsys fs.FS, content string) []string {
-	have, _ := fs.ReadFile(fsys, ".gitattributes")
-	present := map[string]bool{}
-	for _, l := range strings.Split(string(have), "\n") {
-		present[strings.TrimSpace(l)] = true
-	}
-	var out []string
-	for _, l := range []string{
-		"* text=auto eol=lf",
-		content + "/generated/** -text",
-		content + "/evidence/blobs/** filter=lfs diff=lfs merge=lfs -text",
-	} {
-		if !present[l] {
-			out = append(out, l)
-		}
-	}
-	return out
 }
 
 // ---- writing and re-linting ----
