@@ -22,6 +22,7 @@
     "allow-refresh",
     "allow-set-badge",
     "allow-set-watch-folder",
+    "allow-get-watch-folder",
     "allow-agent-key-status",
     "allow-agent-key-set",
     "allow-agent-key-delete",

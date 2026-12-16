@@ -149,7 +149,7 @@ describe("checkResult (Rust → page)", () => {
 
   it("knows every command Rust registers", () => {
     expect([...COMMANDS].sort()).toEqual(
-      ["git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
+      ["get_watch_folder", "git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
     );
     const all = [...COMMANDS, ...AGENT_COMMANDS, ...CLI_COMMANDS, ...MENU_COMMANDS].sort();
     // build.rs lists the commands each needing a permission; capabilities/default.json grants them.
@@ -160,6 +160,13 @@ describe("checkResult (Rust → page)", () => {
     const caps = JSON.parse(readFileSync(new URL("capabilities/default.json", crate), "utf8")) as { permissions: string[] };
     const allowed = caps.permissions.filter((p) => p.startsWith("allow-")).map((p) => p.slice(6).replaceAll("-", "_"));
     expect(allowed.sort()).toEqual(all);
+  });
+
+  it("accepts only a root and validates the active watch folder's base name", () => {
+    expect(checkArgs("get_watch_folder", { rootId: 0 }).ok).toBe(true);
+    expect(checkArgs("get_watch_folder", { rootId: 0, path: "/home/x" }).ok).toBe(false);
+    expect(checkResult("get_watch_folder", { name: "captures" }).ok).toBe(true);
+    expect(checkResult("get_watch_folder", { name: "/home/x" }).ok).toBe(false);
   });
 
   it("takes set_watch_folder with a root alone, and its answer as a name or nothing", () => {

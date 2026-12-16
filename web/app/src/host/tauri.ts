@@ -367,6 +367,10 @@ export class TauriHost implements Host {
    * the folder this project's captures arrive in, and gives its name; null
    * when they cancel. Rust keeps it, by the project's path, and watches it.
    */
+  getWatchFolder(): Promise<WatchFolder | null> {
+    return this.call("get_watch_folder", {});
+  }
+
   setWatchFolder(): Promise<WatchFolder | null> {
     return this.call("set_watch_folder", {});
   }

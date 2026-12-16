@@ -87,11 +87,11 @@ describe("the capture call", () => {
     passes: [{ id: "037", title: "Editor on iPhone" }],
   } as unknown as Model;
 
-  it("offers gantry.yaml's platforms and appearances, and the passes, starting on the first", () => {
+  it("offers gantry.yaml's platforms and appearances, and the passes, requiring explicit capture metadata", () => {
     const choices = ingestChoices(model);
     expect(choices).toEqual({ platforms: ["web", "ios"], appearances: ["light", "dark"], passes: [{ id: "037", title: "Editor on iPhone" }] });
-    expect(defaultForm(choices)).toEqual({ platform: "web", appearance: "light", pass: "", device: "", app: "", note: "" });
-    expect(defaultForm(ingestChoices(null)).platform).toBe("");
+    expect(defaultForm("")).toEqual({ platform: "", appearance: "", pass: "", device: "", app: "", note: "" });
+    expect(defaultForm("037").pass).toBe("037");
   });
 
   it("builds core.capture's inputs and options from the files and the form", () => {
@@ -102,7 +102,7 @@ describe("the capture call", () => {
   });
 
   it("will not save without a file, a platform or an appearance", () => {
-    const form = defaultForm(ingestChoices(model));
+    const form = { ...defaultForm(""), platform: "ios", appearance: "light" };
     const one: Intake = { files: [{ name: "a.png", base64: b64("A") }], refused: [] };
     expect(problem(one, form)).toBeNull();
     expect(problem({ files: [], refused: [FOLDER] }, form)).toMatch(/^Nothing to record/);
@@ -124,7 +124,7 @@ describe("through the real core (Review Focus 3)", () => {
     const files = await scopedByHand(core, readTree(join(examples, "reference-slice")));
     const dropped = { files: [{ name: "shot.png", base64: b64(png(64)) }, { name: "notes.txt", base64: b64("plain words\n") }], refused: [FOLDER] };
     const intake = addIntake(null, dropped) as Intake;
-    const form = { ...defaultForm(ingestChoices(await core.model(files))), platform: "ios", appearance: "dark" };
+    const form = { ...defaultForm(""), platform: "ios", appearance: "dark" };
     const inputs = captureInputs(intake.files);
     // The folder is listed as refused, and is not among what core is sent.
     expect(inputs.map((i) => i.name)).toEqual(["shot.png", "notes.txt"]);
@@ -143,7 +143,7 @@ describe("through the real core (Review Focus 3)", () => {
   });
 
   it("refuses a capture with only a refused folder before core is asked", () => {
-    expect(problem({ files: [], refused: [FOLDER] }, defaultForm({ platforms: ["ios"], appearances: ["dark"], passes: [] }))).toBe(
+    expect(problem({ files: [], refused: [FOLDER] }, defaultForm(""))).toBe(
       "Nothing to record: no file was taken.",
     );
   });

@@ -22,7 +22,7 @@ import { inTauri } from "./host/tauri-messages.ts";
 import type { RecentCheckout } from "./host/tauri-messages.ts";
 import { badgeFor, noBadge } from "./model/badge.ts";
 import type { Badge } from "./model/badge.ts";
-import { addIntake, dropWithoutProject } from "./model/ingest.ts";
+import { addIntake, byteSize, dropWithoutProject, MAX_HELD_BYTES, readCaptureFiles } from "./model/ingest.ts";
 import type { Intake } from "./model/ingest.ts";
 import { navigate } from "./router.ts";
 import { createState } from "./state.ts";
@@ -43,6 +43,7 @@ async function openWith(make: () => Promise<Host>): Promise<void> {
   try {
     const host = await make();
     await app.open(host);
+    void refreshWatchFolder(host);
     navigate({ name: "ledger" });
   } catch (err) {
     // The picker's own Cancel is not an error.
@@ -160,13 +161,42 @@ export const openDesktopRecent = (path: string) => openDesktop((m, bridge) => m.
 /** openDesktopOn opens the folder bridge's dialog gives: the e2e hook's way into the desktop path, over a stand-in for Rust. */
 export const openDesktopOn = (bridge: Bridge) => openDesktop((m) => m.openDialog(bridge, { core: getCore() }), bridge);
 
+/** Whether the current native project has a capture watcher that started successfully. */
+export const watchFolderName = signal<string | null>(null);
+let watchRequest = 0;
+
+async function refreshWatchFolder(host: Host): Promise<void> {
+  const request = ++watchRequest;
+  watchFolderName.value = null;
+  if (host.kind !== "tauri") return;
+  try {
+    const folder = await (host as TauriHost).getWatchFolder();
+    if (request === watchRequest && app.host.value === host) watchFolderName.value = folder?.name ?? null;
+  } catch (error) {
+    if (request === watchRequest && app.host.value === host) app.notices.value = describe(error);
+  }
+}
+
+/** Queues only the capture files explicitly selected for the current desktop project. */
+export async function importCaptures(picked: readonly File[]): Promise<void> {
+  const host = app.host.value;
+  if (host?.kind !== "tauri" || picked.length === 0) return;
+  const held = intake.value?.files.reduce((size, file) => size + byteSize(file.base64), 0) ?? 0;
+  const selected = await readCaptureFiles(picked, MAX_HELD_BYTES - held);
+  if (app.host.value === host) intake.value = addIntake(intake.value, selected);
+}
+
 /** chooseWatchFolder asks, through the native dialog, for the folder the open desktop project's captures arrive in. */
 export async function chooseWatchFolder(): Promise<void> {
   const host = app.host.value;
   if (host?.kind !== "tauri") return;
   try {
     const set = await (host as TauriHost).setWatchFolder();
-    if (set) app.notices.value = `Watching ${set.name} for captures: each file saved there from now on is offered for recording.`;
+    if (set && app.host.value === host) {
+      ++watchRequest;
+      watchFolderName.value = set.name;
+      app.notices.value = `Watching ${set.name} for captures: each file saved there from now on is offered for recording.`;
+    }
   } catch (err) {
     app.notices.value = describe(err);
   }

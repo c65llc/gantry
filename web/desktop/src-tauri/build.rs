@@ -19,6 +19,7 @@ fn main() {
             "git_head",
             "refresh",
             "set_watch_folder",
+            "get_watch_folder",
             "set_badge",
             "agent_key_status",
             "agent_key_set",

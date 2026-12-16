@@ -28,6 +28,7 @@ import {
   refusalText,
 } from "../model/ingest.ts";
 import type { IngestForm } from "../model/ingest.ts";
+import { navigate, route } from "../router.ts";
 import { app, intake } from "../store.ts";
 import "./ingest.css";
 
@@ -45,7 +46,10 @@ export function Ingest({ onClose }: Props) {
   const id = (s: string) => `${ids}-${s}`;
   const dialog = useRef<HTMLDialogElement>(null);
   const choices = ingestChoices(app.model.value);
-  const [form, setForm] = useState<IngestForm>(() => defaultForm(choices));
+  const [form, setForm] = useState<IngestForm>(() => {
+    const active = route.value;
+    return defaultForm(active.name === "pass" && choices.passes.some((pass) => pass.id === active.id) ? active.id : "");
+  });
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [recorded, setRecorded] = useState<CaptureResult | null>(null);
@@ -126,6 +130,20 @@ export function Ingest({ onClose }: Props) {
                 ))}
               </ul>
             ) : null}
+            {recorded.frames.length > 0 ? (
+              <div class="defect-form__actions">
+                {form.pass ? <button type="button" class="button" onClick={() => {
+                  shut();
+                  navigate({ name: "pass", id: form.pass });
+                }}>Open in Pass</button> : null}
+                <button type="button" class="button button--primary" onClick={() => {
+                  const [first, second] = recorded.frames;
+                  if (!first) return;
+                  shut();
+                  navigate({ name: "compare", query: second ? { a: first.id, b: second.id } : { a: first.id } });
+                }}>Compare Now</button>
+              </div>
+            ) : null}
             {recorded.warnings.length > 0 ? (
               <>
                 <h4 id={id("warn")} class="ingest__heading">
@@ -176,6 +194,7 @@ export function Ingest({ onClose }: Props) {
                   <div class="defect-form__field">
                     <label for={id("platform")}>Platform</label>
                     <select id={id("platform")} value={form.platform} onChange={(e) => set("platform", e.currentTarget.value)}>
+                      <option value="">Choose platform</option>
                       {choices.platforms.map((p) => (
                         <option key={p} value={p}>
                           {p}
@@ -186,6 +205,7 @@ export function Ingest({ onClose }: Props) {
                   <div class="defect-form__field">
                     <label for={id("appearance")}>Appearance</label>
                     <select id={id("appearance")} value={form.appearance} onChange={(e) => set("appearance", e.currentTarget.value)}>
+                      <option value="">Choose appearance</option>
                       {choices.appearances.map((a) => (
                         <option key={a} value={a}>
                           {a}

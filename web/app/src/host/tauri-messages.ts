@@ -115,6 +115,7 @@ export interface Args {
   refresh: { rootId: number };
   /** Rust asks the user for the folder through its own dialog: the page names none. */
   set_watch_folder: { rootId: number };
+  get_watch_folder: { rootId: number };
   /** The dock or taskbar badge (and the window title on Windows and Linux): count 0 clears it; the tooltip is plain text of at most MAX_TOOLTIP characters. */
   set_badge: { count: number; tooltip: string };
 }
@@ -133,6 +134,7 @@ export interface Results {
   git_head: GitHead | null;
   refresh: null;
   set_watch_folder: WatchFolder | null;
+  get_watch_folder: WatchFolder | null;
   set_badge: null;
 }
 
@@ -151,6 +153,7 @@ export const COMMANDS: readonly Command[] = [
   "git_head",
   "refresh",
   "set_watch_folder",
+  "get_watch_folder",
   "set_badge",
 ];
 
@@ -266,6 +269,7 @@ export function checkArgs<C extends Command>(cmd: C, args: unknown): Checked<Arg
     case "list":
     case "git_head":
     case "refresh":
+    case "get_watch_folder":
     case "set_watch_folder":
       return shape(["rootId"]);
     case "read_text":
@@ -339,6 +343,7 @@ export function checkResult<C extends Command>(cmd: C, value: unknown): Checked<
     case "refresh":
     case "set_badge":
       return ok(value === null || value === undefined, "nothing", null);
+    case "get_watch_folder":
     case "set_watch_folder":
       return ok(value === null || (isObject(value) && keysAre(value, ["name"]) && isBaseName(value["name"])), "a folder's name or nothing");
   }

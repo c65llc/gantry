@@ -7,6 +7,7 @@
 //   #/ruling/<id>      One ruling
 //   #/defects          The defects board; its filters ride in the query,
 //                      as #/defects?platform=ios&class=unread
+//   #/passes           Review passes
 //   #/pass/<id>        One design pass
 //   #/compare          Two frames, side by side or as an onion skin; they ride
 //                      in the query, as #/compare?a=<frame>&b=<frame> or
@@ -20,6 +21,7 @@ export type Route =
   | { name: "ledger" }
   | { name: "ruling"; id: string }
   | { name: "defects"; query?: Query }
+  | { name: "passes" }
   | { name: "pass"; id: string }
   | { name: "compare"; query?: Query }
   | { name: "lint" }
@@ -38,7 +40,7 @@ function parseQuery(text: string): Query | undefined {
 }
 
 /** The routes that take no ID. */
-const PLAIN = new Set<RouteName>(["open", "ledger", "defects", "compare", "lint"]);
+const PLAIN = new Set<RouteName>(["open", "ledger", "defects", "passes", "compare", "lint"]);
 
 
 /** parseRoute reads a location hash such as "#/ruling/mobile-tab-bar" or "#/defects?platform=ios". */

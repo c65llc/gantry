@@ -111,6 +111,7 @@ export class StubDesktop {
       case "refresh":
         this.emit("files-changed", { rootId: 0 });
         return Promise.resolve(null);
+      case "get_watch_folder":
       case "set_watch_folder":
         return Promise.resolve({ name: "captures" });
       default:

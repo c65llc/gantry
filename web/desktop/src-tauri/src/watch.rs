@@ -163,6 +163,7 @@ impl Stability {
 
 /// FolderWatch watches a watch folder until it is dropped.
 pub struct FolderWatch {
+    pub name: String,
     _watcher: notify::RecommendedWatcher,
 }
 
@@ -184,11 +185,15 @@ pub fn watch_folder(root_id: u32, folder: PathBuf, sink: Sink) -> notify::Result
             }
         }
     }
+    let name = intake::base_name(&folder);
     std::thread::Builder::new()
         .name("gantry-watch-folder".into())
         .spawn(move || folder_loop(root_id, &folder, &rx, stability, &sink))
         .map_err(notify::Error::io)?;
-    Ok(FolderWatch { _watcher: watcher })
+    Ok(FolderWatch {
+        name,
+        _watcher: watcher,
+    })
 }
 
 /// in_folder reports whether path is a capture-named file directly in folder.
