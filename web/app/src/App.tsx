@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { AppShell } from "./components/AppShell.tsx";
 import { NewDefect } from "./components/NewDefect.tsx";
+import { NewProject, NewProjectStartAction } from "./components/NewProject.tsx";
 import { NewPass } from "./components/NewPass.tsx";
 import { NewRuling } from "./components/NewRuling.tsx";
 import { Toasts } from "./components/Toasts.tsx";
@@ -148,6 +149,8 @@ export function App() {
       <AppShell inProject={View !== undefined} externalLinks={!desktop}>
         {View ? <View route={r} /> : <Open externalLinks={!desktop} />}
       </AppShell>
+      {View === undefined ? <NewProjectStartAction /> : null}
+      <NewProject />
       <Toasts />
       {View ? <IngestSlot /> : null}
       {View ? <NewRecordSlot /> : null}

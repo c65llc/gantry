@@ -1346,3 +1346,31 @@ button.ref-link--suite:not(.ref-chip__link) {
   text-decoration: underline;
   text-underline-offset: 0.16em;
 }
+
+/* New Project (components/NewProject.tsx): the start screen's sidebar action and the dialog's profiles. */
+.new-project-start {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4);
+}
+
+.new-project-start__hint,
+.new-project__profile small {
+  color: var(--label-secondary);
+}
+
+.new-project__profiles {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.new-project__profile {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.new-project__profile span {
+  display: grid;
+  gap: var(--space-1);
+}

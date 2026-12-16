@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DeletionRefusedError, InvalidPathError, NoProjectError, PartialWriteError } from "../../src/host/host.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
-import { DIRTY_UNCHECKED_WARNING, followChanges, onDropped, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
+import { createProject, DIRTY_UNCHECKED_WARNING, followChanges, onDropped, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
 import { CAPTURE_DROPPED, CAPTURE_READY, FILES_CHANGED } from "../../src/host/tauri-messages.ts";
 import { createState, RELOADED_NOTICE } from "../../src/state.ts";
@@ -94,6 +94,10 @@ class FakeDesktop {
     switch (cmd) {
       case "open_dialog":
         return Promise.resolve(this.picked === null ? null : { rootId: 0, name: "proj" });
+      case "initialize_project":
+        if (this.picked === null) return Promise.resolve(null);
+        for (const [p, text] of Object.entries(args["files"] as Record<string, string>)) this.put(p, text);
+        return Promise.resolve({ rootId: 0, name: "proj" });
       case "open_recent":
         return this.recents.some((r) => r.path === path) ? Promise.resolve({ rootId: 0, name: "proj" }) : refuse("NotRecentError");
       case "recents":
@@ -635,6 +639,17 @@ describe("opening a folder and the recent checkouts", () => {
     expect(host?.name).toBe("proj");
     desk.picked = null;
     expect(await openDialog(desk.bridge(), { core: fakeCore() })).toBeNull();
+  });
+
+  it("has Rust write a new project into the folder its dialog picks, or gives null when it is cancelled", async () => {
+    const desk = new FakeDesktop({});
+    const files = { "gantry.yaml": "version: 1\n", "docs/design/rulings/.gitkeep": "" };
+    const host = await createProject(desk.bridge(), files, { core: fakeCore() });
+    expect(host).toBeInstanceOf(TauriHost);
+    expect(desk.calls.find(([cmd]) => cmd === "initialize_project")?.[1]).toEqual({ files });
+    desk.picked = null;
+    expect(await createProject(desk.bridge(), files, { core: fakeCore() })).toBeNull();
+    await expect(createProject(desk.bridge(), { "../x": "" }, { core: fakeCore() })).rejects.toThrow(/files maps paths inside the project/);
   });
 
   it("reopens a recent checkout by Rust's own path, and lists them", async () => {

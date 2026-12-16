@@ -205,6 +205,91 @@ export async function openFolder(opts: OpenOptions): Promise<FsAccessHost> {
   return host;
 }
 
+/** Options for New Project in a folder the user picks, which must be empty. */
+export interface CreateProjectOptions extends OpenOptions {
+  /** The new project's files (core.init's), asked for once the picker has opened. */
+  plan(): Promise<Files>;
+}
+
+/** The most files and bytes a new project may hold: core.init writes a dozen small files. */
+export const NEW_PROJECT_LIMITS = { files: 64, bytes: 2_000_000 } as const;
+
+/** A path segment New Project writes: letters, digits, _ . -, not ending in a dot. */
+const SEGMENT = /^[A-Za-z0-9_.-]+$/;
+
+/**
+ * checkNewProject refuses a plan that is not a new project's files: no
+ * gantry.yaml, too many files or bytes, a path that is not a plain
+ * project-relative path, or one inside a .git folder.
+ */
+export function checkNewProject(files: Files): void {
+  const entries = Object.entries(files);
+  let bytes = 0;
+  for (const [path, text] of entries) {
+    const parts = path.split("/");
+    const plain = parts.every((part) => part !== "." && part !== ".." && SEGMENT.test(part) && !part.endsWith("."));
+    if (typeof text !== "string" || path.length > 240 || !plain || parts.some((part) => part.toLowerCase() === ".git")) {
+      throw new ProjectCreationError(`The new project's files include ${JSON.stringify(path)}, which Gantry does not write. Update Gantry and retry New Project.`);
+    }
+    bytes += new TextEncoder().encode(text).length;
+  }
+  if (!(CONFIG_FILE in files) || entries.length > NEW_PROJECT_LIMITS.files || bytes > NEW_PROJECT_LIMITS.bytes) {
+    throw new ProjectCreationError(`The new project's files lack ${CONFIG_FILE} or are over the size limit. Update Gantry and retry New Project.`);
+  }
+}
+
+/**
+ * createProjectFolder is New Project in the browser: it asks for a folder
+ * (call it from a click, as the picker needs one), refuses it unless it is
+ * empty (hidden files count), writes the plan's files with gantry.yaml
+ * last, so a half-written project never looks like one, then opens and
+ * remembers it. Cancelling the picker rejects with its AbortError. A failure
+ * part way says to look in the folder for the files already written.
+ *
+ * @example await createProjectFolder({ scope, plan: () => core.init("minimal") })
+ */
+export async function createProjectFolder(opts: CreateProjectOptions): Promise<FsAccessHost> {
+  const root = await (opts.picker ?? defaultPicker)({ mode: "readwrite" });
+  const refuseFull = async () => {
+    for await (const entry of root.values()) {
+      throw new ProjectCreationError(`The folder ${root.name} already holds ${entry.name}. Choose an empty folder and retry New Project.`);
+    }
+  };
+  await refuseFull();
+  const files = await opts.plan();
+  checkNewProject(files);
+  await refuseFull(); // it may have changed while the plan was made
+  const order = Object.keys(files).sort((a, b) => Number(a === CONFIG_FILE) - Number(b === CONFIG_FILE) || a.localeCompare(b));
+  try {
+    for (const path of order) {
+      const parts = path.split("/");
+      const name = parts.pop() as string;
+      let dir = root;
+      for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
+      const there = await dir.getFileHandle(name).then(() => true, (err: unknown) => {
+        if (isNotFound(err)) return false;
+        throw err;
+      });
+      if (there) throw new Error(`${path} appeared in the folder while Gantry was writing`);
+      await writeText(await dir.getFileHandle(name, { create: true }), files[path] as string);
+    }
+  } catch (err) {
+    throw new ProjectCreationError(
+      `Gantry could not finish the new project in ${root.name}: ${err instanceof Error ? err.message : String(err)}. ` +
+        "Delete the files it wrote there, then retry New Project in an empty folder.",
+      { cause: err },
+    );
+  }
+  const host = await FsAccessHost.load(root, opts.scope, "");
+  host.recentId = await remember(root, opts.store ?? idbRecentStore);
+  return host;
+}
+
+/** New Project refused the folder or the plan, or failed part way; the message says what to do next. */
+export class ProjectCreationError extends Error {
+  override name = "ProjectCreationError";
+}
+
 /**
  * reconnect asks again for access to a remembered folder. Browsers allow
  * the request only during a user gesture, so call it from a click.
