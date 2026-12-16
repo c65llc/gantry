@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="438" height="892" viewBox="0 0 438 892" role="img" aria-label="Passes — web-narrow">
+<title>Passes — web-narrow</title>
+<rect class="card" x="0" y="0" width="438" height="892" fill="#FFFFFF"/>
+<rect class="region" x="32" y="32" width="374" height="48" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="40" y="45" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">toolbar</text>
+<text class="name" x="400" y="42" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar</text>
+<rect class="region" x="36" y="48" width="210" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="66" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Project menu ▾</text>
+<text class="name" x="240" y="58" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/project</text>
+<rect class="region" x="254" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="262" y="61" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">t…</text>
+<rect class="item" x="258" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="266" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="274" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="282" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="region" x="293" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="301" y="66" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">P…</text>
+<rect class="region" x="332" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="340" y="66" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">A…</text>
+<rect class="region" x="371" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="379" y="66" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">I…</text>
+<defs><clipPath id="sb-clip"><rect x="32" y="88" width="374" height="772"/></clipPath></defs>
+<g clip-path="url(#sb-clip)">
+<rect class="region" x="32" y="88" width="374" height="48" rx="4" fill="#C9C9C1" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="40" y="116" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">New pass</text>
+<text class="name" x="400" y="98" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">new</text>
+<rect class="region" x="32" y="144" width="374" height="716" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="40" y="157" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Review passes</text>
+<text class="name" x="400" y="154" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">passes</text>
+<rect class="region" x="36" y="160" width="366" height="40" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="184" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Open review pass</text>
+<rect class="region" x="36" y="208" width="366" height="40" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="232" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Open review pass</text>
+<rect class="region" x="36" y="256" width="366" height="40" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="280" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Open review pass</text>
+</g>
+<rect class="frame" x="24" y="24" width="390" height="844" rx="8" fill="none" stroke="#9A9A92" stroke-width="2"/>
+</svg>

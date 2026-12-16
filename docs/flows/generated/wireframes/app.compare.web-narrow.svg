@@ -9,9 +9,10 @@
 <text class="name" x="240" y="58" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">toolbar/project</text>
 <rect class="region" x="254" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="262" y="61" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">t…</text>
-<rect class="item" x="258" y="64" width="2.5" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<rect class="item" x="268" y="64" width="2.5" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<rect class="item" x="278.5" y="64" width="2.5" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="258" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="266" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="274" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<rect class="item" x="282" y="64" width="0" height="8" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <rect class="region" x="293" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="301" y="66" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">P…</text>
 <rect class="region" x="332" y="48" width="31" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
@@ -20,13 +21,57 @@
 <text class="label" x="379" y="66" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">I…</text>
 <defs><clipPath id="sb-clip"><rect x="32" y="88" width="374" height="772"/></clipPath></defs>
 <g clip-path="url(#sb-clip)">
-<rect class="region" x="32" y="88" width="374" height="604" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="label" x="40" y="394" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Frames A and B</text>
-<text class="name" x="400" y="98" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">pickers</text>
-<rect class="region" x="32" y="700" width="374" height="160" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<path class="placeholder" d="M32 700 L406 860 M406 700 L32 860" stroke="#9A9A92" stroke-width="1"/>
-<text class="label" x="40" y="784" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Two frames on the canvas</text>
-<text class="name" x="400" y="710" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">frames</text>
+<rect class="region" x="32" y="88" width="374" height="244" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="40" y="101" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Compare controls</text>
+<text class="name" x="400" y="98" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">controls</text>
+<rect class="region" x="36" y="104" width="170" height="40" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="117" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Frames A and B</text>
+<text class="name" x="200" y="114" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">pickers</text>
+<rect class="item" x="40" y="120" width="48.5" height="20" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="48" y="134" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Fra…</text>
+<rect class="item" x="96.5" y="120" width="48.5" height="20" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="104.5" y="134" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Swa…</text>
+<rect class="item" x="153.5" y="120" width="48.5" height="20" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="161.5" y="134" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Fra…</text>
+<rect class="region" x="214" y="104" width="130" height="40" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="222" y="128" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Frame comp…</text>
+<text class="name" x="338" y="114" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">match</text>
+<rect class="region" x="36" y="152" width="320" height="56" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="165" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Comparison mode</text>
+<text class="name" x="350" y="162" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">modes</text>
+<rect class="item" x="40" y="168" width="72" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="48" y="190" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Side by…</text>
+<rect class="item" x="120" y="168" width="72" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="128" y="190" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Split w…</text>
+<rect class="item" x="200" y="168" width="72" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="208" y="190" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Onion s…</text>
+<rect class="item" x="280" y="168" width="72" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="288" y="190" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Pixel d…</text>
+<rect class="region" x="36" y="216" width="170" height="56" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="229" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Canvas backdr…</text>
+<text class="name" x="200" y="226" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">backdrop</text>
+<rect class="item" x="40" y="232" width="48.5" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="48" y="254" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Dark</text>
+<rect class="item" x="96.5" y="232" width="48.5" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="104.5" y="254" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Mid…</text>
+<rect class="item" x="153.5" y="232" width="48.5" height="36" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="161.5" y="254" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Lig…</text>
+<rect class="region" x="214" y="216" width="100" height="56" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="222" y="229" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Zoom</text>
+<text class="name" x="308" y="226" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">zoom</text>
+<rect class="region" x="36" y="280" width="210" height="48" rx="4" fill="#C9C9C1" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="308" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Flag Discrepancy → Def…</text>
+<text class="name" x="240" y="290" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">flag</text>
+<rect class="region" x="32" y="340" width="374" height="520" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="40" y="353" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Compare canvas</text>
+<text class="name" x="400" y="350" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">frames</text>
+<defs><clipPath id="sb-clip-1"><rect x="36" y="356" width="366" height="500"/></clipPath></defs>
+<g clip-path="url(#sb-clip-1)">
+<rect class="region" x="36" y="356" width="366" height="490" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
+<path class="placeholder" d="M36 356 L402 846 M402 356 L36 846" stroke="#9A9A92" stroke-width="1"/>
+<text class="label" x="44" y="605" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Two frames on the canvas</text>
+<text class="name" x="396" y="366" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">imagery</text>
+</g>
 </g>
 <rect class="frame" x="24" y="24" width="390" height="844" rx="8" fill="none" stroke="#9A9A92" stroke-width="2"/>
 </svg>

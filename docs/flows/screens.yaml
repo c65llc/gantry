@@ -64,21 +64,98 @@ screens:
         widget: button
         set:
           face: {label: OK, to: app.project-window}
+  app.capture-intake:
+    title: Record captures
+    area: app
+    purpose: Confirm capture metadata before writing evidence from the desktop app.
+    presentation: dialog
+    files:
+      web: [web/app/src/components/Ingest.tsx]
+    layout:
+      - region: captures
+        kind: list
+        label: Captures
+        item: {kind: text, label: Capture filename}
+      - {region: platform, kind: field, label: Platform}
+      - {region: appearance, kind: field, label: Appearance}
+      - {region: pass, kind: field, label: Review pass}
+      - {region: record, kind: primary-action, label: Record captures}
+      - {region: open-pass, kind: action, label: Open in Pass, to: app.pass}
+      - {region: compare-now, kind: action, label: Compare Now, to: app.compare}
   app.compare:
     title: Compare
     area: app
-    purpose: Put two captured frames side by side, or one over the other, on the canvas grey.
+    purpose: Inspect two captures in an edge-to-edge canvas and file discrepancies with the evidence attached.
     presentation: tab
     files:
       web: [web/app/src/views/Compare.tsx]
     layout:
       - {region: toolbar, widget: window-toolbar}
-      - {region: pickers, kind: form, label: Frames A and B}
-      - {region: frames, kind: media, label: Two frames on the canvas}
+      - region: controls
+        kind: wrap
+        label: Compare controls
+        children:
+          - region: pickers
+            kind: menu
+            label: Frames A and B
+            width: 170
+            items:
+              - {label: Frame A}
+              - {label: Swap frames}
+              - {label: Frame B}
+          - {region: match, kind: text, label: Frame compatibility, width: 130}
+          - region: modes
+            kind: tabs
+            label: Comparison mode
+            width: 320
+            items:
+              - {label: Side by side}
+              - {label: Split wipe}
+              - {label: Onion skin}
+              - {label: Pixel diff}
+          - region: backdrop
+            kind: tabs
+            label: Canvas backdrop
+            width: 170
+            items:
+              - {label: Dark}
+              - {label: Mid-gray}
+              - {label: Light}
+          - {region: zoom, kind: menu, label: Zoom, width: 100}
+          - region: flag
+            kind: primary-action
+            label: Flag Discrepancy → Defect
+            to: app.defect-new
+            width: 210
+      - region: frames
+        kind: freeform
+        label: Compare canvas
+        children:
+          - region: imagery
+            kind: media
+            label: Two frames on the canvas
+            position:
+              x: 0
+              y: 0
+              height: 490
+  app.defect-new:
+    title: New defect
+    area: app
+    purpose: Preview a new defect and confirm its validation and evidence before filing it.
+    presentation: dialog
+    files:
+      web: [web/app/src/components/NewDefect.tsx]
+    layout:
+      - {region: title, kind: field, label: Title}
+      - {region: class, kind: field, label: Class}
+      - {region: severity, kind: field, label: Severity}
+      - {region: evidence, kind: text, label: Attached evidence frames}
+      - {region: preview, kind: text, label: Preview and validation findings}
+      - {region: file, kind: primary-action, label: File defect, to: app.defects}
   app.defects:
     title: Defects
     area: app
-    purpose: See every defect by state, filtered from the sidebar by platform, class and severity.
+    purpose: Triage defects by status in a grouped list or board, using platform, class, and severity filters.
     presentation: tab
     files:
       web: [web/app/src/views/Defects.tsx]
@@ -91,7 +168,13 @@ screens:
       - region: new
         widget: button
         set:
-          face: {label: New defect}
+          face: {label: New defect, to: app.defect-new}
+      - region: layouts
+        kind: tabs
+        label: Defect layout
+        items:
+          - {label: List}
+          - {label: Board}
       - region: board
         kind: list
         label: Defects by state
@@ -147,6 +230,40 @@ screens:
             widget: group-box
             set:
               heading: {label: Set up the command line tools}
+  app.pass:
+    title: Review pass
+    area: app
+    purpose: Review a pass’s captures by platform, appearance, and app.
+    presentation: push
+    files:
+      web: [web/app/src/views/Pass.tsx]
+    layout:
+      - {region: toolbar, widget: window-toolbar}
+      - {region: summary, kind: text, label: Pass summary}
+      - region: import
+        kind: primary-action
+        label: Import Captures…
+        to: app.capture-intake
+        platformNote: Available with the desktop host.
+      - region: watch-folder
+        kind: action
+        label: Watch Folder
+        platformNote: Available with the desktop host.
+      - {region: frames, kind: media, label: Captures by platform and appearance}
+  app.passes:
+    title: Passes
+    area: app
+    purpose: Open a review pass or start a new one.
+    presentation: tab
+    files:
+      web: [web/app/src/views/Pass.tsx]
+    layout:
+      - {region: toolbar, widget: window-toolbar}
+      - {region: new, kind: primary-action, label: New pass}
+      - region: passes
+        kind: list
+        label: Review passes
+        item: {kind: action, label: Open review pass, to: app.pass}
   app.project-window:
     title: Project window
     area: app
@@ -207,6 +324,7 @@ widgets:
             items:
               - {label: Ledger, to: app.ledger}
               - {label: Defects, to: app.defects}
+              - {label: Passes, to: app.passes}
               - {label: Compare, to: app.compare}
           - {region: problems, kind: action, label: Problems}
           - {region: agent, kind: action, label: Agent}
