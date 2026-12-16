@@ -432,7 +432,7 @@ Used in flows:
 
 ### Project window (`app.project-window`)
 
-- Purpose: The window every open project's views share; a sidebar, one toolbar with no app name or brand, and a right pane for the inspector and the agent.
+- Purpose: Identify the project by its folder, search this workspace, and arrange the current view with the sidebar and optional right pane.
 - Presentation: window
 - Status: shipped
 - Platforms: web
@@ -443,6 +443,7 @@ Used in flows:
 Files:
 
 - web: [web/app/src/App.tsx](../../../web/app/src/App.tsx)
+- web: [web/app/src/components/StudioChrome.tsx](../../../web/app/src/components/StudioChrome.tsx)
 
 Screenshots: none.
 

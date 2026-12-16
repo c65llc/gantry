@@ -267,11 +267,12 @@ screens:
   app.project-window:
     title: Project window
     area: app
-    purpose: The window every open project's views share; a sidebar, one toolbar with no app name or brand, and a right pane for the inspector and the agent.
+    purpose: Identify the project by its folder, search this workspace, and arrange the current view with the sidebar and optional right pane.
     presentation: window
     files:
-      web: [web/app/src/App.tsx]
+      web: [web/app/src/App.tsx, web/app/src/components/StudioChrome.tsx]
     layout:
+      - {region: titlebar, widget: studio-titlebar}
       - region: window
         kind: row
         children:
@@ -299,6 +300,18 @@ widgets:
             label: Design decisions and defects
             style:
               text: brand-header-tagline-text
+  studio-titlebar:
+    title: Desktop titlebar
+    purpose: Show the open project folder and open the local command palette, with controls for the sidebar and presentation.
+    layout:
+      - region: desktop-titlebar
+        kind: wrap
+        platformNote: Available with the desktop host.
+        children:
+          - {region: sidebar, kind: action, label: Sidebar, width: 78}
+          - {region: path, kind: text, label: Project folder path, width: 230}
+          - {region: search, kind: action, label: Search or jump… ⌘K, width: 246}
+          - {region: present, kind: action, label: Present, width: 90}
   window-toolbar:
     title: Window toolbar
     purpose: The project window's one toolbar; the project menu, the view switcher, problems and the pane toggles, and no app name or brand.
