@@ -145,7 +145,7 @@ export function enableStudio(bridge: StudioNativeBridge, rootOf: (host: unknown)
     app: "gantry",
     invoke: (command, args) => bridge.invoke(command, args),
     root: () => rootOf(app.host.value),
-    localEntries: () => app.model.value === null ? null : studioEntries(),
+    localEntries: () => app.currentModel.value === null ? null : studioEntries(),
     notice: message => { app.notices.value = message; },
   });
   effect(() => {

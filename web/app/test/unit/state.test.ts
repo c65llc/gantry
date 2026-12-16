@@ -144,6 +144,36 @@ function gated(host: Host) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("open", () => {
+  it("exposes a catalog model only for the current checkout, even when the new model fails", async () => {
+    const core = fakeCore();
+    const original = await core.model(project);
+    const recovered = { ...original };
+    let rejectModel: (reason: Error) => void = () => undefined;
+    const pendingModel = new Promise<Model>((_resolve, reject) => { rejectModel = reject; });
+    const state = createState({ ...core, model: (files) => {
+      const marker = files["catalog-marker"];
+      return marker === "blocked" ? pendingModel : Promise.resolve(marker === "recovered" ? recovered : original);
+    } });
+    const first = createMemoryHost(project, { name: "first" });
+    const second = createMemoryHost({ ...project, "catalog-marker": "blocked" }, { name: "second" });
+    await state.open(first);
+    expect(state.currentModel.value).toBe(original);
+
+    const changing = state.open(second);
+    await settle();
+    expect(state.host.value).toBe(second);
+    expect(state.model.value).toBe(original);
+    expect(state.currentModel.value).toBeNull();
+    rejectModel(new Error("the new checkout is unreadable"));
+    await expect(changing).rejects.toThrow("the new checkout is unreadable");
+    expect(state.currentModel.value).toBeNull();
+
+    await state.open(createMemoryHost({ ...project, "catalog-marker": "recovered" }, { name: "third" }));
+    expect(state.currentModel.value).toBe(recovered);
+    state.close();
+    expect(state.currentModel.value).toBeNull();
+  });
+
   it("reads the host and lints and models what it read", async () => {
     const state = createState(fakeCore());
     await state.open(createMemoryHost(project, { name: "travel-app" }));
