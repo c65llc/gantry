@@ -85,6 +85,47 @@ test("native controls use the studio's dark surfaces and text when the system ap
   expect(leakedAliases).toEqual([]);
 });
 
+test("native Compare keeps capture dimensions visible when its toolbar wraps", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto("./");
+  await openDesktop(page, true);
+  await expect(page.getByText("/Projects/reference-slice", { exact: true })).toBeVisible();
+  await emit(page, "capture-dropped", {
+    files: [
+      { name: "First comparison frame.png", base64: b64(storedPng(4, 3, 0x40)) },
+      { name: "Second comparison frame.png", base64: b64(storedPng(4, 3, 0xc0)) },
+    ],
+    refused: [],
+  });
+  const prompt = page.getByRole("dialog", { name: "Record captures" });
+  await prompt.getByLabel("Platform").selectOption("macos");
+  await prompt.getByLabel("Appearance").selectOption("dark");
+  await prompt.getByRole("button", { name: /^Record 2 captures/ }).click();
+  await prompt.getByRole("button", { name: "Compare Now" }).click();
+
+  const compare = page.getByRole("main");
+  await expect(compare.getByRole("heading", { name: "Compare", level: 1 })).toBeVisible();
+  const dimensions = compare.getByText("4 × 3 px", { exact: true });
+  for (const viewport of [{ width: 1280, height: 860 }, { width: 960, height: 700 }]) {
+    await page.setViewportSize(viewport);
+    for (const mode of ["Split wipe", "Onion skin", "Side by side"]) {
+      await test.step(`${mode} in a ${viewport.width} × ${viewport.height} window`, async () => {
+        await compare.getByRole("radio", { name: mode }).check();
+        await expect(dimensions).toHaveCount(2);
+        for (const caption of await dimensions.all()) {
+          await expect(caption).toBeInViewport({ ratio: 1 });
+        }
+        const canvas = compare.locator(".compare__box").first();
+        await expect(canvas).toBeInViewport({ ratio: 1 });
+        expect((await canvas.boundingBox())?.height).toBeGreaterThan(viewport.height / 2);
+      });
+    }
+    await compare.getByRole("radio", { name: "Pixel diff" }).check();
+    await expect(compare.getByRole("status", { name: "Pixel difference" })).toBeInViewport({ ratio: 1 });
+    await expect(compare.getByLabel("Changed pixels highlighted in red")).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("two dropped PNGs are recorded as gantry evidence add records them, and a dropped folder is refused", async ({ page }) => {
   const csp = cspViolations(page);
   // The two PNGs, built here, are the golden's inputs.
