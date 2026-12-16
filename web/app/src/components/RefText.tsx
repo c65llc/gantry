@@ -7,7 +7,8 @@
 
 import type { Model } from "@c65llc/gantry-core";
 
-import { refHref, splitRefs } from "../refs.ts";
+import { refHref, splitRefs, suiteReference } from "../refs.ts";
+import { hasSuiteRecord, jumpToSuiteRecord } from "../shell-adapter.ts";
 
 interface Props {
   text: string;
@@ -20,6 +21,14 @@ export function RefText({ text, model }: Props) {
       {splitRefs(text, model?.config.defectPrefix ?? "").map((p, i) => {
         if (!("ref" in p)) return p.text;
         const href = refHref(p.ref.kind, p.ref.id, model);
+        const suite = suiteReference(p.ref.kind, p.ref.id, p.ref.fragment);
+        if (suite && hasSuiteRecord(suite.app, suite.kind, suite.id)) {
+          return (
+            <button key={i} type="button" class="ref-link ref-link--suite" onClick={() => {
+              jumpToSuiteRecord(suite.app, suite.kind, suite.id);
+            }}>{p.ref.text}</button>
+          );
+        }
         return href === null ? (
           <code key={i} class="ref-unknown">
             {p.ref.text}

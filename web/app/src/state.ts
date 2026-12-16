@@ -17,7 +17,7 @@
 // state once it has moved on.
 
 import { AIRFRAME_FILE, CONFIG_FILE, STARBOARD_FILE } from "@c65llc/gantry-core";
-import { batch, signal } from "@preact/signals";
+import { batch, computed, signal } from "@preact/signals";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
 import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath, skipped, tidyChanges } from "./host/host.ts";
@@ -127,6 +127,9 @@ export function createState(core: StateCore) {
   const host = signal<Host | null>(null);
   const files = signal<Files>({});
   const model = signal<Model | null>(null);
+  const modelHost = signal<Host | null>(null);
+  // The previous model can remain on screen during a load, but belongs to its original checkout.
+  const currentModel = computed(() => modelHost.value === host.value ? model.value : null);
   const lint = signal<LintResult | null>(null);
   /** Every lint rule (core.rules), read once; the lint panel names the history rules from it. */
   const rules = signal<RuleInfo[] | null>(null);
@@ -252,7 +255,10 @@ export function createState(core: StateCore) {
     const modelled = core.model(f).then((m) => {
       if (current() && n > shownModel) {
         shownModel = n;
-        model.value = m;
+        batch(() => {
+          modelHost.value = host.peek();
+          model.value = m;
+        });
       }
     });
     const linted = lintFiles(f, gen);
@@ -799,6 +805,7 @@ export function createState(core: StateCore) {
       host.value = null;
       files.value = {};
       model.value = null;
+      modelHost.value = null;
       lint.value = null;
       dirty.value = new Set();
       pending.value = {};
@@ -810,6 +817,7 @@ export function createState(core: StateCore) {
     host,
     files,
     model,
+    currentModel,
     lint,
     rules,
     dirty,

@@ -32,6 +32,8 @@ mod menu;
 mod navigate;
 mod recents;
 mod studio;
+mod studio_index;
+mod suite_index;
 mod update;
 mod watch;
 
@@ -1091,6 +1093,7 @@ fn main() {
             app.manage(agent::Agent::new(Box::new(agent::Keychain)));
             app.manage(Arc::new(acp::Acp::new(acp::settings_file())));
             app.manage(Desktop::new(recents::recents_file()));
+            app.manage(studio_index::SuiteCatalogPublisher::default());
             app.manage(IntakeQueue::start());
             // Without the menu the app still opens: the page does all it does.
             if let Err(e) = menu::install(app.handle()) {
@@ -1110,6 +1113,10 @@ fn main() {
             open_dialog,
             studio::studio_branch,
             studio::studio_path,
+            studio_index::studio_publish,
+            studio_index::studio_read,
+            studio_index::studio_send,
+            studio_index::studio_take,
             open_recent,
             recents,
             list,

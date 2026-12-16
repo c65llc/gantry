@@ -8,7 +8,7 @@ export type SuiteApp = keyof typeof SUITE_APPS;
 
 export interface StudioEntry {
   app: SuiteApp | "suite";
-  kind: "screen" | "flow" | "ruling" | "defect" | "pass" | "token" | "component" | "action";
+  kind: "screen" | "region" | "flow" | "ruling" | "defect" | "pass" | "frame" | "token" | "component" | "action";
   id: string;
   label: string;
   detail?: string;
@@ -16,8 +16,8 @@ export interface StudioEntry {
 }
 
 const SEARCH_GROUPS = {
-  "@": ["screen", "flow"],
-  "!": ["ruling", "defect", "pass"],
+  "@": ["screen", "region", "flow"],
+  "!": ["ruling", "defect", "pass", "frame"],
   "$": ["token", "component"],
   ">": ["action"],
 } satisfies Record<string, StudioEntry["kind"][]>;

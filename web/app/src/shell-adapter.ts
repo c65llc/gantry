@@ -15,6 +15,7 @@ import type { Route } from "./router.ts";
 import type { MenuCommand } from "./menu-commands.ts";
 import type { ShellHost, ShellStudio } from "./shell-host.ts";
 import type { StudioEntry } from "./studio.ts";
+import { createSuiteLinks } from "./host/suite-catalog.ts";
 import type { EditOutcome } from "./state.ts";
 import { app, chooseWatchFolder, cliSetup, desktop, desktopRecents, dropNotice, nativeMenu, newRecord, openDesktopFolder, openDesktopRecent } from "./store.ts";
 
@@ -106,6 +107,11 @@ function studioEntries(): StudioEntry[] {
       app: "gantry", kind: "pass", id: record.id, label: record.title || record.id, detail: record.id + " · " + record.status,
       run: () => navigate({ name: "pass", id: record.id }),
     })),
+    ...model.frames.map((record): StudioEntry => ({
+      app: "gantry", kind: "frame", id: record.id, label: record.id,
+      detail: [record.platform, record.appearance].filter(Boolean).join(" · "),
+      run: () => navigate({ name: "compare", query: { a: record.id } }),
+    })),
   ];
 }
 
@@ -130,9 +136,18 @@ interface StudioNativeBridge {
 const studioBranch = signal<string | null>(null);
 const studioPath = signal<string | null>(null);
 const studioNative = signal<StudioNativeBridge | null>(null);
+const suiteLinks = createSuiteLinks();
+export const { hasSuiteRecord, jumpToSuiteRecord } = suiteLinks;
 
 export function enableStudio(bridge: StudioNativeBridge, rootOf: (host: unknown) => number | undefined): void {
   studioNative.value = bridge;
+  suiteLinks.start({
+    app: "gantry",
+    invoke: (command, args) => bridge.invoke(command, args),
+    root: () => rootOf(app.host.value),
+    localEntries: () => app.currentModel.value === null ? null : studioEntries(),
+    notice: message => { app.notices.value = message; },
+  });
   effect(() => {
     const rootId = rootOf(app.host.value);
     studioBranch.value = null;
@@ -165,7 +180,7 @@ const studio: ShellStudio = {
   persistence: () => app.host.value?.kind === "memory"
     ? { label: "Example Sandbox", detail: "Example edits are held in this session. Open a folder to save changes to disk." }
     : { label: studioBranch.value ? "Disk · " + studioBranch.value : "Disk", detail: "Changes are written to the opened project folder." },
-  entries: studioEntries,
+  entries: () => [...studioEntries(), ...suiteLinks.entries()],
   wideStage: r => r.name === "compare",
   status: studioStatus,
 };

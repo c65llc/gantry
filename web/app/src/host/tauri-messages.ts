@@ -13,6 +13,8 @@
 // absolute path, but to reopen a recent checkout by the path Rust itself
 // listed (openRecent).
 
+import { STUDIO_CATALOG_COMMANDS } from "./suite-catalog.ts";
+
 import { checkPath, HEAD_BYTES } from "./host.ts";
 
 /** inTauri reports whether the page runs in the desktop app's window. */
@@ -425,4 +427,4 @@ export function checkCaptureReady(payload: unknown): Checked<CaptureReady> {
 
 
 /** The workspace reads its native metadata through the shell adapter. */
-export const STUDIO_COMMANDS: readonly string[] = ["studio_branch", "studio_path"];
+export const STUDIO_COMMANDS: readonly string[] = ["studio_branch", "studio_path", ...STUDIO_CATALOG_COMMANDS];

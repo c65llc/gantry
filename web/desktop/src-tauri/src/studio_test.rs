@@ -37,7 +37,14 @@ fn only_the_local_main_window_can_call_studio_commands() {
     let remote = Origin::Remote {
         url: "https://example.invalid".parse().unwrap(),
     };
-    for command in ["studio_branch", "studio_path"] {
+    for command in [
+        "studio_branch",
+        "studio_path",
+        "studio_publish",
+        "studio_read",
+        "studio_send",
+        "studio_take",
+    ] {
         assert!(authority
             .resolve_access(command, "main", "main", &Origin::Local)
             .is_some());

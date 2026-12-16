@@ -26,6 +26,7 @@ const TYPED = new RegExp(`@(${REF_KINDS.join("|")}):(${NAME})(?:#(${NAME}))?`, "
 export interface Ref {
   kind: RefKind;
   id: string;
+  fragment?: string;
   /** The reference as written. */
   text: string;
   from: number;
@@ -45,7 +46,14 @@ export function findRefs(text: string, defectPrefix: string): Ref[] {
   const out: Ref[] = [];
   for (const m of text.matchAll(TYPED)) {
     const at = m.index;
-    out.push({ kind: m[1] as RefKind, id: m[2] as string, text: m[0], from: at, to: at + m[0].length });
+    out.push({
+      kind: m[1] as RefKind,
+      id: m[2] as string,
+      ...(m[3] ? { fragment: m[3] } : {}),
+      text: m[0],
+      from: at,
+      to: at + m[0].length,
+    });
   }
   if (defectPrefix !== "") {
     const bare = new RegExp(`${escape(defectPrefix)}[0-9]+[b-z]?`, "g");
@@ -96,4 +104,23 @@ export function refHref(kind: string, id: string, model: Model | null): string |
     default:
       return null;
   }
+}
+
+type SuiteReference =
+  | { app: "starboard"; kind: "screen" | "region"; id: string }
+  | { app: "airframe"; kind: "token" | "component"; id: string };
+
+const SUITE_ID = new RegExp(`^(${NAME})(?:#(${NAME}))?$`);
+
+/** Maps a typed sibling reference to its catalog identity. */
+export function suiteReference(kind: string, idWithFragment: string, fragment?: string): SuiteReference | null {
+  if (kind !== "screen" && kind !== "token" && kind !== "component") return null;
+  const identity = fragment ? `${idWithFragment}#${fragment}` : idWithFragment;
+  const match = SUITE_ID.exec(identity);
+  const id = match?.[1];
+  if (!match || !id) return null;
+  if (kind === "screen") {
+    return { app: "starboard", kind: match[2] ? "region" : "screen", id: identity };
+  }
+  return { app: "airframe", kind, id };
 }

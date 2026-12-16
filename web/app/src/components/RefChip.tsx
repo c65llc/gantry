@@ -9,7 +9,8 @@
 
 import type { Model } from "@c65llc/gantry-core";
 
-import { refHref } from "../refs.ts";
+import { refHref, suiteReference } from "../refs.ts";
+import { hasSuiteRecord, jumpToSuiteRecord } from "../shell-adapter.ts";
 
 interface Props {
   /** "<kind>:<id>", such as "ruling:mobile-tab-bar" or "defect:D-042". */
@@ -56,7 +57,9 @@ export function RefChip({ target, model }: Props) {
   const id = at < 0 ? target : target.slice(at + 1);
   const href = refHref(kind, id, model);
   const name = nameOf(kind, id, model);
-  const resolved = known(kind, id, model);
+  const suite = suiteReference(kind, id);
+  const available = suite !== null && hasSuiteRecord(suite.app, suite.kind, suite.id) ? suite : null;
+  const resolved = available !== null || known(kind, id, model);
   const body = (
     <>
       <span class="ref-chip__kind">{kind}</span> <span class="ref-chip__id">{id}</span>
@@ -70,6 +73,10 @@ export function RefChip({ target, model }: Props) {
         <a class="ref-chip__link" href={href}>
           {body}
         </a>
+      ) : available ? (
+        <button type="button" class="ref-chip__link ref-link--suite" onClick={() => {
+          jumpToSuiteRecord(available.app, available.kind, available.id);
+        }}>{body}</button>
       ) : (
         <span class={`ref-chip__link${resolved ? "" : " ref-chip__link--unresolved"}`}>{body}</span>
       )}
