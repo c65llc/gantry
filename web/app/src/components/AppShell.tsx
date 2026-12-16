@@ -271,11 +271,13 @@ export function SettingsDialog() {
   const state = gitAccess.value;
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [agentEnded, setAgentEnded] = useState(false);
   useEffect(() => {
     const d = dialog.current;
     if (!d) return;
     if (isOpen && !d.open) {
       setProblem(null);
+      setAgentEnded(false);
       d.showModal();
     }
     if (!isOpen && d.open) d.close();
@@ -287,7 +289,7 @@ export function SettingsDialog() {
     setSaving(true);
     setProblem(null);
     try {
-      await setGitAccess(!allowed);
+      if (await setGitAccess(!allowed)) setAgentEnded(true);
     } catch (err) {
       setProblem(messageOf(err));
     } finally {
@@ -326,6 +328,11 @@ export function SettingsDialog() {
         {problem ? (
           <p class="settings__note settings__note--error" role="alert">
             {problem}
+          </p>
+        ) : null}
+        {agentEnded ? (
+          <p class="settings__note" role="status">
+            The running agent was ended so it follows the new setting. Your next message starts it again, in a new chat.
           </p>
         ) : null}
       </section>

@@ -4277,7 +4277,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 [[package]]
 name = "tarmac-desktop"
 version = "0.0.0"
-source = "git+https://github.com/c65llc/tarmac?rev=9fde203421b6c7d426ead4978b540f739ee0b4f9#9fde203421b6c7d426ead4978b540f739ee0b4f9"
+source = "git+https://github.com/c65llc/tarmac?rev=5a6be38e4e0d0c989b7f0e8f1fe4e64eaa5ae7fa#5a6be38e4e0d0c989b7f0e8f1fe4e64eaa5ae7fa"
 dependencies = [
  "dirs",
  "serde",
@@ -4570,6 +4570,7 @@ dependencies = [
  "schemars 0.8.22",
  "semver",
  "serde",
+ "serde_json",
  "serde-untagged",
  "serde_json",
  "serde_with",

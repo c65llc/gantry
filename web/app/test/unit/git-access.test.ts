@@ -9,6 +9,7 @@
 // The desktop app's Git access setting (src/host/git-access.ts), Settings…
 // in the menu, and the Settings dialog that shows Rust's answers.
 
+import { signal } from "@preact/signals";
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,7 @@ import { SettingsDialog } from "../../src/components/AppShell.tsx";
 import { connectGitAccess, gitAccess, isGitAccessState, messageOf, resetGitAccess, setGitAccess, settingsOpen } from "../../src/host/git-access.ts";
 import type { GitAccessState } from "../../src/host/git-access.ts";
 import { shellCommands } from "../../src/menu-commands.ts";
-import { agentOpen, agentSettingsOpen } from "../../src/agent/store.ts";
+import { agentOpen, agentSettingsOpen, localAgent } from "../../src/agent/store.ts";
 import { app } from "../../src/store.ts";
 
 const allowed: GitAccessState = { denied: false, locked: null, problem: null };
@@ -25,6 +26,7 @@ const denied: GitAccessState = { denied: true, locked: null, problem: null };
 
 afterEach(() => {
   resetGitAccess();
+  localAgent.value = null;
   agentOpen.value = false;
   agentSettingsOpen.value = false;
 });
@@ -70,6 +72,19 @@ describe("the Git access setting", () => {
     answers[0]?.(denied);
     await first;
     expect(gitAccess.value).toEqual(allowed);
+  });
+
+  it("ends a running local agent when the setting changes, so it restarts under the new one", async () => {
+    const reset = vi.fn();
+    const running = signal<string | null>("claude");
+    localAgent.value = { running, reset } as unknown as typeof localAgent.value;
+    await connectGitAccess(async (cmd, args) => (cmd === "git_access_state" ? allowed : { ...allowed, denied: args?.["denied"] === true }));
+    await expect(setGitAccess(false)).resolves.toBe(false);
+    expect(reset).not.toHaveBeenCalled();
+    await expect(setGitAccess(true)).resolves.toBe(true);
+    expect(reset).toHaveBeenCalledTimes(1);
+    running.value = null;
+    await expect(setGitAccess(false)).resolves.toBe(false);
   });
 
   it("checks answers and messages", () => {
@@ -137,6 +152,7 @@ describe("the Settings dialog", () => {
     await settle();
     expect(gitAccess.value?.denied).toBe(true);
     expect(box()?.checked).toBe(false);
+    expect(host.textContent).not.toContain("The running agent was ended");
     fail = true;
     await act(async () => box()?.click());
     await settle();
@@ -146,6 +162,16 @@ describe("the Settings dialog", () => {
       settingsOpen.value = false;
     });
     expect(host.querySelector("dialog")?.hasAttribute("open")).toBe(false);
+  });
+
+  it("says when it ended a running agent", async () => {
+    localAgent.value = { running: signal<string | null>("claude"), reset: vi.fn() } as unknown as typeof localAgent.value;
+    await connectGitAccess(async (cmd, args) => (cmd === "git_access_state" ? allowed : { ...allowed, denied: args?.["denied"] === true }));
+    settingsOpen.value = true;
+    await show();
+    await act(async () => box()?.click());
+    await settle();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("The running agent was ended");
   });
 
   it("explains a locked switch and a settings file it could not read", async () => {

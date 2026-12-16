@@ -15,6 +15,8 @@
 
 import { signal } from "@preact/signals";
 
+import { localAgent } from "../agent/store.ts";
+
 /** What Rust says about the setting (git_access_state, git_access_set). */
 export interface GitAccessState {
   /** Git is off now. */
@@ -80,15 +82,24 @@ export async function connectGitAccess(send: GitAccessInvoke): Promise<void> {
 
 /**
  * setGitAccess asks Rust to turn git off (denied true) or on, and shows its
- * answer. It rejects with Rust's message (the setting is locked, or could
- * not be saved), and the setting stays as it was.
+ * answer. A local agent already running was started with the old setting
+ * (UIJIG_DENY_GIT is fixed when a process starts, for it and the CLI it
+ * runs), so a change ends it and its chat: the next message starts it
+ * again under the new one. It resolves to whether an agent was ended, and
+ * rejects with Rust's message (the setting is locked, or could not be
+ * saved), when the setting and the agent stay as they were.
  */
-export async function setGitAccess(denied: boolean): Promise<void> {
+export async function setGitAccess(denied: boolean): Promise<boolean> {
   if (!invoke) throw new Error("Git access is a setting of the desktop app only.");
   const at = ++latest;
+  const before = gitAccess.value?.denied;
   const value = await invoke("git_access_set", { denied });
   if (!isGitAccessState(value)) throw new Error("The desktop app's answer was not the Git access setting. Restart the app and retry.");
   if (at === latest) gitAccess.value = value;
+  const local = localAgent.value;
+  if (value.denied === before || !local || local.running.value === null) return false;
+  local.reset();
+  return true;
 }
 
 /** resetGitAccess forgets the connection, for tests. */
