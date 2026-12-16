@@ -98,35 +98,35 @@ screens:
           - region: pickers
             kind: menu
             label: Frames A and B
-            width: 170
+            width: 230
             items:
               - {label: Frame A}
-              - {label: Swap frames}
+              - {label: Swap}
               - {label: Frame B}
-          - {region: match, kind: text, label: Frame compatibility, width: 130}
+          - {region: match, kind: text, label: Frame match, width: 140}
           - region: modes
-            kind: tabs
+            kind: wrap
             label: Comparison mode
-            width: 320
-            items:
-              - {label: Side by side}
-              - {label: Split wipe}
-              - {label: Onion skin}
-              - {label: Pixel diff}
+            width: 465
+            children:
+              - {region: s, kind: action, label: Side by side, width: 118}
+              - {region: w, kind: action, label: Split wipe, width: 102}
+              - {region: o, kind: action, label: Onion skin, width: 104}
+              - {region: x, kind: action, label: Pixel diff, width: 100}
           - region: backdrop
-            kind: tabs
+            kind: wrap
             label: Canvas backdrop
-            width: 170
-            items:
-              - {label: Dark}
-              - {label: Mid-gray}
-              - {label: Light}
-          - {region: zoom, kind: menu, label: Zoom, width: 100}
+            width: 195
+            children:
+              - {region: dark, kind: action, label: Dark, width: 74}
+              - {region: mid, kind: action, label: Mid-gray, width: 100}
+              - {region: light, kind: action, label: Light, width: 90}
+          - {region: zoom, kind: menu, label: Zoom, width: 90}
           - region: flag
             kind: primary-action
             label: Flag Discrepancy → Defect
             to: app.defect-new
-            width: 210
+            width: 262
       - region: frames
         kind: freeform
         label: Compare canvas
