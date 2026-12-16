@@ -4,9 +4,9 @@
   "extends": {
     "name": "app-design",
     "repo": "https://github.com/c65llc/airframe",
-    "commit": "e66c3c23d33ff3004c3152761812b0e8b70274d1",
+    "commit": "9edbcc829983096502c7e3b0cf164614c3f2690d",
     "path": "app-design",
-    "digest": "sha256:2ed1872333f746d270186ddf44f096a281362045f8c9b96ac66980e809d20e1b"
+    "digest": "sha256:43fa076d409dd4bc727263b126b24f4102f8c5bfd0d74e632c32eaf3c9934571"
   },
   "tokens": [
     {
@@ -20,9 +20,24 @@
       "tier": "semantic"
     },
     {
+      "name": "airframe-glyph",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "amber-400",
       "type": "color",
       "tier": "primitive"
+    },
+    {
+      "name": "backdrop-light",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "backdrop-mid",
+      "type": "color",
+      "tier": "semantic"
     },
     {
       "name": "bg-canvas",
@@ -200,6 +215,11 @@
       "tier": "component"
     },
     {
+      "name": "canvas-focus",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "control-h",
       "type": "dimension",
       "tier": "semantic"
@@ -285,7 +305,17 @@
       "tier": "primitive"
     },
     {
+      "name": "dim-38",
+      "type": "dimension",
+      "tier": "primitive"
+    },
+    {
       "name": "dim-4",
+      "type": "dimension",
+      "tier": "primitive"
+    },
+    {
+      "name": "dim-42",
       "type": "dimension",
       "tier": "primitive"
     },
@@ -335,6 +365,16 @@
       "tier": "primitive"
     },
     {
+      "name": "failure-glyph",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "failure-text",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "fill-hover",
       "type": "color",
       "tier": "semantic"
@@ -346,6 +386,11 @@
     },
     {
       "name": "fill-selected",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "focus-canvas",
       "type": "color",
       "tier": "semantic"
     },
@@ -380,7 +425,32 @@
       "tier": "semantic"
     },
     {
+      "name": "gantry-glyph",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "gray-118",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "gray-144",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "gray-160",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "gray-17",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "gray-18",
       "type": "color",
       "tier": "primitive"
     },
@@ -396,6 +466,11 @@
     },
     {
       "name": "gray-235",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "gray-242",
       "type": "color",
       "tier": "primitive"
     },
@@ -420,7 +495,17 @@
       "tier": "primitive"
     },
     {
+      "name": "gray-27",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "gray-30",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "gray-34",
       "type": "color",
       "tier": "primitive"
     },
@@ -435,12 +520,27 @@
       "tier": "primitive"
     },
     {
+      "name": "gray-40",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "gray-44",
       "type": "color",
       "tier": "primitive"
     },
     {
+      "name": "gray-46",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "gray-58",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "gray-66",
       "type": "color",
       "tier": "primitive"
     },
@@ -559,6 +659,16 @@
       "type": "dimension",
       "tier": "semantic",
       "overridable": true
+    },
+    {
+      "name": "pass-glyph",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "pass-text",
+      "type": "color",
+      "tier": "primitive"
     },
     {
       "name": "radius-lg",
@@ -852,6 +962,11 @@
       "tier": "semantic"
     },
     {
+      "name": "starboard-glyph",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
       "name": "status-error",
       "type": "color",
       "tier": "semantic"
@@ -879,6 +994,121 @@
     {
       "name": "status-warn-text",
       "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-action-primary-bg",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-action-primary-ink",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-border-hairline",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-border-strong",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-glyph-airframe",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-glyph-gantry",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-glyph-size",
+      "type": "dimension",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-glyph-starboard",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-status-fail",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-status-fail-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-status-pass",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-status-pass-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-status-warn",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-status-warn-text",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-surface-active",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-surface-canvas",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-surface-elevated",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-surface-panel",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-text-muted",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-text-primary",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-text-secondary",
+      "type": "color",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-titlebar-height",
+      "type": "dimension",
+      "tier": "semantic"
+    },
+    {
+      "name": "suite-workspace-height",
+      "type": "dimension",
       "tier": "semantic"
     },
     {
@@ -935,6 +1165,16 @@
       "name": "traffic-inset",
       "type": "dimension",
       "tier": "semantic"
+    },
+    {
+      "name": "warning-glyph",
+      "type": "color",
+      "tier": "primitive"
+    },
+    {
+      "name": "warning-text",
+      "type": "color",
+      "tier": "primitive"
     },
     {
       "name": "weight-400",

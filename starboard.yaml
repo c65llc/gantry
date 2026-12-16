@@ -26,5 +26,5 @@ capture:
 extends:
   name: app-design
   repo: https://github.com/c65llc/airframe
-  commit: e66c3c23d33ff3004c3152761812b0e8b70274d1
+  commit: 9edbcc829983096502c7e3b0cf164614c3f2690d
   path: app-design
