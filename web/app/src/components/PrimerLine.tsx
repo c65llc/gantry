@@ -14,7 +14,7 @@ import type { EditOp, Model } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { saveMode } from "../model/amend.ts";
-import { newPrimerLineOp, primerLineAddresses, renamePrimerLineOp } from "../model/primer.ts";
+import { confinesToContent, newPrimerLineOp, outsideContent, primerLineAddresses, renamePrimerLineOp } from "../model/primer.ts";
 import type { PrimerLineFields } from "../model/primer.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
@@ -40,11 +40,13 @@ interface DialogProps {
   op: EditOp | null;
   saved: string;
   onDone: (status: string | null) => void;
+  /** The CLI command that makes the same change, for a host that cannot write all of it. */
+  cli?: string;
   children: ComponentChildren;
 }
 
 /** PrimerDialog is the shared dialog: preview, save, Retry save and Cancel around a form's fields. */
-function PrimerDialog({ title, what, verb, op, saved, onDone, children }: DialogProps) {
+function PrimerDialog({ title, what, verb, op, saved, onDone, cli, children }: DialogProps) {
   const ids = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const said = useRef<string | null>(null);
@@ -54,7 +56,9 @@ function PrimerDialog({ title, what, verb, op, saved, onDone, children }: Dialog
   const mode = saveMode(app.host.value);
   const preview = usePreview(op, app.files.value, app.reads.value);
   const ready = preview !== null && !("error" in preview);
-  const canSave = retained ? !saving : ready && !saving && mode !== "none";
+  const content = app.model.value?.config.content ?? "";
+  const outside = ready && confinesToContent(app.host.value) ? outsideContent(preview.files.map((f) => f.path), content) : [];
+  const canSave = retained ? !saving : ready && outside.length === 0 && !saving && mode !== "none";
 
   useEffect(() => {
     const d = dialog.current;
@@ -117,6 +121,12 @@ function PrimerDialog({ title, what, verb, op, saved, onDone, children }: Dialog
         </fieldset>
         {retained ? null : <EditPreview preview={preview} asked={op !== null} what={what} />}
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
+        {outside.length > 0 ? (
+          <p class="defect-form__hint" role="alert">
+            This {what} also changes {outside.join(", ")}, outside the content folder {content}, which this app writes nothing outside of.
+            {cli ? <> Run <code>{cli}</code> in a terminal in the project folder instead.</> : null}
+          </p>
+        ) : null}
         <div class="defect-form__actions">
           <button type="submit" class="button button--primary" disabled={!canSave}>
             {retained ? "Retry save" : mode === "queue" ? `Queue ${what} for download` : verb}
@@ -191,7 +201,8 @@ export function RenamePrimerLine({ model, onDone }: Props) {
   const [newId, setNewId] = useState("");
   const op = newId.trim() !== "" ? renamePrimerLineOp(address, newId) : null;
   return (
-    <PrimerDialog title="Rename primer line" what="rename" verb="Rename line" op={op} saved={`Renamed ${address} to ${newId.trim()}.`} onDone={onDone}>
+    <PrimerDialog title="Rename primer line" what="rename" verb="Rename line" op={op} saved={`Renamed ${address} to ${newId.trim()}.`} onDone={onDone}
+      cli={`gantry rename-id ${address} ${newId.trim()} --apply`}>
       <div class="defect-form__field">
         <label for={`${ids}-line`}>Line</label>
         <select id={`${ids}-line`} value={address} onChange={(e) => setAddress(e.currentTarget.value)}>

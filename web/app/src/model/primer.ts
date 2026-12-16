@@ -40,3 +40,19 @@ export function primerLineAddresses(model: Pick<Model, "primers">): string[] {
     .sort((a, b) => a.platform.localeCompare(b.platform))
     .flatMap((primer) => primer.lines.map((line) => `primer:${primer.platform}:${line.id}`));
 }
+
+/**
+ * outsideContent is the paths not under the content directory. The desktop
+ * app and the editor panel write only under it, so a rename that rewrites a
+ * citation in a source file elsewhere cannot be saved there.
+ */
+export function outsideContent(paths: readonly string[], content: string): string[] {
+  const dir = content.replace(/\/+$/, "");
+  if (dir === "" || dir === ".") return [];
+  return paths.filter((p) => !p.startsWith(`${dir}/`));
+}
+
+/** confinesToContent is whether host writes only under the content directory: the desktop app and the editor panel. */
+export function confinesToContent(host: { kind: string } | null): boolean {
+  return host?.kind === "tauri" || host?.kind === "vscode";
+}
