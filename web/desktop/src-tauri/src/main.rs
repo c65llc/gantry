@@ -31,6 +31,7 @@ mod intake;
 mod menu;
 mod navigate;
 mod recents;
+mod studio;
 mod update;
 mod watch;
 
@@ -1071,6 +1072,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             open_dialog,
+            studio::studio_branch,
+            studio::studio_path,
             open_recent,
             recents,
             list,

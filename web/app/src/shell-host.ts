@@ -17,6 +17,7 @@ import type { CliPrompt } from "./components/CliPrompt.tsx";
 import type { MenuCommand, NativeMenu } from "./menu-commands.ts";
 import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Route, RouteName } from "./router.ts";
+import type { StudioEntry, SuiteApp } from "./studio.ts";
 
 /** The desktop app's command line tools, as its start screen offers them (CliPrompt). */
 export type ShellCliSetup = Parameters<typeof CliPrompt>[0]["setup"];
@@ -51,7 +52,19 @@ export interface ShellView {
   match: RouteName[];
 }
 
+/** Host callbacks for the redesigned macOS workspace. */
+export interface ShellStudio {
+  app: SuiteApp;
+  projectPath(): string | null;
+  persistence(): { label: string; detail: string };
+  entries(): StudioEntry[];
+  wideStage(route: Route): boolean;
+  status?(): { text: string; label: string; tone: string } | undefined;
+}
+
 export interface ShellHost {
+  /** Available where the native host offers the suite workspace. */
+  readonly studio?: ShellStudio | undefined;
   /** The app's name, as the start screen and About say it. */
   name: string;
   /** The start screen's and About's line under the name. */

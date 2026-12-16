@@ -12,12 +12,13 @@
 // Change it in all three with the same diff; what differs between the apps
 // is in shell-adapter.ts (the ShellHost of shell-host.ts).
 
-import { signal } from "@preact/signals";
+import { batch, signal } from "@preact/signals";
 
 import { agentOpen } from "./agent/store.ts";
 import { navigate } from "./router.ts";
 import { shellHost } from "./shell-adapter.ts";
 import { app } from "./store.ts";
+import { displayedInspector } from "./studio.ts";
 
 /** A window this narrow (app.css's breakpoint) draws the sidebar over the content, so it starts hidden. */
 export const NARROW_WINDOW = "(max-width: 860px)";
@@ -35,6 +36,43 @@ export const sidebarOpen = signal(!isNarrowWindow());
 /** The right pane shows; agentOpen (agent/store.ts) says whether on its Agent tab or its Inspector. */
 export const paneOpen = signal(true);
 
+/** The desktop shell provides view defaults. Native commands and toolbar controls share the choices. */
+export const studioPaneLayout = signal<{
+  presenting: boolean;
+  wide: boolean;
+  hasInspector: boolean;
+  hasAgent: boolean;
+} | null>(null);
+
+const studioSidebarChoice = signal<boolean | null>(null);
+const studioInspectorChoice = signal<boolean | null>(null);
+
+/** Restore the next view's automatic pane visibility. */
+export function resetStudioPaneChoices(): void {
+  batch(() => {
+    studioSidebarChoice.value = null;
+    studioInspectorChoice.value = null;
+  });
+}
+
+/** The project's navigator visibility, including desktop presentation and wide-stage defaults. */
+export function sidebarShows(): boolean {
+  const studio = studioPaneLayout.value;
+  if (!studio) return sidebarOpen.value;
+  return studioSidebarChoice.value ?? (sidebarOpen.value && !studio.presenting && !studio.wide);
+}
+
+/** Show or hide the navigator for the current desktop view, or the browser window. */
+export function setSidebarVisibility(visible: boolean): void {
+  if (studioPaneLayout.value) studioSidebarChoice.value = visible;
+  else sidebarOpen.value = visible;
+}
+
+/** Toggle the same navigator whether invoked by the window, the menu, or a shortcut. */
+export function toggleSidebar(): void {
+  setSidebarVisibility(!sidebarShows());
+}
+
 /** The browser's About dialog is open (the desktop app has the OS's About panel). */
 export const aboutOpen = signal(false);
 
@@ -49,8 +87,24 @@ export type PaneTab = "inspector" | "agent";
 
 /** paneShows is the right pane's tab when the pane is open, or null when it is closed. */
 export function paneShows(): PaneTab | null {
-  if (!paneOpen.value) return null;
-  return agentOpen.value ? "agent" : "inspector";
+  const studio = studioPaneLayout.value;
+  if (!studio) {
+    if (!paneOpen.value) return null;
+    return agentOpen.value ? "agent" : "inspector";
+  }
+  const choice = studioInspectorChoice.value;
+  const agent = studio.hasAgent && agentOpen.value && (!studio.wide || choice === true);
+  if (!displayedInspector(choice, studio.hasInspector, agent, studio.presenting)) return null;
+  return agent ? "agent" : "inspector";
+}
+
+/** Open a particular tab, including when a native Settings command needs the Agent pane. */
+export function openPane(tab: PaneTab): void {
+  batch(() => {
+    if (studioPaneLayout.value) studioInspectorChoice.value = true;
+    else paneOpen.value = true;
+    agentOpen.value = tab === "agent";
+  });
 }
 
 /**
@@ -58,12 +112,18 @@ export function paneShows(): PaneTab | null {
  * already shows that tab, and otherwise opens the pane on it.
  */
 export function togglePane(tab: PaneTab): void {
-  if (paneShows() === tab) {
-    paneOpen.value = false;
+  if (paneShows() !== tab) {
+    openPane(tab);
     return;
   }
-  paneOpen.value = true;
-  agentOpen.value = tab === "agent";
+  if (studioPaneLayout.value) {
+    batch(() => {
+      studioInspectorChoice.value = false;
+      if (tab === "agent") agentOpen.value = false;
+    });
+  } else {
+    paneOpen.value = false;
+  }
 }
 
 /**

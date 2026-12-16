@@ -14,10 +14,17 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { appCommands, followNativeMenu, keyLabel, nativeCommands, projectMenuEntries, shellCommands } from "../../src/menu-commands.ts";
 import type { MenuCommand, NativeCommand } from "../../src/menu-commands.ts";
-import { sidebarOpen } from "../../src/shell.ts";
+import { agentOpen, agentSettingsOpen } from "../../src/agent/store.ts";
+import { paneShows, resetStudioPaneChoices, sidebarOpen, sidebarShows, studioPaneLayout } from "../../src/shell.ts";
+import { app } from "../../src/store.ts";
 
 afterEach(() => {
   sidebarOpen.value = true;
+  studioPaneLayout.value = null;
+  resetStudioPaneChoices();
+  agentOpen.value = false;
+  agentSettingsOpen.value = false;
+  app.host.value = null;
 });
 
 const noop = () => undefined;
@@ -40,6 +47,45 @@ describe("the shell's commands", () => {
     expect(sidebar?.key).toBe("Ctrl+B");
     sidebar?.run();
     expect(sidebarOpen.value).toBe(true);
+  });
+
+  it("uses the visible desktop panes for the menu and opens Agent settings in a wide view", () => {
+    const host = {
+      kind: "memory" as const,
+      name: "Workspace",
+      canWrite: true,
+      readAll: async () => ({}),
+      readHead: async () => null,
+      readBlob: async () => null,
+      stat: async () => null,
+      write: async () => { throw new Error("Pane commands must not write project files."); },
+    };
+    app.host.value = host;
+    studioPaneLayout.value = { presenting: false, wide: false, hasInspector: true, hasAgent: true };
+    const command = (id: string) => shellCommands(true).find(entry => entry.id === id);
+
+    expect(command("pane:inspector")?.label).toBe("Hide Inspector");
+    command("pane:inspector")?.run();
+    expect(paneShows()).toBeNull();
+    expect(command("pane:inspector")?.label).toBe("Show Inspector");
+    command("pane:inspector")?.run();
+    expect(paneShows()).toBe("inspector");
+
+    command("pane:agent")?.run();
+    expect(paneShows()).toBe("agent");
+    resetStudioPaneChoices();
+    studioPaneLayout.value = { presenting: false, wide: true, hasInspector: false, hasAgent: true };
+    expect(paneShows()).toBeNull();
+    expect(agentOpen.value).toBe(true);
+    expect(command("pane:agent")?.label).toBe("Show Agent");
+
+    command("settings")?.run();
+    expect(paneShows()).toBe("agent");
+    expect(agentSettingsOpen.value).toBe(true);
+    expect(sidebarShows()).toBe(false);
+    expect(command("pane:sidebar")?.label).toBe("Show Sidebar");
+    command("pane:sidebar")?.run();
+    expect(sidebarShows()).toBe(true);
   });
 
   it("puts the app's own commands first, with no project none of them", () => {
