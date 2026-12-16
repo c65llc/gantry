@@ -38,10 +38,10 @@ app:
   title: Review in the app.
   emphasis: Or ask an agent.
   summary: The web and desktop apps open a project folder and edit the same Markdown records the CLI lints, through the same core. There is no account and no server.
-  shotAlt: "Gantry's Ledger view on the reference-slice example: the rulings filtered by status and app in the sidebar, a table of each ruling's status and owner with its answer on each platform, the selected ruling's text below, and the Inspector on the right."
+  shotAlt: "Gantry's Ledger view in the desktop app, showing Hoardstone's design rulings and their status on the web platform."
   views:
     title: Every ruling on every platform
-    summary: The Ledger shows each ruling against each platform, Defects lists what diverged and what is owed before it closes, and Compare puts two frames side by side. Amending a ruling previews the change as a diff before anything is written.
+    summary: The Ledger shows each ruling against each platform, Defects lists what diverged and what is owed before it closes, Passes imports and verifies review evidence, and Compare offers side by side, split wipe, onion skin and pixel diff. Amending a ruling previews the change as a diff before anything is written.
   agent:
     title: An agent that drafts the records
     summary: Ask the agent to start a ruling, file a defect or amend one. It works with Gantry's own tools, and you see every change before it is saved. Use an Anthropic, OpenAI or compatible API key, or, in the desktop app, Claude Code, Codex or Gemini CLI from your computer.
