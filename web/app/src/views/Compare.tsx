@@ -20,7 +20,9 @@ import { resolveCompare } from "../model/compare.ts";
 import { navigate, replaceRoute } from "../router.ts";
 import type { Route } from "../router.ts";
 import { paneOpen, sidebarOpen } from "../shell.ts";
+import { shellHost } from "../shell-adapter.ts";
 import { app } from "../store.ts";
+import { viewShortcut } from "../view-shortcut.ts";
 import "./compare.css";
 
 
@@ -47,6 +49,8 @@ function compatibility(a: FrameRecord, b: FrameRecord, sizes: Sizes) {
 
 function useStudioLayout() {
   useLayoutEffect(() => {
+    // The native shell applies its wide-stage defaults without changing the window’s saved pane preferences.
+    if (shellHost.studio) return;
     const sidebarWasOpen = sidebarOpen.peek();
     const paneWasOpen = paneOpen.peek();
     sidebarOpen.value = false;
@@ -147,10 +151,7 @@ export function CompareView({ route }: { route: Route }) {
   }, [zoom]);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (target instanceof HTMLElement && target.closest("input, select, textarea, [contenteditable]")) return;
-      const key = event.key.toLowerCase();
+      const key = viewShortcut(event);
       const selection = MODES.find((choice) => choice[2] === key);
       if (selection && a && b) {
         event.preventDefault();
@@ -190,15 +191,15 @@ export function CompareView({ route }: { route: Route }) {
         {a && b ? (
           <fieldset class="compare__modes">
             <legend class="visually-hidden">Comparison mode</legend>
-            {MODES.map(([id, label]) => (
+            {MODES.map(([id, label, key]) => (
               <label key={id}>
-                <input type="radio" name={modeName} checked={mode === id} onChange={() => setMode(id)} />
+                <input type="radio" name={modeName} aria-keyshortcuts={key.toUpperCase()} checked={mode === id} onChange={() => setMode(id)} />
                 <span>{label}</span>
               </label>
             ))}
           </fieldset>
         ) : null}
-        <div class="compare__swatches" role="group" aria-label="Backdrop">
+        <div class="compare__swatches" role="group" aria-label="Backdrop" aria-keyshortcuts="B">
           <span>Backdrop</span>
           {BACKDROPS.map((name) => (
             <button
@@ -225,7 +226,7 @@ export function CompareView({ route }: { route: Route }) {
           </label>
         ) : null}
         {a && b ? (
-          <button class="button button--primary" ref={flag} type="button" onClick={() => setFiling(true)}>Flag Discrepancy → Defect</button>
+          <button class="button button--primary" ref={flag} type="button" aria-keyshortcuts="D" onClick={() => setFiling(true)}>Flag Discrepancy → Defect</button>
         ) : null}
       </div>
       {resolved.error !== null ? <p class="compare__error" role="alert">{resolved.error}</p> : null}
