@@ -10,10 +10,16 @@ each time. Project → Run Sweep…, Run Doctor…, Pull Evidence… and Verify 
   one fixed command (anything else fails to parse); the process is the bundled CLI
   with `--dir <root>`, the project as its folder, no shell and no input; the
   confirmation names the command and the folder; output is given back with the exit
-  code, cut at 1 MB, and a run is stopped at its timeout; a CLI that is missing or
+  code, cut at 1 MB; a run that outlives its limit is told to stop (SIGTERM to its
+  process group), killed after the grace period, and its output stops being read after
+  a short drain, so a child holding the pipe (even one in its own process group, as a
+  gate is) cannot hold the run open; the login shell's PATH is passed when known; a CLI that is missing or
   cannot start says what to do; `cli_run` is allowed only from the main window and
   the app's own origin. All 169 desktop tests pass; `cargo clippy -D warnings` and
   `cargo fmt --check` clean.
+- Go (`internal/hostexec`): when gantry gets SIGTERM or Ctrl-C while a gate runs, it
+  kills the gate's own process group, then ends with that signal
+  (`gate_signal_unix_test.go`; package coverage 95.7%).
 - Page: `cli_run` arguments and answers are checked (`tauri-messages.test.ts`), the
   host sends root and action alone (`host-tauri.test.ts`); the menu offers the four
   runs in the desktop app only, the dialog's wording says how a run ended, a declined

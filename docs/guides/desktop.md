@@ -240,7 +240,10 @@ expects:
   evidence verify`). Each asks first, in the app's own dialog, naming the
   command and the project's folder, then runs the command line tool the
   app carries in that folder and shows what it printed and how it ended.
-  A run is stopped after 15 minutes, and its output is cut at 1 MB.
+  It runs with your login shell's PATH, so it finds `git-lfs` and a
+  gate's tools as your terminal does. A run still going after 15 minutes
+  is told to stop (a running gate is stopped with it) and killed 5
+  seconds later; its output is cut at 1 MB.
 - **Window**: Minimize and Zoom (macOS and Windows).
 - **Help**: Gantry Help, Release Notes, Report an Issue and Source Code,
   which open in your browser. On Windows and Linux it also has Check for

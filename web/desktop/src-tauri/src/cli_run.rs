@@ -8,11 +8,18 @@
 //! argument; Rust asks first in its own dialog, naming the command and the
 //! folder, then runs the bundled CLI in the open project with no shell and
 //! no input, and gives back what it printed. Every run's process is built
-//! by cli_command alone.
+//! by cli_command alone. A run that outlives its limit is told to stop
+//! (SIGTERM to its process group: the CLI kills a running gate's own group,
+//! then ends), killed after a grace period, and its output stops being
+//! read after a short drain, so a process it left behind cannot hold the
+//! run open.
 
+use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -21,8 +28,21 @@ use crate::Refusal;
 
 /// The most of each stream a run gives back; the rest is cut.
 pub const MAX_OUTPUT: usize = 1_000_000;
-/// How long a run may take before it is stopped: a sweep's gates can be slow.
-pub const TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// How long a run may take, how long a run told to stop has before it is
+/// killed, and how long its output is still read once it ended.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    pub timeout: Duration,
+    pub grace: Duration,
+    pub drain: Duration,
+}
+
+/// The limits of a run from the menu: a sweep's gates can be slow.
+pub const LIMITS: Limits = Limits {
+    timeout: Duration::from_secs(15 * 60),
+    grace: Duration::from_secs(5),
+    drain: Duration::from_secs(2),
+};
 
 /// An action the page may ask for: each is one fixed command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -72,15 +92,26 @@ pub struct Ran {
     pub stderr: String,
     /// Whether either stream was cut at MAX_OUTPUT.
     pub truncated: bool,
-    /// Whether the run was stopped at TIMEOUT.
+    /// Whether the run outlived its limit and was stopped.
     pub timed_out: bool,
 }
 
 /// cli_command is the process of action on the project at root, with the
-/// CLI at exe: no shell, no input, the project as its folder. Every run is
-/// built here, so a setting that applies to every run goes here once.
-pub fn cli_command(exe: &Path, root: &Path, action: Action) -> Command {
+/// CLI at exe: no shell, no input, the project as its folder, in a process
+/// group of its own (Unix), and with path as PATH when given (the login
+/// shell's, so git-lfs and a gate's tools are found as in a terminal).
+/// Every run is built here, so a setting that applies to every run goes
+/// here once.
+pub fn cli_command(exe: &Path, root: &Path, action: Action, path: Option<&OsStr>) -> Command {
     let mut cmd = Command::new(exe);
+    if let Some(path) = path {
+        cmd.env("PATH", path);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     cmd.arg("--dir")
         .arg(root)
         .args(action.args())
@@ -120,61 +151,99 @@ pub fn not_bundled(action: Action, path: &Path) -> Refusal {
     )
 }
 
-/// capture reads a stream to its end, keeping at most MAX_OUTPUT bytes.
-fn capture(mut stream: impl Read) -> (String, bool) {
-    let mut kept = Vec::new();
-    let mut cut = false;
-    let mut buf = [0u8; 8192];
-    loop {
-        match stream.read(&mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => {
-                let room = MAX_OUTPUT.saturating_sub(kept.len());
-                if n > room {
-                    cut = true;
-                }
-                kept.extend_from_slice(&buf[..n.min(room)]);
-            }
-        }
-    }
-    (String::from_utf8_lossy(&kept).into_owned(), cut)
+/// What a stream gave so far: at most MAX_OUTPUT bytes, and whether more came.
+#[derive(Default)]
+struct Captured {
+    kept: Vec<u8>,
+    cut: bool,
 }
 
-/// run runs cmd (cli_command's), stopping it after timeout, and gives what it printed.
-pub fn run(mut cmd: Command, command: String, timeout: Duration) -> Result<Ran, Refusal> {
+/// capture reads stream to its end on a thread of its own, keeping at most
+/// MAX_OUTPUT bytes; the receiver hears when the stream closed.
+fn capture(mut stream: impl Read + Send + 'static) -> (Arc<Mutex<Captured>>, Receiver<()>) {
+    let got = Arc::new(Mutex::new(Captured::default()));
+    let (tx, rx) = channel();
+    let into = Arc::clone(&got);
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        loop {
+            match stream.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let mut c = into.lock().unwrap_or_else(|e| e.into_inner());
+                    let room = MAX_OUTPUT.saturating_sub(c.kept.len());
+                    if n > room {
+                        c.cut = true;
+                    }
+                    c.kept.extend_from_slice(&buf[..n.min(room)]);
+                }
+            }
+        }
+        let _ = tx.send(());
+    });
+    (got, rx)
+}
+
+/// taken is what got holds, as text.
+fn taken(got: &Arc<Mutex<Captured>>) -> (String, bool) {
+    let c = got.lock().unwrap_or_else(|e| e.into_inner());
+    (String::from_utf8_lossy(&c.kept).into_owned(), c.cut)
+}
+
+/// kill_group kills the run's whole process group (Unix; the run leads it),
+/// then the run itself.
+fn kill_group(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{}", child.id())])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let _ = child.kill();
+}
+
+/// run runs cmd (cli_command's) within limits, and gives what it printed.
+pub fn run(mut cmd: Command, command: String, limits: Limits) -> Result<Ran, Refusal> {
     let mut child = cmd.spawn().map_err(|e| {
         Refusal::new(
             "CliRunError",
             format!("Gantry could not start `{command}`: {e}. Run it in a terminal to see why."),
         )
     })?;
-    let out = child
-        .stdout
-        .take()
-        .map(|s| std::thread::spawn(move || capture(s)));
-    let err = child
-        .stderr
-        .take()
-        .map(|s| std::thread::spawn(move || capture(s)));
+    let out = child.stdout.take().map(capture);
+    let err = child.stderr.take().map(capture);
     let started = Instant::now();
-    let mut timed_out = false;
+    let mut stopping: Option<Instant> = None;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            Ok(None) if started.elapsed() >= timeout => {
-                timed_out = true;
-                let _ = child.kill();
-                break child.wait().ok();
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) => match stopping {
+                None if started.elapsed() >= limits.timeout => {
+                    // SIGTERM to the group (taskkill /T on Windows): the CLI kills its gate's group, then ends.
+                    crate::acp::end_tree(child.id());
+                    stopping = Some(Instant::now());
+                }
+                Some(at) if at.elapsed() >= limits.grace => {
+                    kill_group(&mut child);
+                    break child.wait().ok();
+                }
+                _ => std::thread::sleep(Duration::from_millis(50)),
+            },
             Err(_) => break None,
         }
     };
-    let join = |h: Option<std::thread::JoinHandle<(String, bool)>>| {
-        h.and_then(|h| h.join().ok()).unwrap_or_default()
-    };
-    let (stdout, cut_out) = join(out);
-    let (stderr, cut_err) = join(err);
+    // A process the run left behind may hold its output open: read it for
+    // a moment more, then give what came.
+    let deadline = Instant::now() + limits.drain;
+    let mut streams = Vec::new();
+    for (got, rx) in [out, err].into_iter().flatten() {
+        let _ = rx.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        streams.push(taken(&got));
+    }
+    let (stdout, cut_out) = streams.first().cloned().unwrap_or_default();
+    let (stderr, cut_err) = streams.get(1).cloned().unwrap_or_default();
+    let timed_out = stopping.is_some();
     Ok(Ran {
         command,
         code: if timed_out {
@@ -217,7 +286,12 @@ mod tests {
     #[test]
     fn should_build_the_run_with_no_shell_in_the_project() {
         let root = Path::new("/p/proj");
-        let cmd = cli_command(Path::new("/app/gantry"), root, Action::EvidencePull);
+        let cmd = cli_command(
+            Path::new("/app/gantry"),
+            root,
+            Action::EvidencePull,
+            Some(OsStr::new("/opt/homebrew/bin:/usr/bin")),
+        );
         assert_eq!(cmd.get_program(), "/app/gantry");
         let args: Vec<_> = cmd
             .get_args()
@@ -225,6 +299,13 @@ mod tests {
             .collect();
         assert_eq!(args, ["--dir", "/p/proj", "evidence", "pull"]);
         assert_eq!(cmd.get_current_dir(), Some(root));
+        let path = cmd
+            .get_envs()
+            .find(|(k, _)| *k == "PATH")
+            .and_then(|(_, v)| v);
+        assert_eq!(path, Some(OsStr::new("/opt/homebrew/bin:/usr/bin")));
+        let bare = cli_command(Path::new("/app/gantry"), root, Action::Doctor, None);
+        assert!(bare.get_envs().all(|(k, _)| k != "PATH"));
     }
 
     #[test]
@@ -268,9 +349,9 @@ mod tests {
         );
         let root = std::fs::canonicalize(dir.path()).unwrap();
         let ran = run(
-            cli_command(&exe, &root, Action::Doctor),
+            cli_command(&exe, &root, Action::Doctor, None),
             "gantry doctor".into(),
-            TIMEOUT,
+            LIMITS,
         )
         .unwrap();
         assert_eq!(ran.code, Some(3));
@@ -296,9 +377,9 @@ mod tests {
             &format!("head -c {} /dev/zero | tr '\\0' x", MAX_OUTPUT + 10),
         );
         let ran = run(
-            cli_command(&big, &root, Action::Sweep),
+            cli_command(&big, &root, Action::Sweep, None),
             "gantry sweep".into(),
-            TIMEOUT,
+            LIMITS,
         )
         .unwrap();
         assert_eq!(ran.stdout.len(), MAX_OUTPUT);
@@ -306,13 +387,66 @@ mod tests {
         let dir2 = TestDir::new();
         let slow = script(&dir2, "sleep 5");
         let ran = run(
-            cli_command(&slow, &root, Action::Sweep),
+            cli_command(&slow, &root, Action::Sweep, None),
             "gantry sweep".into(),
-            Duration::from_millis(200),
+            quick(),
         )
         .unwrap();
         assert!(ran.timed_out);
         assert_eq!(ran.code, None);
+    }
+
+    fn quick() -> Limits {
+        Limits {
+            timeout: Duration::from_millis(200),
+            grace: Duration::from_millis(500),
+            drain: Duration::from_millis(300),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn should_stop_what_a_run_started_when_it_takes_too_long() {
+        let dir = TestDir::new();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        // A child of the run's that holds its output open, as a gate or git would.
+        let exe = script(&dir, "echo started; sleep 30 & sleep 30");
+        let start = Instant::now();
+        let ran = run(
+            cli_command(&exe, &root, Action::Sweep, None),
+            "gantry sweep".into(),
+            quick(),
+        )
+        .unwrap();
+        assert!(ran.timed_out);
+        assert_eq!(ran.stdout, "started\n");
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn should_kill_a_run_that_ignores_being_told_to_stop_and_not_wait_on_its_leftovers() {
+        let dir = TestDir::new();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        // It ignores SIGTERM, and leaves a process in a group of its own (as a gate is) holding stderr open.
+        let exe = script(
+            &dir,
+            "trap '' TERM; perl -e 'setpgrp(0,0); sleep 30' & sleep 30",
+        );
+        let start = Instant::now();
+        let ran = run(
+            cli_command(&exe, &root, Action::Sweep, None),
+            "gantry sweep".into(),
+            quick(),
+        )
+        .unwrap();
+        assert!(ran.timed_out);
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(3), "{took:?}");
     }
 
     #[test]
@@ -322,9 +456,10 @@ mod tests {
                 Path::new("/nonexistent/gantry"),
                 Path::new("/"),
                 Action::Doctor,
+                None,
             ),
             "gantry doctor".into(),
-            TIMEOUT,
+            LIMITS,
         )
         .unwrap_err();
         assert_eq!(err.name, "CliRunError");

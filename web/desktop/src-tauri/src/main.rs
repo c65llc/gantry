@@ -850,9 +850,11 @@ async fn cli_run<R: Runtime>(
     if !yes {
         return Ok(None);
     }
-    let cmd = cli_run::cli_command(&exe, &root, action);
     tauri::async_runtime::spawn_blocking(move || {
-        cli_run::run(cmd, action.command(), cli_run::TIMEOUT)
+        // The login shell's PATH: an app opened from the Finder has a bare one.
+        let path = acp::login_path();
+        let cmd = cli_run::cli_command(&exe, &root, action, path.as_deref());
+        cli_run::run(cmd, action.command(), cli_run::LIMITS)
     })
     .await
     .map_err(|e| {
