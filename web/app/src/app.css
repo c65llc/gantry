@@ -218,6 +218,8 @@ code {
   padding-left: calc(var(--traffic-inset) + var(--space-3));
 }
 
+.toolbar__controls { display: contents; }
+
 .toolbar__spacer {
   flex: 1;
   align-self: stretch;
@@ -268,6 +270,12 @@ code {
   border-bottom: 1px solid var(--separator);
 }
 
+/* Overlay dismissal stays reachable when the toolbar is wider than the window. */
+.pane .pane__close,
+.pane__head--dismiss-only {
+  display: none;
+}
+
 .pane__body {
   flex: 1;
   min-height: 0;
@@ -294,6 +302,32 @@ code {
 /* The right pane overlays the content on narrow windows; narrower still,
    the sidebar goes until it is asked for. */
 @media (max-width: 1000px) {
+  /* Keep the project dropdown outside this scrollport. */
+  .toolbar__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .toolbar__controls > * { flex-shrink: 0; }
+  /* Fixed narrow panels paint outside the controls' overflow clip. */
+  .toolbar__controls .pending__panel {
+    position: fixed;
+    top: calc(var(--toolbar-h) + var(--space-1));
+    right: var(--space-3);
+  }
+  .window--studio .toolbar__controls .pending__panel {
+    top: calc(var(--studio-inset) + var(--space-1));
+  }
+  .pane__head { position: relative; }
+  .pane__head--dismiss-only { display: flex; }
+  .pane .pane__close {
+    display: inline-flex;
+    position: absolute;
+    inset-inline-end: var(--space-2);
+  }
   .pane {
     position: absolute;
     top: var(--toolbar-h);

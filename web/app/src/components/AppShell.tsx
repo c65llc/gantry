@@ -288,6 +288,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
   const [presenting, setPresenting] = useState(false);
   const [searching, setSearching] = useState(false);
   const [inspectorContent, setInspectorContent] = useState(false);
+  const mainRef = useRef<HTMLDivElement>(null);
   const slot = inspectorSlot.value;
   useEffect(() => {
     if (!studio || !slot) return;
@@ -409,48 +410,50 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                 <span class="studio-persistence" title={persistence.detail}>{persistence.label}</span>
               </div>
             ) : <ProjectMenu name={host.name} subtitle={shellHost.subtitle(r, host.kind === "readonly")} externalLinks={externalLinks} />}
-            <div class="toolbar__spacer" data-tauri-drag-region />
-            <nav class="segmented view-switcher" aria-label="Project">
-              {shellHost.views.map((v) => (
-                <a key={v.label} href={hrefFor(v.to)} aria-current={v.match.includes(current) ? "page" : undefined}>
-                  {v.label}
-                </a>
-              ))}
-            </nav>
-            <div class="toolbar__spacer" data-tauri-drag-region />
-            {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
-            <Problems studio={studio !== undefined} />
-            <span class="toolbar__sep" aria-hidden="true" />
-            {agentOffered ? (
+            <div class="toolbar__controls">
+              <div class="toolbar__spacer" data-tauri-drag-region />
+              <nav class="segmented view-switcher" aria-label="Project">
+                {shellHost.views.map((v) => (
+                  <a key={v.label} href={hrefFor(v.to)} aria-current={v.match.includes(current) ? "page" : undefined}>
+                    {v.label}
+                  </a>
+                ))}
+              </nav>
+              <div class="toolbar__spacer" data-tauri-drag-region />
+              {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
+              <Problems studio={studio !== undefined} />
+              <span class="toolbar__sep" aria-hidden="true" />
+              {agentOffered ? (
+                <button
+                  type="button"
+                  class="tb-btn agent-toggle"
+                  aria-label="Agent"
+                  title="Agent"
+                  aria-pressed={tab === "agent" && shows !== null}
+                  onClick={() => togglePane("agent")}
+                >
+                  {studio ? "Agent" : <Icon name="sparkle" />}
+                </button>
+              ) : null}
               <button
                 type="button"
-                class="tb-btn agent-toggle"
-                aria-label="Agent"
-                title="Agent"
-                aria-pressed={tab === "agent" && shows !== null}
-                onClick={() => togglePane("agent")}
+                class="tb-btn"
+                aria-label="Inspector"
+                title="Inspector"
+                aria-pressed={tab === "inspector" && shows !== null}
+                onClick={() => togglePane("inspector")}
               >
-                {studio ? "Agent" : <Icon name="sparkle" />}
+                {studio ? "Inspector" : <Icon name="inspector" />}
               </button>
-            ) : null}
-            <button
-              type="button"
-              class="tb-btn"
-              aria-label="Inspector"
-              title="Inspector"
-              aria-pressed={tab === "inspector" && shows !== null}
-              onClick={() => togglePane("inspector")}
-            >
-              {studio ? "Inspector" : <Icon name="inspector" />}
-            </button>
+            </div>
           </>
         ) : null}
       </header>
-      <div class="window-main">{children}</div>
+      <div class="window-main" ref={mainRef} tabIndex={-1}>{children}</div>
       {inProject ? (
         <div class="pane" hidden={shows === null}>
-          {agentOffered && !studio ? (
-            <div class="pane__head">
+          <div class={`pane__head${agentOffered && !studio ? "" : " pane__head--dismiss-only"}`}>
+            {agentOffered && !studio ? (
               <div class="segmented segmented--small" role="tablist" aria-label="Right pane">
                 {(["inspector", "agent"] as const).map((t) => (
                   <button
@@ -469,8 +472,13 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                   </button>
                 ))}
               </div>
-            </div>
-          ) : null}
+            ) : null}
+            <button type="button" class="tb-btn pane__close" aria-label="Close panel" title="Close panel" onClick={() => {
+              if (paneShows() !== tab) return;
+              togglePane(tab);
+              mainRef.current?.focus();
+            }}><Icon name="close" /></button>
+          </div>
           <div class="pane__body" id="pane-inspector" role={agentOffered && !studio ? "tabpanel" : undefined} aria-labelledby={agentOffered && !studio ? "pane-tab-inspector" : undefined} aria-label={studio ? "Inspector" : undefined} hidden={tab !== "inspector"}>
             <div class="pane__slot" ref={inspectorRef} />
             <p class="pane__empty">No selection</p>
