@@ -4,6 +4,11 @@ description: What Gantry is for, what the releases so far include, and how to tr
 date: 2026-12-11
 authors: c65
 excerpt: Design rulings, defects and the loop that connects them, kept as plain text in your repository and checked in CI, so every platform follows one ruling per pattern.
+art:
+  image: /showcase/editor.webp
+  tools: [gantry]
+  alt: "The Gantry app."
+  kind: Blog
 ---
 
 Gantry keeps a product's design decisions and the defects found against

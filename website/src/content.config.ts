@@ -13,6 +13,7 @@ import { z } from "astro/zod";
 import { docsLoader, i18nLoader } from "@sagegrouse/docs/loaders";
 import { docsSchema, i18nSchema } from "@sagegrouse/docs/schema";
 import { blogSchema } from "starlight-blog/schema";
+import { artSchema } from "@uijig/site-kit/docs-art";
 
 import { landingLocation, landingSchema } from "../sagegrouse.config";
 
@@ -30,7 +31,12 @@ export const collections = {
       return z.NEVER;
     }),
   }),
-  // The blog's posts (website/blog/, synced to docs/blog/) add starlight-blog's front matter.
-  docs: defineCollection({ loader: docsLoader(), schema: docsSchema({ extend: (context) => blogSchema(context) }) }),
+  // The blog's posts (website/blog/, synced to docs/blog/) add starlight-blog's front matter;
+  // `art` names the screenshot a page's header, thumbnail and link card are drawn from
+  // (@uijig/site-kit/docs-art; scripts/content-art.mjs draws them).
+  docs: defineCollection({
+    loader: docsLoader(),
+    schema: docsSchema({ extend: (context) => blogSchema(context).extend({ art: artSchema(z).optional() }) }),
+  }),
   i18n: defineCollection({ loader: i18nLoader(), schema: i18nSchema() }),
 };

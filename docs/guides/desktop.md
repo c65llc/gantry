@@ -1,4 +1,10 @@
-# The Gantry desktop app
+---
+title: "The Gantry desktop app"
+art:
+  image: /showcase/editor.webp
+  tools: [gantry]
+  alt: "The Gantry desktop app."
+---
 
 The desktop app is the [web app](app.md) in a window of its own, with native
 access to your files. It opens a project by path, so Safari and Firefox users,

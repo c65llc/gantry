@@ -1,4 +1,10 @@
-# The Gantry app
+---
+title: "The Gantry app"
+art:
+  image: /tutorials/ledger/ledger.webp
+  tools: [gantry]
+  alt: "The Gantry app showing the ledger of a sudoku game, twelve rulings across iOS, Android and the web."
+---
 
 The Gantry app is a local-first web app (a PWA) for reading and editing a
 project's design ledger: its rulings, defects, design passes and evidence.
@@ -43,6 +49,12 @@ Use the toolbar to switch between **Ledger**, **Defects**, **Passes**, and
 **Compare**. The Navigator holds filters and lists for the current view. The
 Inspector shows the current selection, and the problems indicator opens Lint.
 The project menu includes **Close Project** and **About Gantry**.
+
+
+<figure class="shot">
+  <a href="/tutorials/ledger/ledger.webp"><img src="/tutorials/ledger/ledger.webp" width="1400" height="880" alt="The ledger: twelve rulings with their status on iOS, Android and the web, and the Inspector." loading="lazy" decoding="async"></a>
+  <figcaption>The Ledger view. Step-by-step tutorials for each view are under <a href="/tutorials/">Tutorials</a>.</figcaption>
+</figure>
 
 - **Ledger** shows the current ruling for each platform. The cells report
   whether the ruling applies, has a supporting assertion, or has an open
