@@ -885,6 +885,22 @@ mod tests {
         assert!(load(&file).is_empty());
     }
 
+    #[test]
+    fn clearing_a_watch_folder_keeps_other_projects() {
+        let directory = TestDir::new();
+        let file = directory.path().join("watch.json");
+        save(&file, "/p/a", "/shots/a").unwrap();
+        save(&file, "/p/b", "/shots/b").unwrap();
+
+        clear(&file, "/p/a").unwrap();
+        clear(&file, "/p/a").unwrap();
+
+        assert_eq!(
+            load(&file),
+            BTreeMap::from([("/p/b".into(), "/shots/b".into())])
+        );
+    }
+
     /// collect is a Sink and the list it fills.
     fn collect() -> (Sink, Arc<Mutex<Vec<Emit>>>) {
         let got = Arc::new(Mutex::new(Vec::new()));
