@@ -27,6 +27,11 @@ The hero plays once, then replays on mouse/pen or keyboard entry. Reduced motion
 prevents playback and stops an active animation. The app screenshot remains a
 normal link if JavaScript is unavailable. No canvas content is simulated in CSS.
 
-The screenshots are marketing assets, not visual-test baselines. The checked-in Model shop captures come from UI Jig’s `public/walkthroughs/model-shop/` and its replayable tour.
+Open UI Jig’s Model Shop project in the Gantry desktop app. Capture its
+Compare view with the storefront in light and dark for
+`public/showcase/editor.webp`, and its Ledger for
+`public/screens/ledger.webp`. Save each full desktop window at
+1600 × 1075. Capture the storefront evidence at the same viewport in
+both appearances and save it under `public/showcase/`.
 
 Related: https://github.com/c65llc/gantry/issues/123
