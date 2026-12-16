@@ -124,11 +124,13 @@ test("About, from the project menu, shows the version, the license and the docs 
   await expect(about).toBeHidden();
 });
 
-test("the project menu has gantry new and the CLI's project commands: Format Files and Generate Pages", async ({ page }) => {
+test("the project menu has gantry init and new and the CLI's project commands: Format Files and Generate Pages", async ({ page, browserName }) => {
   await openExample(page);
   const menu = await projectMenu(page);
   const names = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-  expect(names.slice(0, 6)).toEqual(["New Ruling…", "New Defect…", "New Pass…", "New Primer Line…", "Rename Primer Line…", "Open Folder…"]);
+  // New Project… writes a folder, so it shows only where the browser can (Chromium's File System Access API).
+  const creation = browserName === "chromium" ? ["New Project…"] : [];
+  expect(names.slice(0, 6 + creation.length)).toEqual([...creation, "New Ruling…", "New Defect…", "New Pass…", "New Primer Line…", "Rename Primer Line…", "Open Folder…"]);
   for (const name of ["Format Files", "Generate Pages"]) expect(names).toContain(name);
   expect(names.at(-1)).toMatch(/^Close Project/);
   await expectNoAxeViolations(page);

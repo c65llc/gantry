@@ -21,6 +21,15 @@ user guide is [`docs/guides/app.md`](../../docs/guides/app.md).
 - **Offline**: the service worker (`src/pwa.ts`) precaches the app, the
   core (`core/gantry.wasm`, `core/wasm_exec.js`) and the example after the
   first load.
+- **New Project…** (File menu, and the start screen's sidebar) is `gantry
+  init`: pick a profile (minimal or reference), then an empty folder; the app
+  writes `core.init`'s files there with `gantry.yaml` last and opens the
+  project. Chromium writes through the picked folder handle
+  (`createProjectFolder` in `src/host/fsaccess.ts`); the desktop app has Rust
+  pick and write the folder (`initialize_project`,
+  `web/desktop/src-tauri/src/new_project.rs`). A folder that holds anything,
+  hidden files included, is refused. Not offered where folders open view only,
+  or in VS Code.
 - **Open Example Project** opens `examples/reference-slice`, bundled at build
   time, in memory.
 

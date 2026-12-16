@@ -218,6 +218,18 @@ What `gantry generate` would change.
   directory. A current project gives `{"write": {}, "remove": []}`.
 - A project with load errors is refused, as the CLI refuses it.
 
+### `init(profile?) → Files`
+
+The files `gantry init --profile <profile>` writes into an empty folder, for
+the app's New Project: `gantry.yaml`, a `.gitkeep` for each kind of record,
+`.gitattributes` and the generated pages. It reads no project.
+
+- Arguments: `{"profile": string}`; empty is `minimal`. The profiles are
+  `minimal` and `reference`.
+- Result: Files. The host picks the folder, refuses one that already holds
+  files, and writes them.
+- An unknown profile is refused with the list of profiles.
+
 ### `model(files) → Model`
 
 The read view of the project, as far as it loaded.
@@ -393,7 +405,7 @@ checked before anything is returned.
 
 `gantry.wasm` (`cmd/gantry-wasm`) sets `globalThis.__gantry` to an object
 holding one function per name: `scope`, `lint`, `format`, `generate`, `model`,
-`query`, `edit`, `rules`, `refs`, `symbols` and `capture`. Each takes one JSON string, the arguments
+`query`, `edit`, `rules`, `refs`, `symbols`, `capture`, `agentTools`, `agentCall` and `init`. Each takes one JSON string, the arguments
 object, and returns one JSON string, the envelope:
 
 ```json

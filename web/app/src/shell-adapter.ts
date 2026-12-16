@@ -17,7 +17,7 @@ import type { ShellHost, ShellStudio } from "./shell-host.ts";
 import type { StudioEntry } from "./studio.ts";
 import { createSuiteLinks } from "./host/suite-catalog.ts";
 import type { EditOutcome } from "./state.ts";
-import { app, chooseWatchFolder, cliSetup, desktop, desktopRecents, dropNotice, nativeMenu, newRecord, openDesktopFolder, openDesktopRecent } from "./store.ts";
+import { app, canCreateProject, chooseWatchFolder, cliSetup, createProject, desktop, desktopRecents, dropNotice, nativeMenu, newProjectBlocker, newProjectOpen, newRecord, openDesktopFolder, openDesktopRecent } from "./store.ts";
 
 /** count is "1 ruling" or "3 defects". */
 function count(n: number, one: string): string {
@@ -50,6 +50,8 @@ const afterOpen = (open: Promise<void>) =>
   open.finally(() => {
     recentsChanged.value++;
   });
+/** newProject runs New Project with profile, then has Recent read again, as opening does. */
+export const newProject = (profile: string) => afterOpen(createProject(profile));
 
 /** The desktop app's recents, from Rust; one object, so the start screen reads them once per change. */
 const desktopList = { recents: () => desktopRecents() };
@@ -68,16 +70,21 @@ function say(done: Promise<EditOutcome>, what: string): void {
 
 /**
  * gantryCommands is Gantry's own commands for both menus: in File, New
- * Ruling…, New Defect…, New Pass… and New Primer Line… (`gantry new`),
- * Rename Primer Line… (`gantry rename-id`) and, in the desktop
+ * Project… (`gantry init`; with no project open too, where a folder can be
+ * written), New Ruling…, New Defect…, New Pass… and New Primer Line…
+ * (`gantry new`), Rename Primer Line… (`gantry rename-id`) and, in the desktop
  * app, Watch Folder… (a project's captures folder); in Project, Format
  * Files and Generate Pages (`gantry fmt`, `gantry generate`). The editor's
  * panel in VS Code leaves the project commands to the extension.
  */
 export function gantryCommands(): MenuCommand[] {
   const host = app.host.value;
-  if (!host || app.model.value === null) return [];
+  const creation: MenuCommand[] = canCreateProject()
+    ? [{ id: "new-project", label: "New Project…", menu: "file", enabled: newProjectBlocker() === null, run: () => (newProjectOpen.value = true) }]
+    : [];
+  if (!host || app.model.value === null) return creation;
   const commands: MenuCommand[] = [
+    ...creation,
     { id: "new-ruling", label: "New Ruling…", menu: "file", key: "CmdOrCtrl+N", run: () => (newRecord.value = "ruling") },
     { id: "new-defect", label: "New Defect…", menu: "file", key: "Shift+CmdOrCtrl+N", run: () => (newRecord.value = "defect") },
     { id: "new-pass", label: "New Pass…", menu: "file", run: () => (newRecord.value = "pass") },

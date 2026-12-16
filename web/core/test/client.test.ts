@@ -78,6 +78,8 @@ describe("createClient", () => {
     void core.lint(files, { base: {}, ancestor: base });
     void core.format(files);
     void core.generate(files);
+    void core.init();
+    void core.init("reference");
     void core.model(files);
     void core.query(files, "defects status=open");
     void core.edit(files, ops);
@@ -92,6 +94,8 @@ describe("createClient", () => {
       { fn: "lint", arg: { files, strict: false, base: {}, ancestor: base } },
       { fn: "format", arg: { files } },
       { fn: "generate", arg: { files } },
+      { fn: "init", arg: { profile: "" } },
+      { fn: "init", arg: { profile: "reference" } },
       { fn: "model", arg: { files } },
       { fn: "query", arg: { files, expr: "defects status=open" } },
       { fn: "edit", arg: { files, ops } },

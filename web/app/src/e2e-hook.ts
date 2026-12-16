@@ -21,7 +21,7 @@ import { MemoryHost } from "./host/memory.ts";
 import { TauriHost } from "./host/tauri.ts";
 import { enableStudio } from "./shell-adapter.ts";
 import type { EditOutcome } from "./state.ts";
-import { app, followDropsOn, openDesktopOn, openMemory } from "./store.ts";
+import { app, createProject, followDropsOn, openDesktopOn, openMemory } from "./store.ts";
 
 export interface E2EHook {
   open(files: Files, name: string, blobs?: Record<string, number[]>): Promise<void>;
@@ -40,6 +40,8 @@ export interface E2EHook {
   desktopEmit(event: string, payload: unknown): void;
   /** What the app has written through the desktop stand-in. */
   desktopWrites(): Written | null;
+  /** Runs New Project in the desktop app's host, over a stand-in for Rust whose dialog picks an empty folder called name. */
+  newDesktopProject(profile: string, name: string): Promise<void>;
 }
 
 let desktop: StubDesktop | null = null;
@@ -79,6 +81,10 @@ export function install(): void {
     },
     desktopEmit: (event, payload) => desktop?.emit(event, payload),
     desktopWrites: () => desktop?.writes() ?? null,
+    newDesktopProject: (profile, name) => {
+      desktop = new StubDesktop({}, name, "");
+      return createProject(profile, desktop.bridge());
+    },
   };
   (globalThis as unknown as { __gantryE2E: E2EHook }).__gantryE2E = hook;
 }

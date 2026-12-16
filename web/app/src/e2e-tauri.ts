@@ -78,6 +78,15 @@ export class StubDesktop {
     switch (cmd) {
       case "open_dialog":
         return Promise.resolve({ rootId: 0, name: this.name });
+      case "initialize_project": {
+        // Rust's dialog picks an empty folder: the stand-in starts with no files.
+        if (this.files.size > 0) return Promise.reject({ name: "ProjectCreationError", message: "The folder is not empty. Choose an empty folder and retry New Project." });
+        for (const [p, text] of Object.entries(a["files"] as Record<string, string>)) {
+          this.put(p, enc.encode(text));
+          this.written.files[p] = text;
+        }
+        return Promise.resolve({ rootId: 0, name: this.name });
+      }
       case "recents":
         return Promise.resolve([]);
       case "studio_path":

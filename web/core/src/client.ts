@@ -45,6 +45,12 @@ export interface GantryCore {
   lint(files: Files, opts?: LintOptions): Promise<LintResult>;
   /** The files `gantry fmt` would rewrite, in canonical form. */
   format(files: Files): Promise<Record<string, string>>;
+  /**
+   * The files `gantry init --profile` writes into an empty folder, for New
+   * Project: gantry.yaml, a .gitkeep per kind of record, .gitattributes and
+   * the generated pages. No profile is "minimal"; an unknown one rejects.
+   */
+  init(profile?: string): Promise<Files>;
   /** What `gantry generate` would write and remove. */
   generate(files: Files): Promise<GenerateResult>;
   /** The rulings, defects, passes, primers and frames, as far as they loaded. */
@@ -248,6 +254,7 @@ export function createClient(spawn: TransportFactory, opts: ClientOptions = {}):
     },
     format: (files) => call("format", { files }),
     generate: (files) => call("generate", { files }),
+    init: (profile = "") => call("init", { profile }),
     model: (files) => call("model", { files }),
     query: (files, expr) => call("query", { files, expr }),
     edit: (files, ops) => call("edit", { files, ops }),

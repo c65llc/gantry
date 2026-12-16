@@ -196,6 +196,22 @@ describe("gantry.wasm", () => {
     }
   });
 
+  it("init writes what gantry init writes, through the real worker", async () => {
+    for (const profile of ["minimal", "reference"]) {
+      const dir = mkdtempSync(join(tmpdir(), "gantry-init-"));
+      try {
+        execFileSync(cli, ["--dir", dir, "init", "--profile", profile]);
+        const files = await core.init(profile);
+        expect(files).toEqual(readAll(dir));
+        expect((await core.lint(files, { strict: true })).diagnostics.filter((d) => d.severity !== "info")).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    expect(await core.init()).toEqual(await core.init("minimal"));
+    await expect(core.init("nope")).rejects.toThrow(/unknown profile/);
+  });
+
   it("format is empty for a formatted example", async () => {
     expect(await core.format(await scoped(core, join(examples, "reference-slice")))).toEqual({});
   });

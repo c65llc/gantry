@@ -45,6 +45,7 @@ describe("checkArgs (page → Rust)", () => {
       ["open_dialog", {}],
       ["recents", {}],
       ["open_recent", { path: "/home/someone/project" }],
+      ["initialize_project", { files: { "gantry.yaml": "version: 1\n", "docs/design/rulings/.gitkeep": "" } }],
       ["list", { rootId: 0 }],
       ["read_text", { rootId: 1, path: "gantry.yaml" }],
       ["read_head", { rootId: 1, path: "docs/design/evidence/blobs/x.png", n: 1024 }],
@@ -98,6 +99,9 @@ describe("checkArgs (page → Rust)", () => {
     expect(checkArgs("write", { rootId: 0, changes: {}, blobs: { "a.png": "not base64!" } }).ok).toBe(false);
     expect(checkArgs("write", { rootId: 0, changes: { "a.png": "x" }, blobs: { "a.png": "eA==" } }).ok).toBe(false);
     expect(checkArgs("open_recent", { path: "" }).ok).toBe(false);
+    expect(checkArgs("initialize_project", { files: { "../x": "" } }).ok).toBe(false);
+    expect(checkArgs("initialize_project", { files: { "gantry.yaml": 1 } }).ok).toBe(false);
+    expect(checkArgs("initialize_project", { files: [] }).ok).toBe(false);
   });
 });
 
@@ -107,6 +111,8 @@ describe("checkResult (Rust → page)", () => {
       ["open_dialog", null],
       ["open_dialog", { rootId: 0, name: "reference-slice" }],
       ["open_recent", { rootId: 3, name: "x" }],
+      ["initialize_project", null],
+      ["initialize_project", { rootId: 4, name: "fresh" }],
       ["recents", [{ path: "/p/x", name: "x", openedAt: 1 }]],
       ["list", ["gantry.yaml", "docs/a.md"]],
       ["write", ["docs/a.md"]],
@@ -130,6 +136,7 @@ describe("checkResult (Rust → page)", () => {
     const bad: [Command, unknown][] = [
       ["open_dialog", { rootId: -1, name: "x" }],
       ["open_recent", null],
+      ["initialize_project", { name: "fresh" }],
       ["recents", [{ path: "", name: "x", openedAt: 1 }]],
       ["recents", {}],
       ["list", ["../escape"]],
@@ -150,7 +157,7 @@ describe("checkResult (Rust → page)", () => {
 
   it("knows every command Rust registers", () => {
     expect([...COMMANDS].sort()).toEqual(
-      ["clear_watch_folder", "get_watch_folder", "git_head", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
+      ["clear_watch_folder", "get_watch_folder", "git_head", "initialize_project", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
     );
     const all = [...COMMANDS, ...AGENT_COMMANDS, ...CLI_COMMANDS, ...MENU_COMMANDS, ...STUDIO_COMMANDS].sort();
     // build.rs lists the commands each needing a permission; capabilities/default.json grants them.

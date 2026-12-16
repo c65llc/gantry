@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { hrefFor } from "../../src/router.ts";
 import { shellHost, subtitleFor } from "../../src/shell-adapter.ts";
-import { app, dropNotice, newRecord } from "../../src/store.ts";
+import { app, createProject, dropNotice, newProjectBlocker, newProjectOpen, newRecord } from "../../src/store.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
 
 afterEach(() => {
@@ -48,6 +48,27 @@ describe("Gantry's shell host", () => {
   it("offers its File and Project commands only with a project open", () => {
     expect(shellHost.commands()).toEqual([]);
     expect(shellHost.nativeMenu).toBeNull();
+  });
+
+  it("offers New Project… with no project open where a browser writes folders, and it opens the dialog", () => {
+    const g = globalThis as unknown as Record<string, unknown>;
+    g["showDirectoryPicker"] = () => Promise.reject(new DOMException("cancelled", "AbortError"));
+    try {
+      const commands = shellHost.commands();
+      expect(commands.map((c) => [c.id, c.label, c.menu, c.enabled])).toEqual([["new-project", "New Project…", "file", true]]);
+      commands[0]?.run();
+      expect(newProjectOpen.value).toBe(true);
+    } finally {
+      newProjectOpen.value = false;
+      delete g["showDirectoryPicker"];
+    }
+  });
+
+  it("says why New Project cannot run, and runs nothing then", async () => {
+    expect(newProjectBlocker()).toMatch(/needs the desktop app or a browser that edits folders in place/);
+    expect(newProjectBlocker(true)).toBeNull();
+    await createProject("minimal");
+    expect(app.notices.value).toMatch(/needs the desktop app/);
   });
 
   it("counts a recent project's rulings and defects", () => {
