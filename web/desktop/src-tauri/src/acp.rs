@@ -513,6 +513,8 @@ pub struct Acp {
     settings: Option<PathBuf>,
     /// Counts starts and stops, so what an agent it replaced says is dropped.
     generation: Arc<AtomicU64>,
+    /// Settings' Git access, passed on to each agent (with_git_access).
+    git: Option<Arc<tarmac_desktop::git_access::GitAccess>>,
 }
 
 /// What the panel lists: the presets, and the custom command if one is set.
@@ -530,7 +532,16 @@ impl Acp {
             running: Mutex::new(None),
             settings,
             generation: Arc::default(),
+            git: None,
         }
+    }
+
+    /// with_git_access tells every agent started whether git is turned off
+    /// in Settings (UIJIG_DENY_GIT, which the app's CLI honours when the
+    /// agent runs it). The agent's own use of git is its own.
+    pub fn with_git_access(mut self, git: Arc<tarmac_desktop::git_access::GitAccess>) -> Self {
+        self.git = Some(git);
+        self
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Running>> {
@@ -571,6 +582,9 @@ impl Acp {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if let Some(git) = &self.git {
+            git.apply(&mut cmd);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

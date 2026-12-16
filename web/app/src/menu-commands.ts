@@ -13,12 +13,14 @@
 // (Format Files, Generate…) are in the GUI on every host.
 //
 // The shell's own commands are here: a View item per view (⌘1…), the
-// sidebar, inspector, agent and problems, and Settings… (the agent's). The
+// sidebar, inspector, agent and problems, and Settings… (the desktop app's
+// Settings, with Git access, or the agent's where there is no other). The
 // app adds its own through ShellHost.commands (New Screen…, Format Files…).
 
 import { effect } from "@preact/signals";
 
 import { agentAvailable, agentSettingsOpen } from "./agent/store.ts";
+import { gitAccess, settingsOpen } from "./host/git-access.ts";
 import { navigate, route } from "./router.ts";
 import { openPane, paneShows, sidebarShows, togglePane, toggleSidebar } from "./shell.ts";
 import { shellHost } from "./shell-adapter.ts";
@@ -113,7 +115,7 @@ export function shellCommands(mac: boolean = isMac()): MenuCommand[] {
       enabled: inProject,
       run: () => navigate(shellHost.problems.to),
     },
-    ...(agent
+    ...(agent || gitAccess.value
       ? [
           {
             id: "settings",
@@ -121,6 +123,12 @@ export function shellCommands(mac: boolean = isMac()): MenuCommand[] {
             menu: "app",
             key: "CmdOrCtrl+,",
             run: () => {
+              // The desktop app has Settings of its own (Git access), which
+              // lead on to the agent's; elsewhere Settings… is the agent's.
+              if (gitAccess.value) {
+                settingsOpen.value = true;
+                return;
+              }
               openPane("agent");
               agentSettingsOpen.value = true;
             },

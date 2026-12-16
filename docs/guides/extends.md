@@ -313,6 +313,8 @@ hooks, and allow only the `https`, `ssh` and `file` protocols.
 
 - `GANTRY_OFFLINE=1` forbids fetching: a pin the cache lacks is
   [`extends-unavailable`](../rules/extends-unavailable.md).
+- `UIJIG_DENY_GIT=1` (what the desktop app sets when Git access is off in
+  Settings) stops every git command: nothing is fetched or read from git.
 - In CI, a private base needs the job's credentials to reach its
   repository, as any git fetch does. A project with a vendored copy lints
   the same either way, since the copy is checked against the pin.

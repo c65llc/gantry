@@ -18,6 +18,7 @@ import type { StudioEntry } from "./studio.ts";
 import { createSuiteLinks } from "./host/suite-catalog.ts";
 import type { EditOutcome } from "./state.ts";
 import { app, canCreateProject, chooseWatchFolder, cliSetup, createProject, desktop, desktopRecents, dropNotice, nativeMenu, newProjectBlocker, newProjectOpen, newRecord, openDesktopFolder, openDesktopRecent } from "./store.ts";
+import { connectGitAccess, gitAccess } from "./host/git-access.ts";
 
 /** count is "1 ruling" or "3 defects". */
 function count(n: number, one: string): string {
@@ -155,8 +156,12 @@ export function enableStudio(bridge: StudioNativeBridge, rootOf: (host: unknown)
     localEntries: () => app.currentModel.value === null ? null : studioEntries(),
     notice: message => { app.notices.value = message; },
   });
+  // Settings… holds the app-wide Git access switch, kept by Rust (src-tauri/src/git_access.rs).
+  void connectGitAccess((command, args) => bridge.invoke(command, args ?? {}));
   effect(() => {
     const rootId = rootOf(app.host.value);
+    // Turning Git access off or on shows or hides the branch at once.
+    void gitAccess.value?.denied;
     studioBranch.value = null;
     studioPath.value = null;
     if (rootId === undefined) return;

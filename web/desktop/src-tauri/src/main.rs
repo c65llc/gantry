@@ -27,6 +27,7 @@ mod cli;
 mod confine;
 mod fsops;
 mod git;
+mod git_access;
 mod intake;
 mod menu;
 mod navigate;
@@ -875,7 +876,16 @@ async fn write<R: Runtime>(
 }
 
 #[tauri::command]
-async fn git_head(desktop: tauri::State<'_, Desktop>, root_id: u32) -> Reply<Option<git::Head>> {
+async fn git_head(
+    desktop: tauri::State<'_, Desktop>,
+    git: tauri::State<'_, Arc<tarmac_desktop::git_access::GitAccess>>,
+    root_id: u32,
+) -> Reply<Option<git::Head>> {
+    // With Git access off in Settings, nothing in .git is read.
+    if git.denied() {
+        desktop.root(root_id)?;
+        return Ok(None);
+    }
     desktop.git_head(root_id)
 }
 
@@ -1127,7 +1137,11 @@ fn main() {
         .plugin(navigate::plugin())
         .setup(|app| {
             app.manage(agent::Agent::new(Box::new(agent::Keychain)));
-            app.manage(Arc::new(acp::Acp::new(acp::settings_file())));
+            let git = git_access::load();
+            app.manage(git.clone());
+            app.manage(Arc::new(
+                acp::Acp::new(acp::settings_file()).with_git_access(git),
+            ));
             app.manage(Desktop::new(recents::recents_file()));
             app.manage(studio_index::SuiteCatalogPublisher::default());
             app.manage(IntakeQueue::start());
@@ -1149,6 +1163,8 @@ fn main() {
             open_dialog,
             initialize_project,
             studio::studio_branch,
+            git_access::git_access_state,
+            git_access::git_access_set,
             studio::studio_path,
             studio_index::studio_publish,
             studio_index::studio_read,

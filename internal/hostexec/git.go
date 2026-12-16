@@ -28,6 +28,21 @@ import (
 // errors.Is, and its text is git's own message.
 var ErrRefUnavailable = errors.New("ref unavailable")
 
+// DenyEnv names the environment variable that turns git off for Gantry
+// (and the other uijig CLIs, which honour the same name): set to anything
+// but "" or "0", no git command runs. The desktop apps set it on the CLI
+// they start when Git access is off in their Settings.
+const DenyEnv = "UIJIG_DENY_GIT"
+
+// ErrGitDenied is returned instead of running git while DenyEnv is set.
+var ErrGitDenied = errors.New("git access is turned off (" + DenyEnv + " is set, as a desktop app does when Git access is off in its Settings); turn Git access on in Settings, or unset " + DenyEnv + ", and retry")
+
+// GitDenied reports whether DenyEnv turns git off.
+func GitDenied() bool {
+	v := os.Getenv(DenyEnv)
+	return v != "" && v != "0"
+}
+
 // refError is git's refusal to resolve a ref. Its text is git's message.
 type refError struct{ msg string }
 
@@ -305,6 +320,9 @@ func runGitInput(dir string, input []byte, args ...string) ([]byte, error) {
 func runGitNetwork(dir string, args ...string) ([]byte, error) { return execGit(dir, nil, false, args) }
 
 func execGit(dir string, input []byte, offline bool, args []string) ([]byte, error) {
+	if GitDenied() {
+		return nil, ErrGitDenied
+	}
 	full := append(append([]string{"-C", dir}, safeArgs...), args...)
 	cmd := exec.Command("git", full...) //nolint:gosec // G204: the program is git, and every ref follows --end-of-options
 	cmd.Env = gitEnv(os.Environ(), offline)

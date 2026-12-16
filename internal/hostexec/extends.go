@@ -242,6 +242,9 @@ func fetch(repo, commit string, offline bool) (string, error) {
 	if repo == "" || strings.HasPrefix(repo, "-") || strings.ContainsRune(repo, 0) {
 		return "", fmt.Errorf("repo %q is not a repository URL", repo)
 	}
+	if GitDenied() {
+		return "", ErrGitDenied
+	}
 	dir, err := CacheDir(repo)
 	if err != nil {
 		return "", err
@@ -313,6 +316,9 @@ func initCache(dir string) error {
 // with the user's credentials but only the https, ssh and file transports,
 // no hooks and no prompt, stopped after netTimeout.
 func gitNet(dir string, args ...string) ([]byte, error) {
+	if GitDenied() {
+		return nil, ErrGitDenied
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), netTimeout)
 	defer cancel()
 	full := append(append([]string{"-C", dir, "-c", "core.hooksPath=" + os.DevNull}, safeArgs...), args...)

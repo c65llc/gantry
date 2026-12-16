@@ -198,6 +198,12 @@ export const CLI_COMMANDS: readonly string[] = ["cli_offer", "cli_install"];
  */
 export const MENU_COMMANDS: readonly string[] = ["menu_commands"];
 
+/**
+ * Settings…'s Git access switch. The shared host/git-access.ts sends and
+ * checks them, so they are not in COMMANDS.
+ */
+export const GIT_ACCESS_COMMANDS: readonly string[] = ["git_access_state", "git_access_set"];
+
 /** The most characters of tooltip set_badge takes: Rust's TOOLTIP_MAX. */
 export const MAX_TOOLTIP = 200;
 

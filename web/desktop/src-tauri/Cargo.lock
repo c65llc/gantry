@@ -4277,10 +4277,11 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 [[package]]
 name = "tarmac-desktop"
 version = "0.0.0"
-source = "git+https://github.com/c65llc/tarmac?rev=710a3fdaaa008611c85a9bae4b09c18803820710#710a3fdaaa008611c85a9bae4b09c18803820710"
+source = "git+https://github.com/c65llc/tarmac?rev=9fde203421b6c7d426ead4978b540f739ee0b4f9#9fde203421b6c7d426ead4978b540f739ee0b4f9"
 dependencies = [
  "dirs",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-plugin-dialog",
  "tauri-plugin-updater",

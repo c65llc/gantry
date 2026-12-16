@@ -91,6 +91,9 @@ export class StubDesktop {
         return Promise.resolve([]);
       case "studio_path":
         return Promise.resolve(`/Projects/${this.name}`);
+      case "git_access_state":
+      case "git_access_set":
+        return Promise.resolve({ denied: a["denied"] === true, locked: null, problem: null });
       case "studio_branch":
         return Promise.resolve("main");
       case "list":
