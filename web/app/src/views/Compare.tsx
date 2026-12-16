@@ -1,27 +1,62 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// Compare (#/compare): two frames side by side, or one over the other as an
-// onion skin. The pair comes from the query (see model/compare.ts):
+// The evidence studio resolves its frame pair from the Compare URL:
 // a=<frame>&b=<frame>, or label=<stem>&passes=<p1>,<p2> for one label in two
 // passes. The two selects choose frames by ID and write a= and b= back to
 // the address. A frame not pulled is the same placeholder the evidence strip
 // shows. A query naming nothing real is a message naming the parameter.
 
-import { useId, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
 
 import { Placeholder, useShown, where } from "../components/Frame.tsx";
+import { PixelDiff, SplitWipe } from "../components/CompareLayers.tsx";
+import { NewDefect } from "../components/NewDefect.tsx";
 import { Onion } from "../components/Onion.tsx";
-import { Dimensions, SideImage } from "../components/Side.tsx";
+import { Dimensions, SideImage, sizeText } from "../components/Side.tsx";
 import type { Sizes } from "../components/Side.tsx";
 import { resolveCompare } from "../model/compare.ts";
-import { replaceRoute } from "../router.ts";
+import { navigate, replaceRoute } from "../router.ts";
 import type { Route } from "../router.ts";
+import { paneOpen, sidebarOpen } from "../shell.ts";
 import { app } from "../store.ts";
 import "./compare.css";
 
-type Mode = "side" | "onion";
+
+const MODES = [
+  ["side", "Side by side", "s"],
+  ["wipe", "Split wipe", "w"],
+  ["onion", "Onion skin", "o"],
+  ["pixel", "Pixel diff", "x"],
+] as const;
+
+const BACKDROPS = ["Dark", "Mid-gray", "Light"] as const;
+
+type Mode = (typeof MODES)[number][0];
+
+function compatibility(a: FrameRecord, b: FrameRecord, sizes: Sizes) {
+  const dimensionA = sizeText(a, sizes);
+  const dimensionB = sizeText(b, sizes);
+  if (a.platform !== b.platform) return { state: "mismatch", label: "Different platforms" };
+  if (a.appearance !== b.appearance) return { state: "mismatch", label: "Different appearance" };
+  if (dimensionA === "size unknown" || dimensionB === "size unknown") return { state: "unknown", label: "Frame dimensions unavailable" };
+  if (dimensionA !== dimensionB) return { state: "mismatch", label: "Different viewport" };
+  return { state: "match", label: `${dimensionA} · ${where(a)} · Match` };
+}
+
+function useStudioLayout() {
+  useLayoutEffect(() => {
+    const sidebarWasOpen = sidebarOpen.peek();
+    const paneWasOpen = paneOpen.peek();
+    sidebarOpen.value = false;
+    paneOpen.value = false;
+    return () => {
+      sidebarOpen.value = sidebarWasOpen;
+      paneOpen.value = paneWasOpen;
+    };
+  }, []);
+}
 
 interface Pair {
   a: FrameRecord | null;
@@ -50,12 +85,32 @@ function Picker({ model, pair }: { model: Model; pair: Pair }) {
   return (
     <div class="compare__picks">
       {select("a", "Frame A", pair.a)}
+      <button
+        type="button"
+        class="button"
+        aria-label="Swap frames"
+        title="Swap frames"
+        disabled={!pair.a || !pair.b}
+        onClick={() => {
+          if (pair.a && pair.b) replaceRoute({ name: "compare", query: { a: pair.b.id, b: pair.a.id } });
+        }}
+      >⇄</button>
       {select("b", "Frame B", pair.b)}
     </div>
   );
 }
 
-function Side({ name, f, model, sizes, report }: { name: string; f: FrameRecord; model: Model; sizes: Sizes; report: (id: string, size: string) => void }) {
+
+interface SideProps {
+  name: string;
+  f: FrameRecord;
+  model: Model;
+  sizes: Sizes;
+  report: (id: string, size: string) => void;
+  onScroll?: (element: HTMLElement) => void;
+}
+
+function Side({ name, f, model, sizes, report, onScroll }: SideProps) {
   const shown = useShown(f, model);
   return (
     <figure class="compare__side">
@@ -63,7 +118,7 @@ function Side({ name, f, model, sizes, report }: { name: string; f: FrameRecord;
         {name}: <code>{f.id}</code>, {where(f)}
         {f.pass ? `, pass ${f.pass}` : ""}
       </figcaption>
-      <div class="compare__box">
+      <div class="compare__box" onScroll={(event) => onScroll?.(event.currentTarget)}>
         {"url" in shown ? <SideImage f={f} shown={shown} class="compare__image" report={report} /> : <Placeholder f={f} shown={shown} />}
       </div>
       {"url" in shown ? <Dimensions f={f} sizes={sizes} /> : null}
@@ -76,53 +131,140 @@ export function CompareView({ route }: { route: Route }) {
   const modeName = useId();
   const [mode, setMode] = useState<Mode>("side");
   const [sizes, setSizes] = useState<Sizes>({});
+  const [backdrop, setBackdrop] = useState<(typeof BACKDROPS)[number]>("Dark");
+  const [zoom, setZoom] = useState(100);
+  const [filing, setFiling] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const flag = useRef<HTMLButtonElement>(null);
   const report = (id: string, size: string) => setSizes((s) => (s[id] === size ? s : { ...s, [id]: size }));
-  if (!model) return null;
-  const resolved = resolveCompare(model, route.name === "compare" ? route.query : undefined);
-  const { a, b } = resolved;
+  const resolved = model ? resolveCompare(model, route.name === "compare" ? route.query : undefined) : null;
+  const a = resolved?.a;
+  const b = resolved?.b;
+  const match = a && b ? compatibility(a, b, sizes) : null;
+  useStudioLayout();
+  useEffect(() => {
+    stage.current?.style.setProperty("--compare-zoom", String(zoom / 100));
+  }, [zoom]);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (target instanceof HTMLElement && target.closest("input, select, textarea, [contenteditable]")) return;
+      const key = event.key.toLowerCase();
+      const selection = MODES.find((choice) => choice[2] === key);
+      if (selection && a && b) {
+        event.preventDefault();
+        setMode(selection[0]);
+      } else if (key === "b") {
+        event.preventDefault();
+        setBackdrop((current) => BACKDROPS[(BACKDROPS.indexOf(current) + 1) % BACKDROPS.length] ?? "Dark");
+      } else if (key === "d" && a && b) {
+        event.preventDefault();
+        setFiling(true);
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [a, b]);
+  if (!model || !resolved) return null;
+
+  const sync = (source: HTMLElement) => {
+    if (zoom === 100) return;
+    const peer = Array.from(stage.current?.querySelectorAll<HTMLElement>(".compare__sides .compare__box") ?? []).find((box) => box !== source);
+    if (peer) {
+      peer.scrollTop = source.scrollTop;
+      peer.scrollLeft = source.scrollLeft;
+    }
+  };
+  const openDefect = Boolean(a && b && filing);
   return (
     <main id="main" tabIndex={-1} class="view compare">
-      <h1>Compare</h1>
-      <p class="view__note">Two frames side by side, or one over the other. Choose them here, or open Compare from a frame.</p>
-      <Picker model={model} pair={{ a, b }} />
-      {resolved.error !== null ? (
-        <p class="compare__error" role="alert">
-          {resolved.error}
-        </p>
-      ) : null}
-      {resolved.notes.map((n) => (
-        <p key={n} class="view__note compare__ruled">
-          {n}
-        </p>
-      ))}
-      {a && b ? (
-        <>
+      <div class="compare__toolbar">
+        <h1>Compare</h1>
+        <Picker model={model} pair={resolved} />
+        {match ? (
+          <span class="compare__compatibility" data-state={match.state} aria-label="Frame compatibility" role="status">
+            {match.state === "match" ? "✓" : match.state === "mismatch" ? "⚠" : "?"} {match.label}
+          </span>
+        ) : null}
+        {a && b ? (
           <fieldset class="compare__modes">
-            <legend>View</legend>
-            <label>
-              <input type="radio" name={modeName} checked={mode === "side"} onChange={() => setMode("side")} /> Side by side
-            </label>
-            <label>
-              <input type="radio" name={modeName} checked={mode === "onion"} onChange={() => setMode("onion")} /> Onion skin
-            </label>
+            <legend class="visually-hidden">Comparison mode</legend>
+            {MODES.map(([id, label]) => (
+              <label key={id}>
+                <input type="radio" name={modeName} checked={mode === id} onChange={() => setMode(id)} />
+                <span>{label}</span>
+              </label>
+            ))}
           </fieldset>
-          {mode === "side" ? (
+        ) : null}
+        <div class="compare__swatches" role="group" aria-label="Backdrop">
+          <span>Backdrop</span>
+          {BACKDROPS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              class="compare__swatch"
+              data-backdrop={name}
+              aria-label={name}
+              title={name}
+              aria-pressed={backdrop === name}
+              onClick={() => setBackdrop(name)}
+            />
+          ))}
+        </div>
+        {mode === "side" && (a || b) ? (
+          <label class="compare__zoom">
+            <span class="visually-hidden">Zoom</span>
+            <select value={zoom} onChange={(event) => setZoom(Number(event.currentTarget.value))}>
+              <option value={100}>Fit (100%)</option>
+              <option value={150}>150%</option>
+              <option value={200}>200%</option>
+              <option value={300}>300%</option>
+            </select>
+          </label>
+        ) : null}
+        {a && b ? (
+          <button class="button button--primary" ref={flag} type="button" onClick={() => setFiling(true)}>Flag Discrepancy → Defect</button>
+        ) : null}
+      </div>
+      {resolved.error !== null ? <p class="compare__error" role="alert">{resolved.error}</p> : null}
+      {resolved.notes.map((note) => <p key={note} class="view__note compare__ruled">{note}</p>)}
+      <div class="compare__stage" ref={stage} data-backdrop={backdrop}>
+        {a && b && mode === "wipe" ? <SplitWipe a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
+        {a && b && mode === "onion" ? <Onion a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
+        {a && b && mode === "pixel" ? (
+          match?.state === "mismatch" ? <p class="compare__message">Choose frames with matching dimensions, platform and appearance for Pixel diff.</p>
+            : <PixelDiff a={a} b={b} model={model} />
+        ) : null}
+        {resolved.error === null && (mode === "side" || !a || !b) ? (
+          <>
+            {!a || !b ? <p class="compare__message">{a || b ? "Choose the other frame to compare it with." : "Choose two frames to compare."}</p> : null}
             <div class="compare__sides">
-              <Side name="A" f={a} model={model} sizes={sizes} report={report} />
-              <Side name="B" f={b} model={model} sizes={sizes} report={report} />
+              {a ? <Side name="A" f={a} model={model} sizes={sizes} report={report} onScroll={sync} /> : null}
+              {b ? <Side name="B" f={b} model={model} sizes={sizes} report={report} onScroll={sync} /> : null}
             </div>
-          ) : (
-            <Onion a={a} b={b} model={model} sizes={sizes} report={report} />
-          )}
-        </>
-      ) : resolved.error === null ? (
-        <>
-          <p class="view__note">{a || b ? "Choose the other frame to compare it with." : "Choose two frames to compare."}</p>
-          <div class="compare__sides">
-            {a ? <Side name="A" f={a} model={model} sizes={sizes} report={report} /> : null}
-            {b ? <Side name="B" f={b} model={model} sizes={sizes} report={report} /> : null}
-          </div>
-        </>
+          </>
+        ) : null}
+      </div>
+      {a && b && openDefect ? (
+        <NewDefect
+          model={model}
+          initial={{
+            title: `Visual discrepancy between ${a.id} and ${b.id}`,
+            frames: [...new Set([a.id, b.id])],
+            platforms: [...new Set([a.platform, b.platform])].filter(Boolean),
+            apps: [...new Set([a.app, b.app])].filter(Boolean),
+          }}
+          onDone={(said, filed) => {
+            setFiling(false);
+            if (filed !== null) navigate({ name: "defects", query: { focus: filed } });
+            else {
+              if (said) app.notices.value = said;
+              requestAnimationFrame(() => flag.current?.focus());
+            }
+          }}
+        />
       ) : null}
     </main>
   );
