@@ -107,6 +107,8 @@ export function connectSuiteCatalog(options: CatalogOptions) {
   let nextPublication: { rootId: number; entries: CatalogEntry[] } | undefined;
   let publishing = false;
   let stopped = false;
+  let sending = Promise.resolve();
+  let latestDispatch = 0;
 
   async function publishCurrent() {
     if (publishing) return;
@@ -136,6 +138,7 @@ export function connectSuiteCatalog(options: CatalogOptions) {
   });
   const stopFollow = effect(() => {
     const rootId = options.root();
+    latestDispatch++;
     active.value = rootId;
     foreign.value = {};
     if (rootId === undefined) return;
@@ -201,8 +204,17 @@ export function connectSuiteCatalog(options: CatalogOptions) {
   function jump(app: SuiteApp, kind: StudioRecordKind, id: string): boolean {
     const rootId = active.value;
     if (rootId === undefined || !has(app, kind, id)) return false;
-    void options.invoke("studio_send", { rootId, app, record: { kind, id } }).catch(error => {
-      options.notice("Could not open " + SUITE_APPS[app] + " at " + id + ". Open the same project in both apps and retry. " + errorText(error));
+    const attempt = ++latestDispatch;
+    const isCurrent = () => !stopped && attempt === latestDispatch && rootId === options.root();
+    sending = sending.then(async () => {
+      if (!isCurrent()) return;
+      try {
+        await options.invoke("studio_send", { rootId, app, record: { kind, id } });
+      } catch (error) {
+        if (isCurrent()) {
+          options.notice("Could not open " + SUITE_APPS[app] + " at " + id + ". Open the same project in both apps and retry. " + errorText(error));
+        }
+      }
     });
     return true;
   }

@@ -19,8 +19,9 @@ function peerToken(id: string) {
 
 function deferred() {
   let resolve!: (value?: unknown) => void;
-  const pending = new Promise<unknown>(done => { resolve = done; });
-  return { pending, resolve };
+  let reject!: (error: unknown) => void;
+  const pending = new Promise<unknown>((done, fail) => { resolve = done; reject = fail; });
+  return { pending, resolve, reject };
 }
 
 describe("native same-project records", () => {
@@ -77,13 +78,41 @@ describe("native same-project records", () => {
       expect(catalog.has("airframe", "token", "stale-token")).toBe(false);
       expect(catalog.jump("airframe", "token", "stale-token")).toBe(false);
       expect(catalog.jump("airframe", "token", "fresh-token")).toBe(true);
-      expect(send).toHaveBeenCalledExactlyOnceWith({
-        rootId: 20, app: "airframe", record: { kind: "token", id: "fresh-token" },
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenCalledExactlyOnceWith({
+          rootId: 20, app: "airframe", record: { kind: "token", id: "fresh-token" },
+        });
       });
       root.value = undefined;
       expect(catalog.entries()).toEqual([]);
     } finally {
       firstRead.resolve();
+      catalog.stop();
+    }
+  });
+
+  it("keeps a delayed launch failure out of a project opened afterward", async () => {
+    const root = signal<number | undefined>(10);
+    const attempt = deferred();
+    const notice = vi.fn();
+    const send = vi.fn(() => attempt.pending);
+    const catalog = connectSuiteCatalog({
+      app: "starboard", root: () => root.value, localEntries: () => [], notice,
+      invoke: (command, args) => {
+        if (command === "studio_send") return send();
+        return Promise.resolve(args["app"] === "airframe" ? [peerToken("button-bg")] : []);
+      },
+    });
+    try {
+      await vi.waitFor(() => { expect(catalog.has("airframe", "token", "button-bg")).toBe(true); });
+      expect(catalog.jump("airframe", "token", "button-bg")).toBe(true);
+      await vi.waitFor(() => { expect(send).toHaveBeenCalledOnce(); });
+      root.value = 20;
+      attempt.reject(new Error("old launch failed"));
+      await attempt.pending.catch(() => undefined);
+      expect(notice).not.toHaveBeenCalled();
+    } finally {
+      attempt.resolve();
       catalog.stop();
     }
   });
