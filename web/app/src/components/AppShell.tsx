@@ -410,40 +410,42 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                 <span class="studio-persistence" title={persistence.detail}>{persistence.label}</span>
               </div>
             ) : <ProjectMenu name={host.name} subtitle={shellHost.subtitle(r, host.kind === "readonly")} externalLinks={externalLinks} />}
-            <div class="toolbar__spacer" data-tauri-drag-region />
-            <nav class="segmented view-switcher" aria-label="Project">
-              {shellHost.views.map((v) => (
-                <a key={v.label} href={hrefFor(v.to)} aria-current={v.match.includes(current) ? "page" : undefined}>
-                  {v.label}
-                </a>
-              ))}
-            </nav>
-            <div class="toolbar__spacer" data-tauri-drag-region />
-            {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
-            <Problems studio={studio !== undefined} />
-            <span class="toolbar__sep" aria-hidden="true" />
-            {agentOffered ? (
+            <div class="toolbar__controls">
+              <div class="toolbar__spacer" data-tauri-drag-region />
+              <nav class="segmented view-switcher" aria-label="Project">
+                {shellHost.views.map((v) => (
+                  <a key={v.label} href={hrefFor(v.to)} aria-current={v.match.includes(current) ? "page" : undefined}>
+                    {v.label}
+                  </a>
+                ))}
+              </nav>
+              <div class="toolbar__spacer" data-tauri-drag-region />
+              {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
+              <Problems studio={studio !== undefined} />
+              <span class="toolbar__sep" aria-hidden="true" />
+              {agentOffered ? (
+                <button
+                  type="button"
+                  class="tb-btn agent-toggle"
+                  aria-label="Agent"
+                  title="Agent"
+                  aria-pressed={tab === "agent" && shows !== null}
+                  onClick={() => togglePane("agent")}
+                >
+                  {studio ? "Agent" : <Icon name="sparkle" />}
+                </button>
+              ) : null}
               <button
                 type="button"
-                class="tb-btn agent-toggle"
-                aria-label="Agent"
-                title="Agent"
-                aria-pressed={tab === "agent" && shows !== null}
-                onClick={() => togglePane("agent")}
+                class="tb-btn"
+                aria-label="Inspector"
+                title="Inspector"
+                aria-pressed={tab === "inspector" && shows !== null}
+                onClick={() => togglePane("inspector")}
               >
-                {studio ? "Agent" : <Icon name="sparkle" />}
+                {studio ? "Inspector" : <Icon name="inspector" />}
               </button>
-            ) : null}
-            <button
-              type="button"
-              class="tb-btn"
-              aria-label="Inspector"
-              title="Inspector"
-              aria-pressed={tab === "inspector" && shows !== null}
-              onClick={() => togglePane("inspector")}
-            >
-              {studio ? "Inspector" : <Icon name="inspector" />}
-            </button>
+            </div>
           </>
         ) : null}
       </header>
