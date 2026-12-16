@@ -17,13 +17,13 @@ function chunk(type: string, data: Uint8Array): Buffer {
 }
 
 /** png is a greyscale PNG of width × height. */
-export function png(width: number, height: number): Uint8Array {
+export function png(width: number, height: number, grey = 0x80): Uint8Array {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; // bit depth
   ihdr[9] = 0; // greyscale
-  const rows = Buffer.alloc((width + 1) * height, 0x80);
+  const rows = Buffer.alloc((width + 1) * height, grey);
   for (let y = 0; y < height; y++) rows[y * (width + 1)] = 0; // filter: none
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   return new Uint8Array(

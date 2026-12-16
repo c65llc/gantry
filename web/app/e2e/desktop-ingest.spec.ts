@@ -17,7 +17,7 @@ import type { Page } from "@playwright/test";
 
 import { cspViolations, lintPill } from "./helpers.ts";
 import { referenceSlice } from "./fixtures/reference-slice.ts";
-import { storedPng } from "./fixtures/png.ts";
+import { png, storedPng } from "./fixtures/png.ts";
 import { expect, test } from "./test.ts";
 
 interface Golden {
@@ -92,8 +92,8 @@ test("native Compare keeps capture dimensions visible when its toolbar wraps", a
   await expect(page.getByText("/Projects/reference-slice", { exact: true })).toBeVisible();
   await emit(page, "capture-dropped", {
     files: [
-      { name: "First comparison frame.png", base64: b64(storedPng(4, 3, 0x40)) },
-      { name: "Second comparison frame.png", base64: b64(storedPng(4, 3, 0xc0)) },
+      { name: "First comparison frame.png", base64: b64(png(1600, 1000, 0x40)) },
+      { name: "Second comparison frame.png", base64: b64(png(1600, 1000, 0xc0)) },
     ],
     refused: [],
   });
@@ -105,7 +105,7 @@ test("native Compare keeps capture dimensions visible when its toolbar wraps", a
 
   const compare = page.getByRole("main");
   await expect(compare.getByRole("heading", { name: "Compare", level: 1 })).toBeVisible();
-  const dimensions = compare.getByText("4 × 3 px", { exact: true });
+  const dimensions = compare.getByText("1600 × 1000 px", { exact: true });
   for (const viewport of [{ width: 1280, height: 860 }, { width: 960, height: 700 }]) {
     await page.setViewportSize(viewport);
     for (const mode of ["Split wipe", "Onion skin", "Side by side"]) {
