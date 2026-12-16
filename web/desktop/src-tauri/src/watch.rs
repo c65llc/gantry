@@ -558,6 +558,16 @@ pub fn save(file: &Path, root: &str, folder: &str) -> std::io::Result<()> {
     crate::fsops::atomic_write(file, text.as_bytes())
 }
 
+/// clear removes just this project's watch-folder setting, preserving other projects.
+pub fn clear(file: &Path, root: &str) -> std::io::Result<()> {
+    let mut all = load(file);
+    if all.remove(root).is_none() {
+        return Ok(());
+    }
+    let text = serde_json::to_string_pretty(&all).map_err(std::io::Error::other)?;
+    crate::fsops::atomic_write(file, text.as_bytes())
+}
+
 /// check_folder is folder, canonical, as root's watch folder: any folder
 /// but the root itself, one in a `.git` folder (the project's or any
 /// other), so a capture never stands for the repository's own files, and

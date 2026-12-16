@@ -202,6 +202,26 @@ export async function chooseWatchFolder(): Promise<void> {
   }
 }
 
+/** Starts intake by asking for a folder, or stops the current watch. */
+export async function toggleWatchFolder(): Promise<void> {
+  const host = app.host.value;
+  if (host?.kind !== "tauri") return;
+  if (watchFolderName.value === null) {
+    await chooseWatchFolder();
+    return;
+  }
+  try {
+    await (host as TauriHost).clearWatchFolder();
+    if (app.host.value === host) {
+      ++watchRequest;
+      watchFolderName.value = null;
+      app.notices.value = "Watch folder stopped. Import captures directly or choose a folder to start watching again.";
+    }
+  } catch (error) {
+    if (app.host.value === host) app.notices.value = describe(error);
+  }
+}
+
 /**
  * cliSetup is the desktop app's offer of the `gantry` command for the start
  * screen (src-tauri/src/cli.rs: cli_offer, cli_install, cli-changed); null

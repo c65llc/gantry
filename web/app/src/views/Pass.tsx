@@ -20,7 +20,7 @@ import { framesIn } from "../model/evidence.ts";
 import { PassList } from "./Ledger.tsx";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
-import { app, chooseWatchFolder, importCaptures, watchFolderName } from "../store.ts";
+import { app, importCaptures, toggleWatchFolder, watchFolderName } from "../store.ts";
 import "./pass.css";
 
 function Section({ title, children }: { title: string; children: ComponentChildren }) {
@@ -82,6 +82,7 @@ function AddEvidence({ pass, hosted = false }: { pass: Pass; hosted?: boolean })
 function PassIntake({ pass }: { pass: Pass }) {
   const picker = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
+  const [changingWatch, setChangingWatch] = useState(false);
   const watch = watchFolderName.value;
   async function importFiles(files: File[]) {
     setReading(true);
@@ -105,7 +106,12 @@ function PassIntake({ pass }: { pass: Pass }) {
         <button type="button" class="button button--primary" disabled={reading} onClick={() => picker.current?.click()}>
           {reading ? "Reading captures…" : "Import Captures…"}
         </button>
-        <button type="button" class="button" title={watch ?? undefined} onClick={() => void chooseWatchFolder()}>
+        <button type="button" class="button" aria-pressed={watch !== null} disabled={changingWatch}
+          title={watch === null ? "Choose a watch folder" : `Stop watching ${watch}`}
+          onClick={() => {
+            setChangingWatch(true);
+            void toggleWatchFolder().finally(() => setChangingWatch(false));
+          }}>
           Watch Folder: {watch === null ? "Set up…" : "Active"}
         </button>
       </div>

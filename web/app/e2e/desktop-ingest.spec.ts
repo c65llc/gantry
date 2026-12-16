@@ -137,6 +137,19 @@ test("imports a capture from a pass, requires confirmed metadata and opens the r
   await expect(main.getByRole("button", { name: "Select 037-macos-dark-studio" })).toBeVisible();
 });
 
+test("the Pass watch control can pause and resume file intake", async ({ page }) => {
+  await page.goto("./");
+  await openDesktop(page);
+  await page.evaluate(() => (location.hash = "#/pass/037"));
+  const watch = page.getByRole("main").getByRole("button", { name: /Watch Folder/ });
+  await expect(watch).toHaveAttribute("aria-pressed", "true");
+  await watch.click();
+  await expect(watch).toHaveText("Watch Folder: Set up…");
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+  await watch.click();
+  await expect(watch).toHaveText("Watch Folder: Active");
+});
+
 test("Cancel drops the files, and the next drop starts afresh", async ({ page }) => {
   await page.goto("./");
   await openDesktop(page);
