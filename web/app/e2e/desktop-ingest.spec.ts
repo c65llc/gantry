@@ -17,7 +17,7 @@ import type { Page } from "@playwright/test";
 
 import { cspViolations, lintPill } from "./helpers.ts";
 import { referenceSlice } from "./fixtures/reference-slice.ts";
-import { storedPng } from "./fixtures/png.ts";
+import { png, storedPng } from "./fixtures/png.ts";
 import { expect, test } from "./test.ts";
 
 interface Golden {
@@ -83,6 +83,54 @@ test("native controls use the studio's dark surfaces and text when the system ap
     }).filter(([alias, source]) => style.getPropertyValue(alias).trim() !== style.getPropertyValue(source).trim());
   });
   expect(leakedAliases).toEqual([]);
+});
+
+test("native Compare keeps capture dimensions visible when its toolbar wraps", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto("./");
+  await openDesktop(page, true);
+  await expect(page.getByText("/Projects/reference-slice", { exact: true })).toBeVisible();
+  await emit(page, "capture-dropped", {
+    files: [
+      { name: "First comparison frame.png", base64: b64(png(1600, 1000, 0x40)) },
+      { name: "Second comparison frame.png", base64: b64(png(1600, 1000, 0xc0)) },
+    ],
+    refused: [],
+  });
+  const prompt = page.getByRole("dialog", { name: "Record captures" });
+  await prompt.getByLabel("Platform").selectOption("macos");
+  await prompt.getByLabel("Appearance").selectOption("dark");
+  await prompt.getByRole("button", { name: /^Record 2 captures/ }).click();
+  await prompt.getByRole("button", { name: "Compare Now" }).click();
+
+  const compare = page.getByRole("main");
+  await expect(compare.getByRole("heading", { name: "Compare", level: 1 })).toBeVisible();
+  const dimensions = compare.getByText("1600 × 1000 px", { exact: true });
+  const workspace = page.locator(".window--studio .window-main");
+  for (const viewport of [{ width: 1280, height: 860 }, { width: 960, height: 700 }]) {
+    await page.setViewportSize(viewport);
+    const workspaceBottom = await workspace.evaluate(element => element.getBoundingClientRect().bottom);
+    for (const mode of ["Split wipe", "Onion skin", "Side by side"]) {
+      await test.step(`${mode} in a ${viewport.width} × ${viewport.height} window`, async () => {
+        await compare.getByRole("radio", { name: mode }).check();
+        await expect(dimensions).toHaveCount(2);
+        for (const caption of await dimensions.all()) {
+          await expect(caption).toBeInViewport({ ratio: 1 });
+          const captionBottom = await caption.evaluate(element => element.getBoundingClientRect().bottom);
+          expect(captionBottom).toBeLessThanOrEqual(workspaceBottom);
+        }
+        const canvas = compare.locator(".compare__box").first();
+        await expect(canvas).toBeInViewport({ ratio: 1 });
+        expect((await canvas.boundingBox())?.height).toBeGreaterThan(viewport.height / 2);
+      });
+    }
+    await compare.getByRole("radio", { name: "Pixel diff" }).check();
+    await expect(compare.getByRole("status", { name: "Pixel difference" })).toBeInViewport({ ratio: 1 });
+    const pixelCanvas = compare.getByLabel("Changed pixels highlighted in red");
+    await expect(pixelCanvas).toBeInViewport({ ratio: 0.99 });
+    const canvasBottom = await pixelCanvas.evaluate(element => element.getBoundingClientRect().bottom);
+    expect(canvasBottom).toBeLessThanOrEqual(workspaceBottom + 1);
+  }
 });
 
 test("two dropped PNGs are recorded as gantry evidence add records them, and a dropped folder is refused", async ({ page }) => {
