@@ -26,6 +26,17 @@ async function ids(page: Page, name: string): Promise<string[]> {
 }
 
 test.describe("Pass view", () => {
+  test("opens review passes from top-level project navigation", async ({ page }) => {
+    await page.goto("./");
+    await openFiles(page, withPassFrames(), "passes");
+    const passes = page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Passes", exact: true });
+    await passes.click();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { name: "Passes", exact: true })).toBeVisible();
+    await main.getByRole("link", { name: /^037\b/ }).click();
+    await expect(passes).toHaveAttribute("aria-current", "page");
+  });
+
   test("shows the front matter, the account, its rulings and defects", async ({ page }) => {
     await openPass(page);
     await expect(page.getByRole("heading", { level: 1, name: /Editor on iPhone/ })).toBeVisible();

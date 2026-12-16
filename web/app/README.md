@@ -39,7 +39,7 @@ The app chooses by feature detection, never by user agent.
   `core.edit` → `host.write`, and each write is preceded by a `stat`: a
   file changed on disk is reloaded, never overwritten.
 - `src/router.ts`: hash routes `#/`, `#/ledger`, `#/ruling/<id>`,
-  `#/defects`, `#/pass/<id>`, `#/compare` and `#/lint`. `src/App.tsx` maps
+  `#/defects`, `#/passes`, `#/pass/<id>`, `#/compare` and `#/lint`. `src/App.tsx` maps
   each to a view in `src/views/`.
 - The window's shell is shared: `src/components/AppShell.tsx`,
   `src/views/Open.tsx` (the start screen), `src/shell.ts`,

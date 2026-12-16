@@ -206,3 +206,14 @@
 .pass__copied:empty {
   display: none;
 }
+
+.pass__intake {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--separator);
+  border-radius: var(--radius-md);
+}
+
+.pass__intake > p { margin: 0; }
+.pass__intake-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }

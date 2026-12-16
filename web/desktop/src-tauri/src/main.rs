@@ -710,6 +710,42 @@ async fn open_recent<R: Runtime>(
     opened(&app, &desktop, desktop.open_recent(&path)?)
 }
 
+/// Returns only the active capture watcher's folder name for this project root.
+#[tauri::command]
+fn get_watch_folder(
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+) -> Reply<Option<WatchFolder>> {
+    desktop.root(root_id)?;
+    let watching = desktop.watching.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(watching
+        .as_ref()
+        .filter(|watch| watch.root_id == root_id)
+        .and_then(|watch| watch.folder.as_ref())
+        .map(|folder| WatchFolder {
+            name: folder.name.clone(),
+        }))
+}
+
+/// Stops intake for the active root and forgets its capture folder setting.
+#[tauri::command]
+fn clear_watch_folder(desktop: tauri::State<'_, Desktop>, root_id: u32) -> Reply<()> {
+    let root = desktop.root(root_id)?;
+    let mut watching = desktop.watching.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(watch) = watching.as_mut().filter(|watch| watch.root_id == root_id) {
+        if let Some(file) = desktop.watch_file() {
+            watch::clear(&file, &root.to_string_lossy()).map_err(|error| {
+                Refusal::new(
+                    "IoError",
+                    format!("Gantry could not clear the watch folder setting: {error}"),
+                )
+            })?;
+        }
+        watch.folder = None;
+    }
+    Ok(())
+}
+
 /// set_watch_folder asks the user, through the folder dialog, for the
 /// folder root_id's captures arrive in; null when they cancel. The page
 /// names no path.
@@ -1085,6 +1121,8 @@ fn main() {
             git_head,
             refresh,
             set_watch_folder,
+            get_watch_folder,
+            clear_watch_folder,
             badge::set_badge,
             agent_key_status,
             agent_key_set,

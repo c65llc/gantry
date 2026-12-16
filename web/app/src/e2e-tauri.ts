@@ -32,6 +32,7 @@ export interface Written {
 
 /** StubDesktop is one opened root (id 0) of files in memory, and the events sent to the page. */
 export class StubDesktop {
+  private captureWatchName: string | null = "captures";
   private files = new Map<string, { bytes: Uint8Array; mtime: number }>();
   private listeners = new Map<string, Set<(e: { payload: unknown }) => void>>();
   private clock = 1;
@@ -111,8 +112,14 @@ export class StubDesktop {
       case "refresh":
         this.emit("files-changed", { rootId: 0 });
         return Promise.resolve(null);
+      case "get_watch_folder":
+        return Promise.resolve(this.captureWatchName === null ? null : { name: this.captureWatchName });
       case "set_watch_folder":
-        return Promise.resolve({ name: "captures" });
+        this.captureWatchName = "captures";
+        return Promise.resolve({ name: this.captureWatchName });
+      case "clear_watch_folder":
+        this.captureWatchName = null;
+        return Promise.resolve(null);
       default:
         return Promise.reject({ name: "UnknownCommand", message: `the stand-in has no command ${cmd}` });
     }

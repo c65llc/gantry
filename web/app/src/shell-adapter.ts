@@ -181,8 +181,9 @@ export const shellHost: ShellHost = {
 
   // Lint is not a view of its own here: the toolbar's problems indicator opens it.
   views: [
-    { label: "Ledger", to: { name: "ledger" }, match: ["ledger", "ruling", "pass"] },
+    { label: "Ledger", to: { name: "ledger" }, match: ["ledger", "ruling"] },
     { label: "Defects", to: { name: "defects" }, match: ["defects"] },
+    { label: "Passes", to: { name: "passes" }, match: ["passes", "pass"] },
     { label: "Compare", to: { name: "compare" }, match: ["compare"] },
   ],
   subtitle: subtitleFor,

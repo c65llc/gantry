@@ -162,7 +162,7 @@ test("the toolbar holds the project menu, the view switcher, problems and the pa
   const toolbar = page.getByRole("banner");
   await expect(toolbar.getByRole("button", { name: /^reference-slice/ })).toHaveAttribute("aria-haspopup", "menu");
   const views = toolbar.getByRole("navigation", { name: "Project" });
-  await expect(views.getByRole("link")).toHaveText(["Ledger", "Defects", "Compare"]);
+  await expect(views.getByRole("link")).toHaveText(["Ledger", "Defects", "Passes", "Compare"]);
   // Lint is no tab: the problems indicator opens it.
   const problems = toolbar.getByRole("link", { name: /^Lint: 0 errors, 0 warnings, 6 git checks skipped$/ });
   await expect(problems).toBeVisible();

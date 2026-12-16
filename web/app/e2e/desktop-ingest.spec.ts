@@ -114,6 +114,42 @@ test("two dropped PNGs are recorded as gantry evidence add records them, and a d
   expect(csp).toEqual([]);
 });
 
+test("imports a capture from a pass, requires confirmed metadata and opens the recorded pass", async ({ page }) => {
+  await page.goto("./");
+  await openDesktop(page);
+  await page.evaluate(() => (location.hash = "#/pass/037"));
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: /Watch Folder: Active/ })).toBeVisible();
+  await main.getByLabel("Import captures").setInputFiles({
+    name: "Studio.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(storedPng(3, 2, 0x40)),
+  });
+  const dialog = page.getByRole("dialog", { name: "Record captures" });
+  await expect(dialog.getByLabel("Platform")).toHaveValue("");
+  await expect(dialog.getByLabel("Appearance")).toHaveValue("");
+  await expect(dialog.getByLabel("Pass")).toHaveValue("037");
+  await expect(dialog.getByRole("button", { name: /^Record 1 capture/ })).toBeDisabled();
+  await dialog.getByLabel("Platform").selectOption("macos");
+  await dialog.getByLabel("Appearance").selectOption("dark");
+  await dialog.getByRole("button", { name: /^Record 1 capture/ }).click();
+  await dialog.getByRole("button", { name: "Open in Pass" }).click();
+  await expect(main.getByRole("button", { name: "Select 037-macos-dark-studio" })).toBeVisible();
+});
+
+test("the Pass watch control can pause and resume file intake", async ({ page }) => {
+  await page.goto("./");
+  await openDesktop(page);
+  await page.evaluate(() => (location.hash = "#/pass/037"));
+  const watch = page.getByRole("main").getByRole("button", { name: /Watch Folder/ });
+  await expect(watch).toHaveAttribute("aria-pressed", "true");
+  await watch.click();
+  await expect(watch).toHaveText("Watch Folder: Set up…");
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+  await watch.click();
+  await expect(watch).toHaveText("Watch Folder: Active");
+});
+
 test("Cancel drops the files, and the next drop starts afresh", async ({ page }) => {
   await page.goto("./");
   await openDesktop(page);

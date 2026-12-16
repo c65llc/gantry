@@ -19,7 +19,7 @@ import { cellState, isActive, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
 import { hrefFor, navigate } from "../router.ts";
 import { paneShows } from "../shell.ts";
-import { app } from "../store.ts";
+import { app, watchFolderName } from "../store.ts";
 import "./ledger.css";
 
 const ALL = "";
@@ -307,6 +307,9 @@ export function LedgerPanel({ model }: { model: Model }) {
         </div>
         <PassList model={model} />
         </div>
+        {app.host.value?.kind === "tauri" ? (
+          <p class="ledger__watch" role="status">Watch Folder: {watchFolderName.value === null ? "Off" : "Active"}</p>
+        ) : null}
       </InSidebar>
       {selected ? (
         <InInspector>

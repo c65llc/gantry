@@ -108,9 +108,46 @@ export function ingestChoices(model: Model | null): IngestChoices {
   };
 }
 
-/** defaultForm starts on the first platform and appearance, and no pass. */
-export function defaultForm(choices: IngestChoices): IngestForm {
-  return { platform: choices.platforms[0] ?? "", appearance: choices.appearances[0] ?? "", pass: "", device: "", app: "", note: "" };
+/** defaultForm starts on the active pass and asks the reviewer to confirm both metadata choices. */
+export function defaultForm(pass: string): IngestForm {
+  return { platform: "", appearance: "", pass, device: "", app: "", note: "" };
+}
+
+function fileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onabort = () => reject(new Error("The file read was cancelled."));
+    reader.onload = () => {
+      const value = typeof reader.result === "string" ? reader.result : "";
+      const split = value.indexOf(",");
+      if (split < 0) reject(new Error("The capture could not be encoded."));
+      else resolve(value.slice(split + 1));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/** readCaptureFiles reads explicitly selected files under the same limits as the native drop. */
+export async function readCaptureFiles(picked: readonly File[], available: number): Promise<Intake> {
+  const result: Intake = { files: [], refused: [] };
+  for (const [index, file] of picked.entries()) {
+    if (index >= 50) {
+      result.refused.push({ name: file.name, reason: "was not taken: import up to 50 captures at a time" });
+    } else if (file.size > 64 * 1024 * 1024) {
+      result.refused.push({ name: file.name, reason: "is over 64 MiB, the most one capture takes" });
+    } else if (file.size > available) {
+      result.refused.push({ name: file.name, reason: TOO_MUCH_WAITING });
+    } else {
+      try {
+        result.files.push({ name: file.name, base64: await fileAsBase64(file) });
+        available -= file.size;
+      } catch (error) {
+        result.refused.push({ name: file.name, reason: `could not be read. Try opening the file again. ${String(error)}` });
+      }
+    }
+  }
+  return result;
 }
 
 /** captureInputs is the files as core.capture takes them. */

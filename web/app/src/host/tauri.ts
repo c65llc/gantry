@@ -362,13 +362,19 @@ export class TauriHost implements Host {
     await this.call("refresh", {});
   }
 
-  /**
-   * setWatchFolder asks the user, through the native folder dialog, for
-   * the folder this project's captures arrive in, and gives its name; null
-   * when they cancel. Rust keeps it, by the project's path, and watches it.
-   */
+  /** Returns the active capture watcher's folder name, or null if intake is off. */
+  getWatchFolder(): Promise<WatchFolder | null> {
+    return this.call("get_watch_folder", {});
+  }
+
+  /** Opens the operating system picker and starts intake from the selected folder. */
   setWatchFolder(): Promise<WatchFolder | null> {
     return this.call("set_watch_folder", {});
+  }
+
+  /** Stops background intake. Project captures are left on disk. */
+  clearWatchFolder(): Promise<null> {
+    return this.call("clear_watch_folder", {});
   }
 
   /**

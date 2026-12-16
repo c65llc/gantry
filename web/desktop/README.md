@@ -153,9 +153,11 @@ access confined to the project folder the user opened.
 - A capture brought in opens the **Record captures** prompt
   (`web/app/src/components/Ingest.tsx`): the files and their sizes, what
   was refused, and platform, appearance and pass selects with device, app
-  and note. Save runs `core.capture` stamped with `git_head`, then the
-  host's write; the new frame IDs and the warnings are shown. Cancel drops
-  the files.
+  and note. The reviewer confirms platform and appearance. Save runs
+  `core.capture` stamped with `git_head`, then the host writes the evidence.
+  The confirmation shows the new frame IDs and offers **Open in Pass** and
+  **Compare Now**. The Pass view can import files and stop or resume the
+  watcher. Rust returns only its active folder name to the page.
 
 ## Commands
 
