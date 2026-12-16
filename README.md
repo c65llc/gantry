@@ -150,18 +150,23 @@ the [MCP reference](docs/reference/mcp.md).
 
 ## App
 
-The Gantry app is a local-first web app (a PWA) in [`web/app/`](web/app/). It
-opens a project folder and shows its ledger, rulings with their evidence,
-the defects board, design passes and a frame compare. Its edits (amend, file
-and close a defect, a new pass) write what the CLI writes. It runs the same
-core as WebAssembly, needs no server, and works offline after the first
-visit.
+The Gantry app opens a local project in four workspaces. **Ledger** shows
+rulings by platform, with the selected ruling and its evidence in the Inspector.
+**Defects** groups triage records in a list or board. **Passes** organizes
+review captures. **Compare** offers side-by-side, split-wipe, onion-skin, and
+pixel-diff views, with a direct action to file a discrepancy.
+
+The app runs the same core as the CLI through WebAssembly. Amendments,
+defects, and passes write the same files as the CLI. The web app works
+locally and can open offline after its first visit. The PWA source is in
+[`web/app/`](web/app/).
 
 - **Chromium** opens the folder to edit in place.
 - **Safari and Firefox** open it view only and queue changes as a download:
   one file, or a zip of project paths.
-- The app cannot add evidence (it shows the `gantry evidence add` command to
-  run), and the history rules, which need git, show as skipped.
+- For evidence capture from the browser workflow, the pass gives you the
+  `gantry evidence add` command. Lint identifies history rules that need git
+  as skipped.
 
 `web/app/dist/` is built with the base `/app/`: serve it from any static host
 at `/app/`. See [the app guide](docs/guides/app.md).
@@ -170,9 +175,10 @@ at `/app/`. See [the app guide](docs/guides/app.md).
 
 The desktop app is the web app in a window of its own, built with Tauri v2
 ([`web/desktop/`](web/desktop/)). It opens a project by path, so edits
-happen in place without a browser's folder permission, and it adds captures by drag and drop or a watch
-folder (the Ingest prompt is `gantry evidence add`'s flags) and shows a badge
-for open blocking defects. It runs the same core as WebAssembly. Each release
+happen in place. Import captures from a pass, drop them into the window, or
+watch a folder. Confirm their platform and appearance, then open the saved
+pass or compare the recorded frames. The app badge counts open blocking
+defects. Each release
 attaches `Gantry_<version>_aarch64.dmg`, `Gantry_<version>_x64-setup.exe` and
 `Gantry_<version>_amd64.AppImage` with `gantry-desktop.sha256`. **The bundles
 are unsigned**; the guide says how to open one on each OS. See

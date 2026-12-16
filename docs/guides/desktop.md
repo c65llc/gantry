@@ -152,6 +152,13 @@ so a test glob that reaches into `node_modules` finds nothing here, though the
 CLI would. The history rules, which need git, show as skipped, as they do in
 the web app.
 
+## Navigate the workspace
+
+On macOS, the titlebar shows the open project’s folder path. Press **⌘K**
+to find a ruling, defect, or pass. Use **⌘[** and **⌘]** to go Back and Forward,
+including to a filtered Ledger. Compare opens with an expanded canvas. Toggle
+its panes from the toolbar or the View menu when you need them.
+
 ## Edit
 
 Editing works as it does in the web app: amend a ruling, file and close a

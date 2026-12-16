@@ -37,39 +37,38 @@ metadata. If a browser lists a symlinked `.gitignore` as a file, the app uses
 its rules. The CLI skips symlinked `.gitignore` files. Use a regular
 `.gitignore` or set explicit `lint.citations` globs for consistent selection.
 
-## The five views
+## Review a project
 
-A project opens in one window: a sidebar on the left holds the current
-view's lists and filters, one toolbar holds the project menu (the project's
-name: Open Folder…, Recent, About, Close Project), the Ledger, Defects and
-Compare switcher, a problems indicator (a glyph and a count) that leads to
-the lint panel, and the Agent and Inspector toggles, and a right pane shows
-the Inspector or the Agent. **Close Project** goes back to the start
-screen. The version is in **About Gantry**, in the project menu.
+Use the toolbar to switch between **Ledger**, **Defects**, **Passes**, and
+**Compare**. The Navigator holds filters and lists for the current view. The
+Inspector shows the current selection, and the problems indicator opens Lint.
+The project menu includes **Close Project** and **About Gantry**.
 
-- **Ledger:** every ruling, and a ruling × platform matrix whose cells show
-  each answer's state: ruled, n/a, missing assertion, or open defect. The
-  sidebar filters it by status or app, with a search field, and lists the
-  design passes, with **New pass** to start one; show superseded rulings
-  from the subbar. The selected row's ruling shows below the table and in
-  the inspector.
-- **Ruling:** one ruling. It shows the current answer and the cell for
-  each platform, then the amendments, newest first. The **evidence strip**
-  is an appearance × platform grid of frames for the latest pass, with a
-  slider back through earlier passes. **Amend this ruling** opens a form:
-  it previews the change as a diff before it writes, and it refuses what
-  `gantry amend` would refuse.
-- **Defects:** a board grouped by status, filtered from the sidebar by
-  platform, class and severity. **New defect** files one. **Close** asks for the defect's owed
-  items (an assertion, a primer line, a gate check or a ruling amendment),
-  and the defect will not close until they resolve.
-- **Pass:** a pass's frame grid by platform, appearance and app. Select a
-  frame and choose **Disagrees with…**, then pick a ruling. A draft defect
-  opens, filled in with the frame, platform and app: capture, read and file
-  in one gesture.
-- **Compare:** any two frames, or one label across two passes, shown
-  **Side by side** or as an **Onion skin**, where a slider fades one frame
-  over the other.
+- **Ledger** shows the current ruling for each platform. The cells report
+  whether the ruling applies, has a supporting assertion, or has an open
+  defect. Select a row to see its answer, platform rules, assertions, and
+  evidence in the Inspector. Choose **Amend ruling** to review the proposed
+  Markdown change side by side before saving. Back and Forward restore the
+  Ledger's filters and selected ruling.
+- **Ruling** shows a single ruling, its amendment history, and the evidence
+  grid by platform and appearance. Choose a pass to review earlier frames.
+- **Defects** groups findings by status. Choose **List** or **Board** and
+  filter by platform, class, or severity. **New defect** previews the record
+  and its validation findings. **Close** offers a checklist for supplying an
+  assertion, a primer guideline, a gate check, or a ruling amendment.
+- **Passes** lists review passes and starts a new one. A pass shows its
+  frames by platform, appearance, and app. Pick a frame and choose
+  **Disagrees with…** to start a defect with that frame attached. See [importing captures in the desktop app](desktop.md#add-captures).
+- **Compare** opens an edge-to-edge canvas for two frames. Pick **Side by
+  side** for synchronized pan and zoom, **Split wipe** to drag a divider,
+  **Onion skin** to adjust opacity, or **Pixel diff** to inspect changes
+  between matching frames. Compare reports differences in platform,
+  appearance, or dimensions. **Flag Discrepancy → Defect** opens a defect
+  prefilled with both frames and their review details.
+
+While the work area is focused, press **A** in Ledger to amend the selected
+ruling, or **N** to open a new pass. In Compare, **W**, **O**, **S**, and **X**
+switch modes, **B** cycles the canvas backdrop, and **D** drafts a defect.
 
 The **Lint** panel lists every finding as `gantry lint` reports it. The
 history rules (`ruling-edited-without-amendment`, `defect-id-collision` and
@@ -140,7 +139,7 @@ usual: the folder is on your disk, so it needs no network.
 
 ## Deploying the app
 
-`pnpm -C web build` (or `make web-test`) writes the app to `web/app/dist/`.
+Run `pnpm build` from `web/` or `make web-test` from the repository root to write the app to `web/app/dist/`.
 It is built with the base `/app/`, so serve the directory's contents at
 `/app/` on any static host. It needs no server code. Two things to get right:
 
