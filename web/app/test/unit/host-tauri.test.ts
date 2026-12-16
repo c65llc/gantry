@@ -152,6 +152,8 @@ class FakeDesktop {
         return Promise.resolve(null);
       case "set_watch_folder":
         return Promise.resolve(this.watchFolder);
+      case "cli_run":
+        return Promise.resolve(args["action"] === "evidence-pull" ? null : { command: "gantry doctor", code: 0, stdout: "ok\n", stderr: "", truncated: false, timedOut: false });
       default:
         return refuse("UnknownCommand");
     }
@@ -575,6 +577,16 @@ function appendingCore() {
 }
 
 describe("a save that fails, through the app's state", () => {
+  it("asks Rust to run a CLI action by root and action alone, and gives its output or null when declined", async () => {
+    const { desk, host } = await opened();
+    expect(await host.runCli("doctor")).toEqual({ command: "gantry doctor", code: 0, stdout: "ok\n", stderr: "", truncated: false, timedOut: false });
+    expect(await host.runCli("evidence-pull")).toBeNull();
+    expect(desk.called("cli_run")).toEqual([
+      { rootId: 0, action: "doctor" },
+      { rootId: 0, action: "evidence-pull" },
+    ]);
+  });
+
   async function running() {
     const desk = new FakeDesktop(project());
     const core = appendingCore();

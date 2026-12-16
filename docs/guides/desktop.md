@@ -234,7 +234,13 @@ expects:
   (`gantry generate`). The toolbar's project menu has them too, in the
   browser as well. The desktop app writes only under the content
   directory, so Format Files leaves a root `gantry.yaml` alone; run
-  `gantry fmt` for that.
+  `gantry fmt` for that. Below them, in the desktop app only: **Run
+  Sweep…** (`gantry sweep`), **Run Doctor…** (`gantry doctor`), **Pull
+  Evidence…** (`gantry evidence pull`) and **Verify Evidence…** (`gantry
+  evidence verify`). Each asks first, in the app's own dialog, naming the
+  command and the project's folder, then runs the command line tool the
+  app carries in that folder and shows what it printed and how it ended.
+  A run is stopped after 15 minutes, and its output is cut at 1 MB.
 - **Window**: Minimize and Zoom (macOS and Windows).
 - **Help**: Gantry Help, Release Notes, Report an Issue and Source Code,
   which open in your browser. On Windows and Linux it also has Check for
@@ -247,12 +253,17 @@ the app's sidebar, and the toolbar is the title bar you drag the window by.
 
 ## What the app never does
 
-- It **runs no process** of the project's. It reads the repository's files to find the commit
-  `HEAD` names, rather than running `git`, because a checkout's own config can
-  make git run programs, and opening a project must run nothing of the
-  project's. The only processes it starts are an update's installer and,
-  when you install the command line tools, `osascript` (macOS, for the
-  password prompt) or PowerShell (Windows, for your PATH).
+- It **runs nothing of the project's unless you ask and confirm.** It
+  reads the repository's files to find the commit `HEAD` names, rather
+  than running `git`, because a checkout's own config can make git run
+  programs, and opening a project must run nothing of the project's. The
+  processes it starts are an update's installer; when you install the
+  command line tools, `osascript` (macOS, for the password prompt) or
+  PowerShell (Windows, for your PATH); and the command line tool it
+  carries, for Run Sweep…, Run Doctor…, Pull Evidence… and Verify
+  Evidence…, each only after you confirm it in the app's dialog. Those
+  run what the CLI runs: a sweep runs the commands the project's gates
+  name, and Pull Evidence runs git and git-lfs.
 - It **writes only inside the project's content directory** (the one
   `gantry.yaml` names), and each write is atomic: a temporary file, then a
   rename.

@@ -150,7 +150,10 @@ folder (or reconnect it).
   **Copy** button.
 - **It does not run the history rules**, which need git. They show as
   skipped (see the lint panel above).
-- **It does not run gates.** `gantry sweep` runs the project's own checks.
+- **It does not run gates in the browser.** `gantry sweep` runs the
+  project's own checks; the desktop app runs it (and `gantry doctor`,
+  `gantry evidence pull` and `gantry evidence verify`) from the Project
+  menu once you confirm ([Desktop app](desktop.md)).
 - **It does not commit or push.** The app writes files; what you commit is
   up to you and git.
 

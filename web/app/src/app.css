@@ -1374,3 +1374,26 @@ button.ref-link--suite:not(.ref-chip__link) {
   display: grid;
   gap: var(--space-1);
 }
+
+/* A CLI run's output (components/CliRun.tsx): the command's own text, scrolled within the dialog. */
+.cli-run {
+  inline-size: min(48rem, calc(100vw - 2rem));
+}
+
+.cli-run__output {
+  max-block-size: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.cli-run__empty,
+.cli-run__note {
+  color: var(--label-secondary);
+}

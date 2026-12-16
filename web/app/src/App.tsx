@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { AppShell } from "./components/AppShell.tsx";
 import { NewDefect } from "./components/NewDefect.tsx";
+import { CliRun } from "./components/CliRun.tsx";
 import { NewProject, NewProjectStartAction } from "./components/NewProject.tsx";
 import { NewPass } from "./components/NewPass.tsx";
 import { NewRuling } from "./components/NewRuling.tsx";
@@ -158,6 +159,7 @@ export function App() {
       </AppShell>
       {View === undefined ? <NewProjectStartAction /> : null}
       <NewProject />
+      <CliRun />
       <Toasts />
       {View ? <IngestSlot /> : null}
       {View ? <NewRecordSlot /> : null}

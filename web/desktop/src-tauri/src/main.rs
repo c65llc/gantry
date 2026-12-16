@@ -24,6 +24,7 @@ mod acp;
 mod agent;
 mod badge;
 mod cli;
+mod cli_run;
 mod confine;
 mod fsops;
 mod git;
@@ -811,6 +812,61 @@ async fn set_watch_folder<R: Runtime>(
         .map(Some)
 }
 
+/// cli_run is Project → Run Sweep, Run Doctor, Pull Evidence and Verify
+/// Evidence: Rust asks first in its own dialog, naming the command and the
+/// open project, then runs the CLI the app carries there (cli_run). None:
+/// the user said no, and nothing ran.
+#[tauri::command]
+async fn cli_run<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+    root_id: u32,
+    action: cli_run::Action,
+) -> Reply<Option<cli_run::Ran>> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let root = desktop.root(root_id)?;
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|exe| cli_run::bundled(&exe, std::env::consts::OS))
+        .ok_or_else(|| {
+            Refusal::new(
+                "CliMissingError",
+                "Gantry could not find its own executable. Run the command in a terminal.".into(),
+            )
+        })?;
+    if !exe.is_file() {
+        return Err(cli_run::not_bundled(action, &exe));
+    }
+    let yes = app
+        .dialog()
+        .message(cli_run::confirm_text(action, &root))
+        .title(format!("Run {}", action.command()))
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Run".into(),
+            "Cancel".into(),
+        ))
+        .blocking_show();
+    if !yes {
+        return Ok(None);
+    }
+    let cmd = cli_run::cli_command(&exe, &root, action);
+    tauri::async_runtime::spawn_blocking(move || {
+        cli_run::run(cmd, action.command(), cli_run::TIMEOUT)
+    })
+    .await
+    .map_err(|e| {
+        Refusal::new(
+            "CliRunError",
+            format!(
+                "The run of `{}` failed: {e}. Run it in a terminal.",
+                action.command()
+            ),
+        )
+    })?
+    .map(Some)
+}
+
 #[tauri::command]
 async fn recents(desktop: tauri::State<'_, Desktop>) -> Reply<Vec<Recent>> {
     Ok(desktop.recents())
@@ -1165,6 +1221,7 @@ fn main() {
             git_head,
             refresh,
             set_watch_folder,
+            cli_run,
             get_watch_folder,
             clear_watch_folder,
             badge::set_badge,
