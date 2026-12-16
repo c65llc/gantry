@@ -253,7 +253,7 @@ export const nativeMenu: NativeMenu | null = desktop
   : null;
 
 /** The File menu's New Ruling…, New Defect… or New Pass… dialog to show (App.tsx), or null. */
-export const newRecord = signal<"ruling" | "defect" | "pass" | null>(null);
+export const newRecord = signal<"ruling" | "defect" | "pass" | "primer-line" | "rename-primer-line" | null>(null);
 
 // A dialog's form is of the project it was opened on: opening another (or
 // closing this one) dismisses it, so its save can never file the record in

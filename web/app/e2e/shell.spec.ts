@@ -128,7 +128,7 @@ test("the project menu has gantry new and the CLI's project commands: Format Fil
   await openExample(page);
   const menu = await projectMenu(page);
   const names = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-  expect(names.slice(0, 4)).toEqual(["New Ruling…", "New Defect…", "New Pass…", "Open Folder…"]);
+  expect(names.slice(0, 6)).toEqual(["New Ruling…", "New Defect…", "New Pass…", "New Primer Line…", "Rename Primer Line…", "Open Folder…"]);
   for (const name of ["Format Files", "Generate Pages"]) expect(names).toContain(name);
   expect(names.at(-1)).toMatch(/^Close Project/);
   await expectNoAxeViolations(page);

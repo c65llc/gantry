@@ -84,6 +84,13 @@ checks the file on disk. If the file changed since it was read (by an editor,
 by an agent, or by `git pull`), the app reloads the project instead of
 overwriting the file.
 
+The project menu (the File menu in the desktop app) has **New Primer Line…**,
+which is `gantry new primer-line`: a platform, what went wrong, the right
+way, the defect that taught it, and an optional ID, reference and reason.
+**Rename Primer Line…** is `gantry rename-id primer:<platform>:<id> <new-id>
+--apply`: it renames the line and rewrites the defects that owe it, the
+citations that name it and the generated pages. Each shows its preview first.
+
 In **Chromium**, the folder opens read-write and a change is saved to disk
 straight away.
 

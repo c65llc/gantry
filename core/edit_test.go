@@ -194,3 +194,71 @@ func TestEditRequiresADate(t *testing.T) {
 		})
 	}
 }
+
+func TestEditNewPrimerLineShouldMatchTheCLI(t *testing.T) {
+	f := minimalFiles(t)
+	dir := writeTree(t, f)
+	gantry(t, "--dir", dir, "new", "primer-line", "ios", "--wrong", "Hard-code 34pt.", "--right", "Read the inset.",
+		"--defect", "D-0001", "--id", "read-the-inset", "--reference", "@ruling:safe-area", "--why", "Devices differ.")
+	want := readTree(t, dir)
+
+	res, err := Edit(f, []EditOp{{
+		Op: "new-primer-line", Platform: "ios", ID: "read-the-inset", Wrong: "Hard-code 34pt.", Right: "Read the inset.",
+		Defect: "D-0001", Reference: "@ruling:safe-area", Why: "Devices differ.",
+	}})
+	require.NoError(t, err)
+	name := "docs/design/primers/ios.md"
+	require.Equal(t, []string{name}, keys(res.Files))
+	assert.Equal(t, want[name], res.Files[name])
+}
+
+func TestEditNewPrimerLineShouldRefuseAnUnknownPlatformOrDefect(t *testing.T) {
+	f := minimalFiles(t)
+	_, err := Edit(f, []EditOp{{Op: "new-primer-line", Platform: "tv", Wrong: "w", Right: "r", Defect: "D-0001"}})
+	assert.ErrorContains(t, err, `op 0 (new-primer-line): unknown platform "tv"`)
+	_, err = Edit(f, []EditOp{{Op: "new-primer-line", Platform: "ios", Wrong: "w", Right: "r", Defect: "D-9"}})
+	assert.ErrorContains(t, err, `unknown defect "D-9"`)
+}
+
+func TestEditRenamePrimerLineShouldMatchTheCLIAcrossFiles(t *testing.T) {
+	f := minimalFiles(t)
+	dir := writeTree(t, f)
+	gantry(t, "--dir", dir, "rename-id", "primer:ios:pin-to-safe-area", "use-the-safe-area", "--apply")
+	want := readTree(t, dir)
+
+	res, err := Edit(f, []EditOp{{Op: "rename-primer-line", Platform: "ios", ID: "pin-to-safe-area", NewID: "use-the-safe-area"}})
+	require.NoError(t, err)
+	assert.Contains(t, res.Files, "docs/design/primers/ios.md")
+	assert.Contains(t, res.Files, "docs/design/defects/D-0001.md")
+	for name, data := range res.Files {
+		assert.Equal(t, want[name], data, name)
+	}
+	for name, data := range want {
+		if f[name] != data {
+			assert.Contains(t, res.Files, name, "the CLI changed %s too", name)
+		}
+	}
+	assert.Empty(t, res.Created)
+}
+
+func TestEditRenamePrimerLineShouldRefuseBadInputAndAProjectThatDoesNotLoad(t *testing.T) {
+	f := minimalFiles(t)
+	_, err := Edit(f, []EditOp{{Op: "rename-primer-line", Platform: "ios", ID: "pin-to-safe-area", NewID: "Bad"}})
+	assert.ErrorContains(t, err, "kebab-case")
+	_, err = Edit(f, []EditOp{{Op: "rename-primer-line", Platform: "ios", ID: "nope", NewID: "x"}})
+	assert.ErrorContains(t, err, "expected one primer line")
+	f["gantry.yaml"] = "version: [\n"
+	_, err = Edit(f, []EditOp{{Op: "rename-primer-line", Platform: "ios", ID: "pin-to-safe-area", NewID: "x"}})
+	require.ErrorIs(t, err, ErrNotLoaded)
+	delete(f, "gantry.yaml")
+	_, err = Edit(f, []EditOp{{Op: "rename-primer-line", Platform: "ios", ID: "pin-to-safe-area", NewID: "x"}})
+	require.ErrorIs(t, err, ErrNoProject)
+}
+
+func keys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
