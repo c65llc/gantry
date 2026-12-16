@@ -31,6 +31,7 @@ describe("Gantry's shell host", () => {
     expect(shellHost.views.map((v) => [v.label, hrefFor(v.to)])).toEqual([
       ["Ledger", "#/ledger"],
       ["Defects", "#/defects"],
+      ["Passes", "#/passes"],
       ["Compare", "#/compare"],
     ]);
     expect(shellHost.problems).toEqual({ to: { name: "lint" }, isView: true });

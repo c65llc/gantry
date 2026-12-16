@@ -163,6 +163,7 @@ impl Stability {
 
 /// FolderWatch watches a watch folder until it is dropped.
 pub struct FolderWatch {
+    pub name: String,
     _watcher: notify::RecommendedWatcher,
 }
 
@@ -184,11 +185,15 @@ pub fn watch_folder(root_id: u32, folder: PathBuf, sink: Sink) -> notify::Result
             }
         }
     }
+    let name = intake::base_name(&folder);
     std::thread::Builder::new()
         .name("gantry-watch-folder".into())
         .spawn(move || folder_loop(root_id, &folder, &rx, stability, &sink))
         .map_err(notify::Error::io)?;
-    Ok(FolderWatch { _watcher: watcher })
+    Ok(FolderWatch {
+        name,
+        _watcher: watcher,
+    })
 }
 
 /// in_folder reports whether path is a capture-named file directly in folder.
@@ -553,6 +558,16 @@ pub fn save(file: &Path, root: &str, folder: &str) -> std::io::Result<()> {
     crate::fsops::atomic_write(file, text.as_bytes())
 }
 
+/// clear removes just this project's watch-folder setting, preserving other projects.
+pub fn clear(file: &Path, root: &str) -> std::io::Result<()> {
+    let mut all = load(file);
+    if all.remove(root).is_none() {
+        return Ok(());
+    }
+    let text = serde_json::to_string_pretty(&all).map_err(std::io::Error::other)?;
+    crate::fsops::atomic_write(file, text.as_bytes())
+}
+
 /// check_folder is folder, canonical, as root's watch folder: any folder
 /// but the root itself, one in a `.git` folder (the project's or any
 /// other), so a capture never stands for the repository's own files, and
@@ -868,6 +883,22 @@ mod tests {
         assert_eq!(all.get("/p/b").map(String::as_str), Some("/shots/b"));
         std::fs::write(&file, "{not json").unwrap();
         assert!(load(&file).is_empty());
+    }
+
+    #[test]
+    fn clearing_a_watch_folder_keeps_other_projects() {
+        let directory = TestDir::new();
+        let file = directory.path().join("watch.json");
+        save(&file, "/p/a", "/shots/a").unwrap();
+        save(&file, "/p/b", "/shots/b").unwrap();
+
+        clear(&file, "/p/a").unwrap();
+        clear(&file, "/p/a").unwrap();
+
+        assert_eq!(
+            load(&file),
+            BTreeMap::from([("/p/b".into(), "/shots/b".into())])
+        );
     }
 
     /// collect is a Sink and the list it fills.

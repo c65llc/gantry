@@ -17,9 +17,10 @@ import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { evidenceAddCommand } from "../model/pass.ts";
 import { framesIn } from "../model/evidence.ts";
+import { PassList } from "./Ledger.tsx";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
-import { app } from "../store.ts";
+import { app, importCaptures, toggleWatchFolder, watchFolderName } from "../store.ts";
 import "./pass.css";
 
 function Section({ title, children }: { title: string; children: ComponentChildren }) {
@@ -42,7 +43,7 @@ function list(values: readonly string[]): string {
  * the clipboard cannot be written (an insecure context, a refused
  * permission), the command is selected for the reader to copy.
  */
-function AddEvidence({ pass }: { pass: Pass }) {
+function AddEvidence({ pass, hosted = false }: { pass: Pass; hosted?: boolean }) {
   const command = evidenceAddCommand(pass);
   const code = useRef<HTMLElement>(null);
   const [said, setSaid] = useState("");
@@ -64,9 +65,7 @@ function AddEvidence({ pass }: { pass: Pass }) {
   }
   return (
     <div class="pass__add">
-      <p>
-        Gantry does not add frames: that needs hashing, Git LFS and a commit stamp. Run this in the project's folder.
-      </p>
+      <p>{hosted ? "To add captures from a script, run this in the project folder." : "Run this in the project folder to add evidence."}</p>
       <div class="pass__command">
         <code ref={code}>{command}</code>
         <button type="button" class="button button--small" onClick={() => void copy()}>
@@ -76,6 +75,50 @@ function AddEvidence({ pass }: { pass: Pass }) {
       <p class="pass__copied" role="status">
         {said}
       </p>
+    </div>
+  );
+}
+
+function PassIntake({ pass }: { pass: Pass }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [changingWatch, setChangingWatch] = useState(false);
+  const watch = watchFolderName.value;
+  async function importFiles(files: File[]) {
+    setReading(true);
+    try {
+      await importCaptures(files);
+    } finally {
+      setReading(false);
+    }
+  }
+
+  return (
+    <div class="pass__intake">
+      <p>Drop captures in this window or select files to record in this pass.</p>
+      <input class="visually-hidden" tabIndex={-1} type="file" multiple aria-label="Import captures" ref={picker} onChange={(event) => {
+        const input = event.currentTarget;
+        const files = Array.from(input.files ?? []);
+        input.value = "";
+        if (files.length > 0) void importFiles(files);
+      }} />
+      <div class="pass__intake-actions">
+        <button type="button" class="button button--primary" disabled={reading} onClick={() => picker.current?.click()}>
+          {reading ? "Reading captures…" : "Import Captures…"}
+        </button>
+        <button type="button" class="button" aria-pressed={watch !== null} disabled={changingWatch}
+          title={watch === null ? "Choose a watch folder" : `Stop watching ${watch}`}
+          onClick={() => {
+            setChangingWatch(true);
+            void toggleWatchFolder().finally(() => setChangingWatch(false));
+          }}>
+          Watch Folder: {watch === null ? "Set up…" : "Active"}
+        </button>
+      </div>
+      <details>
+        <summary>CLI command</summary>
+        <AddEvidence pass={pass} hosted />
+      </details>
     </div>
   );
 }
@@ -143,7 +186,7 @@ export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
         ) : (
           <FrameGrid key={pass.id} model={model} pass={pass} frames={frames} />
         )}
-        <AddEvidence pass={pass} />
+        {app.host.value?.kind === "tauri" ? <PassIntake pass={pass} /> : <AddEvidence pass={pass} />}
       </Section>
     </>
   );
@@ -176,6 +219,17 @@ export function PassView({ route: r }: { route: Route }) {
       ) : (
         <PassPanel model={model} pass={pass} />
       )}
+    </main>
+  );
+}
+
+/** PassesView opens the review-pass list without changing the Ledger selection. */
+export function PassesView() {
+  const model = app.model.value;
+  return (
+    <main id="main" tabIndex={-1} class="view pass-list">
+      <h1>Passes</h1>
+      {model ? <PassList model={model} heading="Review passes" /> : <p class="view__note">Reading the project…</p>}
     </main>
   );
 }

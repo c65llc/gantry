@@ -162,14 +162,16 @@ open, the app notices and reloads it.
 
 ## Add captures
 
-Drop screenshots (or any file) onto the window, or choose a **watch folder**
-for the project: a folder, usually where your screenshot tool saves, outside
-the project. A file that settles in it is offered to you as it lands. Either
-way an **Ingest** prompt opens with the files, and its fields are the flags of
-`gantry evidence add`: platform, appearance, pass, device, app and a note.
-Choose **Record**, and the app stores each blob and writes its manifest entry,
-the way `gantry evidence add` does. A file that is not an image is recorded
-too, as a `.bin` blob.
+Open **Passes**, select a pass, and choose **Import Captures…** or drop files
+onto the window. You can also choose a **watch folder** where your screenshot
+tool saves files. The pass shows whether watching is active. Select the active
+control to stop watching, or set up a folder to resume.
+
+In **Record captures**, confirm the capture platform and appearance. The
+current pass fills in automatically, and you can change it or remove it.
+Choose **Record** to write the evidence manifest and store each blob, then
+choose **Open in Pass** or **Compare Now**. The prompt also accepts a device,
+app and note. Other file types are stored as `.bin` blobs.
 
 The limits:
 
@@ -217,7 +219,7 @@ expects:
   back to the start screen). On Windows and Linux, Settings… and Quit are
   here too.
 - **Edit**: Undo, Redo, Cut, Copy, Paste and Select All.
-- **View**: Ledger, Defects and Compare (Cmd/Ctrl+1 to 3), then the
+- **View**: Ledger, Defects, Passes and Compare, then the
   sidebar (Ctrl+Cmd+S on macOS, Ctrl+B elsewhere), the inspector
   (Alt+Cmd/Ctrl+I), the agent (Alt+Cmd/Ctrl+A) and Show Problems
   (Shift+Cmd/Ctrl+M); macOS adds Enter Full Screen.
