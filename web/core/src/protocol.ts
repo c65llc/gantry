@@ -18,6 +18,7 @@ export type FnName =
   | "capture"
   | "agentTools"
   | "agentCall"
+  | "init"
   | "fidelity";
 
 /** The first message to a new worker: where to load the module from. */

@@ -74,7 +74,7 @@ func TestInitGitattributes(t *testing.T) {
 
 	// Nothing is missing, so nothing is rewritten.
 	fsys := project.MemFS{".gitattributes": got}
-	assert.Empty(t, missingAttributes(fsys, "docs/design"))
+	assert.Empty(t, scaffold.MissingAttributes(fsys, "docs/design"))
 }
 
 func TestInitErrors(t *testing.T) {

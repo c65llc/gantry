@@ -207,6 +207,7 @@ export function vscodeCore(channel: Channel): GantryCore {
     scope: () => unavailable("scope"),
     format: () => unavailable("format"),
     generate: () => unavailable("generate"),
+    init: () => unavailable("init"),
     query: () => unavailable("query"),
     refs: () => unavailable("refs"),
     symbols: () => unavailable("symbols"),

@@ -44,7 +44,7 @@ describe("scorePass", () => {
     const core = fakeCore(["comps/home.png", "comps/gone.png"], done);
     const readBlob = vi.fn(async (path: string) => (path === "comps/home.png" ? new Blob([pixel()]) : null));
     const files = { "gantry.yaml": "version: 1\n" };
-    await expect(scorePass({ core, host: { readBlob } }, files, "001")).resolves.toBe(done);
+    await expect(scorePass({ core, host: { readBlob, stat: async () => null } }, files, "001")).resolves.toBe(done);
     expect(core.fidelity.mock.calls).toEqual([
       [files, null, { pass: "001" }],
       [files, { "comps/home.png": PIXEL }, { pass: "001" }],
@@ -56,28 +56,39 @@ describe("scorePass", () => {
     const readBlob = vi.fn(async () => {
       throw new Error("access refused");
     });
-    await expect(scorePass({ core, host: { readBlob } }, {}, "001")).rejects.toThrow("access refused");
+    await expect(scorePass({ core, host: { readBlob, stat: async () => null } }, {}, "001")).rejects.toThrow("access refused");
   });
 });
 
 describe("scoreOnce", () => {
-  it("runs once per files and pass, and forgets a failed run", async () => {
-    const core = fakeCore([], result());
-    const host = { readBlob: vi.fn(async () => null) };
+  it("runs once per files, pass and image stamps, and forgets a failed run", async () => {
+    const done = result();
+    const core = fakeCore(["comps/home.png"], done);
+    let mtime = 1;
+    const host = { readBlob: vi.fn(async () => new Blob([pixel()])), stat: vi.fn(async () => ({ mtime, size: 70 })) };
     const files: Files = {};
-    const a = scoreOnce({ core, host }, files, "001");
-    expect(scoreOnce({ core, host }, files, "001")).toBe(a);
-    await a;
-    expect(core.fidelity).toHaveBeenCalledTimes(2);
-    void scoreOnce({ core, host }, files, "002");
-    void scoreOnce({ core, host }, {}, "001");
-    await vi.waitFor(() => expect(core.fidelity).toHaveBeenCalledTimes(6));
+    const [a, b] = await Promise.all([scoreOnce({ core, host }, files, "001"), scoreOnce({ core, host }, files, "001")]);
+    expect(a).toBe(done);
+    expect(b).toBe(done);
+    expect(host.readBlob).toHaveBeenCalledTimes(1);
+    await scoreOnce({ core, host }, files, "002");
+    await scoreOnce({ core, host }, {}, "001");
+    expect(host.readBlob).toHaveBeenCalledTimes(3);
+    // The comp replaced on disk: the same files, read again.
+    mtime = 2;
+    await scoreOnce({ core, host }, files, "001");
+    expect(host.readBlob).toHaveBeenCalledTimes(4);
+    host.stat.mockResolvedValueOnce(null as unknown as { mtime: number; size: number });
+    await scoreOnce({ core, host }, files, "001");
+    expect(host.readBlob).toHaveBeenCalledTimes(5);
 
-    const failing = { fidelity: vi.fn(async () => Promise.reject(new Error("no"))) } as unknown as Pick<GantryCore, "fidelity">;
+    const failing = {
+      fidelity: vi.fn(async (_f: Files, images: Record<string, string> | null) => (images === null ? result({ needs: [] }) : Promise.reject(new Error("no")))),
+    } as unknown as Pick<GantryCore, "fidelity"> & { fidelity: ReturnType<typeof vi.fn> };
     const other: Files = {};
     await expect(scoreOnce({ core: failing, host }, other, "001")).rejects.toThrow("no");
     await expect(scoreOnce({ core: failing, host }, other, "001")).rejects.toThrow("no");
-    expect(failing.fidelity).toHaveBeenCalledTimes(2);
+    expect(failing.fidelity).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -117,7 +128,10 @@ describe("scorePass on the real core", () => {
     for (const [path, text] of Object.entries(cap.files)) all.set(path, enc.encode(text));
     for (const [path, data] of Object.entries(cap.blobs)) all.set(path, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
     files = await scopedByHand(core, all);
-    const host = { readBlob: async (path: string) => (all.has(path) ? new Blob([new Uint8Array(all.get(path) as Uint8Array)]) : null) };
+    const host = {
+      readBlob: async (path: string) => (all.has(path) ? new Blob([new Uint8Array(all.get(path) as Uint8Array)]) : null),
+      stat: async () => null,
+    };
     const scored = await scorePass({ core, host }, files, "037");
     expect(compScore(scored, "037-ios-home-phone")).toEqual({
       side: { frame: "037-ios-home-phone", screen: "home", comp: "comps/home.png", perceptual: 0, structural: 0, limit: 0.15, verdict: "within" },
