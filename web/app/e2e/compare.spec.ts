@@ -14,6 +14,7 @@ import { expect, test } from "./test.ts";
 
 const SMALL = png(4, 3);
 const LARGE = png(8, 6);
+const UNREADABLE = Uint8Array.of(137, 80, 78, 71);
 const POINTER = "c".repeat(64);
 
 function project() {
@@ -25,12 +26,13 @@ function project() {
     "frames:\n" +
     frame("037-ios-light-home", "037", sha256(SMALL), SMALL.length, "light", "    width: 4\n    height: 3\n") +
     frame("038-ios-light-home", "038", sha256(LARGE), LARGE.length, "light", "    width: 8\n    height: 6\n") +
-    frame("038-ios-dark-home", "038", POINTER, 99, "dark", "");
+    frame("038-ios-dark-home", "038", POINTER, 99, "dark", "") +
+    frame("038-ios-light-unreadable", "038", sha256(UNREADABLE), UNREADABLE.length, "light", "    width: 4\n    height: 3\n");
   files[blobPath(POINTER)] = lfsPointer(POINTER, 99);
   files["docs/design/passes/038-later/pass.md"] =
     '---\nid: "038"\ntitle: Later\ndate: 2026-10-01\nstatus: landed\napps: [edit]\nplatforms: [ios]\n' +
     "appearances: [light, dark]\nrulings: [mobile-tab-bar]\ndefects: []\n---\nA later look.\n";
-  return { files, blobs: { [blobPath(sha256(SMALL))]: SMALL, [blobPath(sha256(LARGE))]: LARGE } };
+  return { files, blobs: { [blobPath(sha256(SMALL))]: SMALL, [blobPath(sha256(LARGE))]: LARGE, [blobPath(sha256(UNREADABLE))]: UNREADABLE } };
 }
 
 async function open(page: Page, hash: string) {
@@ -108,6 +110,45 @@ test.describe("Compare", () => {
     await main.getByRole("radio", { name: "Side by side" }).check();
     await expect(main.getByRole("slider")).toHaveCount(0);
     expect(csp).toEqual([]);
+  });
+
+  test("split wipe supports the keyboard and warns when frame viewports differ", async ({ page }) => {
+    const csp = cspViolations(page);
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-light-home");
+    await expect(main.getByLabel("Frame compatibility")).toContainText("Different viewport");
+    await main.getByRole("radio", { name: "Split wipe" }).check();
+    const wipe = main.getByRole("slider", { name: "Split wipe position" });
+    await expect(wipe).toHaveValue("50");
+    await wipe.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(wipe).toHaveValue("51");
+    await expect(main.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
+    await expect(main.getByRole("img", { name: "Frame 038-ios-light-home" })).toBeVisible();
+    await expectNoAxeViolations(page);
+    expect(csp).toEqual([]);
+  });
+
+  test("pixel diff counts changed pixels and carries comparison evidence into a defect", async ({ page }) => {
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=037-ios-light-home");
+    await expect(main.getByLabel("Frame compatibility")).toContainText("Match");
+    await main.getByRole("radio", { name: "Pixel diff" }).check();
+    await expect(main.getByRole("status", { name: "Pixel difference" })).toHaveText("0 of 12 pixels changed");
+    await main.getByRole("button", { name: "Flag Discrepancy → Defect" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("037-ios-light-home", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("checkbox", { name: "ios", exact: true })).toBeChecked();
+  });
+
+  test("hides an old pixel diff when a newly selected capture cannot decode", async ({ page }) => {
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=037-ios-light-home");
+    await main.getByRole("radio", { name: "Pixel diff" }).check();
+    const status = main.getByRole("status", { name: "Pixel difference" });
+    const difference = main.locator("canvas");
+    await expect(status).toHaveText("0 of 12 pixels changed");
+    await expect(difference).toBeVisible();
+    await main.getByLabel("Frame B").selectOption("038-ios-light-unreadable");
+    await expect(status).toContainText("Could not decode");
+    await expect(difference).toBeHidden();
   });
 
   test("a frame not pulled is its placeholder, in both modes", async ({ page }) => {
