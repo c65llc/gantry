@@ -364,7 +364,7 @@ impl SuiteIndex {
         prepare_target()?;
         let inbox = self.jump_lock(target)?;
         inbox.lock()?;
-        write_packet(
+        let written = write_packet(
             &self.jump_path(target),
             &Jump {
                 project: self.project.clone(),
@@ -372,7 +372,10 @@ impl SuiteIndex {
                 record: record.clone(),
                 issued_at: now(),
             },
-        )
+        );
+        // A concurrent fork can briefly retain the descriptor after it closes here.
+        let unlocked = inbox.unlock().map_err(SuiteIndexError::from);
+        written.and(unlocked)
     }
 
     /// Claim a pending jump once and return it only when the receiving app confirms it.
@@ -389,6 +392,29 @@ impl SuiteIndex {
             Err(fs::TryLockError::WouldBlock) => return Ok(None),
             Err(fs::TryLockError::Error(error)) => return Err(error.into()),
         }
+        let packet = self.claim_jump(target);
+        let unlocked = inbox.unlock();
+        let Some(jump) = packet? else {
+            unlocked?;
+            return Ok(None);
+        };
+        if let Err(cause) = unlocked {
+            eprintln!("ui jig: could not release the claimed suite jump's inbox: {cause}");
+        }
+        if jump.project != self.project || jump.target != target {
+            return Err(SuiteIndexError::Invalid(
+                "The suite jump belongs to a different project or app.",
+            ));
+        }
+        validate_record(target, &jump.record)?;
+        let current_time = now();
+        if jump.issued_at > current_time || current_time - jump.issued_at >= JUMP_LIFETIME_SECONDS {
+            return Ok(None);
+        }
+        Ok(contains(&jump.record).then_some(jump.record))
+    }
+
+    fn claim_jump(&self, target: SuiteApp) -> Result<Option<Jump>, SuiteIndexError> {
         let claim = self.directory.join(format!(
             "{}.claim.{}.{}",
             target.name(),
@@ -405,25 +431,12 @@ impl SuiteIndex {
         // cannot move or remove the packet while this receiver claims it.
         let packet = read_packet::<Jump>(&claim);
         let cleanup = fs::remove_file(&claim);
-        drop(inbox);
         let jump = packet?;
         match cleanup {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
+            Ok(()) => Ok(jump),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
         }
-        let Some(jump) = jump else { return Ok(None) };
-        if jump.project != self.project || jump.target != target {
-            return Err(SuiteIndexError::Invalid(
-                "The suite jump belongs to a different project or app.",
-            ));
-        }
-        validate_record(target, &jump.record)?;
-        let current_time = now();
-        if jump.issued_at > current_time || current_time - jump.issued_at >= JUMP_LIFETIME_SECONDS {
-            return Ok(None);
-        }
-        Ok(contains(&jump.record).then_some(jump.record))
     }
 
     fn catalog_path(&self, app: SuiteApp) -> PathBuf {
