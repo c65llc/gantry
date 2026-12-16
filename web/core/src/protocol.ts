@@ -18,7 +18,8 @@ export type FnName =
   | "capture"
   | "agentTools"
   | "agentCall"
-  | "init";
+  | "init"
+  | "fidelity";
 
 /** The first message to a new worker: where to load the module from. */
 export interface InitMessage {

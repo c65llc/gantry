@@ -13,7 +13,6 @@ import (
 
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
-	"github.com/c65llc/gantry/internal/hostexec"
 )
 
 var cfg = config.Gate{Run: "x", Checks: []string{"pattern-has-row", "class-has-row"}}
@@ -97,7 +96,7 @@ func TestJudgeNotJSONAndWrongGate(t *testing.T) {
 }
 
 func TestJudgeRunErrors(t *testing.T) {
-	ds, row := Judge("chrome", config.Gate{Timeout: 3 * time.Second}, nil, -1, hostexec.ErrTimeout)
+	ds, row := Judge("chrome", config.Gate{Timeout: 3 * time.Second}, nil, -1, ErrTimeout)
 	require.Equal(t, []string{"gate-failed"}, rules(ds))
 	assert.Contains(t, ds[0].Message, "3s")
 	assert.Equal(t, 1, row.Findings)

@@ -15,8 +15,11 @@ import (
 
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/diag"
-	"github.com/c65llc/gantry/internal/hostexec"
 )
+
+// ErrTimeout is the error a gate run that outlived its timeout returns
+// (hostexec.RunGate's ErrTimeout).
+var ErrTimeout = errors.New("gate timed out")
 
 // The rule IDs of the gates rung.
 const (
@@ -86,7 +89,7 @@ func Judge(id string, cfg config.Gate, stdout []byte, exit int, runErr error) (d
 	defer func() { row.Findings = len(ds) }()
 
 	if runErr != nil {
-		if errors.Is(runErr, hostexec.ErrTimeout) {
+		if errors.Is(runErr, ErrTimeout) {
 			here(RuleFailed, "timed out after %s", cfg.Timeout)
 		} else {
 			here(RuleFailed, "could not run: %v", runErr)

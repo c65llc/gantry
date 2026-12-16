@@ -453,6 +453,75 @@ export interface CaptureResult {
   warnings: string[];
 }
 
+/**
+ * core.FidelityOptions: `gantry fidelity`'s scoring flags. pass defaults to
+ * the latest pass, gate to "fidelity", threshold (0 to 1) to 0.15; areas
+ * sets the threshold of each Starboard area's screens.
+ */
+export interface FidelityOptions {
+  pass?: string;
+  gate?: string;
+  threshold?: number;
+  areas?: Record<string, number>;
+}
+
+/** One gate finding, as a gate prints it. */
+export interface GateFinding {
+  file: string;
+  line: number;
+  message: string;
+  rule: string;
+}
+
+/** A place a gate was told to look away, and why. */
+export interface GateExemption {
+  file: string;
+  line: number;
+  marker: string;
+  reason: string;
+}
+
+/** The gate report `gantry fidelity` prints. */
+export interface GateReport {
+  gate: string;
+  checks: { id: string; scanned: number }[];
+  selftest: { flagged: number; ignored: number; ok: boolean } | null;
+  scanned: { files: number; items: number };
+  findings: GateFinding[];
+  exemptions: GateExemption[];
+}
+
+/** core.FidelitySide: a capture scored against its comp; verdict is within, accepted or over. */
+export interface FidelitySide {
+  frame: string;
+  screen: string;
+  comp: string;
+  perceptual: number;
+  structural: number;
+  limit: number;
+  verdict: "within" | "accepted" | "over";
+}
+
+/** core.FidelityUnpaired: a capture of screen that could not be scored, and why. */
+export interface FidelityUnpaired {
+  frame: string;
+  screen: string;
+  reason: string;
+}
+
+/**
+ * core.FidelityResult. Called with no images, needs lists the files to
+ * read (comps and capture blobs) and report is absent; called with them,
+ * report is the gate report and sides and unpaired say what was scored.
+ */
+export interface FidelityResult {
+  needs?: string[];
+  pass: string;
+  report?: GateReport;
+  sides: FidelitySide[];
+  unpaired: FidelityUnpaired[];
+}
+
 /** core.RuleInfo: one lint rule, as `gantry rules --json` describes it. */
 export interface RuleInfo {
   id: string;

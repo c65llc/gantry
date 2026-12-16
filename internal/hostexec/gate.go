@@ -12,11 +12,13 @@ import (
 	"time"
 
 	"github.com/c65llc/gantry/internal/config"
+	"github.com/c65llc/gantry/internal/gate"
 )
 
 // ErrTimeout is returned by RunGate when the gate outlived its timeout and
-// its process group was killed.
-var ErrTimeout = errors.New("gate timed out")
+// its process group was killed. It is gate's, so gate can judge a timeout
+// without importing hostexec, which does not build for the browser.
+var ErrTimeout = gate.ErrTimeout
 
 // killDelay bounds how long RunGate waits for a killed gate's output pipes
 // to close.

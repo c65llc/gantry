@@ -535,6 +535,18 @@ describe("gantry.wasm", () => {
     );
   });
 
+  it("fidelity asks for the comps and captures, then scores them", async () => {
+    const files = readAll(join(examples, "reference-slice"));
+    const first = await core.fidelity(files, null);
+    // The reference slice has no Starboard screens: nothing to read, and
+    // the report says there are no comps.
+    expect(first).toEqual({ pass: "037", sides: [], unpaired: [] });
+    const res = await core.fidelity(files, {}, { pass: "037" });
+    expect(res.report?.gate).toBe("fidelity");
+    expect(res.report?.findings.map((f) => f.rule)).toEqual(["comps"]);
+    await expect(core.fidelity(files, null, { pass: "999" })).rejects.toThrow("unknown pass");
+  });
+
   it("errors are GantryError, and the worker carries on", async () => {
     const p = core.lint({ "/abs": "x" });
     await expect(p).rejects.toBeInstanceOf(GantryError);
@@ -563,7 +575,7 @@ describe("a crashed worker", () => {
 });
 
 describe("size budget", () => {
-  // Go's js/wasm output for the core is about 10.5 MB raw since it carries
+  // Go's js/wasm output for the core is about 10.55 MB raw since it carries
   // the MCP tools for the Agent panel and the fidelity scorer's image
   // decoders, so the raw limit is 10.7 MB; brotli, the size users download
   // (about 2.08 MB), is the gate that matters.
