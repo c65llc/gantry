@@ -813,8 +813,8 @@ async fn set_watch_folder<R: Runtime>(
         .map(Some)
 }
 
-/// cli_run is Project → Run Sweep, Run Doctor, Pull Evidence and Verify
-/// Evidence: Rust asks first in its own dialog, naming the command and the
+/// cli_run is Project → Run Sweep, Run Doctor, Pull Evidence, Verify
+/// Evidence and the base runs (`gantry extends`): Rust asks first in its own dialog, naming the command and the
 /// open project, then runs the CLI the app carries there (cli_run). None:
 /// the user said no, and nothing ran.
 #[tauri::command]

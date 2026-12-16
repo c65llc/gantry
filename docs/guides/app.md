@@ -164,8 +164,9 @@ folder (or reconnect it).
   skipped (see the lint panel above).
 - **It does not run gates in the browser.** `gantry sweep` runs the
   project's own checks; the desktop app runs it (and `gantry doctor`,
-  `gantry evidence pull` and `gantry evidence verify`) from the Project
-  menu once you confirm ([Desktop app](desktop.md)).
+  `gantry evidence pull`, `gantry evidence verify`, `gantry extends status`,
+  `gantry extends vendor` and `gantry extends update`)
+  from the Project menu once you confirm ([Desktop app](desktop.md)).
 - **It does not commit or push.** The app writes files; what you commit is
   up to you and git.
 

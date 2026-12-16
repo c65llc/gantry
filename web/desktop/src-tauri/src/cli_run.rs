@@ -52,6 +52,10 @@ pub enum Action {
     Doctor,
     EvidencePull,
     EvidenceVerify,
+    ExtendsStatus,
+    ExtendsCheck,
+    ExtendsVendor,
+    ExtendsUpdate,
 }
 
 impl Action {
@@ -62,6 +66,10 @@ impl Action {
             Action::Doctor => &["doctor"],
             Action::EvidencePull => &["evidence", "pull"],
             Action::EvidenceVerify => &["evidence", "verify"],
+            Action::ExtendsStatus => &["extends", "status"],
+            Action::ExtendsCheck => &["extends", "update", "--dry-run"],
+            Action::ExtendsVendor => &["extends", "vendor"],
+            Action::ExtendsUpdate => &["extends", "update"],
         }
     }
 
@@ -72,6 +80,10 @@ impl Action {
     pub fn git_action(self) -> Option<&'static str> {
         match self {
             Action::EvidencePull => Some("Pull evidence"),
+            Action::ExtendsStatus => Some("Base Status"),
+            Action::ExtendsCheck => Some("Check Base for Updates"),
+            Action::ExtendsVendor => Some("Vendor Base"),
+            Action::ExtendsUpdate => Some("Update Base"),
             Action::Sweep | Action::Doctor | Action::EvidenceVerify => None,
         }
     }
@@ -88,6 +100,10 @@ impl Action {
             Action::Doctor => "It checks the project's setup and the tools it needs, and changes nothing.",
             Action::EvidencePull => "It runs git lfs to download the project's evidence frames from the repository's remote.",
             Action::EvidenceVerify => "It checks that every evidence frame the project records is present and matches its hash.",
+            Action::ExtendsStatus => "It runs git to read the base gantry.yaml extends into Gantry's cache, and says whether the pin, the cache and the vendored copy agree. It changes no project file.",
+            Action::ExtendsCheck => "It runs git to fetch the base's latest commit and reports the base rulings that moving the pin would change, writing nothing.",
+            Action::ExtendsVendor => "It runs git to fetch the pinned base, copies it into .gantry/base/ in the project, which the app reads, and writes gantry.lock.json.",
+            Action::ExtendsUpdate => "It runs git to fetch the base's latest commit, moves the pin in gantry.yaml to it, and refreshes the vendored copy and gantry.lock.json.",
         }
     }
 }
@@ -201,17 +217,41 @@ fn taken(got: &Arc<Mutex<Captured>>) -> (String, bool) {
     (String::from_utf8_lossy(&c.kept).into_owned(), c.cut)
 }
 
+/// signal_group sends signal (as kill(1) names it) to the process group the
+/// run leads, and says whether kill reached any of it.
+#[cfg(unix)]
+fn signal_group(pgid: u32, signal: &str) -> bool {
+    Command::new("kill")
+        .args([signal, "--", &format!("-{pgid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// kill_group kills the run's whole process group (Unix; the run leads it),
 /// then the run itself.
 fn kill_group(child: &mut std::process::Child) {
     #[cfg(unix)]
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &format!("-{}", child.id())])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    signal_group(child.id(), "-KILL");
     let _ = child.kill();
+}
+
+/// finish_group ends what is left of a stopped run's group once the run
+/// itself has exited: a git or credential helper that ignored SIGTERM gets
+/// SIGKILL when the grace since `at` runs out. On Windows taskkill /T /F
+/// already ended the whole tree.
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn finish_group(pgid: u32, at: Instant, grace: Duration) {
+    #[cfg(unix)]
+    while signal_group(pgid, "-0") {
+        if at.elapsed() >= grace {
+            signal_group(pgid, "-KILL");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// run runs cmd (cli_command's) within limits, and gives what it printed.
@@ -226,9 +266,16 @@ pub fn run(mut cmd: Command, command: String, limits: Limits) -> Result<Ran, Ref
     let err = child.stderr.take().map(capture);
     let started = Instant::now();
     let mut stopping: Option<Instant> = None;
+    let pgid = child.id();
     let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
+            Ok(Some(status)) => {
+                // The run may exit on SIGTERM while what it started does not.
+                if let Some(at) = stopping {
+                    finish_group(pgid, at, limits.grace);
+                }
+                break Some(status);
+            }
             Ok(None) => match stopping {
                 None if started.elapsed() >= limits.timeout => {
                     // SIGTERM to the group (taskkill /T on Windows): the CLI kills its gate's group, then ends.
@@ -278,7 +325,7 @@ mod tests {
     #[test]
     fn should_map_each_action_to_one_fixed_command() {
         let parsed: Vec<Action> =
-            serde_json::from_str(r#"["sweep","doctor","evidence-pull","evidence-verify"]"#)
+            serde_json::from_str(r#"["sweep","doctor","evidence-pull","evidence-verify","extends-status","extends-check","extends-vendor","extends-update"]"#)
                 .unwrap();
         let commands: Vec<String> = parsed.iter().map(|a| a.command()).collect();
         assert_eq!(
@@ -287,17 +334,36 @@ mod tests {
                 "gantry sweep",
                 "gantry doctor",
                 "gantry evidence pull",
-                "gantry evidence verify"
+                "gantry evidence verify",
+                "gantry extends status",
+                "gantry extends update --dry-run",
+                "gantry extends vendor",
+                "gantry extends update"
             ]
         );
-        for bad in [r#""rm""#, r#""sweep --gate x""#, r#""Sweep""#, "1"] {
+        for bad in [
+            r#""rm""#,
+            r#""sweep --gate x""#,
+            r#""Sweep""#,
+            r#""extends-fetch""#,
+            r#""extends update --to x""#,
+            "1",
+        ] {
             assert!(serde_json::from_str::<Action>(bad).is_err(), "{bad}");
         }
     }
 
     #[test]
-    fn should_name_only_evidence_pull_as_needing_git() {
+    fn should_name_only_the_actions_that_run_git() {
         assert_eq!(Action::EvidencePull.git_action(), Some("Pull evidence"));
+        for action in [
+            Action::ExtendsStatus,
+            Action::ExtendsCheck,
+            Action::ExtendsVendor,
+            Action::ExtendsUpdate,
+        ] {
+            assert!(action.git_action().is_some(), "{action:?}");
+        }
         for action in [Action::Sweep, Action::Doctor, Action::EvidenceVerify] {
             assert_eq!(action.git_action(), None, "{action:?}");
         }
@@ -350,6 +416,25 @@ mod tests {
         assert_eq!(path, Some(OsStr::new("/opt/homebrew/bin:/usr/bin")));
         let bare = cli_command(Path::new("/app/gantry"), root, Action::Doctor, None);
         assert!(bare.get_envs().all(|(k, _)| k != "PATH"));
+    }
+
+    #[test]
+    fn should_say_which_extends_runs_write_and_that_each_runs_git() {
+        let check = confirm_text(Action::ExtendsCheck, Path::new("/p/proj"));
+        assert!(check.contains("writing nothing"), "{check}");
+        let update = confirm_text(Action::ExtendsUpdate, Path::new("/p/proj"));
+        assert!(update.contains("gantry.yaml"), "{update}");
+        for action in [
+            Action::ExtendsStatus,
+            Action::ExtendsCheck,
+            Action::ExtendsVendor,
+            Action::ExtendsUpdate,
+        ] {
+            assert!(
+                confirm_text(action, Path::new("/p")).contains("runs git"),
+                "{action:?}"
+            );
+        }
     }
 
     #[test]
@@ -438,6 +523,45 @@ mod tests {
         .unwrap();
         assert!(ran.timed_out);
         assert_eq!(ran.code, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn should_kill_what_a_run_started_when_only_the_run_obeys_being_told_to_stop() {
+        let dir = TestDir::new();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        // The run exits on SIGTERM; the child it started, as a git or
+        // credential helper might, ignores it and holds stderr open.
+        let exe = script(
+            &dir,
+            "sh -c 'trap \"\" TERM; echo $$ > child.pid; exec sleep 30' & trap 'exit 0' TERM; while :; do sleep 0.05; done",
+        );
+        let start = Instant::now();
+        let ran = run(
+            cli_command(&exe, &root, Action::Sweep, None),
+            "gantry sweep".into(),
+            quick(),
+        )
+        .unwrap();
+        assert!(ran.timed_out);
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        let pid = std::fs::read_to_string(root.join("child.pid")).unwrap();
+        // Gone, or a zombie (dead, waiting on an init that may not reap it).
+        let state = Command::new("ps")
+            .args(["-o", "stat=", "-p", pid.trim()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&state.stdout);
+        assert!(
+            state.trim().is_empty() || state.trim_start().starts_with('Z'),
+            "the child {} outlived the stopped run ({})",
+            pid.trim(),
+            state.trim()
+        );
     }
 
     #[cfg(unix)]
