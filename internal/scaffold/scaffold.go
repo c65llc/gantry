@@ -196,9 +196,12 @@ func AmendContent(p *project.Project, rulingID string, a records.Amendment, body
 		add(node, "assertions", list)
 	}
 	addList(node, "evidence", a.Evidence)
-	if a.Accepts != nil {
+	switch {
+	case a.Accepts != nil && a.Accepts.Token != "":
+		add(node, "accepts", acceptsToken(a.Accepts))
+	case a.Accepts != nil:
 		add(node, "accepts", mapping("screen", str(a.Accepts.Screen),
-			"score", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: strconv.FormatFloat(a.Accepts.Score, 'f', -1, 64)}))
+			"score", number(a.Accepts.Score)))
 	}
 	data, err = editWithBody(p, file, body, func(root *yaml.Node) error {
 		applyCellUpdates(root, cells)
@@ -427,4 +430,24 @@ func set(m *yaml.Node, key string, v *yaml.Node) {
 		return
 	}
 	add(m, key, v)
+}
+
+// number is a float scalar, written as short as it reads back exactly.
+func number(v float64) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Value: strconv.FormatFloat(v, 'f', -1, 64)}
+}
+
+// acceptsToken is a token's accepted motion drift: its name, and each of
+// duration, delay and curve that is set.
+func acceptsToken(a *records.Accepts) *yaml.Node {
+	m := mapping("token", str(a.Token))
+	for _, f := range []struct {
+		key string
+		v   *float64
+	}{{"duration", a.Duration}, {"delay", a.Delay}, {"curve", a.Curve}} {
+		if f.v != nil {
+			add(m, f.key, number(*f.v))
+		}
+	}
+	return m
 }

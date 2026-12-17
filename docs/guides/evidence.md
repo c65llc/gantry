@@ -198,6 +198,44 @@ gantry amend --summary "The timeline drops the map preview on phones." \
   --replaces none --accepts trip.timeline --score 0.22 trip-timeline
 ```
 
+## Check motion against its tokens
+
+`gantry motion` holds every animation a pass's traces measured to the
+Airframe `transition` token it should play. Declare it as a gate:
+
+```yaml
+gates:
+  motion:
+    run: "gantry motion"
+    checks: [duration, delay, curve]
+```
+
+It reads the token contract Airframe's build writes (`tokens.json`, from
+the platform in each `airframe.yaml` whose `emit` holds `json`), or the file
+`--tokens` names. An animation whose trace names a `token` is held to it;
+one that names none is held to the nearest of the tokens the live rulings
+list in `motion:` (or of every transition token, when none lists any). A
+trace taken with `reducedMotion: true` is held to the token's
+`motion:reduced` value.
+
+An animation is within when its duration and delay are each within 16 ms
+and every cubic-bezier control point within 0.02. CSS keywords (`ease`,
+`ease-out`, …) are read as their curves; a `linear(…)` or `steps(…)` easing
+has its curve left unchecked. Anything over is a finding, as is a trace
+that is not pulled or not valid, an animation naming a token the contract
+lacks, and a pass with no traces. When the build is right to differ, an
+amendment accepts a token's drift:
+
+```bash
+gantry amend --summary "The sheet settles over 400 ms on tablets." \
+  --replaces none --accepts-token sheet-enter --duration 100 sheet-motion
+```
+
+`--duration`, `--delay` (milliseconds) and `--curve` each raise that
+tolerance for the token; one left out keeps the gate's own.
+`--file-defects --class C --severity S --ruling R` files one open defect
+per token that animations play off, citing `@token:<name>` and the traces.
+
 ## Show the result in a pull request
 
 `gantry pr-evidence --base origin/main` finds the screens a branch touches:

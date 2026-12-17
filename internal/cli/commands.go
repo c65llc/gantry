@@ -78,6 +78,19 @@ var Commands = []Command{
 		},
 	},
 	{
+		Name:    "motion",
+		Summary: "Hold a pass's motion traces to their Airframe transition tokens and print a gate report; run it as a gate.",
+		Flags: []Flag{
+			{Name: "pass", Arg: "ID", Summary: "the pass whose traces to check (default: the latest pass)"},
+			{Name: "gate", Arg: "ID", Summary: "the gate ID to report as, as gantry.yaml declares it (default: motion)"},
+			{Name: "tokens", Arg: "FILE", Summary: "the token contract (tokens.json) to hold traces to (default: each Airframe project's, as its airframe.yaml names it)"},
+			{Name: "file-defects", Summary: "file an open defect for each token an animation plays off, unless one is open already"},
+			{Name: "class", Arg: "C", Summary: "the class of the defects --file-defects files"},
+			{Name: "severity", Arg: "S", Summary: "the severity of the defects --file-defects files"},
+			{Name: "ruling", Arg: "R", Repeat: true, Summary: "a ruling the defects --file-defects files break (needed unless --class unruled)"},
+		},
+	},
+	{
 		Name:    "pr-evidence",
 		Summary: "Print a Markdown table, for a pull request's body, of each screen the change touches beside its comp.",
 		Flags: []Flag{
@@ -268,6 +281,7 @@ var handlers = map[string]func(*invocation) int{
 	"lint":             runLint,
 	"sweep":            runSweep,
 	"fidelity":         runFidelity,
+	"motion":           runMotion,
 	"pr-evidence":      runPREvidence,
 	"generate":         runGenerate,
 	"rules":            runRules,

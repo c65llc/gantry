@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,6 +61,10 @@ var (
 		{Name: "evidence", Arg: "frame", Repeat: true, Summary: "an evidence frame that shows the new answer"},
 		{Name: "accepts", Arg: "SCREEN", Summary: "a Starboard screen whose drift from its comp this amendment accepts (with --score)"},
 		{Name: "score", Arg: "SCORE", Summary: "the largest fidelity score accepted for --accepts, from 0 to 1"},
+		{Name: "accepts-token", Arg: "TOKEN", Summary: "an Airframe transition token whose drift in motion traces this amendment accepts (with --duration, --delay, --curve)"},
+		{Name: "duration", Arg: "MS", Summary: "the largest duration drift accepted for --accepts-token, in milliseconds"},
+		{Name: "delay", Arg: "MS", Summary: "the largest delay drift accepted for --accepts-token, in milliseconds"},
+		{Name: "curve", Arg: "D", Summary: "the largest control-point drift accepted for --accepts-token"},
 	}
 )
 
@@ -336,6 +342,16 @@ func runAmend(inv *invocation) int {
 		}
 		a.Accepts = &records.Accepts{Screen: screen, Score: v}
 	}
+	if token := strings.TrimPrefix(inv.value("accepts-token"), "@token:"); token != "" || inv.value("duration")+inv.value("delay")+inv.value("curve") != "" {
+		acc, why := acceptsToken(token, inv.value("duration"), inv.value("delay"), inv.value("curve"))
+		switch {
+		case why != "":
+			return inv.usageError("%s", why)
+		case a.Accepts != nil:
+			return inv.usageError("an amendment accepts drift on a screen (--accepts) or a token (--accepts-token), not both")
+		}
+		a.Accepts = acc
+	}
 	for _, s := range *inv.lists["assertion"] {
 		as, err := scaffold.ParseAssertion(s)
 		if err != nil {
@@ -575,4 +591,31 @@ func runSchema(inv *invocation) int {
 	}
 	_, _ = inv.stdout.Write(data)
 	return ExitOK
+}
+
+// acceptsToken is the motion drift --accepts-token accepts, or why the
+// flags do not make one: a token, and at least one of duration, delay
+// (milliseconds) and curve, each a number of at least 0.
+func acceptsToken(token, duration, delay, curve string) (*records.Accepts, string) {
+	if token == "" {
+		return nil, "--duration, --delay and --curve go with --accepts-token"
+	}
+	if duration+delay+curve == "" {
+		return nil, "--accepts-token needs the drift it accepts: --duration, --delay or --curve"
+	}
+	acc := &records.Accepts{Token: token}
+	for _, f := range []struct {
+		flag, value string
+		into        **float64
+	}{{"duration", duration, &acc.Duration}, {"delay", delay, &acc.Delay}, {"curve", curve, &acc.Curve}} {
+		if f.value == "" {
+			continue
+		}
+		v, err := strconv.ParseFloat(f.value, 64)
+		if err != nil || v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Sprintf("--%s must be a number of at least 0, not %s", f.flag, f.value)
+		}
+		*f.into = &v
+	}
+	return acc, ""
 }

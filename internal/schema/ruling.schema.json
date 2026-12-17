@@ -233,26 +233,59 @@
           }
         },
         "accepts": {
-          "description": "A screen's drift from its design comp that this amendment accepts: the fidelity gate passes the screen while its score is at most score.",
-          "type": "object",
-          "required": [
-            "screen",
-            "score"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "screen": {
-              "description": "The Starboard screen ID.",
-              "type": "string",
-              "minLength": 1
+          "description": "Drift this amendment accepts: a screen's drift from its design comp (screen and score), or a transition token's drift in measured motion traces (token, with duration, delay and curve).",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "screen",
+                "score"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "screen": {
+                  "description": "The Starboard screen ID.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "score": {
+                  "description": "The largest fidelity score accepted, from 0 (identical) to 1.",
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
             },
-            "score": {
-              "description": "The largest fidelity score accepted, from 0 (identical) to 1.",
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
+            {
+              "type": "object",
+              "required": [
+                "token"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "token": {
+                  "description": "The Airframe transition token, by name.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "duration": {
+                  "description": "The largest duration drift accepted, in milliseconds.",
+                  "type": "number",
+                  "minimum": 0
+                },
+                "delay": {
+                  "description": "The largest delay drift accepted, in milliseconds.",
+                  "type": "number",
+                  "minimum": 0
+                },
+                "curve": {
+                  "description": "The largest drift accepted in any cubic-bezier control point.",
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
-          }
+          ]
         }
       }
     }
