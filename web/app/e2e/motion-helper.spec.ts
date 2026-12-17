@@ -79,7 +79,7 @@ test("refuses a settle that is not a time", async ({ page }) => {
 
 test("notes a transition that finished before its transitionrun", async ({ page }) => {
   await page.setContent(`<style>
-    #flash { opacity: 1; transition: color 1s, opacity 4ms steps(2) 2ms; }
+    #flash { opacity: 1; transition: opacity 400ms ease-in, color 1s, all 4ms steps(2) 2ms; }
     #flash.off { opacity: 0; }
   </style>
   <main data-region="banner"><p id="flash" data-motion-token="flash-out">flash</p></main>`);

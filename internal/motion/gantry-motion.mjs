@@ -155,8 +155,10 @@ function startTracing() {
     record.type = transition ? "transition" : "animation";
     record.property = transition ? event.propertyName : event.animationName;
     const names = splitList((transition ? style?.transitionProperty : style?.animationName) ?? "");
-    let index = names.indexOf(record.property);
-    if (index < 0) index = transition ? Math.max(0, names.lastIndexOf("all")) : 0;
+    // The last entry that names the property wins, as in CSS, and for a
+    // transition `all` names every property.
+    let index = names.findLastIndex((name) => name === record.property || (transition && name === "all"));
+    if (index < 0) index = 0;
     const at = (text) => {
       const list = splitList(text ?? "");
       return list[index % list.length];
