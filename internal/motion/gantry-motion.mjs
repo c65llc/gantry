@@ -173,8 +173,10 @@ function startTracing() {
   tracer.take = () => {
     for (const animation of document.getAnimations()) {
       if (tracer.seen.has(animation)) continue;
-      // A paused or idle animation is not moving; it is noted once it runs.
+      // A paused or idle animation, or one at rate 0, is not moving; it is
+      // noted once it runs.
       if (animation.playState === "paused" || animation.playState === "idle") continue;
+      if (animation.playbackRate === 0) continue;
       if (tracer.waiting.has(animation) && animation.playState !== "running") continue;
       tracer.seen.add(animation);
       const effect = animation.effect;
@@ -199,8 +201,11 @@ function startTracing() {
           unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
         }
       }
-      record.duration = round(typeof timing.duration === "number" ? timing.duration : 0);
-      record.delay = round(timing.delay ?? 0);
+      // The effect's timing is in its own time; at another playback rate it
+      // takes longer or shorter on screen, which is what a token describes.
+      const rate = Math.abs(animation.playbackRate);
+      record.duration = round((typeof timing.duration === "number" ? timing.duration : 0) / rate);
+      record.delay = round((timing.delay ?? 0) / rate);
       const easing = easingOf(effect);
       if (typeof easing !== "string") {
         const what = record.property ? `${record.target}'s ${record.property}` : record.target;

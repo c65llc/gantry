@@ -237,3 +237,17 @@ test("leaves out a CSS animation that began before tracing and starts after", as
   const trace = await traceMotion(page, () => undefined, { settle: 150 });
   expect(trace.animations).toEqual([]);
 });
+
+test("records an animation's timing at its playback rate", async ({ page }) => {
+  await page.setContent(`<div id="drawer">drawer</div>`);
+  const trace = await traceMotion(page, () =>
+    page.evaluate(() => {
+      const drawer = document.getElementById("drawer");
+      const animation = drawer?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 20, easing: "ease" });
+      if (animation) animation.playbackRate = 0.5;
+    }),
+  );
+  expect(trace.animations).toEqual([
+    { target: "div#drawer", type: "animation", duration: 400, delay: 40, easing: "ease" },
+  ]);
+});
