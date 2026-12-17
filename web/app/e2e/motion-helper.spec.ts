@@ -25,10 +25,20 @@ const page_ = `<!doctype html>
   <span class="badge count">3</span>
 </main>`;
 
-test("traces the transitions and animations an action starts", async ({ page }) => {
+test("traces the transitions and animations an action starts", async ({
+  page,
+}) => {
   await page.setContent(page_);
-  const trace = await traceMotion(page, () => page.click("#open"), { screen: "cart.main", state: "filled" });
-  expect(trace).toMatchObject({ version: 1, reducedMotion: false, screen: "cart.main", state: "filled" });
+  const trace = await traceMotion(page, () => page.click("#open"), {
+    screen: "cart.main",
+    state: "filled",
+  });
+  expect(trace).toMatchObject({
+    version: 1,
+    reducedMotion: false,
+    screen: "cart.main",
+    state: "filled",
+  });
   // The spinner was running before the action, so it is not in the trace.
   expect(trace.animations).toHaveLength(2);
   const sheet = trace.animations.find((a) => a.target === "div#sheet");
@@ -57,12 +67,53 @@ test("traces the transitions and animations an action starts", async ({ page }) 
 test("marks a trace taken under reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setContent(page_);
-  const trace = await traceMotion(page, () => page.click("#open"), { settle: 0 });
+  const trace = await traceMotion(page, () => page.click("#open"), {
+    settle: 0,
+  });
   expect(trace.reducedMotion).toBe(true);
   expect(trace).not.toHaveProperty("screen");
 });
 
 test("refuses a settle that is not a time", async ({ page }) => {
   await page.setContent(page_);
-  await expect(traceMotion(page, () => undefined, { settle: -1 })).rejects.toThrow(/settle is -1/);
+  await expect(
+    traceMotion(page, () => undefined, { settle: -1 }),
+  ).rejects.toThrow(/settle is -1/);
+});
+
+test("notes a transition that finished before its transitionrun", async ({
+  page,
+}) => {
+  await page.setContent(`<style>
+    #flash { opacity: 1; transition: color 1s, opacity 4ms steps(2) 2ms; }
+    #flash.off { opacity: 0; }
+  </style>
+  <main data-region="banner"><p id="flash" data-motion-token="flash-out">flash</p></main>`);
+  // The live list never shows the transition, as when one ends before the
+  // event that announces it is dispatched.
+  await page.evaluate(() => {
+    document.getAnimations = () => [];
+  });
+  const trace = await traceMotion(page, () =>
+    page.evaluate(() => document.getElementById("flash")?.classList.add("off")),
+  );
+  expect(trace.animations).toEqual([
+    {
+      target: "p#flash",
+      region: "banner",
+      token: "flash-out",
+      type: "transition",
+      property: "opacity",
+      duration: 4,
+      delay: 2,
+      easing: "steps(2)",
+    },
+  ]);
+});
+
+test("rejects a trace whose action navigated away", async ({ page }) => {
+  await page.setContent(page_);
+  await expect(
+    traceMotion(page, () => page.goto("data:text/html,<p>elsewhere</p>")),
+  ).rejects.toThrow(/navigated during the action/);
 });

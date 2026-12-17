@@ -131,7 +131,11 @@ action's), runs the action, waits `settle` ms (100 by default) and returns
 a version 1 trace of every animation that began meanwhile. It catches them
 from `transitionrun` and `animationstart` and from a frame loop over
 `document.getAnimations()`, so a transition too short to outlive a frame
-and a Web Animation that fires no event are both seen. For each one it
+and a Web Animation that fires no event are both seen. A transition whose
+`transitionrun` arrives after it has left the live list is recorded from
+its element's computed `transition-*` lists. The action must stay on one
+page: a navigation drops what was noted, so `traceMotion` rejects rather
+than hand back an empty trace that a reduced-motion check would pass. For each one it
 records the element (`tag#id` or `tag.class.class`, plus any
 pseudo-element), the nearest `data-region` and `data-motion-token`, the
 type (a `CSSTransition` is `transition`, anything else `animation`), the
