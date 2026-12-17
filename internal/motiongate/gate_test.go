@@ -4,6 +4,7 @@
 package motiongate
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func TestRunShouldReportDriftOverTolerance(t *testing.T) {
 		`curve: trace t0 animation 0 (#sheet), held to token sheet-enter, drifts: duration 300ms against 300ms; delay 0ms against 0ms; easing ease against cubic-bezier(0.2, 0, 0, 1), 0.250 apart, over the tolerance (16ms, 0.02 on the curve); fix the animation, or accept the drift with gantry amend <ruling> --summary "<why>" --replaces none --accepts-token sheet-enter --curve 0.25`,
 		`duration: trace t0 animation 1 (#slow), held to token fade, drifts: duration 400ms against 120ms; delay 30ms against 0ms; easing steps(3) not compared, over the tolerance (16ms, 0.02 on the curve); fix the animation, or accept the drift with gantry amend <ruling> --summary "<why>" --replaces none --accepts-token fade --duration 280 --delay 30`,
 	}, messages(r))
-	assert.Equal(t, 1, r.Report.Checks[2].Scanned, "steps() has no curve to check")
+	assert.Equal(t, 2, r.Report.Checks[2].Scanned, "the curve check examines every easing, steps() among them")
 }
 
 func TestRunShouldHoldReducedTracesToTheReducedValue(t *testing.T) {
@@ -168,4 +169,48 @@ func TestRunShouldMatchUnnamedAnimationsAmongTheRulingsMotionTokens(t *testing.T
 func TestOverShouldListTheWorstDimensionFirst(t *testing.T) {
 	assert.Equal(t, []string{CheckDelay, CheckDuration, CheckCurve}, over(Drift{Duration: 32, Delay: 64, Curve: 0.03, Curved: true}, 16, 16, 0.02))
 	assert.Equal(t, []string{CheckDuration, CheckDelay}, over(Drift{Duration: 32, Delay: 32}, 16, 16, 0.02), "a tie keeps the order")
+}
+
+// judge runs r's report through the gate protocol, as gantry lint does for
+// a declared motion gate, and returns the rules of what it reports.
+func judge(t *testing.T, r Result) []string {
+	t.Helper()
+	data, err := json.Marshal(r.Report)
+	require.NoError(t, err)
+	exit := 0
+	if len(r.Report.Findings) > 0 {
+		exit = 1
+	}
+	ds, _ := gate.Judge("motion", config.Gate{Checks: []string{CheckDuration, CheckDelay, CheckCurve}}, data, exit, nil)
+	var rules []string
+	for _, d := range ds {
+		rules = append(rules, d.Rule+": "+d.Message)
+	}
+	return rules
+}
+
+func TestJudgeShouldPassAPassOfStepsAndLinearEasings(t *testing.T) {
+	r := run(traceProject([]string{anim(
+		`{"target": "#a", "token": "fade", "duration": 120, "delay": 0, "easing": "steps(4, end)"},
+		 {"target": "#b", "token": "fade", "duration": 120, "delay": 0, "easing": "linear(0, 0.5 40%, 1)"}`)}))
+	assert.Empty(t, messages(r))
+	assert.Empty(t, judge(t, r), "a curve that cannot be compared is still examined, so the curve check is no empty scan")
+}
+
+func TestJudgeShouldPassAReducedTraceThatAnimatesNothing(t *testing.T) {
+	r := run(traceProject([]string{`{"version": 1, "reducedMotion": true, "animations": []}`}))
+	assert.Empty(t, messages(r))
+	assert.Equal(t, 1, r.Report.Scanned.Items)
+	assert.Empty(t, judge(t, r), "nothing moving is what reduced motion asks for")
+	still := run(traceProject([]string{`{"version": 1, "animations": []}`}))
+	assert.NotEmpty(t, judge(t, still), "a trace that saw nothing move, with motion on, is an empty scan")
+}
+
+func TestRunShouldReportAContractThatCouldNotBeRead(t *testing.T) {
+	c := contract()
+	c.Problems = []string{"there is no token contract at web/design-system/generated/json/tokens.json; run airframe build"}
+	r := Run(traceProject([]string{anim(`{"target": "#a", "token": "fade", "duration": 120, "delay": 0, "easing": "linear"}`)}), c, Options{Gate: "motion", Pass: "001"})
+	assert.Equal(t, []string{
+		"contract: there is no token contract at web/design-system/generated/json/tokens.json; run airframe build, so animations meant for that project were held to another's tokens; fix it, or pass --tokens",
+	}, messages(r))
 }

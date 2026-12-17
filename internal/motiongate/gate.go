@@ -39,6 +39,7 @@ const (
 	RuleToken     = "token"
 	RuleTraces    = "traces"
 	RuleAccepts   = "accepts"
+	RuleContract  = "contract"
 )
 
 // The verdicts on an animation.
@@ -107,6 +108,10 @@ type runner struct {
 	nearest []string
 	scanned map[string]int
 	files   int
+	// still is how many reduced-motion traces recorded no animation:
+	// nothing moving is what reduced motion asks, so each is an item every
+	// check examined and passed.
+	still int
 }
 
 // Run checks every trace in the pass against the contract c. An
@@ -124,6 +129,9 @@ func Run(p *project.Project, c motion.Contract, o Options) Result {
 	r := runner{p: p, c: c, o: o, scanned: map[string]int{}, files: 1}
 	r.rep.Gate = o.Gate
 	r.rep.Findings, r.rep.Exemptions = []gate.Finding{}, []gate.Exemption{}
+	for _, why := range c.Problems {
+		r.find("", RuleContract, "%s, so animations meant for that project were held to another's tokens; fix it, or pass --tokens", why)
+	}
 	r.accepted()
 	r.candidates()
 	r.check()
@@ -132,7 +140,7 @@ func Run(p *project.Project, c motion.Contract, o Options) Result {
 		{ID: CheckDelay, Scanned: r.scanned[CheckDelay]},
 		{ID: CheckCurve, Scanned: r.scanned[CheckCurve]},
 	}
-	r.rep.Scanned.Items = len(r.obs)
+	r.rep.Scanned.Items = len(r.obs) + r.still
 	r.rep.Scanned.Files = r.files
 	r.rep.Selftest = Selftest()
 	return Result{Report: r.rep, Observations: r.obs}
@@ -230,6 +238,12 @@ func (r *runner) trace(f records.Frame) {
 		return
 	}
 	r.files++
+	if len(t.Animations) == 0 && t.ReducedMotion {
+		r.still++
+		for _, c := range []string{CheckDuration, CheckDelay, CheckCurve} {
+			r.scanned[c]++
+		}
+	}
 	for i, a := range t.Animations {
 		r.animation(f, blob, i, a, t.ReducedMotion)
 	}
@@ -256,11 +270,12 @@ func (r *runner) animation(f records.Frame, blob string, i int, a motion.Animati
 		o.Token, o.Expected = r.closest(a, easing, reduced)
 	}
 	o.Drift = drift(a, easing, o.Expected)
+	// The curve check examines every easing: a linear() or steps() one is
+	// examined and found to have no curve the version 1 contract can hold
+	// it to, which its verdict says.
 	r.scanned[CheckDuration]++
 	r.scanned[CheckDelay]++
-	if o.Drift.Curved {
-		r.scanned[CheckCurve]++
-	}
+	r.scanned[CheckCurve]++
 	o.Verdict = r.judge(blob, what, o)
 	r.obs = append(r.obs, o)
 }

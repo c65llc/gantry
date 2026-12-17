@@ -87,6 +87,22 @@ func TestMotionReadsTheContractGivenWithTokens(t *testing.T) {
 	assert.Contains(t, rep.Findings[0].Message, "animation 0 (#a)", "#b now plays the token; #a is fast")
 }
 
+func TestMotionReportsAnAirframeProjectWhoseContractCannotBeRead(t *testing.T) {
+	fsys := motionFS(t)
+	fsys["gantry.yaml"] = []byte(strings.Replace(evidenceConfig, "version: 1\n", "version: 1\nairframe: [., web]\n", 1))
+	fsys["web/airframe.yaml"] = []byte("platforms:\n  json: {emit: json}\n")
+	code, rep, errs := runMotionOn(t, fsys, motionOpts{})
+	assert.Equal(t, ExitFindings, code, errs)
+	var contract []string
+	for _, f := range rep.Findings {
+		if f.Rule == motiongate.RuleContract {
+			contract = append(contract, f.Message)
+		}
+	}
+	require.Len(t, contract, 1, "the root's contract loads, web's is missing: %v", rep.Findings)
+	assert.Contains(t, contract[0], "web/design-system/generated/json/tokens.json")
+}
+
 func TestMotionRefusesWhatItCannotRun(t *testing.T) {
 	for name, tc := range map[string]struct {
 		edit func(project.MemFS)

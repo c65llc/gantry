@@ -46,9 +46,13 @@ func (t Token) For(reduced bool) Transition {
 
 // Contract is the transition tokens of an Airframe token contract
 // (tokens.json, version 1), by name, and the file they were read from.
+// Problems says why the contract of each other project that should have
+// been read beside it could not be: its animations are held to tokens
+// that may not be theirs, so a gate reports each.
 type Contract struct {
-	File   string
-	Tokens map[string]Token
+	File     string
+	Tokens   map[string]Token
+	Problems []string
 }
 
 // Names is the contract's token names, sorted.

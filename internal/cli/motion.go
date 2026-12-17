@@ -133,6 +133,7 @@ func loadContract(p *project.Project, tokens string) (motion.Contract, error) {
 		return motion.Contract{}, fmt.Errorf("no token contract to hold traces to (%s); run airframe build, or pass --tokens <tokens.json>", strings.Join(problems, "; "))
 	}
 	merged.File = strings.Join(files, " and ")
+	merged.Problems = problems
 	return merged, nil
 }
 
