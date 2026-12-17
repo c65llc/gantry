@@ -236,6 +236,33 @@ tolerance for the token; one left out keeps the gate's own.
 `--file-defects --class C --severity S --ruling R` files one open defect
 per token that animations play off, citing `@token:<name>` and the traces.
 
+### Trace a web build
+
+`gantry motion-helper > tests/gantry-motion.mjs` writes the helper a
+Playwright test imports (`--types > tests/gantry-motion.d.mts` adds its
+declarations, for TypeScript). `traceMotion` runs an action and returns a
+trace of every animation it started:
+
+```js
+import { writeFile } from "node:fs/promises";
+import { traceMotion } from "./gantry-motion.mjs";
+
+test("the sheet opens on its token", async ({ page }) => {
+  await page.goto("/cart");
+  const trace = await traceMotion(page, () => page.click("#checkout"), {
+    screen: "cart.main",
+    state: "filled",
+  });
+  await writeFile("sheet.trace.json", JSON.stringify(trace, null, 2));
+});
+```
+
+Mark the element with `data-motion-token="sheet-enter"` (on it or an
+ancestor) to name the token it should play; without one the gate holds it
+to the nearest. `page.emulateMedia({ reducedMotion: "reduce" })` before the
+action takes the reduced-motion trace. Regenerate the file when you upgrade
+gantry.
+
 ## Show the result in a pull request
 
 `gantry pr-evidence --base origin/main` finds the screens a branch touches:

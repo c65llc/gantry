@@ -32,7 +32,7 @@ export default defineConfig({
     {
       name: "firefox",
       use: { ...devices["Desktop Firefox"] },
-      testMatch: ["open.spec.ts", "readonly-download.spec.ts", "pending-panel.spec.ts", "offline.spec.ts", "a11y.spec.ts", "firefox-aria-reflection.spec.ts"],
+      testMatch: ["open.spec.ts", "motion-helper.spec.ts", "readonly-download.spec.ts", "pending-panel.spec.ts", "offline.spec.ts", "a11y.spec.ts", "firefox-aria-reflection.spec.ts"],
     },
     // The perf spec times the app by the wall clock, so it runs alone, once
     // every other project is done: run beside them, the machine's load is

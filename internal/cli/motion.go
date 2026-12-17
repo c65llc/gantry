@@ -30,6 +30,19 @@ type motionOpts struct {
 	defectOpts
 }
 
+// runMotionHelper prints the web trace helper, or its declarations.
+func runMotionHelper(inv *invocation) int {
+	if !inv.noArgs() {
+		return ExitUsage
+	}
+	text := motion.Helper
+	if *inv.bools["types"] {
+		text = motion.HelperTypes
+	}
+	_, _ = io.WriteString(inv.stdout, text)
+	return ExitOK
+}
+
 func runMotion(inv *invocation) int {
 	if !inv.noArgs() {
 		return ExitUsage

@@ -21,7 +21,7 @@ One PR per layer, each merged before the next:
 2. Rulings: optional `motion:` front matter, and `@screen:<id>~<state>`
    refs checked against Starboard's states.
 3. The `gantry motion` gate, with amendments that accept drift per token.
-4. The web trace helper, written out by `gantry motion helper`.
+4. The web trace helper, printed by `gantry motion-helper`.
 5. `interaction-unasserted`, the `motion` and `interaction` defect
    classes, filmstrips in the PR evidence comment, `--file-defects`.
 6. Docs and a motion section on the site.
@@ -117,3 +117,26 @@ could) for what it could not check. An
 amendment's `accepts` is either `{screen, score}` (fidelity) or
 `{token, duration, delay, curve}` (motion); each motion limit left out
 keeps the gate's own, and a limit below it is read as the gate's own.
+
+## The web trace helper
+
+`gantry motion-helper` prints `gantry-motion.mjs`, a dependency-free ES
+module (`--types` prints its `.d.mts` declarations). It ships in the binary
+rather than as an npm package, so each release carries the helper that
+writes the trace format it reads, and nothing new is published.
+
+`traceMotion(page, action, {screen, state, settle})` takes a Playwright
+page. It notes the animations already running (a spinner is not the
+action's), runs the action, waits `settle` ms (100 by default) and returns
+a version 1 trace of every animation that began meanwhile. It catches them
+from `transitionrun` and `animationstart` and from a frame loop over
+`document.getAnimations()`, so a transition too short to outlive a frame
+and a Web Animation that fires no event are both seen. For each one it
+records the element (`tag#id` or `tag.class.class`, plus any
+pseudo-element), the nearest `data-region` and `data-motion-token`, the
+type (a `CSSTransition` is `transition`, anything else `animation`), the
+transition's property or the animation's name, the computed duration and
+delay (a negative delay is written as 0) and the easing: the effect's own,
+or for a CSS animation the one easing its keyframes share. A trace is
+reduced-motion when the page matches `(prefers-reduced-motion: reduce)` or
+`<html data-motion="reduced">`.
