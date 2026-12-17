@@ -41,6 +41,9 @@ type Siblings struct {
 	// its source files by platform.
 	Statuses map[string]Status
 	Files    map[string]map[string][]string
+	// States is each screen's states, in the order Starboard lists them
+	// (the first is the one it opens in); empty for a screen with none.
+	States map[string][]string
 
 	Airframe   bool
 	Tokens     map[string]bool
@@ -125,6 +128,7 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 	}
 	p.Siblings.Screens, p.Siblings.Widgets, p.Siblings.ScreensFile = sc.regions, sc.widgets, name
 	p.Siblings.Comps, p.Siblings.Statuses, p.Siblings.Files = sc.comps, sc.statuses, sc.files
+	p.Siblings.States = sc.states
 	return nil, nil
 }
 
@@ -626,6 +630,7 @@ func parseScreens(data []byte) (starboardScreens, error) {
 			Fidelity string
 			Layout   []region
 			Layouts  map[string][]region
+			States   yaml.Node
 		}
 		Widgets map[string]struct {
 			Layout []region
@@ -638,7 +643,9 @@ func parseScreens(data []byte) (starboardScreens, error) {
 	comps := map[string]Comp{}
 	statuses := map[string]Status{}
 	files := map[string]map[string][]string{}
+	states := map[string][]string{}
 	for id, s := range doc.Screens {
+		states[id] = stateNames(&s.States)
 		names := map[string]bool{}
 		collect(names, s.Layout)
 		for _, l := range s.Layouts {
@@ -663,7 +670,23 @@ func parseScreens(data []byte) (starboardScreens, error) {
 		collect(names, w.Layout)
 		widgets[id] = names
 	}
-	return starboardScreens{out, widgets, comps, statuses, files}, nil
+	return starboardScreens{out, widgets, comps, statuses, files, states}, nil
+}
+
+// stateNames is the names a screen's states list holds, in order: its
+// scalar entries. Anything else (no list, a mapping) names none, so an
+// older or unusual registry still loads.
+func stateNames(n *yaml.Node) []string {
+	names := []string{}
+	if n.Kind != yaml.SequenceNode {
+		return names
+	}
+	for _, e := range n.Content {
+		if e.Kind == yaml.ScalarNode {
+			names = append(names, e.Value)
+		}
+	}
+	return names
 }
 
 // starboardScreens is what Gantry reads of screens.yaml.
@@ -673,6 +696,7 @@ type starboardScreens struct {
 	comps    map[string]Comp
 	statuses map[string]Status
 	files    map[string]map[string][]string
+	states   map[string][]string
 }
 
 // collect adds the named regions of rs, and of their children and items.

@@ -12,18 +12,22 @@ import (
 
 // Ref is one reference found in a text. Kind is the record kind (ruling,
 // defect, pass, evidence, screen, widget, component or token), ID names the record,
-// Fragment is what follows a "#" and Offset is the byte offset in the text
-// where the reference starts.
+// State is what follows a "~" (a Starboard screen state, as in
+// @screen:cart.main~empty), Fragment is what follows a "#" and Offset is
+// the byte offset in the text where the reference starts.
 type Ref struct {
-	Kind, ID, Fragment string
-	Offset             int
+	Kind, ID, State, Fragment string
+	Offset                    int
 }
 
 // name is an ID or fragment: it starts and ends with a letter, digit or
 // underscore, so a sentence's closing "." or "," is not part of it.
 const name = `[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?`
 
-var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|widget|component|token):(` + name + `)(?:#(` + name + `))?`)
+// state is a Starboard state name: lowercase words joined by hyphens.
+const state = `[a-z0-9]+(?:-[a-z0-9]+)*`
+
+var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|widget|component|token):(` + name + `)(?:~(` + state + `))?(?:#(` + name + `))?`)
 
 // Find returns the references in text in the order they appear. Code spans
 // and fenced code blocks are ignored. A bare defect ID is the defect prefix
@@ -48,7 +52,10 @@ func FindIn(text []byte, defectPrefix string, markdown bool) []Ref {
 		spans = append(spans, [2]int{m[0], m[1]})
 		r := Ref{Kind: string(masked[m[2]:m[3]]), ID: string(masked[m[4]:m[5]]), Offset: m[0]}
 		if m[6] >= 0 {
-			r.Fragment = string(masked[m[6]:m[7]])
+			r.State = string(masked[m[6]:m[7]])
+		}
+		if m[8] >= 0 {
+			r.Fragment = string(masked[m[8]:m[9]])
 		}
 		out = append(out, r)
 	}

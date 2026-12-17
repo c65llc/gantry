@@ -52,7 +52,7 @@ func TestRefsEmpty(t *testing.T) {
 	assert.JSONEq(t, `[]`, string(b))
 	b, err = json.Marshal(Refs("D-1", "D-", false))
 	require.NoError(t, err)
-	assert.JSONEq(t, `[{"kind":"defect","id":"D-1","fragment":"","offset":0,"length":3}]`, string(b))
+	assert.JSONEq(t, `[{"kind":"defect","id":"D-1","state":"","fragment":"","offset":0,"length":3}]`, string(b))
 }
 
 func TestRefsInvalidUTF8CountsOneUnitPerBadByte(t *testing.T) {
@@ -70,4 +70,11 @@ func TestRefsCRLF(t *testing.T) {
 	assert.Equal(t, Ref{Kind: "pass", ID: "037", Offset: 35, Length: 9}, got[1])
 	assert.Equal(t, "@pass:037", text[35:44])
 	assert.Len(t, Refs(text, "D-", false), 3)
+}
+
+func TestRefsShouldCountAScreenStateInTheLength(t *testing.T) {
+	text := "see @screen:cart.main~empty#items."
+	got := Refs(text, "", true)
+	require.Len(t, got, 1)
+	assert.Equal(t, Ref{Kind: "screen", ID: "cart.main", State: "empty", Fragment: "items", Offset: 4, Length: len("@screen:cart.main~empty#items")}, got[0])
 }

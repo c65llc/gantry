@@ -224,6 +224,8 @@ export interface Ruling {
   fields: Record<string, unknown>;
   assertions: Assertion[];
   refs: string[];
+  /** The Airframe transition tokens the ruling holds, by name. */
+  motion: string[];
   amendments: Amendment[];
   body: string;
   file: string;
@@ -546,13 +548,15 @@ export interface RuleInfo {
 
 /**
  * core.Ref: one reference in a text, an @kind:id reference or a bare
- * defect ID (kind "defect"). fragment is what follows a "#", or "". offset
+ * defect ID (kind "defect"). state is what follows a "~" (a Starboard
+ * screen state), or "". fragment is what follows a "#", or "". offset
  * and length are UTF-16 code units, as a JavaScript string (and an editor)
  * counts them: the reference is text.slice(offset, offset + length).
  */
 export interface Ref {
   kind: RefKind;
   id: string;
+  state: string;
   fragment: string;
   offset: number;
   length: number;

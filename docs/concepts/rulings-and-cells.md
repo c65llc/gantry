@@ -116,3 +116,14 @@ Any record can cite another as `@<kind>:<id>`: `@ruling:mobile-tab-bar`,
 `@defect:D-0042` (or a bare `D-0042` in prose), `@pass:037`,
 `@evidence:<id>`. Every reference must resolve ([`ref-unresolved`](../rules/ref-unresolved.md)).
 References into [Starboard and Airframe](siblings.md) work the same way.
+
+A ruling about motion lists the Airframe `transition` tokens it holds in
+`motion:`, by the name a `@token` ref uses:
+
+```yaml
+motion: [sheet-enter, sheet-exit]
+```
+
+Each must be a token Airframe has, as a `@token` ref must. The motion gate
+holds the animations a trace measures to these tokens (see
+[the motion evidence spec](../specs/2026-12-17-motion-evidence.md)).

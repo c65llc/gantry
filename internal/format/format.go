@@ -32,7 +32,7 @@ var (
 
 	// rulingHead and rulingTail surround the profile fields in a ruling.
 	rulingHead    = []string{"id", "noun", "status", "supersededBy", "apps", "owner", "cells"}
-	rulingTail    = []string{"assertions", "refs", "amendments"}
+	rulingTail    = []string{"assertions", "refs", "motion", "amendments"}
 	cellKeys      = []string{"default", "apps"}
 	amendmentKeys = []string{"date", "pass", "by", "summary", "change", "replaces", "assertions", "evidence", "accepts"}
 	replacesKeys  = []string{"ruling", "pass", "section"}

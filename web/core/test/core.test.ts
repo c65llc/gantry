@@ -244,8 +244,8 @@ describe("gantry.wasm", () => {
     const text = "🚀 é see @ruling:tabs#top and D-42, not `@pass:037`.";
     const got = await core.refs(text, "D-", true);
     expect(got).toEqual([
-      { kind: "ruling", id: "tabs", fragment: "top", offset: 9, length: 16 },
-      { kind: "defect", id: "D-42", fragment: "", offset: 30, length: 4 },
+      { kind: "ruling", id: "tabs", state: "", fragment: "top", offset: 9, length: 16 },
+      { kind: "defect", id: "D-42", state: "", fragment: "", offset: 30, length: 4 },
     ]);
     expect(got.map((r) => text.slice(r.offset, r.offset + r.length))).toEqual(["@ruling:tabs#top", "D-42"]);
     // A source file's backticks are not Markdown.

@@ -118,9 +118,11 @@ type Ruling struct {
 	Fields       map[string]any  `json:"fields"`
 	Assertions   []Assertion     `json:"assertions"`
 	Refs         []string        `json:"refs"`
-	Amendments   []Amendment     `json:"amendments"`
-	Body         string          `json:"body"`
-	File         string          `json:"file"`
+	// Motion is the Airframe transition tokens the ruling holds, by name.
+	Motion     []string    `json:"motion"`
+	Amendments []Amendment `json:"amendments"`
+	Body       string      `json:"body"`
+	File       string      `json:"file"`
 	// Base is the base project a base ruling was read from (gantry.yaml's
 	// extends), "" for the project's own ruling. A base ruling is
 	// read-only: its File is under extends/<base>/, and Source is the same
@@ -384,7 +386,7 @@ func rulingOf(r *records.Ruling) Ruling {
 	out := Ruling{
 		ID: r.ID, Noun: r.Noun, Status: r.Status, SupersededBy: r.SupersededBy, Owner: r.Owner,
 		Apps: nonNil(r.Apps), Cells: map[string]Cell{}, Fields: map[string]any{},
-		Assertions: assertionsOf(r.Assertions), Refs: nonNil(r.Refs), Amendments: []Amendment{},
+		Assertions: assertionsOf(r.Assertions), Refs: nonNil(r.Refs), Motion: nonNil(r.Motion), Amendments: []Amendment{},
 		Body: string(r.Body), File: r.File, Base: r.Base, Source: project.SourceFile(r),
 	}
 	for pl, c := range r.Cells {

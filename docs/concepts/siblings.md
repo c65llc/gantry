@@ -23,7 +23,8 @@ the ruling for its pattern; it does not restate it.
 A record can cite a sibling's records the way it cites Gantry's own:
 
 - `@screen:trip.timeline`, or `@screen:trip.timeline#add` for a region,
-  names a Starboard screen, and `@widget:price-card`, or
+  names a Starboard screen, `@screen:cart.main~empty` one of its states
+  (and `@screen:cart.main~empty#items` a region in it), and `@widget:price-card`, or
   `@widget:price-card#choose` for one of its regions, a Starboard widget;
 - `@component:tab-bar` and `@token:tabbar-h` name Airframe's.
 
@@ -31,7 +32,8 @@ Gantry checks a sibling's references only when that sibling's config is in
 the repository:
 
 - With `starboard.yaml`, `@screen` and `@widget` references resolve against
-  Starboard's `screens.yaml`, regions included: a widget is a key under its
+  Starboard's `screens.yaml`, regions and states included (a state is one
+  the screen's `states:` list names; only a `@screen` names one): a widget is a key under its
   `widgets:`, and its regions are the ones its layout names.
 - With `airframe.yaml`, `@token` and `@component` references resolve against
   Airframe's files under its `content` directory (`design-system` by

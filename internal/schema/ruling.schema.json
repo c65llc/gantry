@@ -79,6 +79,14 @@
         "minLength": 1
       }
     },
+    "motion": {
+      "description": "The Airframe transition tokens this ruling holds, by name (as @token refs name them), for the motion gate.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "amendments": {
       "description": "Newest last.",
       "type": "array",
