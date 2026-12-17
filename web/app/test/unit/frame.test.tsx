@@ -45,6 +45,32 @@ describe("Frame", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("plays a WebM clip as a video, inert as a thumbnail and with controls full size", async () => {
+    vi.spyOn(app, "blobURL").mockResolvedValue("blob:clip");
+    render(h(Frame, { frame: frame({ kind: "clip", mime: "video/webm" }), model }), document.body);
+    await vi.waitFor(() => expect(document.querySelector("video")?.getAttribute("src")).toBe("blob:clip"));
+    const thumb = document.querySelector("video");
+    expect(thumb?.getAttribute("aria-label")).toBe("Clip f1, ios / light");
+    expect(thumb?.hasAttribute("controls")).toBe(false);
+    expect(thumb?.hasAttribute("autoplay")).toBe(false);
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("shows a WebM frame that is not a clip as a placeholder, as before", () => {
+    const read = vi.spyOn(app, "blobURL");
+    render(h(Frame, { frame: frame({ kind: "frame", mime: "video/webm" }), model }), document.body);
+    expect(document.body.textContent).toContain("not an image type the browser shows here");
+    expect(document.querySelector("video")).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("shows a trace as what it is, and reads nothing", () => {
+    const read = vi.spyOn(app, "blobURL");
+    render(h(Frame, { frame: frame({ kind: "trace", mime: "application/json" }), model }), document.body);
+    expect(document.body.textContent).toContain("A motion trace");
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("asks for the image again when its file changes on disk (blobRevs), without a fresh read", async () => {
     const urls = ["blob:first", "blob:second"];
     const read = vi.spyOn(app, "blobURL").mockImplementation(() => Promise.resolve(urls[read.mock.calls.length - 1] ?? null));

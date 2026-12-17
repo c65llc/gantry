@@ -79,22 +79,20 @@ test("refuses a settle that is not a time", async ({ page }) => {
 
 test("notes a transition that finished before its transitionrun", async ({ page }) => {
   await page.setContent(`<style>
-    #flash { opacity: 1; transition: opacity 400ms ease-in, color 1s, all 40ms steps(2) 20ms; }
-    #flash.off { opacity: 0; }
+    #flash { transition: opacity 400ms ease-in, color 1s, all 4ms steps(2) 2ms; }
   </style>
   <main data-region="banner"><p id="flash" data-motion-token="flash-out">flash</p></main>`);
-  // The live list never shows the transition, as when one ends before the
-  // event that announces it is dispatched.
-  // The stub stands in for a short one, so the transition itself can be
-  // long enough for every engine to dispatch its event; the style is
-  // resolved first so that adding the class starts it.
+  // A transition gone from the live list before its transitionrun: the
+  // stubbed list never shows one, and the event is dispatched by hand, so
+  // the test does not hang on when an engine runs its own.
   await page.evaluate(() => {
-    const flash = document.getElementById("flash");
-    flash?.getBoundingClientRect();
     document.getAnimations = () => [];
   });
   const trace = await traceMotion(page, () =>
-    page.evaluate(() => document.getElementById("flash")?.classList.add("off")),
+    page.evaluate(() => {
+      const event = new TransitionEvent("transitionrun", { propertyName: "opacity", bubbles: true });
+      document.getElementById("flash")?.dispatchEvent(event);
+    }),
   );
   expect(trace.animations).toEqual([
     {
@@ -103,8 +101,8 @@ test("notes a transition that finished before its transitionrun", async ({ page 
       token: "flash-out",
       type: "transition",
       property: "opacity",
-      duration: 40,
-      delay: 20,
+      duration: 4,
+      delay: 2,
       easing: "steps(2)",
     },
   ]);

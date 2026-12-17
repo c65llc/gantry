@@ -20,11 +20,13 @@ One PR per layer, each merged before the next:
    against the format below before it is recorded.
 2. Rulings: optional `motion:` front matter, and `@screen:<id>~<state>`
    refs checked against Starboard's states.
-3. The `gantry motion` gate, with amendments that accept drift per token.
+3. The `gantry motion` gate, with amendments that accept drift per token,
+   and `--file-defects`.
 4. The web trace helper, printed by `gantry motion-helper`.
-5. `interaction-unasserted`, the `motion` and `interaction` defect
-   classes, filmstrips in the PR evidence comment, `--file-defects`.
-6. Docs and a motion section on the site.
+5. `interaction-unasserted`, and the `motion` and `interaction` defect
+   classes in the shipped profiles.
+6. Motion in the PR evidence comment, and clips played in the app.
+7. Docs and a motion section on the site.
 
 Native trace helpers (XCUITest, Compose, WinAppDriver) come later, opt-in.
 
@@ -149,3 +151,18 @@ eased keyframes) has no one easing a token could hold, so `traceMotion`
 rejects it by name rather than write one of them. A trace is
 reduced-motion when the page matches `(prefers-reduced-motion: reduce)` or
 `<html data-motion="reduced">`.
+
+## Motion in the PR evidence comment
+
+`gantry pr-evidence` adds a Motion section when the pass holds clips or
+traces: the clips, then one row per traced animation with its token, its
+times beside the token's, its curve drift and the gate's verdict. The
+shared spec asked for a six-frame filmstrip beside the verdict. Gantry has
+no video decoder (it is one Go binary, with no ffmpeg), so it does not cut
+frames from a clip; a GIF clip is shown inline instead, which GitHub plays
+in place, and WebM or MP4 clips are linked. A filmstrip can follow if a
+capture tool writes the frames itself.
+
+The app plays a WebM or MP4 clip in its frame view: the thumbnail is the
+clip's first frame, and full size it plays with controls, never by itself.
+A trace shows as a labelled placeholder.

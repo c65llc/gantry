@@ -19,9 +19,9 @@ import { csp, outsideRecords, pageHtml, resolvesUnder } from "../../src/panel.ts
 const SOURCE = "https://example.vscode-cdn.net";
 
 describe("the panel's page", () => {
-  it("allows only the bundle's own scripts, styles, fonts and images, blob: images, and no wasm", () => {
+  it("allows only the bundle's own scripts, styles, fonts and images, blob: images and clips, and no wasm", () => {
     expect(csp(SOURCE, "N0nce")).toBe(
-      `default-src 'none'; script-src 'nonce-N0nce' ${SOURCE}; style-src ${SOURCE}; img-src ${SOURCE} blob:; font-src ${SOURCE}`,
+      `default-src 'none'; script-src 'nonce-N0nce' ${SOURCE}; style-src ${SOURCE}; img-src ${SOURCE} blob:; media-src ${SOURCE} blob:; font-src ${SOURCE}`,
     );
     expect(csp(SOURCE, "N0nce")).not.toMatch(/unsafe|wasm/);
   });

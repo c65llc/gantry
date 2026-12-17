@@ -23,14 +23,15 @@
 # compiles a WebAssembly module; it does not permit JavaScript eval(). Without
 # it the search finds nothing (e2e/csp.spec.ts's search test fails), so it is
 # the one directive the site and the app share; the app's other needs,
-# img-src blob: and worker-src, are on /app/* alone.
+# img-src blob:, media-src blob: and worker-src, are on /app/* alone.
 #
 # /app/* is the web app, a PWA (web/app). Its rule first detaches the site's
 # policy ("! Content-Security-Policy"), so /app/ is under one policy, the
 # app's own: the CSP its build writes into /app/index.html as a meta tag
 # (web/app/vite.config.ts), plus frame-ancestors, base-uri, object-src and
-# form-action, which only a header can carry. That keeps img-src blob: (the
-# app shows evidence through object URLs) and worker-src 'self' (the core's
+# form-action, which only a header can carry. That keeps img-src blob: and
+# media-src blob: (the app shows evidence images and clips through object
+# URLs) and worker-src 'self' (the core's
 # worker and the service worker) under /app/ and nowhere else, which two
 # joined policies could not do: the browser enforces each, so the site's
 # img-src would refuse the app's blob: images. site-check holds the header
@@ -65,7 +66,7 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
   ! Content-Security-Policy
   ! X-Frame-Options
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://uijig.com https://api.anthropic.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; worker-src 'self'; frame-ancestors 'self' https://uijig.com; base-uri 'none'; object-src 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://uijig.com https://api.anthropic.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; worker-src 'self'; frame-ancestors 'self' https://uijig.com; base-uri 'none'; object-src 'none'; form-action 'none'
 
 /*.wasm
   Content-Type: application/wasm

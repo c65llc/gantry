@@ -191,3 +191,61 @@ func writeFileIn(dir, name, data string) error {
 	}
 	return os.WriteFile(full, []byte(data), 0o600)
 }
+
+// gif89a is the header of a GIF, enough for it to sniff as image/gif.
+const gif89a = "GIF89a\x01\x00\x01\x00\x00\x00\x00;"
+
+// prMotionFS is motionFS with a Starboard registry, a screen whose file
+// the change touches, and a GIF and a WebM clip in pass 001.
+func prMotionFS(t *testing.T) project.MemFS {
+	t.Helper()
+	fsys := motionFS(t)
+	fsys["starboard.yaml"] = []byte("content: docs/flows\n")
+	fsys["docs/flows/screens.yaml"] = []byte("screens:\n  cart:\n    files: {web: [web/Cart.tsx]}\n")
+	for _, c := range []struct{ file, data, label string }{
+		{"sheet.gif", gif89a, "001-web-sheet-gif"},
+		{"sheet.webm", "\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\xf7\x81\x01\x42\xf2\x81\x04\x42\xf3\x81\x08\x42\x82\x84webm", "001-web-sheet-webm"},
+	} {
+		code, _, errs := add(fsys, atHead(sha1, false), []addInput{{c.file, []byte(c.data)}}, nil, addOpts{
+			platform: "web", appearance: "light", pass: "001", label: c.label, kind: "clip",
+		})
+		require.Equal(t, ExitOK, code, errs)
+	}
+	return fsys
+}
+
+func TestPREvidenceShowsThePassMotion(t *testing.T) {
+	var out, errb bytes.Buffer
+	o := prEvidenceOpts{Options: fidelity.Options{Pass: "001"}, linkBase: "https://example.test/blob/abc"}
+	require.Equal(t, ExitOK, prEvidence(prMotionFS(t), []string{"web/Cart.tsx"}, o, &out, &errb), errb.String())
+	text := out.String()
+	assert.Contains(t, text, "\nMotion in pass 001:\n")
+	assert.Regexp(t, `- 001-web-sheet-gif \(web\): !\[001-web-sheet-gif\]\(https://example.test/blob/abc/docs/design/evidence/blobs/[0-9a-f]{2}/[0-9a-f]{64}\.gif\)`, text)
+	assert.Regexp(t, `- \[001-web-sheet-webm\]\(https://example.test/blob/abc/docs/design/evidence/blobs/[0-9a-f]{2}/[0-9a-f]{64}\.webm\) \(web\)`, text)
+	assert.Contains(t, text, "| `#a` | `sheet-enter` | 300ms (token 300ms) | 0ms (token 0ms) | off by 0.000 | within |")
+	assert.Contains(t, text, "| `#b` | `sheet-enter` | 400ms (token 300ms) | 0ms (token 0ms) | off by 0.000 | over |")
+}
+
+func TestPREvidenceShowsMotionWhenNoScreenIsTouched(t *testing.T) {
+	fsys := prMotionFS(t)
+	fsys["design-system/generated/json/tokens.json"] = []byte(`{"version": 1, "tokens": {"other": {"type": "transition", "value": {"duration": {"value": 1, "unit": "s"}, "delay": {"value": 0, "unit": "ms"}, "timingFunction": [0, 0, 1, 1]}}}}`)
+	var out, errb bytes.Buffer
+	require.Equal(t, ExitOK, prEvidence(fsys, nil, prEvidenceOpts{Options: fidelity.Options{Pass: "001"}}, &out, &errb), errb.String())
+	text := out.String()
+	assert.True(t, strings.HasPrefix(text, "This change touches no screen's files.\n\nMotion in pass 001:\n"), text)
+	assert.Contains(t, text, "- `001-web-sheet-gif` (web)\n", "a GIF is only shown inline when it can be linked")
+	assert.Contains(t, text, "\n- trace 001-web-sheet-trace animation 0 (#a) names token sheet-enter, which is not a transition token in")
+}
+
+func TestPREvidenceSaysWhyTracesWereNotChecked(t *testing.T) {
+	fsys := prMotionFS(t)
+	delete(fsys, "design-system/generated/json/tokens.json")
+	var out, errb bytes.Buffer
+	require.Equal(t, ExitOK, prEvidence(fsys, nil, prEvidenceOpts{Options: fidelity.Options{Pass: "001"}}, &out, &errb), errb.String())
+	assert.Contains(t, out.String(), "\nTraces not checked: no token contract to hold traces to (")
+	out.Reset()
+	require.Equal(t, ExitOK, newPass(fsys, "second", "Second", "2026-01-03", &out, &errb), errb.String())
+	out.Reset()
+	require.Equal(t, ExitOK, prEvidence(fsys, nil, prEvidenceOpts{Options: fidelity.Options{Pass: "002"}}, &out, &errb), errb.String())
+	assert.NotContains(t, out.String(), "Motion in pass", "a pass with no clips or traces has no motion section")
+}

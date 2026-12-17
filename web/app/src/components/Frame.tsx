@@ -33,13 +33,19 @@ export function size(f: FrameRecord): string {
   return `${formatBytes(f.bytes)}${px}`;
 }
 
-/** What a frame's blob is, for the view: an image URL, or why there is none. */
+/**
+ * What a frame's blob is, for the view: an image URL (or a video's, for a
+ * clip, when the caller plays video), or why there is none.
+ */
 export type Shown =
-  | { url: string }
-  | { reason: "loading" | "pointer" | "missing" | "unreadable" | "not-image" | "bad-sha" };
+  | { url: string; video?: true }
+  | { reason: "loading" | "pointer" | "missing" | "unreadable" | "not-image" | "bad-sha" | "trace" };
 
 /** The image types a browser shows here: those extForMIME names, video aside. */
 const SHOWN_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+/** The video types a clip may be, which the frame view plays. */
+const VIDEO_TYPES = new Set(["video/webm", "video/mp4"]);
 
 /** pathOf is the frame's blob path, or null when its sha256 is not a hash (blobPath refuses it). */
 function pathOf(content: string, f: FrameRecord): string | null {
@@ -58,8 +64,9 @@ function pathOf(content: string, f: FrameRecord): string | null {
  * So does a change to the blob's own file on disk (app.blobRevs), which
  * forgets only that URL.
  */
-export function useShown(f: FrameRecord, model: Model): Shown {
-  const isImage = SHOWN_TYPES.has(f.mime);
+export function useShown(f: FrameRecord, model: Model, opts: { video?: boolean } = {}): Shown {
+  const isVideo = opts.video === true && f.kind === "clip" && VIDEO_TYPES.has(f.mime);
+  const isImage = SHOWN_TYPES.has(f.mime) || isVideo;
   const path = pathOf(model.config.content, f);
   const reads = app.reads.value;
   const rev = path === null ? 0 : (app.blobRevs.value[path] ?? 0);
@@ -77,9 +84,11 @@ export function useShown(f: FrameRecord, model: Model): Shown {
   if (path === null) return { reason: "bad-sha" };
   if (f.state === "pointer") return { reason: "pointer" };
   if (f.state === "missing") return { reason: "missing" };
+  if (f.kind === "trace") return { reason: "trace" };
   if (!isImage) return { reason: "not-image" };
   if (url === null || url.path !== path || url.reads !== reads || url.rev !== rev) return { reason: "loading" };
-  return url.url === null ? { reason: "unreadable" } : { url: url.url };
+  if (url.url === null) return { reason: "unreadable" };
+  return isVideo ? { url: url.url, video: true } : { url: url.url };
 }
 
 const STATE: Record<Exclude<Shown, { url: string }>["reason"], string> = {
@@ -89,6 +98,7 @@ const STATE: Record<Exclude<Shown, { url: string }>["reason"], string> = {
   unreadable: "Could not read the file from the folder",
   "not-image": "Pulled, but not an image type the browser shows here",
   "bad-sha": "The manifest's sha256 is not a SHA-256 hash, so Gantry does not look for the file",
+  trace: "A motion trace: animation timings that gantry motion holds to their tokens",
 };
 
 export function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown, { url: string }> }) {
@@ -110,6 +120,23 @@ export function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown
 }
 
 function Media({ f, shown, full }: { f: FrameRecord; shown: Shown; full?: boolean }) {
+  if ("url" in shown && shown.video) {
+    // Full size it plays with controls, never by itself (a reader who asks
+    // for reduced motion chooses to play it); the thumbnail is its first
+    // frame, inert, as it sits inside the button that opens it.
+    return (
+      <video
+        class={full ? "frame__image frame__image--full" : "frame__image"}
+        src={shown.url}
+        aria-label={`Clip ${f.id}, ${where(f)}`}
+        preload="metadata"
+        muted
+        playsInline
+        {...(full ? { controls: true, loop: true } : {})}
+        {...(f.width > 0 && f.height > 0 ? { width: f.width, height: f.height } : {})}
+      />
+    );
+  }
   if ("url" in shown) {
     return (
       <img
@@ -206,7 +233,7 @@ function FullSize({ f, model, shown, onClose }: { f: FrameRecord; model: Model; 
 }
 
 export function Frame({ frame: f, model }: Props) {
-  const shown = useShown(f, model);
+  const shown = useShown(f, model, { video: true });
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const close = () => {

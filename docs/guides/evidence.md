@@ -279,6 +279,15 @@ https://github.com/OWNER/REPO/blob/SHA` links the comps and captures.
 Without a readable Starboard registry it exits 1 rather than guess that
 no screen was touched.
 
+When the pass holds clips or traces, a **Motion** section follows the
+table. Each clip is listed, and a GIF clip is shown inline when
+`--link-base` is given, so the pull request plays it in place (WebM and MP4
+are linked). Each traced animation gets a row with its token (and whether
+the trace named it or it was the nearest), its duration and delay beside
+the token's, how far its curve is off, and the motion gate's verdict;
+traces that could not be checked say why. `--tokens` names the contract,
+as for `gantry motion`.
+
 ## Figma-backed comps
 
 A Starboard comp may name its source alongside its committed PNG:
