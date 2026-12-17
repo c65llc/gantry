@@ -103,6 +103,7 @@ var Commands = []Command{
 			{Name: "pass", Arg: "ID", Summary: "the pass whose captures to show (default: the latest pass)"},
 			{Name: "threshold", Arg: "SCORE", Summary: "the largest drift that passes, from 0 to 1 (default: 0.15)"},
 			{Name: "link-base", Arg: "URL", Summary: "link the comps and captures under this URL, such as https://github.com/OWNER/REPO/blob/SHA"},
+			{Name: "tokens", Arg: "FILE", Summary: "the token contract (tokens.json) the pass's motion traces are held to (default: each Airframe project's)"},
 		},
 	},
 	{

@@ -54,13 +54,14 @@ export interface PageParts {
   config: EmbedConfig;
 }
 
-/** csp is the panel page's Content-Security-Policy: nothing but the bundle, its styles and fonts, and blob: images. */
+/** csp is the panel page's Content-Security-Policy: nothing but the bundle, its styles and fonts, and blob: images and clips. */
 export function csp(cspSource: string, nonce: string): string {
   return [
     "default-src 'none'",
     `script-src 'nonce-${nonce}' ${cspSource}`,
     `style-src ${cspSource}`,
     `img-src ${cspSource} blob:`,
+    `media-src ${cspSource} blob:`,
     `font-src ${cspSource}`,
   ].join("; ");
 }

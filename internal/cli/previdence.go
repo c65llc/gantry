@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strings"
@@ -15,14 +16,19 @@ import (
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/fidelity"
 	"github.com/c65llc/gantry/internal/hostexec"
+	"github.com/c65llc/gantry/internal/motiongate"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
 )
 
 // prEvidenceOpts are the flags of `pr-evidence`.
 type prEvidenceOpts struct {
 	fidelity.Options
 	linkBase string
+	// tokens is the token contract the motion section holds traces to;
+	// "" finds each Airframe project's, as gantry motion does.
+	tokens string
 }
 
 func runPREvidence(inv *invocation) int {
@@ -35,7 +41,7 @@ func runPREvidence(inv *invocation) int {
 	}
 	o := prEvidenceOpts{Options: fidelity.Options{
 		Gate: "fidelity", Pass: inv.value("pass"), Threshold: fidelity.DefaultThreshold, Areas: map[string]float64{}, Out: DefaultFidelityOut,
-	}, linkBase: inv.value("link-base")}
+	}, linkBase: inv.value("link-base"), tokens: inv.value("tokens")}
 	if t := inv.value("threshold"); t != "" {
 		v, ok := score(t)
 		if !ok {
@@ -116,18 +122,19 @@ func prEvidence(fsys fs.FS, changed []string, o prEvidenceOpts, stdout, stderr i
 		_, _ = fmt.Fprintf(stderr, "gantry: %s\n", p.NoPass(o.Pass))
 		return ExitUsage
 	}
-	screens := touched(p, changed)
-	if len(screens) == 0 {
-		_, _ = fmt.Fprintln(stdout, "This change touches no screen's files.")
-		return ExitOK
-	}
-	res := fidelity.Run(p, o.Options)
 	link := func(text, target string) string {
 		if o.linkBase == "" {
 			return "`" + text + "`"
 		}
 		return "[" + text + "](" + strings.TrimSuffix(o.linkBase, "/") + "/" + target + ")"
 	}
+	screens := touched(p, changed)
+	if len(screens) == 0 {
+		_, _ = fmt.Fprintln(stdout, "This change touches no screen's files.")
+		prMotion(p, o, link, stdout)
+		return ExitOK
+	}
+	res := fidelity.Run(p, o.Options)
 	pass := o.Pass
 	if pass == "" {
 		pass = "(none)"
@@ -172,5 +179,87 @@ func prEvidence(fsys fs.FS, changed []string, o prEvidenceOpts, stdout, stderr i
 			row("`"+id+"`", "", "", "", "no capture compared", "", todo, fid)
 		}
 	}
+	prMotion(p, o, link, stdout)
 	return ExitOK
 }
+
+// prMotion prints the pass's motion evidence, when it has any: its clips
+// (a GIF shown inline when the table links, as GitHub plays it in place),
+// then each traced animation held to its token, as gantry motion holds it,
+// and what kept a trace from being checked.
+func prMotion(p *project.Project, o prEvidenceOpts, link func(text, target string) string, stdout io.Writer) {
+	var clips, traces []records.Frame
+	for _, f := range p.Manifest.Frames {
+		if f.Pass != o.Pass || o.Pass == "" {
+			continue
+		}
+		switch evidence.KindOf(f) {
+		case evidence.KindClip:
+			clips = append(clips, f)
+		case evidence.KindTrace:
+			traces = append(traces, f)
+		}
+	}
+	if len(clips) == 0 && len(traces) == 0 {
+		return
+	}
+	out := func(format string, args ...any) { _, _ = fmt.Fprintf(stdout, format, args...) }
+	out("\nMotion in pass %s:\n", o.Pass)
+	if len(clips) > 0 {
+		out("\n")
+		for _, f := range clips {
+			blob := evidence.BlobPath(p.Config.Content, f)
+			if f.MIME == "image/gif" && o.linkBase != "" {
+				out("- %s (%s): ![%s](%s/%s)\n", f.ID, f.Platform, f.ID, strings.TrimSuffix(o.linkBase, "/"), blob)
+				continue
+			}
+			out("- %s (%s)\n", link(f.ID, blob), f.Platform)
+		}
+	}
+	if len(traces) == 0 {
+		return
+	}
+	contract, err := loadContract(p, o.tokens)
+	if err != nil {
+		out("\nTraces not checked: %s\n", err)
+		return
+	}
+	res := motiongate.Run(p, contract, motiongate.Options{Gate: "motion", Pass: o.Pass})
+	if len(res.Observations) > 0 {
+		out("\n| Trace | Animation | Token | Duration | Delay | Curve | Verdict |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+		for _, ob := range res.Observations {
+			token := "`" + ob.Token + "`"
+			if ob.Match == motiongate.ByNearest {
+				token += " (nearest)"
+			}
+			if ob.Reduced {
+				token += ", reduced"
+			}
+			curve := "not compared"
+			if ob.Drift.Curved {
+				curve = fmt.Sprintf("off by %.3f", ob.Drift.Curve)
+			}
+			out("| %s | %s | %s | %s | %s | %s | %s |\n",
+				link(ob.Frame.ID, evidence.BlobPath(p.Config.Content, ob.Frame)), "`"+cell(ob.Animation.Target)+"`", token,
+				againstToken(*ob.Animation.Duration, ob.Expected.Duration), againstToken(*ob.Animation.Delay, ob.Expected.Delay), curve, ob.Verdict)
+		}
+	}
+	for _, f := range res.Report.Findings {
+		switch f.Rule {
+		case motiongate.CheckDuration, motiongate.CheckDelay, motiongate.CheckCurve:
+			continue // the table's over rows say these
+		}
+		out("\n- %s", f.Message)
+	}
+	if len(res.Observations) == 0 || len(res.Report.Findings) > 0 {
+		out("\n")
+	}
+}
+
+// againstToken is a measured time beside the token's, in milliseconds.
+func againstToken(measured, token float64) string {
+	return fmt.Sprintf("%gms (token %gms)", math.Round(measured*100)/100, math.Round(token*100)/100)
+}
+
+// cell is text made safe for a Markdown table cell.
+func cell(text string) string { return strings.ReplaceAll(text, "|", "\\|") }

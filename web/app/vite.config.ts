@@ -45,13 +45,14 @@ function appVersion(): string {
   return "dev";
 }
 
-// img-src takes blob: for evidence images, read from the folder and shown
-// through object URLs.
+// img-src and media-src take blob: for evidence images and clips, read from
+// the folder and shown through object URLs.
 export const CSP = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self'",
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "font-src 'self'",
   // uijig.com: the example projects ?demo=<name> opens (src/demo.ts).
   "connect-src 'self' https://uijig.com https://api.anthropic.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*",
