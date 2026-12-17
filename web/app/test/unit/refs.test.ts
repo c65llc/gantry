@@ -13,13 +13,17 @@ import { describe, expect, it } from "vitest";
 
 import type { Model } from "@c65llc/gantry-core";
 
-import { findRefs, NAME, REF_KINDS, refHref, splitRefs } from "../../src/refs.ts";
+import { findRefs, NAME, REF_KINDS, refHref, splitRefs, STATE, suiteReference } from "../../src/refs.ts";
 
 const goSource = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../../internal/refs/refs.go"), "utf8");
 
 describe("the patterns", () => {
   it("name is internal/refs's name", () => {
     expect(/const name = `([^`]+)`/.exec(goSource)?.[1]).toBe(NAME);
+  });
+
+  it("state is internal/refs's state", () => {
+    expect(/const state = `([^`]+)`/.exec(goSource)?.[1]).toBe(STATE);
   });
 
   it("the kinds are internal/refs's typed kinds", () => {
@@ -35,6 +39,16 @@ describe("findRefs", () => {
       ["defect", "D-7", "@defect:D-7"],
       ["pass", "12b", "@pass:12b#top"],
     ]);
+  });
+
+  it("keeps a screen state and the region after it in the reference", () => {
+    const got = findRefs("Empty: @screen:cart.main~empty#items, filled: @screen:cart.main~filled.", "D-");
+    expect(got.map((r) => [r.id, r.state, r.fragment, r.text])).toEqual([
+      ["cart.main", "empty", "items", "@screen:cart.main~empty#items"],
+      ["cart.main", "filled", undefined, "@screen:cart.main~filled"],
+    ]);
+    const first = got[0];
+    expect(first && suiteReference(first.kind, first.id, first.fragment)).toEqual({ app: "starboard", kind: "region", id: "cart.main#items" });
   });
 
   it("finds bare defect IDs, not inside a word or a typed reference", () => {

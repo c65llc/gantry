@@ -3,7 +3,7 @@
 
 // The references a record's text makes to other records, found as Go's
 // internal/refs finds them in prose: "@<kind>:<id>" with an optional
-// "#<fragment>", and a bare defect ID (the defect prefix, digits, and an
+// "~<state>" (a Starboard screen state) and "#<fragment>", and a bare defect ID (the defect prefix, digits, and an
 // optional letter b to z). It is for one-line text (a title, a summary, a
 // frame's note), so it masks no code spans; Markdown bodies are Task 3's.
 // test/unit/refs.test.ts keeps the patterns equal to internal/refs.
@@ -20,12 +20,17 @@ export type RefKind = (typeof REF_KINDS)[number];
 /** An ID or fragment: it starts and ends with a letter, digit or underscore. */
 export const NAME = "[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?";
 
-const TYPED = new RegExp(`@(${REF_KINDS.join("|")}):(${NAME})(?:#(${NAME}))?`, "g");
+/** A Starboard state name: lowercase words joined by hyphens. */
+export const STATE = "[a-z0-9]+(?:-[a-z0-9]+)*";
+
+const TYPED = new RegExp(`@(${REF_KINDS.join("|")}):(${NAME})(?:~(${STATE}))?(?:#(${NAME}))?`, "g");
 
 /** One reference: its kind and ID, and where it sits in the text. */
 export interface Ref {
   kind: RefKind;
   id: string;
+  /** The screen state it names, as in @screen:cart.main~empty. */
+  state?: string;
   fragment?: string;
   /** The reference as written. */
   text: string;
@@ -49,7 +54,8 @@ export function findRefs(text: string, defectPrefix: string): Ref[] {
     out.push({
       kind: m[1] as RefKind,
       id: m[2] as string,
-      ...(m[3] ? { fragment: m[3] } : {}),
+      ...(m[3] ? { state: m[3] } : {}),
+      ...(m[4] ? { fragment: m[4] } : {}),
       text: m[0],
       from: at,
       to: at + m[0].length,
