@@ -190,7 +190,7 @@ var tools = []tool{
 	},
 	{
 		name: "gantry_evidence_add", title: "Record a screenshot", write: true,
-		description: "Record a file in the project as an evidence frame, as gantry evidence add does: its blob is stored under the content directory and a frame is appended to the manifest, stamped with the commit. Then cite the frame in a defect's frames." + writeResultDoc,
+		description: "Record a file in the project as evidence, as gantry evidence add does: a screenshot (kind frame, the default), a recording of a transition (clip) or measured animation timings (trace). Its blob is stored under the content directory and an entry is appended to the manifest, stamped with the commit. Then cite the frame in a defect's frames." + writeResultDoc,
 		input: object([]string{"path", "platform", "appearance"}, writeProps(map[string]any{
 			"path":       str("The file, relative to the project directory and inside it, such as shots/home.png."),
 			"platform":   str("The platform it was captured on, one gantry.yaml lists."),
@@ -200,6 +200,7 @@ var tools = []tool{
 			"app":        str("The app, one gantry.yaml lists."),
 			"label":      str("The frame ID, kebab-case. Default: <pass>-<platform>-<appearance>-<file name>."),
 			"note":       str("A note on the frame."),
+			"kind":       map[string]any{"type": "string", "enum": evidence.Kinds, "description": "frame (a screenshot, the default), clip (a WebM, MP4 or GIF of a transition) or trace (animation timings, as JSON in Gantry's trace format)."},
 		})),
 		run: evidenceAdd,
 	},
@@ -1123,6 +1124,7 @@ func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
 		App        string `json:"app"`
 		Label      string `json:"label"`
 		Note       string `json:"note"`
+		Kind       string `json:"kind"`
 		Preview    bool   `json:"preview"`
 		Format     string `json:"format"`
 	}
@@ -1158,7 +1160,7 @@ func evidenceAdd(s *server, raw json.RawMessage) (toolResult, error) {
 	}
 	res, err := capture.Add(target, s.head, []capture.Input{{Name: a.Path, Data: data}}, capture.Options{
 		Platform: a.Platform, Appearance: a.Appearance, Pass: a.Pass,
-		Device: a.Device, App: a.App, Label: a.Label, Note: a.Note,
+		Device: a.Device, App: a.App, Label: a.Label, Note: a.Note, Kind: a.Kind,
 	})
 	if err != nil {
 		return toolResult{audit: audit{preview: a.Preview}}, captureError(err)
@@ -1202,6 +1204,8 @@ func captureError(err error) error {
 			msgs = append(msgs, fmt.Sprintf("unknown pass %q; gantry_query passes lists them", pr.Value))
 		case capture.UnknownApp:
 			msgs = append(msgs, fmt.Sprintf("unknown app %q; gantry.yaml lists the apps", pr.Value))
+		case capture.UnknownKind, capture.NotAClip, capture.NotATrace:
+			msgs = append(msgs, pr.String())
 		case capture.LabelNotKebab:
 			msgs = append(msgs, fmt.Sprintf("label %q is not kebab-case (lower-case words joined by -); pass label", pr.Value))
 		default: // LabelTaken; LabelRepeated needs two files, and the tool takes one

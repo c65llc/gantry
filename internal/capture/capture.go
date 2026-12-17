@@ -30,6 +30,7 @@ import (
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/evidence"
 	"github.com/c65llc/gantry/internal/format"
+	"github.com/c65llc/gantry/internal/motion"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -55,8 +56,8 @@ type Input struct {
 
 // Options describe the frames: where and how they were captured. Platform
 // and Appearance are required; Label names the frame, and with it only one
-// input may be given.
-type Options struct{ Platform, Appearance, Pass, Device, App, Label, Note string }
+// input may be given. Kind is frame (and what "" means), clip or trace.
+type Options struct{ Platform, Appearance, Pass, Device, App, Label, Note, Kind string }
 
 // HeadFunc reports the commit the frames are captured at, as hostexec.Head does:
 // evidence.ErrNotWorkTree and evidence.ErrNoCommits leave the frames
@@ -93,6 +94,9 @@ const (
 	LabelNotKebab                     // a frame's label is not kebab-case
 	LabelRepeated                     // two inputs would take the same label
 	LabelTaken                        // a frame already has the label
+	UnknownKind                       // Options.Kind is not frame, clip or trace
+	NotAClip                          // a clip's file is not WebM, MP4 or GIF
+	NotATrace                         // a trace's file is not a valid trace
 )
 
 // Problem is one reason Add wrote nothing. Value is the option or label it
@@ -154,6 +158,9 @@ func plan(fsys fs.FS, inputs []Input, o Options) (staged, []Problem, error) {
 		}
 	}
 	bad = append(bad, checkContext(p, o)...)
+	if o.Kind != "" && !slices.Contains(evidence.Kinds, o.Kind) {
+		bad = append(bad, Problem{UnknownKind, o.Kind, fmt.Sprintf("kind %s is not one of %s", o.Kind, strings.Join(evidence.Kinds, ", "))})
+	}
 
 	taken := map[string]bool{}
 	for _, f := range p.Manifest.Frames {
@@ -162,6 +169,9 @@ func plan(fsys fs.FS, inputs []Input, o Options) (staged, []Problem, error) {
 	fromThisCall := map[string]bool{}
 	for _, in := range inputs {
 		f := describe(in, o)
+		if why := checkKind(in, f); why != nil {
+			bad = append(bad, *why)
+		}
 		switch {
 		case !kebabLabel.MatchString(f.ID):
 			bad = append(bad, Problem{LabelNotKebab, f.ID, fmt.Sprintf("label %q is not kebab-case (lower-case words joined by -)", f.ID)})
@@ -274,12 +284,36 @@ func checkContext(p *project.Project, o Options) []Problem {
 	return bad
 }
 
+// checkKind is the problem with in as evidence of f's kind, or nil: a
+// clip must be a video or GIF, and a trace a valid trace.
+func checkKind(in Input, f records.Frame) *Problem {
+	name := filepath.Base(in.Name)
+	switch f.Kind {
+	case evidence.KindClip:
+		if !slices.Contains(evidence.ClipMIMEs, f.MIME) {
+			return &Problem{NotAClip, name, fmt.Sprintf("%s is %s, and a clip is WebM, MP4 or GIF", name, f.MIME)}
+		}
+	case evidence.KindTrace:
+		if _, err := motion.ParseTrace(in.Data); err != nil {
+			return &Problem{NotATrace, name, fmt.Sprintf("%s is %v", name, err)}
+		}
+	}
+	return nil
+}
+
 // describe is the frame for one input, without its commit.
 func describe(in Input, o Options) records.Frame {
 	sha, n, _ := evidence.Hash(bytes.NewReader(in.Data)) // reading memory cannot fail
 	mt := mimeOf(in.Name, in.Data)
+	kind := o.Kind
+	switch kind {
+	case evidence.KindFrame:
+		kind = "" // the default, which the manifest does not write
+	case evidence.KindTrace:
+		mt = motion.TraceMIME
+	}
 	f := records.Frame{
-		ID: o.Label, SHA256: sha, Bytes: n, MIME: mt,
+		ID: o.Label, SHA256: sha, Bytes: n, MIME: mt, Kind: kind,
 		Platform: o.Platform, Device: o.Device, Appearance: o.Appearance, App: o.App, Pass: o.Pass, Note: o.Note,
 	}
 	if f.ID == "" {
@@ -329,6 +363,7 @@ type manifestFrame struct {
 	SHA256     string `yaml:"sha256"`
 	Bytes      int64  `yaml:"bytes"`
 	MIME       string `yaml:"mime"`
+	Kind       string `yaml:"kind,omitempty"`
 	Width      int    `yaml:"width"`
 	Height     int    `yaml:"height"`
 	Platform   string `yaml:"platform,omitempty"`
@@ -367,7 +402,7 @@ func appendFrames(file string, src []byte, frames []records.Frame, cfg *config.C
 	for _, f := range frames {
 		var n yaml.Node
 		if err := n.Encode(manifestFrame{
-			ID: f.ID, SHA256: f.SHA256, Bytes: f.Bytes, MIME: f.MIME, Width: f.Width, Height: f.Height,
+			ID: f.ID, SHA256: f.SHA256, Bytes: f.Bytes, MIME: f.MIME, Kind: f.Kind, Width: f.Width, Height: f.Height,
 			Platform: f.Platform, Device: f.Device, Appearance: f.Appearance, App: f.App, Pass: f.Pass,
 			Commit: f.Commit, Dirty: f.Dirty, Note: f.Note,
 		}); err != nil {

@@ -42,6 +42,53 @@
     "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.bin"
   },
   {
+    "content": "docs/design",
+    "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+    "mime": "application/json",
+    "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.json"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+    "mime": "video/webm",
+    "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.bin"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+    "mime": "video/webm",
+    "kind": "frame",
+    "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.bin"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+    "mime": "video/webm",
+    "kind": "clip",
+    "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.webm"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+    "mime": "video/mp4",
+    "kind": "clip",
+    "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.mp4"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+    "mime": "image/gif",
+    "kind": "clip",
+    "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.gif"
+  },
+  {
+    "content": "docs/design",
+    "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
+    "mime": "application/json",
+    "kind": "trace",
+    "path": "docs/design/evidence/blobs/ab/ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12.json"
+  },
+  {
     "content": "kb",
     "sha256": "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12",
     "mime": "image/png",

@@ -34,7 +34,7 @@ type addInput struct {
 }
 
 // addOpts are the flags of `evidence add`.
-type addOpts struct{ platform, appearance, pass, device, app, label, note string }
+type addOpts struct{ platform, appearance, pass, device, app, label, note, kind string }
 
 // headFunc reports the commit the frames are captured at, as hostexec.Head.
 type headFunc = capture.HeadFunc
@@ -46,6 +46,7 @@ func runEvidenceAdd(inv *invocation) int {
 	o := addOpts{
 		platform: inv.value("platform"), appearance: inv.value("appearance"), pass: inv.value("pass"),
 		device: inv.value("device"), app: inv.value("app"), label: inv.value("label"), note: inv.value("note"),
+		kind: inv.value("kind"),
 	}
 	if o.platform == "" || o.appearance == "" {
 		return inv.usageError("--platform and --appearance are required")
@@ -105,7 +106,7 @@ func readFile(name string) ([]byte, error) {
 func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []string, o addOpts, stdout, stderr io.Writer) int {
 	opts := capture.Options{
 		Platform: o.platform, Appearance: o.appearance, Pass: o.pass,
-		Device: o.device, App: o.app, Label: o.label, Note: o.note,
+		Device: o.device, App: o.app, Label: o.label, Note: o.note, Kind: o.kind,
 	}
 	in := make([]capture.Input, len(inputs))
 	for i, x := range inputs {
@@ -238,7 +239,7 @@ func listEvidence(fsys fs.FS, pass string, asJSON bool, stdout, stderr io.Writer
 		}
 		f := x.f
 		frames = append(frames, core.Frame{
-			ID: f.ID, SHA256: f.SHA256, MIME: f.MIME, Platform: f.Platform, Device: f.Device,
+			ID: f.ID, SHA256: f.SHA256, MIME: f.MIME, Kind: evidence.KindOf(f), Platform: f.Platform, Device: f.Device,
 			Appearance: f.Appearance, App: f.App, Pass: f.Pass, Commit: f.Commit, Note: f.Note,
 			Bytes: f.Bytes, Width: f.Width, Height: f.Height, Dirty: f.Dirty, State: string(state),
 		})

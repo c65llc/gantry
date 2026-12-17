@@ -171,8 +171,9 @@ var Commands = []Command{
 			{
 				Name:    "add",
 				Args:    "<file>...",
-				Summary: "Hash each screenshot into the content-addressed store and list it in the manifest.",
+				Summary: "Hash each screenshot, clip or trace into the content-addressed store and list it in the manifest.",
 				Flags: []Flag{
+					{Name: "kind", Arg: "K", Summary: "frame (a screenshot, the default), clip (a WebM, MP4 or GIF of a transition) or trace (animation timings, as JSON)"},
 					{Name: "platform", Arg: "P", Summary: "the platform it was captured on (required)"},
 					{Name: "appearance", Arg: "A", Summary: "the appearance it shows (required)"},
 					{Name: "pass", Arg: "ID", Summary: "the design pass it belongs to"},

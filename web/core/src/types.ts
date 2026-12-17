@@ -321,6 +321,8 @@ export interface Frame {
   id: string;
   sha256: string;
   mime: string;
+  /** What the evidence is: a screenshot, a recording of a transition, or measured animation timings. */
+  kind: FrameKind;
   platform: string;
   device: string;
   appearance: string;
@@ -335,6 +337,9 @@ export interface Frame {
   /** Where the frame's blob stands: the real file, an LFS pointer not yet pulled, or no file. */
   state: FrameState;
 }
+
+/** core.Frame's kind. */
+export type FrameKind = "frame" | "clip" | "trace";
 
 /** core.Frame's state. */
 export type FrameState = "pulled" | "pointer" | "missing";
@@ -427,6 +432,8 @@ export interface CaptureOptions {
   app: string;
   label: string;
   note: string;
+  /** frame (the default when absent), clip or trace. */
+  kind?: FrameKind;
 }
 
 /**

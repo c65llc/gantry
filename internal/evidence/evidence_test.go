@@ -248,3 +248,12 @@ func TestBlobMissingMessage(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestKindOfShouldDefaultToFrame(t *testing.T) {
+	if got := KindOf(records.Frame{}); got != KindFrame {
+		t.Errorf("KindOf(no kind) = %q, want frame", got)
+	}
+	if got := KindOf(records.Frame{Kind: KindTrace}); got != KindTrace {
+		t.Errorf("KindOf(trace) = %q", got)
+	}
+}

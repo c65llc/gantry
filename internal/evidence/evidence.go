@@ -57,11 +57,46 @@ func ExtForMIME(mime string) string {
 		return "webp"
 	case "video/mp4":
 		return "mp4"
+	case "application/json":
+		return "json"
 	}
 	return "bin"
 }
 
-// BlobPath is the slash path of a frame's blob under the content directory.
+// The kinds of evidence a manifest entry can be. An entry with no kind is
+// a frame.
+const (
+	KindFrame = "frame" // a screenshot
+	KindClip  = "clip"  // a recording of a transition, for people to watch
+	KindTrace = "trace" // measured animation timings, for the motion gate
+)
+
+// Kinds are the evidence kinds, in the order help lists them.
+var Kinds = []string{KindFrame, KindClip, KindTrace}
+
+// KindOf is f's kind: its Kind, or frame when it has none.
+func KindOf(f records.Frame) string {
+	if f.Kind == "" {
+		return KindFrame
+	}
+	return f.Kind
+}
+
+// ClipMIMEs are the media types a clip may be.
+var ClipMIMEs = []string{"video/webm", "video/mp4", "image/gif"}
+
+// blobExt is the extension of f's blob. A clip stores WebM as .webm; a
+// frame that is WebM keeps the .bin it always had, so no manifest written
+// before clips existed moves its blobs.
+func blobExt(f records.Frame) string {
+	if f.Kind == KindClip && f.MIME == "video/webm" {
+		return "webm"
+	}
+	return ExtForMIME(f.MIME)
+}
+
+// BlobPath is the slash path of a frame's blob under the content directory,
+// whatever its kind.
 // Writers and readers both use it.
 func BlobPath(content string, f records.Frame) string {
 	sha := f.SHA256
@@ -69,7 +104,7 @@ func BlobPath(content string, f records.Frame) string {
 	if len(prefix) > 2 {
 		prefix = prefix[:2]
 	}
-	return path.Join(content, "evidence/blobs", prefix, sha+"."+ExtForMIME(f.MIME))
+	return path.Join(content, "evidence/blobs", prefix, sha+"."+blobExt(f))
 }
 
 // Pointer is the oid and size recorded in a Git LFS pointer file.

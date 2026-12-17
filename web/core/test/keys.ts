@@ -167,6 +167,7 @@ export const FRAME: Fields<Frame> = {
   id: true,
   sha256: true,
   mime: true,
+  kind: true,
   platform: true,
   device: true,
   appearance: true,

@@ -354,6 +354,7 @@ read-only here and is refused: it changes in the base's repository (see
 | `app` | The app. |
 | `label` | The frame ID, kebab-case. Default: `<pass>-<platform>-<appearance>-<file name>`. |
 | `note` | A note on the frame. |
+| `kind` | `frame` (a screenshot, the default), `clip` (a WebM, MP4 or GIF of a transition) or `trace` (animation timings, as JSON in [the trace format](../guides/evidence.md#clips-and-traces)). A clip that is not a video or GIF, and a trace that is not a valid trace, are refused. |
 | `preview`, `format` | As above. |
 
 Records a file in the project as an evidence frame, as `gantry evidence add`

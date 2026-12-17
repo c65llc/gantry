@@ -289,3 +289,62 @@ func TestDefaultLabel(t *testing.T) {
 	assert.Equal(t, "q4-beta-ios-light-home", defaultLabel(Options{Pass: "Q4_beta", Platform: "ios", Appearance: "light"}, "home.png"))
 	assert.Equal(t, "web-light-s", defaultLabel(Options{Platform: "web", Appearance: "light"}, "s.png"))
 }
+
+func TestCaptureAddShouldRecordClipsAndTraces(t *testing.T) {
+	webm := append([]byte("\x1a\x45\xdf\xa3"), make([]byte, 40)...)
+	trace := []byte(`{"version": 1, "animations": [{"target": "a", "duration": 200, "delay": 0, "easing": "ease"}]}`)
+
+	t.Run("a clip keeps its video type and a .webm blob", func(t *testing.T) {
+		fsys := projectFS(t)
+		res, err := Add(fsys, atHead(sha1, false), []Input{{"sheet.webm", webm}},
+			Options{Platform: "web", Appearance: "light", Pass: "001", Label: "001-web-sheet", Kind: evidence.KindClip})
+		require.NoError(t, err)
+		require.Len(t, res.Frames, 1)
+		f := res.Frames[0]
+		assert.Equal(t, "clip", f.Kind)
+		assert.Equal(t, "video/webm", f.MIME)
+		assert.True(t, strings.HasSuffix(res.Written[0], ".webm"), res.Written[0])
+		assert.Contains(t, string(fsys[manifest]), "kind: clip")
+	})
+	t.Run("a trace is recorded as JSON with a .json blob", func(t *testing.T) {
+		fsys := projectFS(t)
+		res, err := Add(fsys, atHead(sha1, false), []Input{{"sheet.trace.json", trace}},
+			Options{Platform: "web", Appearance: "light", Kind: evidence.KindTrace})
+		require.NoError(t, err)
+		f := res.Frames[0]
+		assert.Equal(t, "trace", f.Kind)
+		assert.Equal(t, "application/json", f.MIME)
+		assert.Equal(t, "web-light-sheet-trace", f.ID)
+		assert.True(t, strings.HasSuffix(res.Written[0], ".json"), res.Written[0])
+	})
+	t.Run("kind frame is the default and is not written", func(t *testing.T) {
+		fsys := projectFS(t)
+		res, err := Add(fsys, atHead(sha1, false), []Input{{"home.png", tinyPNG(t, 1, 1)}},
+			Options{Platform: "web", Appearance: "light", Kind: evidence.KindFrame})
+		require.NoError(t, err)
+		assert.Empty(t, res.Frames[0].Kind)
+		assert.NotContains(t, string(fsys[manifest]), "kind:")
+	})
+	t.Run("refuses an unknown kind, a clip that is not a video and an invalid trace", func(t *testing.T) {
+		fsys := projectFS(t)
+		_, err := Add(fsys, atHead(sha1, false), []Input{{"home.png", tinyPNG(t, 1, 1)}},
+			Options{Platform: "web", Appearance: "light", Kind: "movie"})
+		var invalid *InvalidError
+		require.ErrorAs(t, err, &invalid)
+		assert.Equal(t, UnknownKind, invalid.Problems[0].Kind)
+		assert.Contains(t, err.Error(), "kind movie is not one of frame, clip, trace")
+
+		_, err = Add(fsys, atHead(sha1, false), []Input{{"shots/home.png", tinyPNG(t, 1, 1)}},
+			Options{Platform: "web", Appearance: "light", Kind: evidence.KindClip})
+		require.ErrorAs(t, err, &invalid)
+		assert.Equal(t, NotAClip, invalid.Problems[0].Kind)
+		assert.Equal(t, "home.png is image/png, and a clip is WebM, MP4 or GIF", invalid.Problems[0].String())
+
+		_, err = Add(fsys, atHead(sha1, false), []Input{{"t.json", []byte(`{"version": 1}`)}},
+			Options{Platform: "web", Appearance: "light", Kind: evidence.KindTrace})
+		require.ErrorAs(t, err, &invalid)
+		assert.Equal(t, NotATrace, invalid.Problems[0].Kind)
+		assert.Contains(t, err.Error(), "t.json is not a valid trace: animations is missing")
+		assert.NotContains(t, fsys, manifest)
+	})
+}

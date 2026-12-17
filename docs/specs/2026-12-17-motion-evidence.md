@@ -1,0 +1,104 @@
+# Motion evidence and the motion gate
+
+- **Status:** Live; delivery in progress ([#175](https://github.com/c65llc/gantry/issues/175))
+- **Date:** 2026-12-17
+- **Related:** c65llc/airframe#183 (shared spec and decisions D1–D8), c65llc/starboard#267
+
+Gantry's part of the suite's motion work: it keeps clips of transitions for
+people to watch, keeps measured timing traces for machines to check, and
+gates a pull request on whether each observed animation matches the Airframe
+`transition` token it should play. The shared spec, with its reasons and the
+decisions taken on 2026-12-17, is airframe#183. This page records how Gantry
+builds it and the calls made on the way.
+
+## Delivery
+
+One PR per layer, each merged before the next:
+
+1. Evidence kinds: `clip` and `trace` beside `frame`, with `--kind` on
+   `gantry evidence add`, the MCP tool and `core`; a trace is checked
+   against the format below before it is recorded.
+2. Rulings: optional `motion:` front matter, and `@screen:<id>~<state>`
+   refs checked against Starboard's states.
+3. The `gantry motion` gate, with amendments that accept drift per token.
+4. The web trace helper, written out by `gantry motion helper`.
+5. `interaction-unasserted`, the `motion` and `interaction` defect
+   classes, filmstrips in the PR evidence comment, `--file-defects`.
+6. Docs and a motion section on the site.
+
+Native trace helpers (XCUITest, Compose, WinAppDriver) come later, opt-in.
+
+## Evidence kinds
+
+A manifest entry has an optional `kind`: `frame` (the default when absent),
+`clip` or `trace`. The provenance fields, hashing, blob layout, LFS and
+pointer checks are the same for every kind.
+
+| Kind | Accepted media | Blob extension |
+| --- | --- | --- |
+| `frame` | anything, as today | by media type, as today |
+| `clip` | `video/webm`, `video/mp4`, `image/gif` | `webm`, `mp4`, `gif` |
+| `trace` | JSON in the trace format, recorded as `application/json` | `json` |
+
+```bash
+gantry evidence add sheet.webm --kind clip --pass 014 --platform web --appearance light --label 014-web-sheet-enter
+gantry evidence add sheet.trace.json --kind trace --pass 014 --platform web --appearance light --label 014-web-sheet-enter-trace
+```
+
+Call: a `frame` that is a WebM video keeps its `.bin` blob path. Only a
+`clip` stores WebM as `.webm`, so no manifest written before this change
+moves its blobs. `application/json` had no extension before (a JSON file
+sniffs as text), so `.json` is safe for every kind.
+
+## Trace format, version 1
+
+```json
+{
+  "version": 1,
+  "reducedMotion": false,
+  "screen": "cart.main",
+  "state": "filled",
+  "animations": [
+    {
+      "target": "button.checkout",
+      "region": "checkout",
+      "token": "checkout-push",
+      "type": "transition",
+      "property": "transform",
+      "duration": 220,
+      "delay": 0,
+      "easing": "cubic-bezier(0.2, 0, 0, 1)"
+    }
+  ]
+}
+```
+
+- `version` (1) and `animations` (a list, perhaps empty) are required;
+  `reducedMotion` defaults to false.
+- `screen` and `state` say what was on screen, as Starboard names them;
+  both optional.
+- Each animation needs `target` (what the helper saw, for people),
+  `duration` and `delay` in milliseconds (numbers, at least 0) and `easing`
+  (a CSS easing function). `region`, `token`, `type` (`transition` or
+  `animation`) and `property` are optional.
+- Unknown keys are refused, so a typo is caught when the trace is added.
+
+## Resolving an animation to a token
+
+1. An animation that names `token` is held to that token. The web helper
+   reads it from the nearest `data-motion-token` attribute.
+2. Otherwise it is held to the nearest `transition` token in the contract:
+   the one with the least drift, ties broken by name. Its verdict says it
+   was matched by nearness.
+3. A trace with `reducedMotion: true` is held to the token's
+   `motion:reduced` value, or its base value when it has none.
+
+Within means duration and delay each within 16 ms, and every control point
+within 0.02. CSS keywords (`ease`, `ease-in`, …, `linear`) are read as
+their cubic-bezier curves. A `linear(…)` or `steps(…)` easing is reported
+with its curve unchecked: the version 1 contract has no springs, so there
+is nothing to compare stops with.
+
+The token contract is the version 1 `tokens.json` Airframe writes, found
+for each project in gantry.yaml's `airframe:` list the way Starboard finds
+it (the first platform that emits json), or given with `--tokens`.
