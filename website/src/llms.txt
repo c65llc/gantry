@@ -36,7 +36,7 @@ Usage: `gantry [--dir D] <command> [flags]`. `--dir D` works in directory D (def
 - `gantry show [--json] <ref>`: Print a ruling, defect, pass, primer or evidence frame.
 - `gantry query [--json] '<rulings|defects|passes|frames> [field=value]...'`: List the IDs of the records that match; a list field matches by membership, and an unknown field is an error.
 - `gantry explain <rule-id|ref>`: Say what a lint rule checks, or print a record and every record that cites it.
-- `gantry evidence add [--platform P] [--appearance A] [--pass ID] [--device D] [--app APP] [--label L] [--note N] <file>...`: Hash each screenshot into the content-addressed store and list it in the manifest.
+- `gantry evidence add [--kind K] [--platform P] [--appearance A] [--pass ID] [--device D] [--app APP] [--label L] [--note N] <file>...`: Hash each screenshot, clip or trace into the content-addressed store and list it in the manifest.
 - `gantry evidence ls [--pass ID] [--json]`: List the frames: id, state, platform/appearance, pass and size.
 - `gantry evidence pull [--pass ID]`: Fetch the blobs of frames that are still Git LFS pointers.
 - `gantry evidence verify [--pass ID] [--json] [--format text|json|github]`: Re-hash the pulled frames against the manifest and check the pointers; exit 1 on any mismatch.
@@ -78,7 +78,7 @@ Write tools (left out by `--read-only`):
 - `gantry_defect_new(apps?, class?, format?, frames?, platforms?, preview?, rulings?, severity?, title)`: File an open defect under the next ID, as gantry new defect does.
 - `gantry_defect_close(baseVersion?, defect, format?, owes?, preview?)`: Close a defect, as gantry close does: set its status to closed and, when owes is given, replace what it owes.
 - `gantry_ruling_amend(assertions?, baseVersion?, by?, change?, evidence?, format?, pass?, preview?, replaces, ruling, summary)`: Append an amendment to a ruling, dated today, as gantry amend does.
-- `gantry_evidence_add(app?, appearance, device?, format?, label?, note?, pass?, path, platform, preview?)`: Record a file in the project as an evidence frame, as gantry evidence add does: its blob is stored under the content directory and a frame is appended to the manifest, stamped with the commit.
+- `gantry_evidence_add(app?, appearance, device?, format?, kind?, label?, note?, pass?, path, platform, preview?)`: Record a file in the project as evidence, as gantry evidence add does: a screenshot (kind frame, the default), a recording of a transition (clip) or measured animation timings (trace).
 
 Agent skills: `gantry skills install [--agent A]...` installs `gantry`, `gantry-adopt`, `gantry-amend`, `gantry-close`, `gantry-file` and `gantry-pass` for claude-code, cursor, copilot, codex, gemini or aider (detecting which the project uses). `gantry skills hooks <agent|pre-commit>` prints configuration that runs `fmt` and `lint` after every edit. Before changing a UI, an agent should call `gantry_ruling_for_platform` for the pattern's ruling.
 
