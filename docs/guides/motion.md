@@ -58,6 +58,13 @@ to the nearest. `page.emulateMedia({ reducedMotion: "reduce" })` before the
 action takes the reduced-motion trace. Regenerate the file when you upgrade
 gantry.
 
+`traceMotion` rejects rather than hand back a trace that would mislead the
+gate: when the action navigates to another page (keep the action on one
+page), and when an animation is eased more than one way, by keyframes
+that ease differently or by an eased effect over eased keyframes (give it
+one easing). Animations already moving before the action are left out; a
+paused one the action sets running is traced.
+
 
 Record the trace in a pass, as evidence of kind `trace`, and a recording
 of the transition as a `clip` for people to watch:
