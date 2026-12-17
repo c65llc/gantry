@@ -168,3 +168,17 @@ test("leaves out a transition that began before tracing", async ({ page }) => {
   const trace = await traceMotion(racing, () => undefined);
   expect(trace.animations).toEqual([]);
 });
+
+test("refuses an animation eased on both its timing and its keyframes", async ({ page }) => {
+  await page.setContent(`<div id="toast">toast</div>`);
+  await expect(
+    traceMotion(page, () =>
+      page.evaluate(() => {
+        document.getElementById("toast")?.animate([{ opacity: 0, easing: "ease-out" }, { opacity: 1 }], {
+          duration: 200,
+          easing: "ease-in",
+        });
+      }),
+    ),
+  ).rejects.toThrow(/div#toast eases both its timing \(ease-in\) and its keyframes \(ease-out\)/);
+});

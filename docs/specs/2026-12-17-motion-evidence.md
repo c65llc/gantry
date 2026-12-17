@@ -141,8 +141,9 @@ pseudo-element), the nearest `data-region` and `data-motion-token`, the
 type (a `CSSTransition` is `transition`, anything else `animation`), the
 transition's property or the animation's name, the computed duration and
 delay (a negative delay is written as 0) and the easing: the effect's own,
-or for a CSS animation the one easing its keyframes share. Keyframes that
-ease differently have no one easing a token could hold, so `traceMotion`
-rejects them by name rather than write `linear`. A trace is
+or for a CSS animation the one easing its keyframes share. Motion eased more
+than one way (keyframes that ease differently, or an eased effect over
+eased keyframes) has no one easing a token could hold, so `traceMotion`
+rejects it by name rather than write one of them. A trace is
 reduced-motion when the page matches `(prefers-reduced-motion: reduce)` or
 `<html data-motion="reduced">`.

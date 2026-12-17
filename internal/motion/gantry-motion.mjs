@@ -95,15 +95,19 @@ function startTracing() {
     return text + (pseudo ?? "");
   };
   // A CSS animation's timing function is on its keyframes, and its effect's
-  // own easing stays linear; a transition's is on its effect. Keyframes
-  // that ease differently have no one easing a token could hold, so they
-  // come back as a list, which traceMotion refuses.
+  // own easing stays linear; a transition's is on its effect. Motion eased
+  // more than one way (keyframes that differ, or an eased effect over eased
+  // keyframes) has no one easing a token could hold, so it comes back as a
+  // reason, which traceMotion refuses.
   const easingOf = (effect) => {
     const easing = effect.getTiming().easing;
-    if (easing !== "linear" || typeof effect.getKeyframes !== "function") return easing;
-    const frames = effect.getKeyframes().slice(0, -1);
+    const frames = typeof effect.getKeyframes === "function" ? effect.getKeyframes().slice(0, -1) : [];
     const eases = [...new Set(frames.map((frame) => frame.easing ?? "linear"))];
-    return eases.length === 1 ? eases[0] : eases.length === 0 ? easing : eases;
+    const keyed = eases.filter((ease) => ease !== "linear");
+    if (eases.length > 1) return { problem: `eases its keyframes differently (${eases.join(", ")})` };
+    if (keyed.length === 0) return easing;
+    if (easing === "linear") return keyed[0];
+    return { problem: `eases both its timing (${easing}) and its keyframes (${keyed[0]})` };
   };
   const round = (ms) => Math.round(Math.max(0, ms) * 1000) / 1000;
   const start = (element, pseudo) => {
@@ -187,10 +191,10 @@ function startTracing() {
       record.duration = round(typeof timing.duration === "number" ? timing.duration : 0);
       record.delay = round(timing.delay ?? 0);
       const easing = easingOf(effect);
-      if (Array.isArray(easing)) {
+      if (typeof easing !== "string") {
         const what = record.property ? `${record.target}'s ${record.property}` : record.target;
         tracer.problems.push(
-          `${what} eases its keyframes differently (${easing.join(", ")}), which no one transition token can hold; give its keyframes one easing, or leave it out of the traced action`,
+          `${what} ${easing.problem}, which no one transition token can hold; give it one easing, or leave it out of the traced action`,
         );
         continue;
       }
