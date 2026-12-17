@@ -78,11 +78,14 @@ export async function traceMotion(page, action, options = {}) {
 
 /** Start noting every animation that begins from now on. */
 function startTracing() {
+  // Running at a rate other than 0 is moving; paused, idle, finished or at
+  // rate 0 is not.
+  const moving = (animation) => animation.playState === "running" && animation.playbackRate !== 0;
   const tracer = {
-    // Animations already running are not the action's. One that is paused,
-    // idle or finished is, once the action sets it running.
-    seen: new WeakSet(document.getAnimations().filter((animation) => animation.playState === "running")),
-    waiting: new WeakSet(document.getAnimations().filter((animation) => animation.playState !== "running")),
+    // Animations already moving are not the action's. One that is not
+    // moving yet is, once the action sets it moving.
+    seen: new WeakSet(document.getAnimations().filter(moving)),
+    waiting: new WeakSet(document.getAnimations().filter((animation) => !moving(animation))),
     animations: [],
     problems: [],
     frame: 0,
@@ -177,7 +180,7 @@ function startTracing() {
       // noted once it runs.
       if (animation.playState === "paused" || animation.playState === "idle") continue;
       if (animation.playbackRate === 0) continue;
-      if (tracer.waiting.has(animation) && animation.playState !== "running") continue;
+      if (tracer.waiting.has(animation) && !moving(animation)) continue;
       tracer.seen.add(animation);
       const effect = animation.effect;
       if (!effect || typeof effect.getComputedTiming !== "function") continue;

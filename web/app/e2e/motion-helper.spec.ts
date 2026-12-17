@@ -251,3 +251,24 @@ test("records an animation's timing at its playback rate", async ({ page }) => {
     { target: "div#drawer", type: "animation", duration: 400, delay: 40, easing: "ease" },
   ]);
 });
+
+test("traces an animation held at rate 0 until the action sped it up", async ({ page }) => {
+  await page.setContent(`<div id="meter">meter</div>`);
+  await page.evaluate(() => {
+    const meter = document.getElementById("meter");
+    const animation = meter?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "linear" });
+    if (animation) {
+      animation.id = "fill";
+      animation.playbackRate = 0;
+    }
+  });
+  const trace = await traceMotion(page, () =>
+    page.evaluate(() => {
+      const fill = document.getAnimations().find((animation) => animation.id === "fill");
+      if (fill) fill.playbackRate = 1;
+    }),
+  );
+  expect(trace.animations).toEqual([
+    { target: "div#meter", type: "animation", property: "fill", duration: 300, delay: 0, easing: "linear" },
+  ]);
+});
