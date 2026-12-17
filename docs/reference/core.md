@@ -458,7 +458,7 @@ make web-test     # lint, build and test web/ (needs Node 24 and corepack)
 
 The tests run the real `gantry.wasm` in a worker thread and compare it with
 `bin/gantry` on the example projects. They also hold the size budget:
-`gantry.wasm` is at most 10.5 MB raw and 2.1 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel).
+`gantry.wasm` is at most 10.85 MB raw and 2.15 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel, then the fidelity scorer and the motion rules).
 
 
 ### Updating an existing answer with its amendment
