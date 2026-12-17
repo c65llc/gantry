@@ -19,8 +19,8 @@ func TestProfilesLoadClean(t *testing.T) {
 		cfg, ds := config.Load(data)
 		require.Empty(t, ds, name)
 		require.NotNil(t, cfg, name)
-		assert.Len(t, cfg.Classes, 7, name)
-		assert.Len(t, cfg.ClassOrder, 7, name)
+		assert.Len(t, cfg.Classes, 9, name)
+		assert.Len(t, cfg.ClassOrder, 9, name)
 	}
 }
 

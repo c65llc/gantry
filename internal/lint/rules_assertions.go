@@ -29,6 +29,10 @@ var assertionsRules = []Rule{
 		Summary: "A ruled ruling has an answer for a platform (not n/a) and no assertion on that platform.",
 	},
 	{
+		ID: "interaction-unasserted", Rung: diag.RungAssertions, Default: diag.Info, Run: ruleInteractionUnasserted,
+		Summary: "A shipped Starboard region lists on: interactions (a swipe, a key, a long press) and no live ruling cites it as @screen:<id>#<region>.",
+	},
+	{
 		ID: "test-globs-empty", Rung: diag.RungAssertions, Default: diag.Info, Run: ruleTestGlobsEmpty,
 		Summary: "A test glob in gantry.yaml matches no file, so an assertion on that platform cannot resolve.",
 	},
@@ -267,6 +271,43 @@ func ruleTestGlobsEmpty(p *project.Project, _ *Context) ([]diag.Diagnostic, int)
 	}
 	if p.Config.Core != nil {
 		check("core", []string{"core", "tests"}, p.Config.Core.Tests)
+	}
+	return out, examined
+}
+
+// ruleInteractionUnasserted reports each shipped Starboard region with on:
+// interactions that no live ruling cites, in any state: nothing says how
+// the gesture should behave, so nothing holds it. It is info: a project
+// adopting Gantry has many, and each is a ruling to write, not an error.
+func ruleInteractionUnasserted(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	if len(p.Siblings.Interactions) == 0 {
+		return nil, 0
+	}
+	rulingFiles := map[string]bool{}
+	for _, r := range p.Rulings {
+		rulingFiles[r.File] = true
+	}
+	cited := map[string]bool{}
+	for _, c := range citations(p) {
+		if c.Kind == "screen" && c.Fragment != "" && c.live && rulingFiles[c.file] {
+			cited[c.ID+"#"+c.Fragment] = true
+		}
+	}
+	var out []diag.Diagnostic
+	examined := 0
+	for _, id := range slices.Sorted(maps.Keys(p.Siblings.Interactions)) {
+		for _, in := range p.Siblings.Interactions[id] {
+			examined++
+			if cited[id+"#"+in.Region] {
+				continue
+			}
+			ref := "@screen:" + id + "#" + in.Region
+			d := finding("interaction-unasserted", p.Siblings.ScreensFile, "screens."+id, 0, fmt.Sprintf(
+				"screen %s region %s has shipped interactions (%s) that no ruling cites; say how they behave in a ruling that cites %s, with an assertion that holds it",
+				id, in.Region, strings.Join(in.Triggers, ", "), ref))
+			d.Subject = ref
+			out = append(out, d)
+		}
 	}
 	return out, examined
 }

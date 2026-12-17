@@ -324,3 +324,54 @@ func TestAssertionNoteOnlyInABase(t *testing.T) {
 	res := lintWithSymbols(t, assertFS(assertConfig, assertRuling("ruled", bothCells, a)))
 	assert.Empty(t, row(t, res, "assertion-unresolved").Note)
 }
+
+func TestInteractionUnassertedReportsShippedInteractionsNoRulingCites(t *testing.T) {
+	m := starboard(clean())
+	m["docs/flows/screens.yaml"] = []byte(`screens:
+  cart.main:
+    states: [empty, filled]
+    layout:
+      - region: items
+        on:
+          - {trigger: swipe-left, action: reveal, target: remove}
+          - {trigger: long-press, action: open, to: item.menu}
+        item:
+          region: card
+          on: [{trigger: "key:delete", action: set-state, state: empty}]
+        children:
+          - {region: remove, on: [{trigger: hover, action: toggle}]}
+      - {region: beta, status: proposed, on: [{trigger: tap, action: toggle}]}
+      - {region: plain}
+    layouts:
+      wide:
+        - region: items
+          on: [{trigger: swipe-left, action: reveal, target: remove}, {trigger: drag, action: toggle}]
+  item.menu:
+    status: proposed
+    layout:
+      - {region: x, on: [{trigger: tap, action: dismiss}]}
+  cited.one:
+    status: {web: shipped, ios: proposed}
+    layout:
+      - {region: go, on: [{trigger: "after:5s", action: back}]}
+`)
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "Swipe @screen:cart.main~filled#remove and @screen:cited.one#go.\n"))
+	m["docs/design/rulings/old.md"] = []byte(strings.Replace(withBody("old", "Was @screen:cart.main#card.\n"), "status: ruled", "status: retired", 1))
+	m["docs/design/defects/D-1.md"] = defectFile("D-1", "rulings: [tab-bar]\n", "A defect citing @screen:cart.main#items is not a ruling.\n")
+	got := only(lintFS(t, m), "interaction-unasserted")
+	var msgs []string
+	for _, d := range got {
+		assert.Equal(t, "docs/flows/screens.yaml", d.File)
+		assert.Equal(t, "screens.cart.main", d.Path)
+		msgs = append(msgs, d.Subject+": "+d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@screen:cart.main#items: screen cart.main region items has shipped interactions (swipe-left, long-press, drag) that no ruling cites; say how they behave in a ruling that cites @screen:cart.main#items, with an assertion that holds it",
+		"@screen:cart.main#card: screen cart.main region card has shipped interactions (key:delete) that no ruling cites; say how they behave in a ruling that cites @screen:cart.main#card, with an assertion that holds it",
+	}, msgs, "a proposed screen or region, and a region a live ruling cites in any state, are not reported")
+}
+
+func TestInteractionUnassertedExaminesNothingWithoutInteractions(t *testing.T) {
+	r := lintFS(t, starboard(clean()))
+	assert.Empty(t, only(r, "interaction-unasserted"))
+}

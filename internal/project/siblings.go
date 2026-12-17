@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -44,6 +46,9 @@ type Siblings struct {
 	// States is each screen's states, in the order Starboard lists them
 	// (the first is the one it opens in); empty for a screen with none.
 	States map[string][]string
+	// Interactions is, for each screen shipped on some platform, its
+	// shipped regions that list on: interactions, in layout order.
+	Interactions map[string][]Interaction
 
 	Airframe   bool
 	Tokens     map[string]bool
@@ -128,7 +133,7 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 	}
 	p.Siblings.Screens, p.Siblings.Widgets, p.Siblings.ScreensFile = sc.regions, sc.widgets, name
 	p.Siblings.Comps, p.Siblings.Statuses, p.Siblings.Files = sc.comps, sc.statuses, sc.files
-	p.Siblings.States = sc.states
+	p.Siblings.States, p.Siblings.Interactions = sc.states, sc.interactions
 	return nil, nil
 }
 
@@ -506,8 +511,17 @@ func unreadable(file, ignoring, why string) []diag.Diagnostic {
 type region struct {
 	Region   string
 	Name     string // legacy spelling
+	Status   *statusField
+	On       []struct{ Trigger string }
 	Children []region
 	Item     *region
+}
+
+// Interaction is a Starboard region's on: interactions: the region's name
+// and each entry's trigger (tap, swipe-left, key:escape, …), in order.
+type Interaction struct {
+	Region   string
+	Triggers []string
 }
 
 // Comp is a Starboard screen's design comp: one file for every form factor
@@ -644,8 +658,18 @@ func parseScreens(data []byte) (starboardScreens, error) {
 	statuses := map[string]Status{}
 	files := map[string]map[string][]string{}
 	states := map[string][]string{}
+	interactions := map[string][]Interaction{}
 	for id, s := range doc.Screens {
 		states[id] = stateNames(&s.States)
+		if s.Status == nil || s.Status.Shipped {
+			var found []Interaction
+			for _, l := range append([][]region{s.Layout}, sortedLayouts(s.Layouts)...) {
+				found = collectInteractions(found, l)
+			}
+			if len(found) > 0 {
+				interactions[id] = found
+			}
+		}
 		names := map[string]bool{}
 		collect(names, s.Layout)
 		for _, l := range s.Layouts {
@@ -670,7 +694,7 @@ func parseScreens(data []byte) (starboardScreens, error) {
 		collect(names, w.Layout)
 		widgets[id] = names
 	}
-	return starboardScreens{out, widgets, comps, statuses, files, states}, nil
+	return starboardScreens{out, widgets, comps, statuses, files, states, interactions}, nil
 }
 
 // stateNames is the names a screen's states list holds, in order: its
@@ -697,6 +721,46 @@ type starboardScreens struct {
 	statuses map[string]Status
 	files    map[string]map[string][]string
 	states   map[string][]string
+	// interactions is each shipped screen's interactive regions.
+	interactions map[string][]Interaction
+}
+
+// sortedLayouts is a screen's layouts overrides, by form factor.
+func sortedLayouts(layouts map[string][]region) [][]region {
+	out := make([][]region, 0, len(layouts))
+	for _, ff := range slices.Sorted(maps.Keys(layouts)) {
+		out = append(out, layouts[ff])
+	}
+	return out
+}
+
+// collectInteractions adds the named regions of rs, and of their children
+// and items, that list on: interactions, unless the region or one it sits in
+// is proposed. A region already found (an override repeats the default
+// layout's names) gains the triggers it did not have.
+func collectInteractions(found []Interaction, rs []region) []Interaction {
+	for _, r := range rs {
+		if r.Status != nil && !r.Status.Shipped {
+			continue
+		}
+		if name := cmp.Or(r.Region, r.Name); name != "" && len(r.On) > 0 {
+			at := slices.IndexFunc(found, func(i Interaction) bool { return i.Region == name })
+			if at < 0 {
+				found = append(found, Interaction{Region: name})
+				at = len(found) - 1
+			}
+			for _, on := range r.On {
+				if on.Trigger != "" && !slices.Contains(found[at].Triggers, on.Trigger) {
+					found[at].Triggers = append(found[at].Triggers, on.Trigger)
+				}
+			}
+		}
+		found = collectInteractions(found, r.Children)
+		if r.Item != nil {
+			found = collectInteractions(found, []region{*r.Item})
+		}
+	}
+	return found
 }
 
 // collect adds the named regions of rs, and of their children and items.

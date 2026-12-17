@@ -1,4 +1,4 @@
-# The minimal profile: three platforms, no apps and no core, the seven
+# The minimal profile: three platforms, no apps and no core, the nine
 # root-cause classes, and the four fields every ruling needs.
 version: 1
 content: docs/design
@@ -23,5 +23,7 @@ defects:
     unwired: { owes: { anyOf: [assertion] } }
     unseen: { owes: { anyOf: [gate, assertion], assertionKinds: [ui-test] } }
     residue: { owes: { anyOf: [gate] } }
+    motion: { owes: { anyOf: [gate, amendment] } }
+    interaction: { owes: { anyOf: [assertion], assertionKinds: [ui-test] } }
 evidence:
   store: { backend: lfs }
