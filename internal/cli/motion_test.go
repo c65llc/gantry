@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c65llc/gantry/internal/gate"
+	"github.com/c65llc/gantry/internal/motion"
 	"github.com/c65llc/gantry/internal/motiongate"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
@@ -237,4 +238,14 @@ func TestAmendAcceptsToken(t *testing.T) {
 	assert.Contains(t, string(got), "accepts: {token: sheet-enter, duration: 100, curve: 0.05}")
 	code, _, errs = run("--dir", dir, "motion")
 	assert.Equal(t, ExitOK, code, errs)
+}
+
+func TestMotionHelperPrintsTheModuleAndItsTypes(t *testing.T) {
+	var out, errb bytes.Buffer
+	require.Equal(t, ExitOK, Run([]string{"motion-helper"}, nil, &out, &errb), errb.String())
+	assert.Equal(t, motion.Helper, out.String())
+	out.Reset()
+	require.Equal(t, ExitOK, Run([]string{"motion-helper", "--types"}, nil, &out, &errb), errb.String())
+	assert.Equal(t, motion.HelperTypes, out.String())
+	assert.Equal(t, ExitUsage, Run([]string{"motion-helper", "extra"}, nil, &out, &errb))
 }

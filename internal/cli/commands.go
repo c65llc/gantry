@@ -91,6 +91,11 @@ var Commands = []Command{
 		},
 	},
 	{
+		Name:    "motion-helper",
+		Summary: "Print gantry-motion.mjs, the module a Playwright test imports to trace the animations an action starts.",
+		Flags:   []Flag{{Name: "types", Summary: "print its TypeScript declarations (gantry-motion.d.mts) instead"}},
+	},
+	{
 		Name:    "pr-evidence",
 		Summary: "Print a Markdown table, for a pull request's body, of each screen the change touches beside its comp.",
 		Flags: []Flag{
@@ -282,6 +287,7 @@ var handlers = map[string]func(*invocation) int{
 	"sweep":            runSweep,
 	"fidelity":         runFidelity,
 	"motion":           runMotion,
+	"motion-helper":    runMotionHelper,
 	"pr-evidence":      runPREvidence,
 	"generate":         runGenerate,
 	"rules":            runRules,

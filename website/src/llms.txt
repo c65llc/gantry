@@ -22,6 +22,7 @@ Usage: `gantry [--dir D] <command> [flags]`. `--dir D` works in directory D (def
 - `gantry sweep [--gate ID]... [--json] [--format text|json|github]`: Run the project's gates and fail on any that finds something, reads nothing or cannot prove itself.
 - `gantry fidelity [--pass ID] [--gate ID] [--threshold SCORE] [--area AREA=SCORE]... [--out DIR] [--record] [--file-defects] [--class C] [--severity S] [--ruling R]...`: Compare a pass's screen captures with their Starboard comps and print a gate report; run it as a gate.
 - `gantry motion [--pass ID] [--gate ID] [--tokens FILE] [--file-defects] [--class C] [--severity S] [--ruling R]...`: Hold a pass's motion traces to their Airframe transition tokens and print a gate report; run it as a gate.
+- `gantry motion-helper [--types]`: Print gantry-motion.mjs, the module a Playwright test imports to trace the animations an action starts.
 - `gantry pr-evidence [--base REF] [--pass ID] [--threshold SCORE] [--link-base URL]`: Print a Markdown table, for a pull request's body, of each screen the change touches beside its comp.
 - `gantry generate [--check]`: Write the generated ledger, defects and per-platform pages; refuse, writing nothing, while the project has load errors.
 - `gantry rules [--json]`: List every lint rule: its ID, rung, kind, default severity and summary.
