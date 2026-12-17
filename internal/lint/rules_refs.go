@@ -23,7 +23,7 @@ var refsRules = []Rule{
 	correctness(diag.RungRefs, primerSectionDuplicate, "Two headings in one primer declare the same section ID.", rulePrimerSectionDuplicate),
 	correctness(diag.RungRefs, linkUnresolved, "A relative Markdown link in a record or generated page points at a path that does not exist.", ruleLinkUnresolved),
 	correctness(diag.RungRefs, primerLineDrift, "A legacy ❌/✅ bullet in a primer body disagrees with a structured line whose wrong text matches.", rulePrimerLineDrift),
-	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs or supersededBy entry, names a record that does not exist, or a @screen or @widget region its screen or widget lacks.", ruleRefUnresolved),
+	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list.", ruleRefUnresolved),
 	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
 	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),
 	correctness(diag.RungRefs, "unruled-without-stub", "A defect of class unruled cites no ruling with status proposed.", ruleUnruledWithoutStub),
@@ -63,6 +63,9 @@ type cite struct {
 // text is the reference as written.
 func (c cite) text() string {
 	s := "@" + c.Kind + ":" + c.ID
+	if c.State != "" {
+		s += "~" + c.State
+	}
 	if c.Fragment != "" {
 		s += "#" + c.Fragment
 	}
@@ -103,6 +106,7 @@ func citations(p *project.Project) []cite {
 				out = append(out, cite{Ref: ref, file: r.File, path: at, line: r.Lines[at], live: live})
 			}
 		}
+		list("token", r.File, r.Motion, "motion", r.Lines, live)
 		if r.SupersededBy != "" {
 			out = append(out, cite{Ref: refs.Ref{Kind: "ruling", ID: r.SupersededBy}, file: r.File, path: "supersededBy", line: r.Lines["supersededBy"], live: live})
 		}
@@ -219,6 +223,9 @@ func unchecked(p *project.Project, c cite) bool {
 // missing says what c names that does not exist, or "" when it resolves.
 // Callers pass only references that are not unchecked.
 func missing(p *project.Project, c cite) string {
+	if c.State != "" && c.Kind != "screen" {
+		return fmt.Sprintf("only a @screen reference names a state, and this @%s names ~%s", c.Kind, c.State)
+	}
 	switch c.Kind {
 	case "ruling":
 		if _, ok := p.Rulings[c.ID]; !ok {
@@ -255,6 +262,8 @@ func missing(p *project.Project, c cite) string {
 		switch {
 		case !ok:
 			return "there is no screen " + c.ID
+		case c.State != "" && !slices.Contains(p.Siblings.States[c.ID], c.State):
+			return fmt.Sprintf("screen %s has no state ~%s%s", c.ID, c.State, stateList(p.Siblings.States[c.ID]))
 		case c.Fragment != "" && !regions[c.Fragment]:
 			return fmt.Sprintf("screen %s has no region #%s", c.ID, c.Fragment)
 		}
@@ -577,4 +586,13 @@ func ruleCellPlatformUnknown(p *project.Project, _ *Context) ([]diag.Diagnostic,
 		}
 	}
 	return out, examined
+}
+
+// stateList says which states a screen has, for a message: "; its states
+// are a, b", or "; it lists no states".
+func stateList(states []string) string {
+	if len(states) == 0 {
+		return "; it lists no states"
+	}
+	return "; its states are " + strings.Join(states, ", ")
 }

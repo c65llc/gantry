@@ -92,11 +92,14 @@ type Ruling struct {
 	Fields                                map[string]any
 	Assertions                            []Assertion
 	Refs                                  []string
-	Amendments                            []Amendment
-	Body                                  []byte
-	BodyLine                              int // the file line Body starts on
-	File                                  string
-	Lines                                 map[string]int
+	// Motion is the Airframe transition tokens the ruling holds, by name:
+	// the motion gate's tokens for the screens it cites.
+	Motion     []string
+	Amendments []Amendment
+	Body       []byte
+	BodyLine   int // the file line Body starts on
+	File       string
+	Lines      map[string]int
 	// Base is the name of the base project the ruling was read from (see
 	// gantry.yaml's extends), "" for the project's own. A base ruling is
 	// read-only: its File is under extends/<name>/.
@@ -105,7 +108,7 @@ type Ruling struct {
 
 // rulingFixed are the keys every ruling may have, whatever the profile.
 var rulingFixed = []string{
-	"id", "noun", "status", "supersededBy", "apps", "owner", "cells", "assertions", "refs", "amendments",
+	"id", "noun", "status", "supersededBy", "apps", "owner", "cells", "assertions", "refs", "motion", "amendments",
 }
 
 // appList is a ruling's apps: all (nil), or a list.
@@ -146,7 +149,7 @@ func ParseRuling(file string, src []byte, profileFields []string) (*Ruling, []di
 	}
 	return &Ruling{
 		ID: raw.ID, Noun: raw.Noun, Status: raw.Status, SupersededBy: raw.SupersededBy, Owner: raw.Owner,
-		Apps: raw.Apps, Cells: raw.Cells, Fields: raw.Fields, Assertions: raw.Assertions, Refs: raw.Refs,
+		Apps: raw.Apps, Cells: raw.Cells, Fields: raw.Fields, Assertions: raw.Assertions, Refs: raw.Refs, Motion: raw.Motion,
 		Amendments: raw.Amendments, Body: doc.body, BodyLine: doc.bodyLine, File: file, Lines: yamlschema.Lines(doc.root),
 	}, nil
 }
@@ -160,6 +163,7 @@ type rulingRaw struct {
 	Cells                   map[string]Cell
 	Assertions              []Assertion
 	Refs                    []string
+	Motion                  []string
 	Amendments              []Amendment
 	Fields                  map[string]any `yaml:",inline"`
 }

@@ -560,3 +560,33 @@ func TestSiblingUnlistedIsQuietWhenRefsAreChecked(t *testing.T) {
 	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar", "@component:site-button\n"))
 	assert.Empty(t, only(lintFS(t, m), "sibling-unlisted"))
 }
+
+func TestScreenStateRefsResolve(t *testing.T) {
+	m := starboard(clean())
+	m["docs/flows/screens.yaml"] = []byte("screens:\n  cart.main:\n    states: [empty, filled]\n    layout:\n      - name: items\n  trip.timeline:\n    layout:\n      - name: add\n  odd.one:\n    states: {empty: 1}\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(withBody("tab-bar",
+		"ok @screen:cart.main~empty and @screen:cart.main~filled#items\n"+
+			"bad @screen:cart.main~loading and @screen:trip.timeline~empty#add and @screen:odd.one~empty and @widget:price-card~open and @token:ink~dark\n"))
+	var msgs []string
+	for _, d := range only(lintFS(t, m), "ref-unresolved") {
+		msgs = append(msgs, d.Message)
+	}
+	assert.ElementsMatch(t, []string{
+		"@screen:cart.main~loading does not resolve: screen cart.main has no state ~loading; its states are empty, filled",
+		"@screen:trip.timeline~empty#add does not resolve: screen trip.timeline has no state ~empty; it lists no states",
+		"@screen:odd.one~empty does not resolve: screen odd.one has no state ~empty; it lists no states",
+		"@widget:price-card~open does not resolve: only a @screen reference names a state, and this @widget names ~open",
+	}, msgs, "a @token ref with a state is unchecked here: no airframe.yaml")
+}
+
+func TestRulingMotionTokensResolve(t *testing.T) {
+	m := airframeTree("Body.\n", map[string]string{ //nolint:gosec // design tokens, not credentials
+		"design-system/base.tokens.json": `{"sheet": {"enter": {"$type": "transition", "$value": {}}}}`,
+	})
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "assertions:", "motion: [sheet-enter, sheet-exit]\nassertions:", 1))
+	got := only(lintFS(t, m), "ref-unresolved")
+	require.Len(t, got, 1)
+	assert.Equal(t, "motion[1]", got[0].Path)
+	assert.Equal(t, 9, got[0].Line)
+	assert.Equal(t, "@token:sheet-exit does not resolve: there is no token sheet-exit in Airframe's design-system", got[0].Message)
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFind(t *testing.T) {
@@ -98,4 +99,12 @@ func TestFindInSkipsMaskingOutsideMarkdown(t *testing.T) {
 func TestFindInEmptyPrefixFindsNoBareIDs(t *testing.T) {
 	got := FindIn([]byte("@defect:D-1 and 42"), "", false)
 	assert.Equal(t, []Ref{{Kind: "defect", ID: "D-1", Offset: 0}}, got)
+}
+
+func TestFindReadsAScreenState(t *testing.T) {
+	got := Find([]byte("@screen:cart.main~empty, @screen:cart.main~two-up#items and @screen:a~Bad"), "")
+	require.Len(t, got, 3)
+	assert.Equal(t, Ref{Kind: "screen", ID: "cart.main", State: "empty", Offset: 0}, got[0])
+	assert.Equal(t, Ref{Kind: "screen", ID: "cart.main", State: "two-up", Fragment: "items", Offset: 25}, got[1])
+	assert.Equal(t, Ref{Kind: "screen", ID: "a", Offset: 60}, got[2], "a state is lowercase; ~Bad is prose")
 }

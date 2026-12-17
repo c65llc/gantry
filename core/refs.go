@@ -12,13 +12,15 @@ import (
 )
 
 // Ref is one reference in a text: an @kind:id reference, or a bare defect
-// ID, which is Kind "defect". Fragment is what follows a "#", or "".
+// ID, which is Kind "defect". State is what follows a "~" (a Starboard
+// screen state), or "". Fragment is what follows a "#", or "".
 // Offset and Length are in UTF-16 code units, as an editor (or a
 // JavaScript string) counts them: the reference is
 // text[Offset:Offset+Length] in those units.
 type Ref struct {
 	Kind     string `json:"kind"`
 	ID       string `json:"id"`
+	State    string `json:"state"`
 	Fragment string `json:"fragment"`
 	Offset   int    `json:"offset"`
 	Length   int    `json:"length"`
@@ -44,12 +46,15 @@ func Refs(text, defectPrefix string, markdown bool) []Ref {
 		n := len(r.ID) // a bare defect ID
 		if typed := "@" + r.Kind + ":"; strings.HasPrefix(text[r.Offset:], typed) {
 			n += len(typed)
+			if r.State != "" {
+				n += len("~" + r.State)
+			}
 			if r.Fragment != "" {
 				n += len("#" + r.Fragment)
 			}
 		}
 		out = append(out, Ref{
-			Kind: r.Kind, ID: r.ID, Fragment: r.Fragment,
+			Kind: r.Kind, ID: r.ID, State: r.State, Fragment: r.Fragment,
 			Offset: units, Length: utf16Len(b[r.Offset : r.Offset+n]),
 		})
 	}

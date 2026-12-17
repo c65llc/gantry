@@ -85,6 +85,7 @@ export const RULING: Fields<Ruling> = {
   fields: true,
   assertions: true,
   refs: true,
+  motion: true,
   amendments: true,
   body: true,
   file: true,
@@ -234,7 +235,7 @@ export const RULE_INFO: Fields<RuleInfo> = {
 
 export const CAPTURE: Fields<CaptureResult> = { files: true, blobs: true, frames: true, warnings: true };
 
-export const REF: Fields<Ref> = { kind: true, id: true, fragment: true, offset: true, length: true };
+export const REF: Fields<Ref> = { kind: true, id: true, state: true, fragment: true, offset: true, length: true };
 
 export const TEST_SYMBOL: Fields<TestSymbol> = { name: true, bare: true, line: true };
 
