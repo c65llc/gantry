@@ -57,6 +57,7 @@ func TestParseTraceShouldRefuseBadTraces(t *testing.T) {
 		"negative delay": {`{"version": 1, "animations": [{"target": "a", "duration": 1, "delay": -5, "easing": "ease"}]}`, "animations[0].delay is -5"},
 		"bad type":       {`{"version": 1, "animations": [{"target": "a", "duration": 1, "delay": 0, "easing": "ease", "type": "tween"}]}`, `type is "tween"`},
 		"bad easing":     {`{"version": 1, "animations": [{"target": "a", "duration": 1, "delay": 0, "easing": "bouncy"}]}`, `animations[0].easing: "bouncy" is not`},
+		"bad steps":      {`{"version": 1, "animations": [{"target": "a", "duration": 1, "delay": 0, "easing": "steps(0)"}]}`, `animations[0].easing: "steps(0)"`},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -78,7 +79,7 @@ func TestParseEasingShouldReadCurvesAndKeywords(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, [4]float64{0.42, 0, 0.58, 1}, e.Bezier)
 
-	for _, s := range []string{"linear(0, 0.6 20%, 1)", "steps(4, end)", "step-start", "step-end"} {
+	for _, s := range []string{"linear(0, 0.6 20%, 1)", "linear(0, 0.25 10% 30%, 1)", "steps(4, end)", "steps(3)", "steps(2, jump-none)", "step-start", "step-end"} {
 		e, err := ParseEasing(s)
 		require.NoError(t, err, s)
 		assert.False(t, e.Curve, s)
@@ -91,7 +92,17 @@ func TestParseEasingShouldRefuseWhatCSSWouldNot(t *testing.T) {
 		"bounce":                     "not a CSS easing function",
 		"(1, 2)":                     "not a CSS easing function",
 		"spring(1, 2)":               "not a CSS easing function",
-		"linear( )":                  "has no arguments",
+		"linear( )":                  "takes at least 2 stops",
+		"linear(garbage)":            "takes at least 2 stops",
+		"linear(0, garbage)":         `"garbage" is not a stop`,
+		"linear(0, 0.5 20)":          `"0.5 20" is not a stop`,
+		"linear(0, 0.5 1% 2% 3%)":    `is not a stop`,
+		"linear(0, nan)":             `"nan" is not a stop`,
+		"steps(garbage)":             `"garbage" is not a whole number`,
+		"steps(0)":                   `"0" is not a whole number`,
+		"steps(2, middle)":           `"middle" is not a step position`,
+		"steps(1, jump-none)":        "jump-none takes at least 2 steps",
+		"steps(2, end, end)":         "a count and at most a position",
 		"cubic-bezier(0, 1)":         "takes 4 numbers, not 2",
 		"cubic-bezier(a, 0, 0, 1)":   `"a" is not a number`,
 		"cubic-bezier(nan, 0, 0, 1)": `"nan" is not a number`,

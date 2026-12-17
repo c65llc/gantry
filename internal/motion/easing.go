@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -47,9 +48,14 @@ func ParseEasing(s string) (Easing, error) {
 		return Easing{}, errors.New("is missing (a CSS easing function, such as cubic-bezier(0.2, 0, 0, 1))")
 	case !ok:
 		return Easing{}, fmt.Errorf("%q is not a CSS easing function", text)
-	case name == "linear" || name == "steps":
-		if strings.TrimSpace(args) == "" {
-			return Easing{}, fmt.Errorf("%q has no arguments", text)
+	case name == "linear":
+		if err := linearStops(args); err != nil {
+			return Easing{}, fmt.Errorf("%q: %v", text, err)
+		}
+		return Easing{Text: text}, nil
+	case name == "steps":
+		if err := stepsArgs(args); err != nil {
+			return Easing{}, fmt.Errorf("%q: %v", text, err)
 		}
 		return Easing{Text: text}, nil
 	case name == "cubic-bezier":
@@ -90,4 +96,57 @@ func bezier(args string) ([4]float64, error) {
 		return [4]float64{}, errors.New("both x control points must be from 0 to 1")
 	}
 	return b, nil
+}
+
+// linearStops checks linear()'s stops: at least two, each a number with at
+// most two percentages after it, as in linear(0, 0.6 20%, 1).
+func linearStops(args string) error {
+	stops := strings.Split(args, ",")
+	if len(stops) < 2 {
+		return errors.New("linear() takes at least 2 stops")
+	}
+	for _, stop := range stops {
+		parts := strings.Fields(stop)
+		if len(parts) == 0 || len(parts) > 3 || !isNumber(parts[0]) {
+			return fmt.Errorf("%q is not a stop (a number, then at most two percentages)", strings.TrimSpace(stop))
+		}
+		for _, pct := range parts[1:] {
+			if !strings.HasSuffix(pct, "%") || !isNumber(strings.TrimSuffix(pct, "%")) {
+				return fmt.Errorf("%q is not a stop (a number, then at most two percentages)", strings.TrimSpace(stop))
+			}
+		}
+	}
+	return nil
+}
+
+// stepPositions are the step positions steps() takes.
+var stepPositions = []string{"jump-start", "jump-end", "jump-none", "jump-both", "start", "end"}
+
+// stepsArgs checks steps(): a whole number of steps of at least 1 (2 with
+// jump-none), and an optional position.
+func stepsArgs(args string) error {
+	parts := strings.Split(args, ",")
+	if len(parts) > 2 {
+		return errors.New("steps() takes a count and at most a position")
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+	if err != nil || n < 1 {
+		return fmt.Errorf("%q is not a whole number of steps of at least 1", strings.TrimSpace(parts[0]))
+	}
+	if len(parts) == 2 {
+		pos := strings.TrimSpace(parts[1])
+		if !slices.Contains(stepPositions, pos) {
+			return fmt.Errorf("%q is not a step position (%s)", pos, strings.Join(stepPositions, ", "))
+		}
+		if pos == "jump-none" && n < 2 {
+			return errors.New("steps() with jump-none takes at least 2 steps")
+		}
+	}
+	return nil
+}
+
+// isNumber reports whether s is a finite decimal number.
+func isNumber(s string) bool {
+	v, err := strconv.ParseFloat(s, 64)
+	return err == nil && !math.IsNaN(v) && !math.IsInf(v, 0)
 }
