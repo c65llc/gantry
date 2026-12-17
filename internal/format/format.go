@@ -36,7 +36,7 @@ var (
 	cellKeys      = []string{"default", "apps"}
 	amendmentKeys = []string{"date", "pass", "by", "summary", "change", "replaces", "assertions", "evidence", "accepts"}
 	replacesKeys  = []string{"ruling", "pass", "section"}
-	acceptsKeys   = []string{"screen", "score"}
+	acceptsKeys   = []string{"screen", "score", "token", "duration", "delay", "curve"}
 	assertionKeys = []string{"kind", "ref", "platform"}
 
 	defectKeys = []string{"id", "title", "platforms", "apps", "rulings", "severity", "class", "status", "legacyDuplicateOf", "wontfixReason", "frames", "issue", "owes"}

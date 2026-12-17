@@ -148,8 +148,8 @@ func (r *runner) accepted() {
 	for _, id := range slices.Sorted(maps.Keys(r.p.Rulings)) {
 		ru := r.p.Rulings[id]
 		for _, a := range ru.Amendments {
-			if a.Accepts == nil {
-				continue
+			if a.Accepts == nil || a.Accepts.Token != "" {
+				continue // none, or a transition token's motion drift
 			}
 			if _, ok := r.p.Siblings.Screens[a.Accepts.Screen]; !ok {
 				r.find(ru.File, "accepts", "the amendment of %s accepts drift on %s, which is not a Starboard screen", a.Date, a.Accepts.Screen)

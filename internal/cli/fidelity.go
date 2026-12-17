@@ -31,11 +31,29 @@ const DefaultFidelityOut = ".gantry/fidelity"
 type fidelityOpts struct {
 	fidelity.Options
 	record bool
-	// fileDefects files an open defect of this class and severity for
-	// each screen that drifted, unless one is open already.
+	defectOpts
+}
+
+// defectOpts are the --file-defects flags of a gate command: fileDefects
+// files an open defect of this class and severity, breaking these
+// rulings, for each thing that drifted, unless one is open already.
+type defectOpts struct {
 	fileDefects     bool
 	class, severity string
 	rulings         []string
+}
+
+// readDefectOpts reads the --file-defects flags, or says why they are
+// incomplete.
+func readDefectOpts(inv *invocation) (defectOpts, string) {
+	o := defectOpts{fileDefects: *inv.bools["file-defects"], class: inv.value("class"), severity: inv.value("severity")}
+	for _, r := range *inv.lists["ruling"] {
+		o.rulings = append(o.rulings, strings.TrimPrefix(r, "@ruling:"))
+	}
+	if o.fileDefects && (o.class == "" || o.severity == "") {
+		return o, "--file-defects needs --class and --severity for the defects it files"
+	}
+	return o, ""
 }
 
 func runFidelity(inv *invocation) int {
@@ -46,12 +64,10 @@ func runFidelity(inv *invocation) int {
 		Gate: cmpOr(inv.value("gate"), "fidelity"), Pass: inv.value("pass"),
 		Threshold: fidelity.DefaultThreshold, Areas: map[string]float64{},
 		Out: path.Clean(cmpOr(inv.value("out"), DefaultFidelityOut)),
-	}, record: *inv.bools["record"], fileDefects: *inv.bools["file-defects"], class: inv.value("class"), severity: inv.value("severity")}
-	for _, r := range *inv.lists["ruling"] {
-		o.rulings = append(o.rulings, strings.TrimPrefix(r, "@ruling:"))
-	}
-	if o.fileDefects && (o.class == "" || o.severity == "") {
-		return inv.usageError("--file-defects needs --class and --severity for the defects it files")
+	}, record: *inv.bools["record"]}
+	var why string
+	if o.defectOpts, why = readDefectOpts(inv); why != "" {
+		return inv.usageError("%s", why)
 	}
 	if t := inv.value("threshold"); t != "" {
 		v, ok := score(t)
@@ -122,7 +138,7 @@ func checkFidelity(fsys project.WriteFS, head headFunc, o fidelityOpts, stdout, 
 	if o.fileDefects {
 		// Checked before anything is compared or written: an unattended run
 		// must not file defects that lint then rejects.
-		if why := defectOptsProblem(p, o); why != "" {
+		if why := defectOptsProblem(p, o.defectOpts); why != "" {
 			_, _ = fmt.Fprintf(stderr, "gantry: --file-defects: %s\n", why)
 			return ExitUsage
 		}
@@ -227,7 +243,7 @@ func fileDrift(fsys project.WriteFS, p *project.Project, sides []fidelity.Side, 
 // ones the project accepts, or "": the class and severity must be
 // configured, and each needs a ruling that exists unless its class is
 // unruled.
-func defectOptsProblem(p *project.Project, o fidelityOpts) string {
+func defectOptsProblem(p *project.Project, o defectOpts) string {
 	if len(p.Config.ClassOrder) == 0 {
 		return "gantry.yaml defines no defect classes; add defects.classes, with the owes each class needs, before filing defects"
 	}

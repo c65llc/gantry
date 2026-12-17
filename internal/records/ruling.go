@@ -39,11 +39,19 @@ func (r *Replaces) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Accepts is a screen's drift from its design comp that an amendment
-// accepts: a fidelity score up to Score passes the fidelity gate.
+// Accepts is drift an amendment accepts. With Screen, a screen's drift
+// from its design comp: a fidelity score up to Score passes the fidelity
+// gate. With Token, an Airframe transition token's drift in measured
+// traces: the motion gate passes an animation held to it while its
+// duration and delay drift at most Duration and Delay milliseconds and its
+// curve's control points at most Curve (each nil keeps the gate's own
+// tolerance).
 type Accepts struct {
 	Screen string
 	Score  float64
+	Token  string
+	// Duration, Delay and Curve are the motion drift accepted for Token.
+	Duration, Delay, Curve *float64
 }
 
 // Amendment is one change to a ruling's answer. Change is answer, none (an

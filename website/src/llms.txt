@@ -21,6 +21,7 @@ Usage: `gantry [--dir D] <command> [flags]`. `--dir D` works in directory D (def
 - `gantry lint [--json] [--format text|json|github] [--base REF] [--strict] [--update-baseline]`: Check the project and report its findings, then what each rule examined.
 - `gantry sweep [--gate ID]... [--json] [--format text|json|github]`: Run the project's gates and fail on any that finds something, reads nothing or cannot prove itself.
 - `gantry fidelity [--pass ID] [--gate ID] [--threshold SCORE] [--area AREA=SCORE]... [--out DIR] [--record] [--file-defects] [--class C] [--severity S] [--ruling R]...`: Compare a pass's screen captures with their Starboard comps and print a gate report; run it as a gate.
+- `gantry motion [--pass ID] [--gate ID] [--tokens FILE] [--file-defects] [--class C] [--severity S] [--ruling R]...`: Hold a pass's motion traces to their Airframe transition tokens and print a gate report; run it as a gate.
 - `gantry pr-evidence [--base REF] [--pass ID] [--threshold SCORE] [--link-base URL]`: Print a Markdown table, for a pull request's body, of each screen the change touches beside its comp.
 - `gantry generate [--check]`: Write the generated ledger, defects and per-platform pages; refuse, writing nothing, while the project has load errors.
 - `gantry rules [--json]`: List every lint rule: its ID, rung, kind, default severity and summary.
@@ -30,7 +31,7 @@ Usage: `gantry [--dir D] <command> [flags]`. `--dir D` works in directory D (def
 - `gantry new defect [--title T] [--class C] [--severity S] [--ruling R]... [--platform P]... [--app A]... [--frame F]...`: Write an open defect under the next ID.
 - `gantry new primer-line [--id ID] [--wrong TEXT] [--right TEXT] [--defect ID] [--reference TEXT] [--why TEXT] <platform>`: Add a line to the platform's primer.
 - `gantry new pass [--title T] <slug>`: Write an open design pass under the next number.
-- `gantry amend [--summary S] [--replaces R] [--change C] [--by B] [--pass P] [--assertion kind:platform:symbol]... [--evidence frame]... [--accepts SCREEN] [--score SCORE] <ruling>`: Append an amendment, dated today, to a ruling.
+- `gantry amend [--summary S] [--replaces R] [--change C] [--by B] [--pass P] [--assertion kind:platform:symbol]... [--evidence frame]... [--accepts SCREEN] [--score SCORE] [--accepts-token TOKEN] [--duration MS] [--delay MS] [--curve D] <ruling>`: Append an amendment, dated today, to a ruling.
 - `gantry rename-id [--apply] primer:<platform>:<old-id> <new-id>`: Preview a primer line rename and the citations it updates.
 - `gantry close [--owes OWE]... <defect>`: Close a defect with the owes that discharge it; exit 1 when they are not enough.
 - `gantry show [--json] <ref>`: Print a ruling, defect, pass, primer or evidence frame.

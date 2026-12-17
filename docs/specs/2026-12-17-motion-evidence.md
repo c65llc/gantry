@@ -102,3 +102,13 @@ is nothing to compare stops with.
 The token contract is the version 1 `tokens.json` Airframe writes, found
 for each project in gantry.yaml's `airframe:` list the way Starboard finds
 it (the first platform that emits json), or given with `--tokens`.
+
+## The gate's report
+
+`gantry motion` prints the gate report every gate prints. Its checks are
+`duration`, `delay` and `curve` (the last counts only animations with a
+curve to compare); a finding's rule is the dimension that is furthest over,
+or `token`, `traces` or `accepts` for what it could not check. An
+amendment's `accepts` is either `{screen, score}` (fidelity) or
+`{token, duration, delay, curve}` (motion); each motion limit left out
+keeps the gate's own, and a limit below it is read as the gate's own.
