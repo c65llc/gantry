@@ -182,3 +182,21 @@ test("refuses an animation eased on both its timing and its keyframes", async ({
     ),
   ).rejects.toThrow(/div#toast eases both its timing \(ease-in\) and its keyframes \(ease-out\)/);
 });
+
+test("leaves out an animation the action made but left paused", async ({ page }) => {
+  await page.setContent(`<style>
+    @keyframes pulse { from { opacity: 0.5 } to { opacity: 1 } }
+    #dot.on { animation: pulse 180ms ease-out paused; }
+  </style>
+  <div id="dot">dot</div>`);
+  const trace = await traceMotion(page, () =>
+    page.evaluate(() => {
+      document.getElementById("dot")?.classList.add("on");
+      document
+        .getElementById("dot")
+        ?.animate([{ opacity: 0 }, { opacity: 1 }], 200)
+        .pause();
+    }),
+  );
+  expect(trace.animations).toEqual([]);
+});

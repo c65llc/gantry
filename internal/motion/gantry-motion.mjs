@@ -168,6 +168,8 @@ function startTracing() {
   tracer.take = () => {
     for (const animation of document.getAnimations()) {
       if (tracer.seen.has(animation)) continue;
+      // A paused or idle animation is not moving; it is noted once it runs.
+      if (animation.playState === "paused" || animation.playState === "idle") continue;
       if (tracer.waiting.has(animation) && animation.playState !== "running") continue;
       tracer.seen.add(animation);
       const effect = animation.effect;
