@@ -33,6 +33,15 @@ export const landingSchema = z.object({
     evidence: z.object({ title: z.string().min(1), beforeCommand: z.string().min(1) }),
     scheduled: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
   }),
+  motion: z.object({
+    title: z.string().min(1),
+    emphasis: z.string().min(1),
+    summary: z.string().min(1),
+    tokens: z.object({ title: z.string().min(1), beforeCommand: z.string().min(1) }),
+    traces: z.object({ title: z.string().min(1), beforeCommand: z.string().min(1) }),
+    gestures: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+    review: z.object({ title: z.string().min(1), summary: z.string().min(1) }),
+  }),
   app: z.object({
     title: z.string().min(1),
     emphasis: z.string().min(1),

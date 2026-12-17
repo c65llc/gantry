@@ -96,6 +96,7 @@ Agent skills: `gantry skills install [--agent A]...` installs `gantry`, `gantry-
 - [Lint rungs and gates](https://gantry.uijig.com/concepts/lint-rungs-and-gates/): lint, sweep and the gate report
 - [Siblings](https://gantry.uijig.com/concepts/siblings/): `@screen`, `@widget`, `@token` and `@component` references into Starboard and Airframe
 - [Evidence](https://gantry.uijig.com/guides/evidence/): screenshots in Git LFS, fidelity scoring and PR evidence tables
+- [Motion and interactions](https://gantry.uijig.com/guides/motion/): traces from Playwright, the motion gate against Airframe transition tokens, and rulings for every gesture
 - [Working with coding agents](https://gantry.uijig.com/guides/agents/): skills, hooks and the MCP server
 - [MCP server reference](https://gantry.uijig.com/reference/mcp/): each tool's arguments and results
 - [Migrating an existing ledger](https://gantry.uijig.com/guides/migrate/)
