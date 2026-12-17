@@ -50,6 +50,13 @@ defects:
     residue:
       owes:
         anyOf: [gate]
+    motion:
+      owes:
+        anyOf: [gate, amendment]
+    interaction:
+      owes:
+        anyOf: [assertion]
+        assertionKinds: [ui-test]
 apps: [slides, tasks, wiki, edit, drafts, review]
 evidence:
   store:

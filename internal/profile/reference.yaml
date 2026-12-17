@@ -1,5 +1,5 @@
 # The reference profile: the five homes plus the shared core, the six suite
-# apps, the seven root-cause classes and the pattern box fields.
+# apps, the nine root-cause classes and the pattern box fields.
 version: 1
 content: docs/design
 platforms:
@@ -27,6 +27,8 @@ defects:
     unwired: { owes: { anyOf: [assertion] } }
     unseen: { owes: { anyOf: [gate, assertion], assertionKinds: [ui-test] } }
     residue: { owes: { anyOf: [gate] } }
+    motion: { owes: { anyOf: [gate, amendment] } }
+    interaction: { owes: { anyOf: [assertion], assertionKinds: [ui-test] } }
 apps: [slides, tasks, wiki, edit, drafts, review]
 gates:
   chrome: { run: "node scripts/check-chrome-gate.mjs --json", checks: [pattern-has-row] }
