@@ -108,3 +108,23 @@ func TestResolvePathBadName(t *testing.T) {
 	_, err = root.OpenRegular("../x")
 	assert.Error(t, err)
 }
+
+func TestEvidenceAddShouldRecordAndRefuseKinds(t *testing.T) {
+	dir, root := diskProject(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "t.json"), []byte(`{"version": 1}`), 0o600))
+	args := addArgs("t.json")
+	args["kind"] = "trace"
+	assert.Equal(t, "t.json is not a valid trace: animations is missing (a list, empty when nothing animated)",
+		refused(t, root, writeOpts, "gantry_evidence_add", args))
+	args["kind"] = "film"
+	assert.Equal(t, "kind film is not one of frame, clip, trace",
+		refused(t, root, writeOpts, "gantry_evidence_add", args))
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "t.json"), []byte(`{"version": 1, "animations": []}`), 0o600))
+	args["kind"] = "trace"
+	w := write(t, root, writeOpts, "gantry_evidence_add", args)
+	assert.Equal(t, []string{"ios-dark-t"}, w.Created)
+	got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(manifest))) //nolint:gosec // G304: a test reads its own temp directory
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "kind: trace")
+}

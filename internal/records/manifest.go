@@ -11,14 +11,16 @@ import (
 	"github.com/c65llc/gantry/internal/yamlschema"
 )
 
-// Frame is one captured screenshot: its identity (SHA256, which is also its
-// LFS object ID), what it shows and where it came from. ID is the unique
-// label records cite it by.
+// Frame is one piece of captured evidence: its identity (SHA256, which is
+// also its LFS object ID), what it shows and where it came from. ID is the
+// unique label records cite it by. Kind is frame (a screenshot, and what
+// "" means), clip (a recording of a transition) or trace (measured
+// animation timings).
 type Frame struct {
-	ID, SHA256, MIME, Platform, Device, Appearance, App, Pass, Commit, Note string
-	Bytes                                                                   int64
-	Width, Height                                                           int
-	Dirty                                                                   bool
+	ID, SHA256, MIME, Kind, Platform, Device, Appearance, App, Pass, Commit, Note string
+	Bytes                                                                         int64
+	Width, Height                                                                 int
+	Dirty                                                                         bool
 }
 
 // Manifest is evidence/manifest.yaml.

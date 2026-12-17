@@ -218,9 +218,12 @@ type Primer struct {
 
 // Frame is one entry of the evidence manifest.
 type Frame struct {
-	ID         string `json:"id"`
-	SHA256     string `json:"sha256"`
-	MIME       string `json:"mime"`
+	ID     string `json:"id"`
+	SHA256 string `json:"sha256"`
+	MIME   string `json:"mime"`
+	// Kind is frame (a screenshot), clip (a recording of a transition) or
+	// trace (measured animation timings).
+	Kind       string `json:"kind"`
 	Platform   string `json:"platform"`
 	Device     string `json:"device"`
 	Appearance string `json:"appearance"`
@@ -316,7 +319,7 @@ func Model(f Files) (ModelResult, error) {
 func frameOf(fsys project.MemFS, content string, fr records.Frame) Frame {
 	st, _, _ := evidence.Inspect(fsys, evidence.BlobPath(content, fr))
 	return Frame{
-		ID: fr.ID, SHA256: fr.SHA256, MIME: fr.MIME, Platform: fr.Platform, Device: fr.Device,
+		ID: fr.ID, SHA256: fr.SHA256, MIME: fr.MIME, Kind: evidence.KindOf(fr), Platform: fr.Platform, Device: fr.Device,
 		Appearance: fr.Appearance, App: fr.App, Pass: fr.Pass, Commit: fr.Commit, Note: fr.Note,
 		Bytes: fr.Bytes, Width: fr.Width, Height: fr.Height, Dirty: fr.Dirty, State: string(st),
 	}

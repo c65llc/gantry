@@ -36,6 +36,9 @@ type CaptureOptions struct {
 	App        string `json:"app"`
 	Label      string `json:"label"`
 	Note       string `json:"note"`
+	// Kind is frame (a screenshot, and what "" means), clip (a WebM, MP4
+	// or GIF of a transition) or trace (animation timings, as JSON).
+	Kind string `json:"kind,omitempty"`
 }
 
 // Head is the commit the frames are captured at, and whether tracked files
@@ -102,7 +105,7 @@ func Capture(f Files, inputs []CaptureInput, opts CaptureOptions, head Head) (Ca
 		return head.Commit, head.Dirty, nil
 	}, in, capture.Options{
 		Platform: opts.Platform, Appearance: opts.Appearance, Pass: opts.Pass,
-		Device: opts.Device, App: opts.App, Label: opts.Label, Note: opts.Note,
+		Device: opts.Device, App: opts.App, Label: opts.Label, Note: opts.Note, Kind: opts.Kind,
 	})
 	var invalid *capture.InvalidError
 	if errors.As(err, &invalid) {

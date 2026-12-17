@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gantry.uijig.com/schema/v1/manifest.json",
   "title": "A Gantry evidence manifest",
-  "description": "evidence/manifest.yaml: one entry per captured frame, keyed by content hash.",
+  "description": "evidence/manifest.yaml: one entry per captured frame, clip or trace, keyed by content hash.",
   "type": "object",
   "required": [
     "frames"
@@ -36,6 +36,14 @@
           "mime": {
             "type": "string",
             "minLength": 1
+          },
+          "kind": {
+            "description": "frame (a screenshot, the default), clip (a recording of a transition) or trace (measured animation timings, as JSON).",
+            "enum": [
+              "frame",
+              "clip",
+              "trace"
+            ]
           },
           "width": {
             "type": "integer",

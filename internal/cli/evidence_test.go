@@ -747,3 +747,24 @@ func TestPullCountsFramesNotBlobs(t *testing.T) {
 	assert.Len(t, got, 1)
 	assert.Equal(t, "pulled 2 frames\n", out.String())
 }
+
+func TestEvidenceAddCommandShouldRecordATrace(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gantry.yaml"), []byte(evidenceConfig), 0o600))
+	trace := filepath.Join(dir, "sheet.trace.json")
+	require.NoError(t, os.WriteFile(trace, []byte(`{"version": 1, "animations": []}`), 0o600))
+	code, out, errs := run("--dir", dir, "evidence", "add", trace, "--kind", "trace", "--platform", "web", "--appearance", "light", "--label", "sheet-trace")
+	require.Equal(t, ExitOK, code, errs)
+	assert.Contains(t, out, "added sheet-trace (")
+	got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(manifestPath))) //nolint:gosec // G304: a test reads its own temp directory
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "mime: application/json\n    kind: trace\n")
+
+	code, out, errs = run("--dir", dir, "evidence", "ls", "--json")
+	require.Equal(t, ExitOK, code, errs)
+	assert.Contains(t, out, `"kind": "trace"`)
+
+	code, _, errs = run("--dir", dir, "evidence", "add", trace, "--kind", "clip", "--platform", "web", "--appearance", "light")
+	assert.Equal(t, ExitFindings, code)
+	assert.Contains(t, errs, "sheet.trace.json is text/plain, and a clip is WebM, MP4 or GIF")
+}

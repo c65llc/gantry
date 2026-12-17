@@ -22,6 +22,8 @@ export function extForMIME(mime: string): string {
       return "webp";
     case "video/mp4":
       return "mp4";
+    case "application/json":
+      return "json";
     default:
       return "bin";
   }
@@ -45,9 +47,11 @@ const SHA256 = /^[0-9a-f]{64}$/;
  * throws: the path is built from it, and anything else (a "..", a "/")
  * could lead outside the blob store.
  */
-export function blobPath(content: string, f: Pick<Frame, "sha256" | "mime">): string {
+export function blobPath(content: string, f: Pick<Frame, "sha256" | "mime"> & { kind?: string | undefined }): string {
   if (!SHA256.test(f.sha256)) throw new Error(`${JSON.stringify(f.sha256)} is not a SHA-256 hash`);
-  return join(content, "evidence/blobs", f.sha256.slice(0, 2), `${f.sha256}.${extForMIME(f.mime)}`);
+  // A clip stores WebM as .webm; a WebM frame keeps the .bin it always had.
+  const ext = f.kind === "clip" && f.mime === "video/webm" ? "webm" : extForMIME(f.mime);
+  return join(content, "evidence/blobs", f.sha256.slice(0, 2), `${f.sha256}.${ext}`);
 }
 
 /** byDate orders passes by date, then ID. */

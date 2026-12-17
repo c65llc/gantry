@@ -77,6 +77,43 @@ Then cite the frame: in a defect's `frames`, in an amendment's `evidence`
 `@evidence:001-ios-01-tab-bar` in any record's body. A frame nothing cites,
 and that belongs to no pass, is [`evidence-unreferenced`](../rules/evidence-unreferenced.md).
 
+## Clips and traces
+
+Motion has two more kinds of evidence. A **clip** is a recording of a
+transition (WebM, MP4 or GIF), for people to watch. A **trace** is the
+timings a test measured (JSON), for the motion gate to check against the
+Airframe `transition` tokens. Both are stored, hashed, pulled and verified
+like frames; `--kind` says which one a file is:
+
+```console
+$ gantry evidence add sheet.webm --kind clip --pass 014 --platform web \
+    --appearance light --label 014-web-sheet-enter
+$ gantry evidence add sheet.trace.json --kind trace --pass 014 --platform web \
+    --appearance light --label 014-web-sheet-enter-trace
+```
+
+A trace is version 1 of this format, and `evidence add` refuses one that is
+not:
+
+```json
+{
+  "version": 1,
+  "reducedMotion": false,
+  "screen": "cart.main",
+  "state": "filled",
+  "animations": [
+    {"target": "button.checkout", "region": "checkout", "token": "checkout-push",
+     "type": "transition", "property": "transform",
+     "duration": 220, "delay": 0, "easing": "cubic-bezier(0.2, 0, 0, 1)"}
+  ]
+}
+```
+
+`version` and `animations` are required. Each animation needs a `target`,
+`duration` and `delay` in milliseconds, and a CSS `easing`; `token` names
+the transition token the build means it to play. The design is in
+[the motion evidence spec](../specs/2026-12-17-motion-evidence.md).
+
 ## List, pull and verify
 
 ```console

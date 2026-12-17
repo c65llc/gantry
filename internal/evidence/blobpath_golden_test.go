@@ -24,6 +24,7 @@ type blobPathCase struct {
 	Content string `json:"content"`
 	SHA256  string `json:"sha256"`
 	MIME    string `json:"mime"`
+	Kind    string `json:"kind,omitempty"`
 	Path    string `json:"path"`
 }
 
@@ -32,28 +33,35 @@ type blobPathCase struct {
 // checks the fixture still holds them.
 func TestBlobPathGolden(t *testing.T) {
 	const oid = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
-	inputs := []struct{ content, sha, mime string }{
-		{"docs/design", oid, "image/png"},
-		{"docs/design", oid, "image/jpeg"},
-		{"docs/design", oid, "image/gif"},
-		{"docs/design", oid, "image/webp"},
-		{"docs/design", oid, "video/mp4"},
-		{"docs/design", oid, "image/svg+xml"},
-		{"docs/design", oid, ""},
-		{"kb", oid, "image/png"},
-		{".", oid, "image/png"},
-		{"docs/design/", oid, "image/png"},
-		{"docs/design", "ab", "image/png"},
-		{"docs/design", "a", "image/png"},
-		{"docs/design", "", "image/png"},
+	inputs := []struct{ content, sha, mime, kind string }{
+		{"docs/design", oid, "image/png", ""},
+		{"docs/design", oid, "image/jpeg", ""},
+		{"docs/design", oid, "image/gif", ""},
+		{"docs/design", oid, "image/webp", ""},
+		{"docs/design", oid, "video/mp4", ""},
+		{"docs/design", oid, "image/svg+xml", ""},
+		{"docs/design", oid, "", ""},
+		{"docs/design", oid, "application/json", ""},
+		{"docs/design", oid, "video/webm", ""},
+		{"docs/design", oid, "video/webm", "frame"},
+		{"docs/design", oid, "video/webm", "clip"},
+		{"docs/design", oid, "video/mp4", "clip"},
+		{"docs/design", oid, "image/gif", "clip"},
+		{"docs/design", oid, "application/json", "trace"},
+		{"kb", oid, "image/png", ""},
+		{".", oid, "image/png", ""},
+		{"docs/design/", oid, "image/png", ""},
+		{"docs/design", "ab", "image/png", ""},
+		{"docs/design", "a", "image/png", ""},
+		{"docs/design", "", "image/png", ""},
 		// Not hashes: the app refuses these rather than build a path from them.
-		{"docs/design", "../../../../outside", "image/png"},
-		{"docs/design", "AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12", "image/png"},
-		{"docs/design", "ab12/../../../../../../../../../../../../../../../../../../../xx", "image/png"},
+		{"docs/design", "../../../../outside", "image/png", ""},
+		{"docs/design", "AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12AB12", "image/png", ""},
+		{"docs/design", "ab12/../../../../../../../../../../../../../../../../../../../xx", "image/png", ""},
 	}
 	cases := make([]blobPathCase, 0, len(inputs))
 	for _, in := range inputs {
-		cases = append(cases, blobPathCase{in.content, in.sha, in.mime, BlobPath(in.content, records.Frame{SHA256: in.sha, MIME: in.mime})})
+		cases = append(cases, blobPathCase{in.content, in.sha, in.mime, in.kind, BlobPath(in.content, records.Frame{SHA256: in.sha, MIME: in.mime, Kind: in.kind})})
 	}
 	enc, err := json.MarshalIndent(cases, "", "  ")
 	if err != nil {

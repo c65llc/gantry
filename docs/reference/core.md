@@ -374,8 +374,8 @@ checked before anything is returned.
   name and extension are used, to label the frame and to guess a type its bytes
   do not give away) and `data` its bytes, base64 (standard alphabet).
   `CaptureOptions` are the CLI's flags, all strings: `platform` and
-  `appearance` (required), and `pass`, `device`, `app`, `label` and `note`
-  (`""` leaves each out). A `label` names one frame, so it takes one input;
+  `appearance` (required), and `pass`, `device`, `app`, `label`, `note` and
+  `kind` (`""` leaves each out; `kind` is `frame`, the default, `clip` or `trace`). A `label` names one frame, so it takes one input;
   without it each frame is labelled `<pass>-<platform>-<appearance>-<file stem>`.
   `head` is `{"commit", "dirty"}`, what the host read from git; an empty `commit`
   says it has none, so the frames carry none and the result warns
@@ -391,7 +391,8 @@ checked before anything is returned.
 - Errors: a refusal is the CLI's finding text, every problem found joined with
   `; ` (`*CaptureError` in Go, whose `Problems` lists them): no inputs, a missing
   platform or appearance, a label given with several files, data that is not
-  base64, an unknown platform, appearance, pass or app, a label that is not
+  base64, an unknown platform, appearance, pass, app or kind, a clip that is not
+  WebM, MP4 or GIF, a trace that is not a valid trace, a label that is not
   kebab-case, repeated or already a frame, or an evidence manifest that does not
   load. A `gantry.yaml` that does not load is `gantry.yaml does not load; run
   gantry lint` (`ErrCaptureNotLoaded`); a project without one is `ErrNoProject`.

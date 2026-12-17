@@ -16,6 +16,7 @@ interface Case {
   content: string;
   sha256: string;
   mime: string;
+  kind?: string;
   path: string;
 }
 
@@ -27,11 +28,11 @@ const invalid = cases.filter((c) => !isHash(c.sha256));
 
 describe("blobPath", () => {
   it.each(valid)("is BlobPath's answer for $content, $mime, sha $sha256", (c) => {
-    expect(blobPath(c.content, { sha256: c.sha256, mime: c.mime })).toBe(c.path);
+    expect(blobPath(c.content, { sha256: c.sha256, mime: c.mime, kind: c.kind })).toBe(c.path);
   });
 
   it.each(invalid)("refuses sha $sha256, which is not a hash", (c) => {
-    expect(() => blobPath(c.content, { sha256: c.sha256, mime: c.mime })).toThrow(/is not a SHA-256 hash/);
+    expect(() => blobPath(c.content, { sha256: c.sha256, mime: c.mime, kind: c.kind })).toThrow(/is not a SHA-256 hash/);
   });
 
   it("has cases of both kinds, one of which BlobPath would take outside the blob store", () => {
@@ -39,8 +40,8 @@ describe("blobPath", () => {
     expect(invalid.some((c) => !c.path.includes("evidence/blobs/"))).toBe(true);
   });
 
-  it("covers every MIME type BlobPath names", () => {
-    expect(new Set(valid.map((c) => c.path.split(".").pop()))).toEqual(new Set(["png", "jpg", "gif", "webp", "mp4", "bin"]));
+  it("covers every extension BlobPath names", () => {
+    expect(new Set(valid.map((c) => c.path.split(".").pop()))).toEqual(new Set(["png", "jpg", "gif", "webp", "mp4", "json", "webm", "bin"]));
   });
 });
 

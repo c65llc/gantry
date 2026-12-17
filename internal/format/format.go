@@ -46,7 +46,7 @@ var (
 	lineKeys   = []string{"id", "wrong", "right", "reference", "why", "defect"}
 
 	manifestKeys = []string{"frames"}
-	frameKeys    = []string{"id", "sha256", "bytes", "mime", "width", "height", "platform", "device", "appearance", "app", "pass", "commit", "dirty", "note"}
+	frameKeys    = []string{"id", "sha256", "bytes", "mime", "kind", "width", "height", "platform", "device", "appearance", "app", "pass", "commit", "dirty", "note"}
 
 	// fixedRulingFields are the required-field names that are not profile
 	// fields: they are keys of their own in rulingHead and rulingTail
