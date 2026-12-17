@@ -44,23 +44,24 @@ export const TRACE_VERSION = 1;
 export async function traceMotion(page, action, options = {}) {
   const settle = options.settle ?? 100;
   if (!Number.isFinite(settle) || settle < 0) {
-    throw new RangeError(
-      `traceMotion: settle is ${settle}, and it must be a number of milliseconds, at least 0`,
-    );
+    throw new RangeError(`traceMotion: settle is ${settle}, and it must be a number of milliseconds, at least 0`);
   }
   await page.evaluate(startTracing);
-  let animations;
+  let noted;
   try {
     await action();
     await page.waitForTimeout(settle);
   } finally {
-    animations = await page.evaluate(stopTracing);
+    noted = await page.evaluate(stopTracing);
   }
-  if (animations === null) {
+  if (noted === null) {
     throw new Error(
       "traceMotion: the page navigated during the action, so the animations it started were lost; " +
         "trace an action that stays on one page, or start tracing on the page it lands on",
     );
+  }
+  if (noted.problems.length > 0) {
+    throw new Error(`traceMotion: ${noted.problems.join("; ")}`);
   }
   const trace = {
     version: TRACE_VERSION,
@@ -68,7 +69,7 @@ export async function traceMotion(page, action, options = {}) {
   };
   if (options.screen) trace.screen = options.screen;
   if (options.state) trace.state = options.state;
-  trace.animations = animations;
+  trace.animations = noted.animations;
   return trace;
 }
 
@@ -78,39 +79,38 @@ export async function traceMotion(page, action, options = {}) {
 /** Start noting every animation that begins from now on. */
 function startTracing() {
   const tracer = {
-    seen: new WeakSet(document.getAnimations()),
+    // Animations already running are not the action's. One that is paused,
+    // idle or finished is, once the action sets it running.
+    seen: new WeakSet(document.getAnimations().filter((animation) => animation.playState === "running")),
+    waiting: new WeakSet(document.getAnimations().filter((animation) => animation.playState !== "running")),
     animations: [],
+    problems: [],
     frame: 0,
   };
   const describe = (element, pseudo) => {
     if (!element) return "(no target)";
     let text = element.localName;
     if (element.id) text += `#${element.id}`;
-    else
-      for (const name of Array.from(element.classList).slice(0, 2))
-        text += `.${name}`;
+    else for (const name of Array.from(element.classList).slice(0, 2)) text += `.${name}`;
     return text + (pseudo ?? "");
   };
   // A CSS animation's timing function is on its keyframes, and its effect's
-  // own easing stays linear; a transition's is on its effect.
+  // own easing stays linear; a transition's is on its effect. Keyframes
+  // that ease differently have no one easing a token could hold, so they
+  // come back as a list, which traceMotion refuses.
   const easingOf = (effect) => {
     const easing = effect.getTiming().easing;
-    if (easing !== "linear" || typeof effect.getKeyframes !== "function")
-      return easing;
+    if (easing !== "linear" || typeof effect.getKeyframes !== "function") return easing;
     const frames = effect.getKeyframes().slice(0, -1);
-    const eases = new Set(frames.map((frame) => frame.easing ?? "linear"));
-    return eases.size === 1 ? [...eases][0] : easing;
+    const eases = [...new Set(frames.map((frame) => frame.easing ?? "linear"))];
+    return eases.length === 1 ? eases[0] : eases.length === 0 ? easing : eases;
   };
   const round = (ms) => Math.round(Math.max(0, ms) * 1000) / 1000;
   const start = (element, pseudo) => {
     const record = { target: describe(element, pseudo) };
-    const region = element
-      ?.closest("[data-region]")
-      ?.getAttribute("data-region");
+    const region = element?.closest("[data-region]")?.getAttribute("data-region");
     if (region) record.region = region;
-    const token = element
-      ?.closest("[data-motion-token]")
-      ?.getAttribute("data-motion-token");
+    const token = element?.closest("[data-motion-token]")?.getAttribute("data-motion-token");
     if (token) record.token = token;
     return record;
   };
@@ -141,8 +141,7 @@ function startTracing() {
     items.push(item.trim());
     return items;
   };
-  const milliseconds = (text) =>
-    (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000) || 0;
+  const milliseconds = (text) => (text.endsWith("ms") ? parseFloat(text) : parseFloat(text) * 1000) || 0;
   const fromStyle = (event) => {
     const element = event.target instanceof Element ? event.target : null;
     const pseudo = event.pseudoElement || undefined;
@@ -157,9 +156,7 @@ function startTracing() {
       const list = splitList(text ?? "");
       return list[index % list.length];
     };
-    record.duration = round(
-      milliseconds(at(style?.transitionDuration) ?? "0s"),
-    );
+    record.duration = round(milliseconds(at(style?.transitionDuration) ?? "0s"));
     record.delay = round(milliseconds(at(style?.transitionDelay) ?? "0s"));
     record.easing = at(style?.transitionTimingFunction) || "ease";
     return record;
@@ -167,16 +164,14 @@ function startTracing() {
   tracer.take = () => {
     for (const animation of document.getAnimations()) {
       if (tracer.seen.has(animation)) continue;
+      if (tracer.waiting.has(animation) && animation.playState !== "running") continue;
       tracer.seen.add(animation);
       const effect = animation.effect;
       if (!effect || typeof effect.getComputedTiming !== "function") continue;
       const timing = effect.getComputedTiming();
       const element = effect.target ?? null;
       const record = start(element, effect.pseudoElement);
-      if (
-        typeof CSSTransition !== "undefined" &&
-        animation instanceof CSSTransition
-      ) {
+      if (typeof CSSTransition !== "undefined" && animation instanceof CSSTransition) {
         record.type = "transition";
         record.property = animation.transitionProperty;
         const key = keyOf(element, effect.pseudoElement, record.property);
@@ -184,17 +179,22 @@ function startTracing() {
       } else {
         record.type = "animation";
         const name =
-          typeof CSSAnimation !== "undefined" &&
-          animation instanceof CSSAnimation
+          typeof CSSAnimation !== "undefined" && animation instanceof CSSAnimation
             ? animation.animationName
             : animation.id;
         if (name) record.property = name;
       }
-      record.duration = round(
-        typeof timing.duration === "number" ? timing.duration : 0,
-      );
+      record.duration = round(typeof timing.duration === "number" ? timing.duration : 0);
       record.delay = round(timing.delay ?? 0);
-      record.easing = easingOf(effect);
+      const easing = easingOf(effect);
+      if (Array.isArray(easing)) {
+        const what = record.property ? `${record.target}'s ${record.property}` : record.target;
+        tracer.problems.push(
+          `${what} eases its keyframes differently (${easing.join(", ")}), which no one transition token can hold; give its keyframes one easing, or leave it out of the traced action`,
+        );
+        continue;
+      }
+      record.easing = easing;
       tracer.animations.push(record);
     }
   };
@@ -212,8 +212,7 @@ function startTracing() {
     if (count > 0) unmatched.set(key, count - 1);
     else tracer.animations.push(fromStyle(event));
   };
-  for (const type of ["transitionrun", "animationstart"])
-    document.addEventListener(type, tracer.onEvent, true);
+  for (const type of ["transitionrun", "animationstart"]) document.addEventListener(type, tracer.onEvent, true);
   const loop = () => {
     tracer.take();
     tracer.frame = requestAnimationFrame(loop);
@@ -223,24 +222,22 @@ function startTracing() {
 }
 
 /**
- * Stop tracing and return the animations noted, or null when the tracer is
- * gone because the page navigated.
+ * Stop tracing and return the animations noted and the problems found, or
+ * null when the tracer is gone because the page navigated.
  */
 function stopTracing() {
   const tracer = globalThis.__gantryMotionTracer;
   if (!tracer) return null;
   tracer.take();
   cancelAnimationFrame(tracer.frame);
-  for (const type of ["transitionrun", "animationstart"])
-    document.removeEventListener(type, tracer.onEvent, true);
+  for (const type of ["transitionrun", "animationstart"]) document.removeEventListener(type, tracer.onEvent, true);
   delete globalThis.__gantryMotionTracer;
-  return tracer.animations;
+  return { animations: tracer.animations, problems: tracer.problems };
 }
 
 /** Whether the page asks for reduced motion. */
 function prefersReducedMotion() {
   return (
-    matchMedia("(prefers-reduced-motion: reduce)").matches ||
-    document.documentElement.dataset["motion"] === "reduced"
+    matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset["motion"] === "reduced"
   );
 }

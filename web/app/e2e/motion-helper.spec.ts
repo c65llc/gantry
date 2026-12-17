@@ -25,9 +25,7 @@ const page_ = `<!doctype html>
   <span class="badge count">3</span>
 </main>`;
 
-test("traces the transitions and animations an action starts", async ({
-  page,
-}) => {
+test("traces the transitions and animations an action starts", async ({ page }) => {
   await page.setContent(page_);
   const trace = await traceMotion(page, () => page.click("#open"), {
     screen: "cart.main",
@@ -76,14 +74,10 @@ test("marks a trace taken under reduced motion", async ({ page }) => {
 
 test("refuses a settle that is not a time", async ({ page }) => {
   await page.setContent(page_);
-  await expect(
-    traceMotion(page, () => undefined, { settle: -1 }),
-  ).rejects.toThrow(/settle is -1/);
+  await expect(traceMotion(page, () => undefined, { settle: -1 })).rejects.toThrow(/settle is -1/);
 });
 
-test("notes a transition that finished before its transitionrun", async ({
-  page,
-}) => {
+test("notes a transition that finished before its transitionrun", async ({ page }) => {
   await page.setContent(`<style>
     #flash { opacity: 1; transition: color 1s, opacity 4ms steps(2) 2ms; }
     #flash.off { opacity: 0; }
@@ -113,7 +107,35 @@ test("notes a transition that finished before its transitionrun", async ({
 
 test("rejects a trace whose action navigated away", async ({ page }) => {
   await page.setContent(page_);
+  await expect(traceMotion(page, () => page.goto("data:text/html,<p>elsewhere</p>"))).rejects.toThrow(
+    /navigated during the action/,
+  );
+});
+
+test("traces an animation that was paused until the action ran it", async ({ page }) => {
+  await page.setContent(`<style>
+    @keyframes pulse { from { opacity: 0.5 } to { opacity: 1 } }
+    #dot { animation: pulse 180ms ease-out paused; }
+    #dot.on { animation-play-state: running; }
+  </style>
+  <div id="dot">dot</div>`);
+  const trace = await traceMotion(page, () => page.evaluate(() => document.getElementById("dot")?.classList.add("on")));
+  expect(trace.animations).toEqual([
+    { target: "div#dot", type: "animation", property: "pulse", duration: 180, delay: 0, easing: "ease-out" },
+  ]);
+});
+
+test("refuses an animation whose keyframes ease differently", async ({ page }) => {
+  await page.setContent(`<style>
+    @keyframes swing {
+      0% { opacity: 0; animation-timing-function: ease-in; }
+      50% { opacity: 0.5; animation-timing-function: ease-out; }
+      100% { opacity: 1; }
+    }
+    #bell.on { animation: swing 300ms; }
+  </style>
+  <div id="bell">bell</div>`);
   await expect(
-    traceMotion(page, () => page.goto("data:text/html,<p>elsewhere</p>")),
-  ).rejects.toThrow(/navigated during the action/);
+    traceMotion(page, () => page.evaluate(() => document.getElementById("bell")?.classList.add("on"))),
+  ).rejects.toThrow(/div#bell's swing eases its keyframes differently \(ease-in, ease-out\)/);
 });
