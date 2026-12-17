@@ -131,9 +131,11 @@ action's; a paused one the action sets running is), runs the action, waits `sett
 a version 1 trace of every animation that began meanwhile. It catches them
 from `transitionrun` and `animationstart` and from a frame loop over
 `document.getAnimations()`, so a transition too short to outlive a frame
-and a Web Animation that fires no event are both seen. A transition whose
-`transitionrun` arrives after it has left the live list is recorded from
-its element's computed `transition-*` lists. The action must stay on one
+and a Web Animation that fires no event are both seen. A transition or CSS
+animation whose `transitionrun` or `animationstart` arrives after it has
+left the live list is recorded from its element's computed `transition-*`
+or `animation-*` lists; one that was made before tracing began, or is
+still paused, is not. The action must stay on one
 page: a navigation drops what was noted, so `traceMotion` rejects rather
 than hand back an empty trace that a reduced-motion check would pass. For each one it
 records the element (`tag#id` or `tag.class.class`, plus any

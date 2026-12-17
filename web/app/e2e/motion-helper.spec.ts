@@ -200,3 +200,40 @@ test("leaves out an animation the action made but left paused", async ({ page })
   );
   expect(trace.animations).toEqual([]);
 });
+
+test("notes a CSS animation that finished before its animationstart", async ({ page }) => {
+  await page.setContent(`<style>
+    @keyframes blink { from { opacity: 0 } to { opacity: 1 } }
+    #led.on { animation: spin 1s linear, blink 6ms steps(3) 4ms; }
+  </style>
+  <main data-region="status"><i id="led" data-motion-token="blink">led</i></main>`);
+  // The live list never shows the animation, as when one ends before the
+  // event that announces it is dispatched.
+  await page.evaluate(() => {
+    document.getAnimations = () => [];
+  });
+  const trace = await traceMotion(page, () => page.evaluate(() => document.getElementById("led")?.classList.add("on")));
+  expect(trace.animations).toEqual([
+    {
+      target: "i#led",
+      region: "status",
+      token: "blink",
+      type: "animation",
+      property: "blink",
+      duration: 6,
+      delay: 4,
+      easing: "steps(3)",
+    },
+  ]);
+});
+
+test("leaves out a CSS animation that began before tracing and starts after", async ({ page }) => {
+  await page.setContent(`<style>
+    @keyframes rise { from { opacity: 0 } to { opacity: 1 } }
+    #hero.in { animation: rise 200ms ease 60ms; }
+  </style>
+  <h1 id="hero">hero</h1>`);
+  await page.evaluate(() => document.getElementById("hero")?.classList.add("in"));
+  const trace = await traceMotion(page, () => undefined, { settle: 150 });
+  expect(trace.animations).toEqual([]);
+});

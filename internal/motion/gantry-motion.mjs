@@ -123,9 +123,9 @@ function startTracing() {
   const unmatched = new Map();
   const ids = new WeakMap();
   let nextId = 1;
-  const keyOf = (element, pseudo, property) => {
+  const keyOf = (kind, element, pseudo, name) => {
     if (element && !ids.has(element)) ids.set(element, nextId++);
-    return `${element ? ids.get(element) : 0}|${pseudo || ""}|${property}`;
+    return `${kind}|${element ? ids.get(element) : 0}|${pseudo || ""}|${name}`;
   };
   // A transition that finished before its transitionrun was dispatched is
   // gone from the live list, so it is noted from its element's computed
@@ -150,19 +150,22 @@ function startTracing() {
     const element = event.target instanceof Element ? event.target : null;
     const pseudo = event.pseudoElement || undefined;
     const record = start(element, pseudo);
-    record.type = "transition";
-    record.property = event.propertyName;
     const style = element ? getComputedStyle(element, pseudo ?? null) : null;
-    const properties = splitList(style?.transitionProperty ?? "all");
-    let index = properties.indexOf(event.propertyName);
-    if (index < 0) index = Math.max(0, properties.lastIndexOf("all"));
+    const transition = event.type === "transitionrun";
+    record.type = transition ? "transition" : "animation";
+    record.property = transition ? event.propertyName : event.animationName;
+    const names = splitList((transition ? style?.transitionProperty : style?.animationName) ?? "");
+    let index = names.indexOf(record.property);
+    if (index < 0) index = transition ? Math.max(0, names.lastIndexOf("all")) : 0;
     const at = (text) => {
       const list = splitList(text ?? "");
       return list[index % list.length];
     };
-    record.duration = round(milliseconds(at(style?.transitionDuration) ?? "0s"));
-    record.delay = round(milliseconds(at(style?.transitionDelay) ?? "0s"));
-    record.easing = at(style?.transitionTimingFunction) || "ease";
+    record.duration = round(
+      milliseconds(at(transition ? style?.transitionDuration : style?.animationDuration) ?? "0s"),
+    );
+    record.delay = round(milliseconds(at(transition ? style?.transitionDelay : style?.animationDelay) ?? "0s"));
+    record.easing = at(transition ? style?.transitionTimingFunction : style?.animationTimingFunction) || "ease";
     return record;
   };
   tracer.take = () => {
@@ -180,7 +183,7 @@ function startTracing() {
       if (typeof CSSTransition !== "undefined" && animation instanceof CSSTransition) {
         record.type = "transition";
         record.property = animation.transitionProperty;
-        const key = keyOf(element, effect.pseudoElement, record.property);
+        const key = keyOf("transition", element, effect.pseudoElement, record.property);
         unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
       } else {
         record.type = "animation";
@@ -189,6 +192,10 @@ function startTracing() {
             ? animation.animationName
             : animation.id;
         if (name) record.property = name;
+        if (typeof CSSAnimation !== "undefined" && animation instanceof CSSAnimation) {
+          const key = keyOf("animation", element, effect.pseudoElement, name);
+          unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
+        }
       }
       record.duration = round(typeof timing.duration === "number" ? timing.duration : 0);
       record.delay = round(timing.delay ?? 0);
@@ -211,25 +218,51 @@ function startTracing() {
   // from the event.
   tracer.onEvent = (event) => {
     tracer.take();
-    if (event.type !== "transitionrun") return;
     const element = event.target instanceof Element ? event.target : null;
-    const key = keyOf(element, event.pseudoElement, event.propertyName);
+    const transition = event.type === "transitionrun";
+    const kind = transition ? "transition" : "animation";
+    const key = keyOf(kind, element, event.pseudoElement, transition ? event.propertyName : event.animationName);
     const before = baseline.get(key) ?? 0;
     if (before > 0) {
       baseline.set(key, before - 1);
       return;
     }
     const count = unmatched.get(key) ?? 0;
-    if (count > 0) unmatched.set(key, count - 1);
-    else tracer.animations.push(fromStyle(event));
+    if (count > 0) {
+      unmatched.set(key, count - 1);
+      return;
+    }
+    // Still live but not noted means paused or idle: the frame loop notes
+    // it once it runs. Only one that is gone is noted from the event.
+    const live = document.getAnimations().some((animation) => {
+      const effect = animation.effect;
+      const name = transition ? animation.transitionProperty : animation.animationName;
+      return (
+        effect?.target === element &&
+        (effect.pseudoElement || "") === (event.pseudoElement || "") &&
+        name === (transition ? event.propertyName : event.animationName)
+      );
+    });
+    if (!live) tracer.animations.push(fromStyle(event));
   };
-  // Transitions made before tracing began may still have a transitionrun
-  // queued; it is dispatched by the next frame, so until then such an event
-  // is theirs, not the action's.
+  // Transitions and CSS animations made before tracing began may still
+  // have their transitionrun or animationstart to come: a transition's by
+  // the next frame, an animation's when its delay ends. Until then such an
+  // event is theirs, not the action's.
   const baseline = new Map();
+  const transitionsBefore = new Set();
   for (const animation of document.getAnimations()) {
-    if (typeof CSSTransition === "undefined" || !(animation instanceof CSSTransition)) continue;
-    const key = keyOf(animation.effect?.target ?? null, animation.effect?.pseudoElement, animation.transitionProperty);
+    const effect = animation.effect;
+    let key;
+    if (typeof CSSTransition !== "undefined" && animation instanceof CSSTransition) {
+      key = keyOf("transition", effect?.target ?? null, effect?.pseudoElement, animation.transitionProperty);
+      transitionsBefore.add(key);
+    } else if (typeof CSSAnimation !== "undefined" && animation instanceof CSSAnimation) {
+      const time = animation.currentTime;
+      const delay = effect?.getComputedTiming().delay ?? 0;
+      if (time !== null && time > delay) continue;
+      key = keyOf("animation", effect?.target ?? null, effect?.pseudoElement, animation.animationName);
+    } else continue;
     baseline.set(key, (baseline.get(key) ?? 0) + 1);
   }
   for (const type of ["transitionrun", "animationstart"]) document.addEventListener(type, tracer.onEvent, true);
@@ -238,7 +271,8 @@ function startTracing() {
     tracer.frame = requestAnimationFrame(frame);
   };
   const frame = () => {
-    baseline.clear();
+    for (const key of transitionsBefore) baseline.delete(key);
+    transitionsBefore.clear();
     loop();
   };
   loop();
