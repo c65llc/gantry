@@ -139,3 +139,32 @@ test("refuses an animation whose keyframes ease differently", async ({ page }) =
     traceMotion(page, () => page.evaluate(() => document.getElementById("bell")?.classList.add("on"))),
   ).rejects.toThrow(/div#bell's swing eases its keyframes differently \(ease-in, ease-out\)/);
 });
+
+test("leaves out a transition that began before tracing", async ({ page }) => {
+  await page.setContent(`<style>
+    #intro { opacity: 0; transition: opacity 400ms ease; }
+    #intro.in { opacity: 1; }
+  </style>
+  <p id="intro">intro</p>`);
+  // The transition is made just before tracing starts, and its transitionrun
+  // arrives just after, as a queued event would.
+  let first = true;
+  const racing = {
+    waitForTimeout: (timeout: number) => page.waitForTimeout(timeout),
+    evaluate: (pageFunction: () => unknown) => {
+      if (!first) return page.evaluate(pageFunction);
+      first = false;
+      return page.evaluate(`(() => {
+        const intro = document.getElementById("intro");
+        getComputedStyle(intro).opacity;
+        intro.classList.add("in");
+        getComputedStyle(intro).opacity;
+        const result = (${pageFunction.toString()})();
+        intro.dispatchEvent(new TransitionEvent("transitionrun", { propertyName: "opacity", bubbles: true }));
+        return result;
+      })()`);
+    },
+  };
+  const trace = await traceMotion(racing, () => undefined);
+  expect(trace.animations).toEqual([]);
+});

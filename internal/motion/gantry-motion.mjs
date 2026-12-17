@@ -208,14 +208,32 @@ function startTracing() {
     if (event.type !== "transitionrun") return;
     const element = event.target instanceof Element ? event.target : null;
     const key = keyOf(element, event.pseudoElement, event.propertyName);
+    const before = baseline.get(key) ?? 0;
+    if (before > 0) {
+      baseline.set(key, before - 1);
+      return;
+    }
     const count = unmatched.get(key) ?? 0;
     if (count > 0) unmatched.set(key, count - 1);
     else tracer.animations.push(fromStyle(event));
   };
+  // Transitions made before tracing began may still have a transitionrun
+  // queued; it is dispatched by the next frame, so until then such an event
+  // is theirs, not the action's.
+  const baseline = new Map();
+  for (const animation of document.getAnimations()) {
+    if (typeof CSSTransition === "undefined" || !(animation instanceof CSSTransition)) continue;
+    const key = keyOf(animation.effect?.target ?? null, animation.effect?.pseudoElement, animation.transitionProperty);
+    baseline.set(key, (baseline.get(key) ?? 0) + 1);
+  }
   for (const type of ["transitionrun", "animationstart"]) document.addEventListener(type, tracer.onEvent, true);
   const loop = () => {
     tracer.take();
-    tracer.frame = requestAnimationFrame(loop);
+    tracer.frame = requestAnimationFrame(frame);
+  };
+  const frame = () => {
+    baseline.clear();
+    loop();
   };
   loop();
   globalThis.__gantryMotionTracer = tracer;
