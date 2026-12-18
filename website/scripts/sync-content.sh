@@ -7,7 +7,7 @@
 # writes is committed (.gitignore); the repository's own files are the only
 # source:
 #
-#   docs/{getting-started,tutorials,concepts,reference,guides}/*.md (and .mdx)
+#   docs/{getting-started,agents,tutorials,concepts,reference,guides}/*.md (and .mdx)
 #                       -> src/content/docs/<section>/, each page given
 #                          front matter (a page that opens with "# Title"
 #                          has it moved into a title), an editUrl naming
@@ -54,7 +54,7 @@ GITHUB="https://github.com/c65llc/gantry"
 # The docs sections the site publishes, each the directory of the same name
 # under docs/; docs/rules is published too, by rule-pages.mjs. A link to a
 # page in any other part of the repository goes to GitHub.
-SECTIONS=(getting-started tutorials concepts reference guides)
+SECTIONS=(getting-started agents tutorials concepts reference guides)
 
 echo "[sync-content] syncing docs, rules, examples, schemas, the app, the community pages, the license and the brand"
 

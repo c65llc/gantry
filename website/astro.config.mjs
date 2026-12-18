@@ -106,6 +106,10 @@ export default defineConfig({
           label: 'Getting Started',
           items: ['getting-started/install', 'getting-started/first-project', 'getting-started/ci'],
         },
+        {
+          label: 'Use with agents',
+          items: ['get-started', 'command-line', 'skills', 'mcp', 'walkthrough'].map((slug) => `agents/${slug}`),
+        },
         // One tutorial per feature of the app (docs/tutorials/), each with
         // screenshots replayed by scripts/tutorial-tours.mjs. Listed by slug:
         // sync-content.sh publishes each page as <slug>/index.md, which

@@ -15,6 +15,10 @@ lint after an agent's edits, the MCP server that gives an agent typed tools
 over the records, how Gantry avoids overwriting your own changes, and how to
 update after an upgrade.
 
+New to this? [Get started with your agent](../agents/get-started.md) sets it
+all up in ten minutes, and the [walkthrough](../agents/walkthrough.md) follows
+a whole session from a ruling to a closed defect. This page is the reference.
+
 ## The skills
 
 | Skill | The agent uses it when |

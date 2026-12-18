@@ -241,6 +241,24 @@ func TestUnruledWithoutStub(t *testing.T) {
 	assert.Equal(t, 3, row(t, res, "unruled-without-stub").Examined)
 }
 
+// An unruled defect is closed by an amendment that answers its stub, so the
+// stub is ruled by then: a closed defect may cite its ruling at any status,
+// but must still cite one that exists.
+func TestUnruledWithoutStubClosed(t *testing.T) {
+	m := clean()
+	closed := func(id, extra string) []byte {
+		return []byte(strings.Replace(string(defectFile(id, extra, "")), "status: open", "status: closed", 1))
+	}
+	m["docs/design/defects/D-1.md"] = closed("D-1", "class: unruled\nrulings: [tab-bar]\n")
+	m["docs/design/defects/D-2.md"] = closed("D-2", "class: unruled\n")
+	m["docs/design/defects/D-3.md"] = closed("D-3", "class: unruled\nrulings: [gone]\n")
+	res := lintFS(t, m)
+	got := only(res, "unruled-without-stub")
+	require.Len(t, got, 2)
+	assert.Equal(t, "docs/design/defects/D-2.md", got[0].File)
+	assert.Equal(t, "docs/design/defects/D-3.md", got[1].File)
+}
+
 func TestRulingRetiredReferenced(t *testing.T) {
 	m := clean()
 	m["docs/design/rulings/old.md"] = []byte(strings.Replace(ruling("old", "Old"), "status: ruled", "status: retired", 1))

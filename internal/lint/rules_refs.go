@@ -26,7 +26,7 @@ var refsRules = []Rule{
 	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list.", ruleRefUnresolved),
 	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
 	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),
-	correctness(diag.RungRefs, "unruled-without-stub", "A defect of class unruled cites no ruling with status proposed.", ruleUnruledWithoutStub),
+	correctness(diag.RungRefs, "unruled-without-stub", "An open defect of class unruled cites no ruling with status proposed, or a closed one cites no ruling.", ruleUnruledWithoutStub),
 	correctness(diag.RungRefs, "primer-line-without-defect", "A primer line names no defect, a defect that does not exist, or one whose owes do not name that line.", rulePrimerLineWithoutDefect),
 	correctness(diag.RungRefs, "cell-platform-unknown", "A ruling's cells name a platform that gantry.yaml does not configure.", ruleCellPlatformUnknown),
 	{
@@ -487,8 +487,10 @@ func ruleDefectRulingMissing(p *project.Project, _ *Context) ([]diag.Diagnostic,
 	return out, len(p.Defects)
 }
 
-// ruleUnruledWithoutStub reports each unruled defect that cites no proposed
-// ruling.
+// ruleUnruledWithoutStub reports each open unruled defect that cites no
+// proposed ruling, and each closed one that cites no ruling at all. A closed
+// unruled defect owes the amendment that answered its stub, so by then the
+// stub is ruled and still proposed would be a contradiction.
 func ruleUnruledWithoutStub(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 	var out []diag.Diagnostic
 	examined := 0
@@ -497,11 +499,17 @@ func ruleUnruledWithoutStub(p *project.Project, _ *Context) ([]diag.Diagnostic, 
 			continue
 		}
 		examined++
+		isClosed := d.Status == "closed"
 		hasStub := slices.ContainsFunc(d.Rulings, func(id string) bool {
 			r := p.Rulings[id]
-			return r != nil && r.Status == "proposed"
+			return r != nil && (isClosed || r.Status == "proposed")
 		})
-		if !hasStub {
+		switch {
+		case hasStub:
+		case isClosed:
+			out = append(out, finding("unruled-without-stub", d.File, "class", d.Lines["class"],
+				"a closed unruled defect cites the ruling that answered it in rulings"))
+		default:
 			out = append(out, finding("unruled-without-stub", d.File, "class", d.Lines["class"],
 				"an unruled defect cites the stub ruling created for it, with status proposed, in rulings"))
 		}

@@ -89,6 +89,11 @@ Agent skills: `gantry skills install [--agent A]...` installs `gantry`, `gantry-
 - [Install](https://gantry.uijig.com/getting-started/install/): release archives, go install and the desktop app
 - [First project](https://gantry.uijig.com/getting-started/first-project/): rule a pattern, generate the ledger, file and close a defect
 - [CI](https://gantry.uijig.com/getting-started/ci/): the GitHub Action, history rules and gates
+- [Get started with your agent](https://gantry.uijig.com/agents/get-started/): the command, the skills and the MCP server for Claude Code, Codex, Cursor, Copilot, Gemini or Aider
+- [The command line for agents](https://gantry.uijig.com/agents/command-line/): the commands, JSON output and exit codes an agent relies on
+- [Install and use the skills](https://gantry.uijig.com/agents/skills/): each skill, the hooks, and prompts that use them
+- [Connect the MCP server](https://gantry.uijig.com/agents/mcp/): set up per agent, preview then write, read-only for CI
+- [Walkthrough: rule, review and fix](https://gantry.uijig.com/agents/walkthrough/): a whole agent session, from a ruling to a closed defect
 - [Rulings and cells](https://gantry.uijig.com/concepts/rulings-and-cells/)
 - [Defects and owes](https://gantry.uijig.com/concepts/defects-and-owes/)
 - [Passes and evidence](https://gantry.uijig.com/concepts/passes-and-evidence/)

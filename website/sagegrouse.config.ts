@@ -57,6 +57,11 @@ export const landingSchema = z.object({
     emphasis: z.string().min(1),
     summary: z.string().min(1),
   }),
+  agents: z.object({
+    heading: z.string().min(1),
+    lede: z.string().min(1),
+    prompts: z.array(z.string().min(1)).min(1),
+  }),
 });
 
 const docSchema = z.object({

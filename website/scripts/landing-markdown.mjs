@@ -14,6 +14,7 @@ export const landingMarkdown = (landing) =>
     tool: 'gantry',
     next: [
       'Getting started: /getting-started/install/',
+      'Use with your agent: /agents/get-started/',
       'Download the desktop app: /#download',
       'Web app: /app/',
       'Every command and MCP tool: /llms.txt',
