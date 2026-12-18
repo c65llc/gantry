@@ -34,6 +34,22 @@ fidelity:
   scheduled:
     title: Catch drift on a schedule
     summary: A weekly or pre-release pass captures every shipped screen, compares, and files one defect for each screen that drifted, skipping screens that already have one.
+motion:
+  title: Moving means
+  emphasis: measured.
+  summary: Hold every transition to the Airframe token it should play. A Playwright test traces what each click or swipe starts, and Gantry checks the timing and the curve against the token, for reduced motion too.
+  tokens:
+    title: Gate on the tokens
+    beforeCommand: Hold each traced animation to its transition token, within 16 ms on duration and delay and 0.02 on the curve, and fail what plays off it with
+  traces:
+    title: Trace it from a test
+    beforeCommand: Print the module a Playwright test imports to trace the animations an action starts, ready for the pass, with
+  gestures:
+    title: Rule every gesture
+    summary: A swipe, a shortcut or a long press that Starboard lists on a shipped screen needs a ruling that says how it behaves. Lint lists the ones that have none
+  review:
+    title: Watch it in review
+    summary: Clips and each animation's verdict join the pull request's evidence table, and the app plays the clips.
 app:
   title: Review in the app.
   emphasis: Or ask an agent.

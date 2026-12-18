@@ -51,7 +51,7 @@ shipped profiles use these nine:
 | `unwired` | The ruling holds, but nothing enforces it | an assertion |
 | `unseen` | Nobody looked at the screen | a gate check, or a `ui-test` assertion |
 | `residue` | Something an earlier ruling retired is still shipping | a gate check |
-| `motion` | An animation plays off its Airframe `transition` token ([`gantry motion`](../guides/evidence.md#check-motion-against-its-tokens)) | a gate check, or an amendment that accepts the drift |
+| `motion` | An animation plays off its Airframe `transition` token ([`gantry motion`](../guides/motion.md)) | a gate check, or an amendment that accepts the drift |
 | `interaction` | An interaction does something other than Starboard's `on:` says | a `ui-test` assertion |
 
 The class names and their owes are yours to change in `gantry.yaml`
