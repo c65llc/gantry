@@ -9,7 +9,7 @@ default: error
 
 ## What it catches
 
-A defect of class unruled cites no ruling with status proposed.
+An open defect of class unruled cites no ruling with status proposed, or a closed one cites no ruling.
 
 ## Why
 
@@ -18,6 +18,8 @@ A defect of class `unruled` says there was no ruling to break. Fixing it without
 ## Fix
 
 Create a ruling with `status: proposed` for the pattern and cite it in the defect's `rulings`.
+
+Once the question is answered, the stub is ruled and the defect closes owing that amendment (`gantry close <defect> --owes amendment:<ruling>@<date>`). A closed defect keeps citing the ruling, now `ruled`, which is no longer a finding; it must still cite a ruling that exists.
 
 ## Example
 
