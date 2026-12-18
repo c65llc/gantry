@@ -201,8 +201,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0(@astrojs/markdown-remark@7.3.10)(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
       '@uijig/site-kit':
-        specifier: github:c65llc/ui-jig#1eec8e15b5520d0e1a87695278cb2dc57f034223&path:/packages/site-kit
-        version: https://codeload.github.com/c65llc/ui-jig/tar.gz/1eec8e15b5520d0e1a87695278cb2dc57f034223#path:/packages/site-kit(@playwright/test@1.65.1)(@sagegrouse/docs@0.1.0(@astrojs/markdown-remark@7.3.10)(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(playwright@1.65.1)(sharp@0.35.5(@types/node@26.6.6))
+        specifier: github:c65llc/ui-jig#b58f3e2eafd99e48e497a0d759fdd9f98793e4b7&path:/packages/site-kit
+        version: https://codeload.github.com/c65llc/ui-jig/tar.gz/b58f3e2eafd99e48e497a0d759fdd9f98793e4b7#path:/packages/site-kit(@playwright/test@1.65.1)(@sagegrouse/docs@0.1.0(@astrojs/markdown-remark@7.3.10)(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(playwright@1.65.1)(sharp@0.35.5(@types/node@26.6.6))
       astro:
         specifier: 7.4.13
         version: 7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -1232,8 +1232,8 @@ packages:
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
-  '@uijig/site-kit@https://codeload.github.com/c65llc/ui-jig/tar.gz/1eec8e15b5520d0e1a87695278cb2dc57f034223#path:/packages/site-kit':
-    resolution: {gitHosted: true, integrity: sha512-AMC9Gr9V4js+fMtYH/2SLJq+EW3LEIJb/FAAM+JUFqrVhcOA3uO7dzrhJ+sonqa5VYx+QwiGFnbGhEcgREOFqA==, path: /packages/site-kit, tarball: https://codeload.github.com/c65llc/ui-jig/tar.gz/1eec8e15b5520d0e1a87695278cb2dc57f034223}
+  '@uijig/site-kit@https://codeload.github.com/c65llc/ui-jig/tar.gz/b58f3e2eafd99e48e497a0d759fdd9f98793e4b7#path:/packages/site-kit':
+    resolution: {gitHosted: true, integrity: sha512-FF/2GCm/N/x8MH9k5DTws8S4c2iYJwWyZWepqKQ2APdGmat/Kg1zw4JpzB8OmhT2IaQpnrw7+pGo6AxLs88WkA==, path: /packages/site-kit, tarball: https://codeload.github.com/c65llc/ui-jig/tar.gz/b58f3e2eafd99e48e497a0d759fdd9f98793e4b7}
     version: 0.1.0
     peerDependencies:
       '@playwright/test': '>=1.50'
@@ -3400,7 +3400,7 @@ snapshots:
 
   '@types/unist@3.0.3': {}
 
-  '@uijig/site-kit@https://codeload.github.com/c65llc/ui-jig/tar.gz/1eec8e15b5520d0e1a87695278cb2dc57f034223#path:/packages/site-kit(@playwright/test@1.65.1)(@sagegrouse/docs@0.1.0(@astrojs/markdown-remark@7.3.10)(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(playwright@1.65.1)(sharp@0.35.5(@types/node@26.6.6))':
+  '@uijig/site-kit@https://codeload.github.com/c65llc/ui-jig/tar.gz/b58f3e2eafd99e48e497a0d759fdd9f98793e4b7#path:/packages/site-kit(@playwright/test@1.65.1)(@sagegrouse/docs@0.1.0(@astrojs/markdown-remark@7.3.10)(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(playwright@1.65.1)(sharp@0.35.5(@types/node@26.6.6))':
     dependencies:
       '@astrojs/sitemap': 3.7.6
       astro: 7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
