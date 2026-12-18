@@ -52,4 +52,5 @@ gantry --help    # every command and flag
 `git`, the work tree, `gantry.yaml`, `.gitattributes`, `git-lfs` and its
 filter.
 
-Next: [your first project](first-project.md).
+Next: [your first project](first-project.md). To have a coding agent do the
+work, [get started with your agent](../agents/get-started.md).

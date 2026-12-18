@@ -55,4 +55,11 @@ workflow:
   title: From ruling
   emphasis: to check.
   summary: Set up a project, lint the records, and generate the ledger, defect index, and platform pages.
+agents:
+  heading: Use with your agent.
+  lede: Claude Code, Codex, Cursor, Copilot, Gemini and Aider read the ruling for a pattern before they change a UI, file defects from screenshots, and close them with the test that stops them coming back. gantry lint checks every record they write.
+  prompts:
+    - What does the delete-confirm ruling say for web, and is anything open against it?
+    - Run a design pass on today's web screenshots and file a defect for each disagreement.
+    - The focus fix landed. Close D-0001 with the test that holds it.
 ---
