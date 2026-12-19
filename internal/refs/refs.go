@@ -55,6 +55,9 @@ func FindIn(text []byte, defectPrefix string, markdown bool) []Ref {
 		spans = append(spans, [2]int{m[0], m[1]})
 		if m[10] >= 0 {
 			id := strings.TrimRight(string(masked[m[10]:m[11]]), ".?!")
+			if markdown {
+				id = trimFigmaEmphasis(masked[:m[0]], id)
+			}
 			out = append(out, Ref{Kind: "figma", ID: id, Offset: m[0]})
 			continue
 		}
@@ -79,6 +82,26 @@ func FindIn(text []byte, defectPrefix string, markdown bool) []Ref {
 	}
 	sortByOffset(out)
 	return out
+}
+
+// trimFigmaEmphasis recognizes a closing emphasis run only if it has an
+// opening run on the same line. Other malformed suffixes remain diagnosable.
+func trimFigmaEmphasis(before []byte, id string) string {
+	address := strings.TrimRight(id, "*_~")
+	closing := id[len(address):]
+	if closing == "" {
+		return id
+	}
+	line := before[bytes.LastIndexByte(before, '\n')+1:]
+	opening := bytes.LastIndex(line, []byte(closing))
+	if opening < 0 || isWordByte(line, opening-1) {
+		return id
+	}
+	after := line[opening+len(closing):]
+	if len(after) != 0 && after[0] == ' ' {
+		return id
+	}
+	return strings.TrimRight(address, ".?!")
 }
 
 // insideTyped reports whether offset falls inside a typed reference, so
