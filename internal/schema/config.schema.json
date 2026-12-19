@@ -38,6 +38,18 @@
       "minItems": 1,
       "uniqueItems": true
     },
+    "figma": {
+      "description": "Optional known Figma design file keys for offline citation checks.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9]+$" },
+          "uniqueItems": true
+        }
+      }
+    },
     "base": {
       "description": "true marks a base: a project other projects extend, whose rulings' assertions name the extending apps' tests. lint checks its assertions' shape and leaves resolving them to each app. A base has no tests, core or gates of its own, and extends nothing. See https://gantry.uijig.com/guides/extends/#a-base-with-no-tests-of-its-own.",
       "type": "boolean"

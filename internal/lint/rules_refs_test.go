@@ -608,3 +608,60 @@ func TestRulingMotionTokensResolve(t *testing.T) {
 	assert.Equal(t, 9, got[0].Line)
 	assert.Equal(t, "@token:sheet-exit does not resolve: there is no token sheet-exit in Airframe's design-system", got[0].Message)
 }
+
+func TestFigmaCitationsAndKnownFiles(t *testing.T) {
+	m := starboard(clean())
+	m["gantry.yaml"] = []byte(cleanConfig + "figma:\n  files: [KnownKey]\n")
+	m["docs/flows/screens.yaml"] = []byte("screens:\n  trip.timeline:\n    comp: comps/timeline.png\n    layout:\n      - name: add\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(withBody("tab-bar", "See @figma:OtherKey/09:10 and @figma:KnownKey/missing. `@figma:ignored/1:2`\n"), "assertions:", `design:
+  - https://www.figma.com/design/KnownKey/Plans?node-id=01-002
+  - "@screen:trip.timeline"
+  - "@figma:OtherKey/3:4"
+  - "@figma:KnownKey/1:bad"
+  - "@screen:ghost"
+refs:
+  - https://figma.com/file/KnownKey?node-id=5-6
+  - "@figma:KnownKey/7:8"
+assertions:`, 1))
+	res := lintFS(t, m)
+	assert.Empty(t, only(res, "schema-invalid"))
+	missing := only(res, "ref-unresolved")
+	require.Len(t, missing, 3, "%v", missing)
+	assert.Contains(t, missing[0].Message+missing[1].Message+missing[2].Message, "@screen:ghost")
+	assert.Contains(t, missing[0].Message+missing[1].Message+missing[2].Message, "@figma:KnownKey/1:bad")
+	assert.Contains(t, missing[0].Message+missing[1].Message+missing[2].Message, "@figma:KnownKey/missing")
+	unknown := only(res, "figma-file-unknown")
+	require.Len(t, unknown, 2, "%v", unknown)
+	for _, d := range unknown {
+		assert.Equal(t, diag.Info, d.Severity)
+		assert.Contains(t, d.Message, "OtherKey")
+	}
+	assert.Equal(t, 5, row(t, res, "figma-file-unknown").Examined)
+	m["gantry.yaml"] = []byte(cleanConfig)
+	assert.Empty(t, only(lintFS(t, m), "figma-file-unknown"))
+}
+
+func TestMalformedFigmaURLInDesignIsRedacted(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "assertions:", `design:
+  - https://fixture-private-value@www.figma.com/design/Key?node-id=1-2
+  - "@ruling:tab-bar"
+assertions:`, 1))
+	res := lintFS(t, m)
+	missing := only(res, "ref-unresolved")
+	require.Len(t, missing, 2)
+	for _, d := range missing {
+		assert.NotContains(t, d.Message, "fixture-private-value")
+		assert.Contains(t, d.Path, "design[")
+	}
+}
+
+func TestFollowingFigmaURLDoesNotHideRecordCitation(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "assertions:", `refs:
+  - "https://figma.com/design/Key?node-id=1-2&t=compare @ruling:missing before shipping"
+assertions:`, 1))
+	missing := only(lintFS(t, m), "ref-unresolved")
+	require.Len(t, missing, 1)
+	assert.Contains(t, missing[0].Message, "@ruling:missing")
+}

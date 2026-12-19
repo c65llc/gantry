@@ -66,25 +66,40 @@
   flex: 1;
   min-height: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  gap: var(--space-4);
+  /* Shared caption, canvas, dimensions and score tracks keep both canvases
+     aligned when one frame has more metadata or a caption wraps. */
+  grid-template-rows: auto minmax(18rem, 1fr) auto auto;
+  gap: var(--space-2) var(--space-4);
 }
+
+.compare__side {
+  display: grid;
+  grid-row: 1 / span 4;
+  grid-template-rows: subgrid;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.compare__side > .compare__label { grid-row: 1; }
+.compare__side > .compare__box { grid-row: 2; }
+.compare__side > .compare__dims { grid-row: 3; }
+.compare__side > .compare__score { grid-row: 4; }
 
 @media (max-width: 40rem) {
   .compare__sides {
     flex: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+    gap: var(--space-4);
   }
-}
 
-.compare__side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  min-width: 0;
-  min-height: 0;
+  .compare__side {
+    display: flex;
+    flex-direction: column;
+    grid-row: auto;
+  }
 }
 
 .compare__label {

@@ -259,6 +259,8 @@ func ruleFieldMissing(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
 			case "owner":
 				present = present && strings.TrimSpace(r.Owner) != ""
 			case "cells":
+			case "design":
+				present = present && len(r.Design) > 0
 			default:
 				switch v := r.Fields[key].(type) {
 				case nil:
