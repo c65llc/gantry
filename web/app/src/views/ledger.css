@@ -274,3 +274,10 @@
 .ledger__gloss {
   color: var(--label-secondary);
 }
+
+/* The sidebar heading's link back to the ledger is a pointer target: give it the 24px minimum (WCAG 2.5.8). */
+.src-head > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
