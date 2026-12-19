@@ -413,6 +413,19 @@ describe("gantry.wasm", () => {
     for (const r of await core.rules()) expect(keysMatch(r, RULE_INFO)).toEqual(none);
   });
 
+  it("retains a Figma comment source identity in the shared worker report", async () => {
+    const files = readAll(join(examples, "reference-slice"));
+    const path = "docs/design/defects/D-042.md";
+    const source = files[path];
+    if (!source) throw new Error("defect fixture is missing");
+    const model = await core.model({ ...files, [path]: source.replace("\n---\n", "\nsource: figma-comment:12345\n---\n") });
+    expect(model.loadErrors).toBe(0);
+    const defect = model.defects[0];
+    if (!defect) throw new Error("defect is missing");
+    expect(defect.source).toBe("figma-comment:12345");
+    expect(keysMatch(defect, DEFECT)).toEqual({ unknown: [], missing: [] });
+  });
+
   it("evidence frames match keys: each frame carries its state", async () => {
     const none = { unknown: [], missing: [] };
     const oid = "a".repeat(64);

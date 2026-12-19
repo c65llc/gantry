@@ -278,6 +278,8 @@ export interface Defect {
   severity: string;
   class: string;
   status: string;
+  /** Stable source identity of an imported Figma comment. */
+  source?: string;
   legacyDuplicateOf: string;
   wontfixReason: string;
   frames: string[];

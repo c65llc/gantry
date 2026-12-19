@@ -4,6 +4,7 @@
 package records
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -124,5 +125,24 @@ func TestParseDefectBrokenFrontMatter(t *testing.T) {
 		assert.Nil(t, d, name)
 		require.Len(t, ds, 1, name)
 		assert.Equal(t, "frontmatter-invalid", ds[0].Rule, name)
+	}
+}
+
+func TestDefectFigmaCommentSource(t *testing.T) {
+	const front = "---\nid: D-1\ntitle: t\nstatus: open\n"
+	for _, source := range []string{"figma-comment:12345", "figma-comment:thread_5-6"} {
+		d, ds := ParseDefect("d.md", []byte(front+"source: "+source+"\n---\n"))
+		require.Empty(t, ds)
+		assert.Equal(t, source, d.Source)
+		assert.Positive(t, d.Lines["source"])
+	}
+	d, ds := ParseDefect("d.md", []byte(front+"---\n"))
+	require.Empty(t, ds)
+	assert.Empty(t, d.Source)
+	for _, source := range []string{"figma-comment:", "figma-comment:person@example.com", "figma-comment:../unsafe", "unknown:123", "figma-comment:" + strings.Repeat("x", 129)} {
+		d, ds := ParseDefect("d.md", []byte(front+"source: \""+source+"\"\n---\n"))
+		require.Nil(t, d)
+		require.NotEmpty(t, ds)
+		assert.Equal(t, "source", ds[0].Path)
 	}
 }
