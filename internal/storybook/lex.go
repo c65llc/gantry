@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -104,13 +105,33 @@ func identifierRune(r rune) bool {
 }
 
 func quotedEnd(source string, start int) (int, error) {
+	return quotedEndAt(source, start, 0)
+}
+
+// quotedEndAt keeps interpolations within their enclosing template, including
+// nested templates. The lexical depth limit also bounds recursive quoting.
+func quotedEndAt(source string, start, depth int) (int, error) {
+	if depth > maxNesting {
+		return 0, fmt.Errorf("CSF template nesting exceeds %d", maxNesting)
+	}
 	quote := source[start]
 	for cursor := start + 1; cursor < len(source); cursor++ {
 		switch source[cursor] {
 		case '\\':
 			cursor++
+			if cursor+1 < len(source) && source[cursor] == '\r' && source[cursor+1] == '\n' {
+				cursor++
+			}
 		case quote:
 			return cursor + 1, nil
+		case '$':
+			if quote == '`' && cursor+1 < len(source) && source[cursor+1] == '{' {
+				end, err := interpolationEnd(source, cursor+2, depth+1)
+				if err != nil {
+					return 0, err
+				}
+				cursor = end - 1
+			}
 		case '\r', '\n':
 			if quote != '`' {
 				return 0, fmt.Errorf("unterminated string literal")
@@ -120,21 +141,151 @@ func quotedEnd(source string, start int) (int, error) {
 	return 0, fmt.Errorf("unterminated string or template literal")
 }
 
-func literal(token string) (string, bool) {
-	if len(token) < 2 || (token[0] != '\'' && token[0] != '"') {
+func interpolationEnd(source string, start, depth int) (int, error) {
+	remaining := 1
+	for cursor := start; cursor < len(source); cursor++ {
+		switch source[cursor] {
+		case '\'', '"', '`':
+			end, err := quotedEndAt(source, cursor, depth+remaining)
+			if err != nil {
+				return 0, err
+			}
+			cursor = end - 1
+		case '/':
+			if strings.HasPrefix(source[cursor:], "//") {
+				end := strings.IndexByte(source[cursor:], '\n')
+				if end < 0 {
+					return 0, fmt.Errorf("unterminated template interpolation")
+				}
+				cursor += end
+			} else if strings.HasPrefix(source[cursor:], "/*") {
+				end := strings.Index(source[cursor+2:], "*/")
+				if end < 0 {
+					return 0, fmt.Errorf("unterminated block comment")
+				}
+				cursor += end + 3
+			}
+		case '{':
+			remaining++
+			if depth+remaining > maxNesting {
+				return 0, fmt.Errorf("CSF template nesting exceeds %d", maxNesting)
+			}
+		case '}':
+			remaining--
+			if remaining == 0 {
+				return cursor + 1, nil
+			}
+		}
+	}
+	return 0, fmt.Errorf("unterminated template interpolation")
+}
+
+// literal decodes JavaScript string literals, including JavaScript's identity
+// escapes. Legacy numeric escapes and lone UTF-16 surrogates are refused so
+// no unsupported source silently changes a Storybook identity.
+func literal(text string) (string, bool) {
+	if len(text) < 2 || (text[0] != '\'' && text[0] != '"') || text[len(text)-1] != text[0] {
 		return "", false
 	}
 	var value strings.Builder
-	remainder := token[1 : len(token)-1]
+	remainder := text[1 : len(text)-1]
 	for len(remainder) != 0 {
-		r, _, tail, err := strconv.UnquoteChar(remainder, token[0])
-		if err != nil {
+		r, size := utf8.DecodeRuneInString(remainder)
+		remainder = remainder[size:]
+		if r == '\\' {
+			var ok bool
+			r, remainder, ok = literalEscape(remainder)
+			if !ok {
+				return "", false
+			}
+		} else if r == rune(text[0]) || r == '\r' || r == '\n' || (r == utf8.RuneError && size == 1) {
 			return "", false
 		}
-		value.WriteRune(r)
-		remainder = tail
+		if r >= 0 {
+			value.WriteRune(r)
+		}
 	}
 	return value.String(), true
+}
+
+func literalEscape(text string) (rune, string, bool) {
+	if text == "" {
+		return 0, "", false
+	}
+	r, size := utf8.DecodeRuneInString(text)
+	tail := text[size:]
+	switch r {
+	case 'b':
+		return '\b', tail, true
+	case 'f':
+		return '\f', tail, true
+	case 'n':
+		return '\n', tail, true
+	case 'r':
+		return '\r', tail, true
+	case 't':
+		return '\t', tail, true
+	case 'v':
+		return '\v', tail, true
+	case '\r':
+		tail = strings.TrimPrefix(tail, "\n")
+		return -1, tail, true
+	case '\n', '\u2028', '\u2029':
+		return -1, tail, true
+	case '0':
+		return 0, tail, tail == "" || tail[0] < '0' || tail[0] > '9'
+	case 'x':
+		return hexEscape(tail, 2)
+	case 'u':
+		return unicodeEscape(tail)
+	default:
+		return r, tail, (r < '1' || r > '9') && (r != utf8.RuneError || size != 1)
+	}
+}
+
+func hexEscape(text string, digits int) (rune, string, bool) {
+	if len(text) < digits || digits < 1 || digits > 6 {
+		return 0, "", false
+	}
+	value, err := strconv.ParseUint(text[:digits], 16, 32)
+	if err != nil || value > utf8.MaxRune {
+		return 0, "", false
+	}
+	return rune(value), text[digits:], true
+}
+
+func unicodeEscape(text string) (rune, string, bool) {
+	var value rune
+	var tail string
+	var ok bool
+	if strings.HasPrefix(text, "{") {
+		digits, rest, found := strings.Cut(text[1:], "}")
+		if !found {
+			return 0, "", false
+		}
+		value, _, ok = hexEscape(digits, len(digits))
+		tail = rest
+	} else {
+		value, tail, ok = hexEscape(text, 4)
+	}
+	if !ok {
+		return 0, "", false
+	}
+	if value >= 0xD800 && value <= 0xDBFF {
+		rest, found := strings.CutPrefix(tail, "\\u")
+		if !found {
+			return 0, "", false
+		}
+		low, tail, ok := hexEscape(rest, 4)
+		if !ok || low < 0xDC00 || low > 0xDFFF {
+			return 0, "", false
+		}
+		return utf16.DecodeRune(value, low), tail, true
+	}
+	if utf16.IsSurrogate(value) {
+		return 0, "", false
+	}
+	return value, tail, true
 }
 
 func next(tokens []token, index int) int {

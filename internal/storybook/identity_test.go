@@ -63,8 +63,9 @@ func TestCSFLexPreservesStaticStringsAndBalancedObjectStructure(t *testing.T) {
 	assert.Equal(t, "Don's button", value)
 	_, valid = literal("`dynamic`")
 	assert.False(t, valid)
-	_, valid = literal("'\\q'")
-	assert.False(t, valid)
+	value, valid = literal("'\\q'")
+	assert.True(t, valid)
+	assert.Equal(t, "q", value)
 	_, err = lex("// end\n[1, (2)]")
 	require.NoError(t, err)
 	_, err = lex("`multi\nline` ...rest")
@@ -86,4 +87,47 @@ func TestCSFLexRefusesInvalidSource(t *testing.T) {
 		_, err := lex(tc.source)
 		assert.ErrorContains(t, err, tc.reason)
 	}
+}
+
+func TestCSFLexKeepsNestedTemplateInterpolationsTogether(t *testing.T) {
+	for _, template := range []string{
+		"`outer ${\"`\"} tail`",
+		"`outer ${`nested ${({ text: '}' }).text}`} tail`",
+		"`outer ${/* } ` */ {a: 1}.a} tail`",
+		"`outer ${// } `\n 1} tail`",
+	} {
+		tokens, err := lex("const body = " + template + "; export const Primary = {};")
+		require.NoError(t, err, template)
+		require.Equal(t, template, tokens[3].text)
+		require.Equal(t, ";", tokens[4].text)
+	}
+	for _, source := range []string{"`outer ${unfinished", "`outer ${/* missing", "`outer ${'`", "`outer ${// unfinished", strings.Repeat("`x ${", maxNesting+1) + "0" + strings.Repeat("}`", maxNesting+1), "`x ${" + strings.Repeat("{", maxNesting+1) + "0" + strings.Repeat("}", maxNesting+1) + "}`"} {
+		_, err := lex(source)
+		require.Error(t, err)
+	}
+}
+
+func TestCSFStaticLiteralUsesJavaScriptStringEscapes(t *testing.T) {
+	for _, item := range []struct{ input, want string }{
+		{`'\U00000041'`, "U00000041"},
+		{`'UI\a'`, "UIa"},
+		{`'\q'`, "q"},
+		{`'\x41\u0042\u{1F600}'`, "AB😀"},
+		{`'\uD83D\uDE00'`, "😀"},
+		{`"\'\""`, "'\""},
+		{"'first\\\r\nsecond'", "firstsecond"},
+		{"'first\\ " + string(rune(0x2028)) + "second'", "first " + string(rune(0x2028)) + "second"},
+		{"'first\\" + string(rune(0x2028)) + "second'", "firstsecond"},
+		{`'\0\n\t\b\f\v\r'`, "\x00\n\t\b\f\v\r"},
+	} {
+		value, ok := literal(item.input)
+		require.True(t, ok, "input %s", item.input)
+		assert.Equal(t, item.want, value)
+	}
+	for _, input := range []string{`'\uXYZQ'`, `'\xZZ'`, `'\u{110000}'`, `'\uD83D'`, `'\uDE00'`, `'\01'`, `'\9'`, `'\u{}'`, `'\u{AB'`, `'\uD83D\u0041'`, "'dangling\\'", "'bad\nvalue'"} {
+		_, ok := literal(input)
+		assert.False(t, ok, input)
+	}
+	_, err := lex("'first\\\r\nsecond'")
+	require.NoError(t, err)
 }

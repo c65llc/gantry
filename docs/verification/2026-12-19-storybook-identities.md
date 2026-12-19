@@ -16,3 +16,18 @@ existing committed Storybook fixtures and the
 [CSF utility documentation](https://github.com/ComponentDriven/csf).
 The resolver, integration of real index fixtures, assertion lint, links and
 require-play behavior remain in later layers.
+
+## Automated review corrections
+
+Two failing-first lexical regressions identified nested template interpolation
+boundaries and Go/JavaScript escape differences. Template scanning now
+preserves nested template and quoted-string contexts, balanced interpolation
+braces, comments and line continuations within the existing depth bound.
+Static literal decoding follows JavaScript escapes, including identity
+escapes, hexadecimal and Unicode escapes, surrogate pairs and line
+continuations, with malformed and unsupported numeric or lone-surrogate
+escapes refused.
+
+Focused race tests pass at 100% statement coverage, with vet and lint clean.
+The full exact-head gate and updated automated review are required before
+these corrections merge.
