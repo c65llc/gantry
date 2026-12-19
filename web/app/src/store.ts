@@ -218,7 +218,7 @@ export async function createProject(profile: string, bridge?: Bridge): Promise<v
 /** Open a Figma node in the desktop user's system browser after activation. */
 export async function openFigmaNode(id: string): Promise<void> {
   try {
-    const native = await import("./host/tauri.ts");
+    const native = await tauriHost();
     const host = app.host.value;
     const bridge = host?.kind === "tauri" && "bridge" in host ? (host as TauriHost).bridge : native.tauriBridge();
     await native.call(bridge, "open_figma_node", { id });

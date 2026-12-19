@@ -19,6 +19,7 @@ import type { Model } from "@c65llc/gantry-core";
 import { inTauri } from "../host/tauri-messages.ts";
 import { refHref, splitRefs, suiteReference } from "../refs.ts";
 import { hasSuiteRecord, jumpToSuiteRecord } from "../shell-adapter.ts";
+import { openFigmaNode } from "../store.ts";
 import { textLinks } from "./ExternalLink.tsx";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -94,7 +95,7 @@ function linkRefs(fragment: DocumentFragment, model: Model | null): void {
           button.title = "Open Figma node in the browser";
           button.textContent = p.ref.text;
           button.addEventListener("click", () => {
-            void import("../store.ts").then(({ openFigmaNode }) => openFigmaNode(p.ref.id));
+            void openFigmaNode(p.ref.id);
           });
           return button;
         }

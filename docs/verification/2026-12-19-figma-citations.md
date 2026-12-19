@@ -68,3 +68,9 @@ The rendering layer's initial full local browser gate revealed the independent
 comparison canvas alignment bug tracked in #187. Its unchanged-source failure
 is retained in that issue rather than treated as a passing gate. The full
 browser suite will run after the alignment repair enters the stack's base.
+
+The native layer's first complete web gate exposed an accidental dynamically
+imported store chunk. Both citation presenters now use the existing static
+store import and the shared lazy Tauri bridge. The production build's original
+bundle and dynamic-entry budgets and the citation activation regressions pass
+(10 tests). The complete native gate will be repeated at the corrected head.
