@@ -2,6 +2,8 @@
 // Copyright 2026 C65 LLC
 // @vitest-environment jsdom
 
+import type { Model, Ruling } from "@c65llc/gantry-core";
+import { RulingPanel } from "../../src/views/Ruling.tsx";
 import { signal } from "@preact/signals";
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
@@ -56,4 +58,23 @@ describe("Suite references", () => {
     expect(shell.jumpToSuiteRecord).toHaveBeenCalledWith("starboard", "screen", "trip.timeline");
     expect(document.querySelector("code")?.textContent).toBe("@screen:trip.timeline");
   });
+});
+
+it("links a Figma reference in one-line text without treating it as a suite record", () => {
+  render(h(RefText, { text: "Review @figma:DesignKey/01:002 and @figma:bad/invalid.", model: null }), document.body);
+  const link = document.querySelector("a");
+  expect(link?.textContent).toBe("@figma:DesignKey/01:002");
+  expect(link?.getAttribute("href")).toBe("https://www.figma.com/design/DesignKey?node-id=01-002");
+  expect(link?.getAttribute("target")).toBe("_blank");
+  expect(document.querySelector("code.ref-unknown")?.textContent).toBe("@figma:bad/invalid");
+});
+
+it("shows canonical design citations and cell links on a ruling", () => {
+  const ruling = { id: "tabs", status: "ruled", apps: [], cells: { ios: { default: "Use @figma:Cell/3:4", apps: {} } },
+    design: ["@figma:Design/1:2"], refs: ["@figma:Also/5:6"], body: "", assertions: [], amendments: [], base: "base" } as unknown as Ruling;
+  const model = { config: { platforms: ["ios"], defectPrefix: "D-" }, rulings: [ruling], passes: [], defects: [], frames: [], citedBy: {} } as unknown as Model;
+  render(h(RulingPanel, { ruling, model }), document.body);
+  expect([...document.querySelectorAll("a[href^='https://www.figma.com']")].map(a => a.getAttribute("href"))).toEqual([
+    "https://www.figma.com/design/Design?node-id=1-2", "https://www.figma.com/design/Also?node-id=5-6", "https://www.figma.com/design/Cell?node-id=3-4",
+  ]);
 });

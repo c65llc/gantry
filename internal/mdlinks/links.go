@@ -7,6 +7,7 @@ package mdlinks
 
 import (
 	"bytes"
+	"cmp"
 	"net/url"
 	"path"
 	"slices"
@@ -331,6 +332,73 @@ func Rebase(text, from, to string) string {
 	}
 	out.WriteString(text[last:])
 	return out.String()
+}
+
+// LinkFigma renders valid Figma citations as Markdown links without rewriting
+// code, an existing link label or destination, or text inside an HTML tag.
+func LinkFigma(text string) string {
+	if refs.IsFigmaURL(text) {
+		if a, err := refs.ParseFigmaAddress(text); err == nil {
+			return "[" + a.Ref() + "](" + a.URL() + ")"
+		}
+	}
+	if !strings.Contains(text, "@figma:") {
+		return text
+	}
+	masked := maskIndentCode(refs.MaskCode([]byte(text)))
+	protected := append(Find(text), delimitedRanges(masked)...)
+	slices.SortFunc(protected, func(a, b Destination) int { return cmp.Compare(a.Start, b.Start) })
+	var out strings.Builder
+	last, protectedIndex, protectedEnd := 0, 0, 0
+	for _, r := range refs.FindIn(masked, "", true) {
+		if r.Kind != "figma" {
+			continue
+		}
+		for protectedIndex < len(protected) && protected[protectedIndex].Start <= r.Offset {
+			protectedEnd = max(protectedEnd, protected[protectedIndex].End)
+			protectedIndex++
+		}
+		if r.Offset < protectedEnd {
+			continue
+		}
+		a, err := refs.ParseFigmaAddress("@figma:" + r.ID)
+		if err != nil {
+			continue
+		}
+		out.WriteString(text[last:r.Offset])
+		out.WriteString("[" + a.Ref() + "](" + a.URL() + ")")
+		last = r.Offset + len(a.Ref())
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+// delimitedRanges conservatively preserves labels (including reference-style
+// links) and HTML tags when adding links to copied Markdown prose.
+func delimitedRanges(text []byte) []Destination {
+	var out []Destination
+	var brackets []int
+	angle := -1
+	for i, b := range text {
+		switch b {
+		case '[':
+			brackets = append(brackets, i)
+		case ']':
+			if len(brackets) > 0 {
+				start := brackets[len(brackets)-1]
+				brackets = brackets[:len(brackets)-1]
+				out = append(out, Destination{Start: start, End: i + 1})
+			}
+		case '<':
+			angle = i
+		case '>':
+			if angle >= 0 {
+				out = append(out, Destination{Start: angle, End: i + 1})
+				angle = -1
+			}
+		}
+	}
+	return out
 }
 
 // Relative returns the slash path from the file from to the target to.

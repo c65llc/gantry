@@ -224,6 +224,8 @@ export interface Ruling {
   fields: Record<string, unknown>;
   assertions: Assertion[];
   refs: string[];
+  /** Figma nodes and screens cited as design references. */
+  design?: string[];
   /** The Airframe transition tokens the ruling holds, by name. */
   motion: string[];
   amendments: Amendment[];
@@ -563,7 +565,7 @@ export interface Ref {
 }
 
 /** The record kinds a reference can name. */
-export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "widget" | "component" | "token";
+export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "widget" | "component" | "token" | "figma";
 
 /**
  * core.Symbol: one test declared in a test file. name is the symbol an

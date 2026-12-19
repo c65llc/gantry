@@ -68,7 +68,7 @@ function Cells({ model, ruling }: { model: Model; ruling: Ruling }) {
                 <tr key={p}>
                   <th scope="row">{p}</th>
                   <td class={isNA(value) ? "ruling__cell ruling__cell--na" : "ruling__cell"}>
-                    {value === "" ? <span class="ruling__blank">No rule given</span> : value}
+                    {value === "" ? <span class="ruling__blank">No rule given</span> : <RefText text={value} model={model} figmaOnly />}
                   </td>
                   <td>
                     {apps.length === 0 ? (
@@ -78,7 +78,7 @@ function Cells({ model, ruling }: { model: Model; ruling: Ruling }) {
                         {apps.map(([a, v]) => (
                           <div key={a}>
                             <dt>{a}</dt>
-                            <dd>{v}</dd>
+                            <dd><RefText text={v} model={model} figmaOnly /></dd>
                           </div>
                         ))}
                       </dl>
@@ -145,7 +145,7 @@ function AmendmentItem({ a, model }: { a: Amendment; model: Model }) {
         <span>
           Replaces: <Replaced r={a.replaces} model={model} />
         </span>
-        {a.change ? <span>Change: {a.change}</span> : null}
+        {a.change ? <span>Change: <RefText text={a.change} model={model} figmaOnly /></span> : null}
       </p>
       {a.assertions.length > 0 ? (
         <p class="amendment__assertions">
@@ -217,6 +217,7 @@ function Defects({ model, ruling }: { model: Model; ruling: Ruling }) {
 }
 
 export function RulingPanel({ model, ruling }: { model: Model; ruling: Ruling }) {
+  const design = [...new Set([...(ruling.design ?? []), ...(ruling.refs ?? []).filter((ref) => ref.startsWith("@figma:"))])];
   return (
     <>
       <p class="ruling__meta">
@@ -240,6 +241,11 @@ export function RulingPanel({ model, ruling }: { model: Model; ruling: Ruling })
       <Section title="Current answer" class="ruling__answer">
         {ruling.body.trim() === "" ? <p class="view__note">The ruling has no body.</p> : <Markdown text={ruling.body} model={model} />}
       </Section>
+      {design.length > 0 ? (
+        <Section title="Design references">
+          <ul>{design.map((citation) => <li key={citation}><RefText text={citation} model={model} /></li>)}</ul>
+        </Section>
+      ) : null}
       <Cells model={model} ruling={ruling} />
       <Assertions ruling={ruling} />
       <EvidenceStrip key={ruling.id} model={model} ruling={ruling} />
@@ -272,7 +278,7 @@ export function RulingView({ route: r }: { route: Route }) {
       <h1>
         {ruling ? (
           <>
-            {ruling.noun} <code class="ruling__id">{ruling.id}</code>
+            <RefText text={ruling.noun} model={model} figmaOnly /> <code class="ruling__id">{ruling.id}</code>
           </>
         ) : (
           <>

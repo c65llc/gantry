@@ -297,3 +297,20 @@ func TestModelClassOwes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]ClassOwes{}, m.Config.ClassOwes)
 }
+
+func TestModelExposesCanonicalDesignCitations(t *testing.T) {
+	f := referenceSlice(t)
+	file := "docs/design/rulings/mobile-tab-bar.md"
+	f[file] = strings.Replace(f[file], "assertions:", "design: [\"https://www.figma.com/design/DesignKey/Plans?node-id=01-002\", \"@screen:trip.timeline\"]\nassertions:", 1)
+	m, err := Model(f)
+	require.NoError(t, err)
+	require.Zero(t, m.LoadErrors)
+	for _, r := range m.Rulings {
+		if r.ID == "mobile-tab-bar" {
+			assert.Equal(t, []string{"@figma:DesignKey/01:002", "@screen:trip.timeline"}, r.Design)
+		} else {
+			assert.Empty(t, r.Design)
+			assert.NotNil(t, r.Design)
+		}
+	}
+}

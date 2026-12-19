@@ -14,6 +14,7 @@ import type { Model, Pass } from "@c65llc/gantry-core";
 
 import { FrameGrid } from "../components/FrameGrid.tsx";
 import { Markdown } from "../components/Markdown.tsx";
+import { RefText } from "../components/RefText.tsx";
 import { InSidebar } from "../components/Slots.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { evidenceAddCommand } from "../model/pass.ts";
@@ -210,7 +211,7 @@ export function PassView({ route: r }: { route: Route }) {
       <h1>
         {pass ? (
           <>
-            {pass.title || "Untitled pass"} <code class="pass__id">{pass.id}</code>
+            <RefText text={pass.title || "Untitled pass"} model={model} figmaOnly /> <code class="pass__id">{pass.id}</code>
           </>
         ) : (
           <>

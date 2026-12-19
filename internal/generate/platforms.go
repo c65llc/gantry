@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/c65llc/gantry/internal/mdlinks"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
 )
@@ -24,7 +23,7 @@ func platform(p *project.Project, pf, file string) string {
 			continue
 		}
 		found = true
-		b.WriteString("\n### " + rulingHeading(p, r, oneLine(mdlinks.Rebase(r.Noun, project.SourceFile(r), file)), file) + "\n\n")
+		b.WriteString("\n### " + rulingHeading(p, r, oneLine(rebaseWithFigma(r.Noun, project.SourceFile(r), file)), file) + "\n\n")
 		if r.Status != "ruled" {
 			b.WriteString("Status: " + r.Status + ".\n\n")
 		}
@@ -32,14 +31,17 @@ func platform(p *project.Project, pf, file string) string {
 			b.WriteString("Not followed here (extends.exempt): " + oneLine(p.Extends.Exempt[r.ID].Reason) + "\n\n")
 		}
 		if c.Default != "" {
-			b.WriteString(strings.ReplaceAll(mdlinks.Rebase(c.Default, project.SourceFile(r), file), "\r\n", "\n") + "\n")
+			b.WriteString(strings.ReplaceAll(rebaseWithFigma(c.Default, project.SourceFile(r), file), "\r\n", "\n") + "\n")
+		}
+		if links := rulingDesignLinks(p, r, file); len(links) > 0 {
+			b.WriteString("\nDesign: " + strings.Join(links, ", ") + "\n")
 		}
 		if len(c.Apps) > 0 {
 			if c.Default != "" {
 				b.WriteString("\n")
 			}
 			for _, app := range sortedKeys(c.Apps) {
-				b.WriteString(bullet("", app+": "+mdlinks.Rebase(c.Apps[app], project.SourceFile(r), file)))
+				b.WriteString(bullet("", app+": "+rebaseWithFigma(c.Apps[app], project.SourceFile(r), file)))
 			}
 		}
 	}
@@ -56,8 +58,8 @@ func platform(p *project.Project, pf, file string) string {
 		for _, l := range pr.Lines {
 			// Both IDs are schema-validated lowercase slugs.
 			anchor := `<a id="primer-` + pf + "-" + l.ID + `"></a>`
-			wrong := mdlinks.Rebase(l.Wrong, pr.File, file)
-			right := mdlinks.Rebase(l.Right, pr.File, file)
+			wrong := rebaseWithFigma(l.Wrong, pr.File, file)
+			right := rebaseWithFigma(l.Right, pr.File, file)
 			b.WriteString(bullet("", anchor+"**"+oneLine(l.ID)+"**\n- ❌ "+wrong+"\n- ✅ "+right+referenceWhy(l, pr.File, file)))
 		}
 	} else {
@@ -90,7 +92,7 @@ func primerProse(pr *records.Primer, platform, file string) string {
 		previous = section.End
 	}
 	b.WriteString(body[previous:])
-	return strings.Trim(mdlinks.Rebase(b.String(), pr.File, file), "\r\n") + "\n\n"
+	return strings.Trim(rebaseWithFigma(b.String(), pr.File, file), "\r\n") + "\n\n"
 }
 
 // referenceWhy is a primer line's Reference and Why items, each on its own
@@ -98,10 +100,10 @@ func primerProse(pr *records.Primer, platform, file string) string {
 func referenceWhy(l records.PrimerLine, from, to string) string {
 	var s string
 	if l.Reference != "" {
-		s += "\n- Reference: " + oneLine(mdlinks.Rebase(l.Reference, from, to))
+		s += "\n- Reference: " + oneLine(rebaseWithFigma(l.Reference, from, to))
 	}
 	if l.Why != "" {
-		s += "\n- Why: " + oneLine(mdlinks.Rebase(l.Why, from, to))
+		s += "\n- Why: " + oneLine(rebaseWithFigma(l.Why, from, to))
 	}
 	return s
 }
