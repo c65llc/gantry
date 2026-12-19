@@ -86,3 +86,16 @@ func TestReferenceDefinitionNeedsAValidTail(t *testing.T) {
 	}
 	assert.Equal(t, []string{"a path.md", "last.md"}, got)
 }
+
+func TestLinkFigmaCitationsPreservesMarkdownLinksAndCode(t *testing.T) {
+	input := "See @figma:Key/1:2, `@figma:Code/3:4`, [@figma:Linked/5:6](https://example.com), [@figma:Reference/7:8][id] and @figma:Malformed/bad."
+	want := "See [@figma:Key/1:2](https://www.figma.com/design/Key?node-id=1-2), `@figma:Code/3:4`, [@figma:Linked/5:6](https://example.com), [@figma:Reference/7:8][id] and @figma:Malformed/bad."
+	assert.Equal(t, want, LinkFigma(input))
+	assert.Equal(t, want, LinkFigma(want))
+}
+
+func TestLinkFigmaKeepsEmphasisAndNormalizesURL(t *testing.T) {
+	assert.Equal(t, "**[@figma:Key/1:2](https://www.figma.com/design/Key?node-id=1-2)**", LinkFigma("**@figma:Key/1:2**"))
+	assert.Equal(t, "[@figma:Key/1:2](https://www.figma.com/design/Key?node-id=1-2)", LinkFigma("https://figma.com/file/Key?node-id=1-2"))
+	assert.Equal(t, "https://figma.com/file/Key?node-id=bad", LinkFigma("https://figma.com/file/Key?node-id=bad"))
+}

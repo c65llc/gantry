@@ -18,6 +18,7 @@ import (
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/query"
 	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/refs"
 )
 
 // ModelResult is the read view of a project that the web app, the editor
@@ -118,6 +119,8 @@ type Ruling struct {
 	Fields       map[string]any  `json:"fields"`
 	Assertions   []Assertion     `json:"assertions"`
 	Refs         []string        `json:"refs"`
+	// Design cites Figma nodes and screens with design comps.
+	Design []string `json:"design"`
 	// Motion is the Airframe transition tokens the ruling holds, by name.
 	Motion     []string    `json:"motion"`
 	Amendments []Amendment `json:"amendments"`
@@ -382,11 +385,23 @@ func assertionsOf(as []records.Assertion) []Assertion {
 	return out
 }
 
+// canonicalCitations exposes valid Figma URLs as the same identity as typed
+// references while leaving other citations and malformed input visible.
+func canonicalCitations(citations []string) []string {
+	out := nonNil(citations)
+	for i, citation := range out {
+		if address, err := refs.ParseFigmaAddress(citation); err == nil {
+			out[i] = address.Ref()
+		}
+	}
+	return out
+}
+
 func rulingOf(r *records.Ruling) Ruling {
 	out := Ruling{
 		ID: r.ID, Noun: r.Noun, Status: r.Status, SupersededBy: r.SupersededBy, Owner: r.Owner,
 		Apps: nonNil(r.Apps), Cells: map[string]Cell{}, Fields: map[string]any{},
-		Assertions: assertionsOf(r.Assertions), Refs: nonNil(r.Refs), Motion: nonNil(r.Motion), Amendments: []Amendment{},
+		Assertions: assertionsOf(r.Assertions), Refs: canonicalCitations(r.Refs), Design: canonicalCitations(r.Design), Motion: nonNil(r.Motion), Amendments: []Amendment{},
 		Body: string(r.Body), File: r.File, Base: r.Base, Source: project.SourceFile(r),
 	}
 	for pl, c := range r.Cells {

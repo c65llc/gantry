@@ -85,6 +85,7 @@ export const RULING: Fields<Ruling> = {
   fields: true,
   assertions: true,
   refs: true,
+  design: true,
   motion: true,
   amendments: true,
   body: true,

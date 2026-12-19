@@ -18,6 +18,7 @@ import (
 	"github.com/c65llc/gantry/internal/mdlinks"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
+	"github.com/c65llc/gantry/internal/refs"
 )
 
 // header opens every generated page.
@@ -162,11 +163,57 @@ func defectLine(p *project.Project, d *records.Defect, from string) string {
 			rs = append(rs, id)
 		}
 	}
-	line := "- " + defectLink(d, from) + " · " + oneLine(mdlinks.Rebase(d.Title, d.File, from)) + " · " + listOrDash(d.Platforms) + " · " + listOrDash(rs)
+	line := "- " + defectLink(d, from) + " · " + oneLine(rebaseWithFigma(d.Title, d.File, from)) + " · " + listOrDash(d.Platforms) + " · " + listOrDash(rs)
+	if links := figmaLinks(string(d.Body)); len(links) > 0 {
+		line += " · Design: " + strings.Join(links, ", ")
+	}
 	if d.Status == "fixed" {
 		line += " · fixed"
 	}
 	return line + "\n"
+}
+
+func rebaseWithFigma(text, from, to string) string {
+	return mdlinks.LinkFigma(mdlinks.Rebase(text, from, to))
+}
+
+// figmaLinks brings citations from source fields that are not copied onto a
+// generated page into its design list, keeping each canonical node once.
+func figmaLinks(texts ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(text string) {
+		if a, err := refs.ParseFigmaAddress(text); err == nil && !seen[a.Ref()] {
+			seen[a.Ref()] = true
+			out = append(out, "["+a.Ref()+"]("+a.URL()+")")
+		}
+	}
+	for _, text := range texts {
+		if refs.IsFigmaURL(text) {
+			add(text)
+			continue
+		}
+		for _, ref := range refs.Find([]byte(text), "") {
+			if ref.Kind == "figma" {
+				add("@figma:" + ref.ID)
+			}
+		}
+	}
+	return out
+}
+
+func rulingDesignLinks(p *project.Project, r *records.Ruling, from string) []string {
+	texts := append(slices.Clone(r.Design), r.Refs...)
+	texts = append(texts, string(r.Body))
+	out := figmaLinks(texts...)
+	for _, citation := range r.Design {
+		if id, ok := strings.CutPrefix(citation, "@screen:"); ok && p.Siblings.ScreensFile != "" {
+			if _, exists := p.Siblings.Comps[id]; exists {
+				out = append(out, "["+citation+"]("+mdlinks.Relative(from, p.Siblings.ScreensFile)+")")
+			}
+		}
+	}
+	return out
 }
 
 // listOrDash is the comma-joined list, or "-" when it is empty.

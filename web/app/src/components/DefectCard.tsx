@@ -36,7 +36,7 @@ export function DefectCard({ defect: d, model, onClose }: Props) {
   return (
     <article class="defect-card" aria-labelledby={heading} data-severity={d.severity} data-defect={d.id} tabIndex={-1}>
       <h3 id={heading} class="defect-card__head">
-        <span class="defect-card__id">{d.id}</span> <span class="defect-card__title">{d.title}</span>
+        <span class="defect-card__id">{d.id}</span> <span class="defect-card__title"><RefText text={d.title} model={model} figmaOnly /></span>
       </h3>
       <dl class="defect-card__facts">
         {d.severity ? <Fact term="Severity">{d.severity}</Fact> : null}
