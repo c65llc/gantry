@@ -58,6 +58,7 @@ func (o *Owe) UnmarshalYAML(n *yaml.Node) error {
 // in File.
 type Defect struct {
 	ID, Title, Severity, Class, Status, Issue string
+	Source                                    string `yaml:"source,omitempty" json:",omitempty"`
 	LegacyDuplicateOf                         string `yaml:"legacyDuplicateOf"`
 	WontfixReason                             string `yaml:"wontfixReason"`
 	Platforms, Apps, Rulings, Frames          []string

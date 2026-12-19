@@ -390,3 +390,10 @@ func TestFormatPreservesProseFollowingFigmaURL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(out), prose)
 }
+
+func TestFormatDefectPreservesCommentSource(t *testing.T) {
+	const source = "---\nissue: 42\nsource: figma-comment:12345\nstatus: open\ntitle: Comment\nid: D-1\n---\nBody.\n"
+	got, err := File("defects/D-1.md", []byte(source), nil)
+	require.NoError(t, err)
+	assert.Equal(t, "---\nid: D-1\ntitle: Comment\nstatus: open\nsource: figma-comment:12345\nissue: 42\n---\nBody.\n", string(got))
+}

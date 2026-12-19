@@ -314,3 +314,14 @@ func TestModelExposesCanonicalDesignCitations(t *testing.T) {
 		}
 	}
 }
+
+func TestModelExposesFigmaCommentSource(t *testing.T) {
+	files := referenceSlice(t)
+	const path = "docs/design/defects/D-042.md"
+	files[path] = strings.Replace(files[path], "\n---\n", "\nsource: figma-comment:12345\n---\n", 1)
+	m, err := Model(files)
+	require.NoError(t, err)
+	require.Zero(t, m.LoadErrors)
+	require.Len(t, m.Defects, 1)
+	assert.Equal(t, "figma-comment:12345", m.Defects[0].Source)
+}

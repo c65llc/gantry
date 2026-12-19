@@ -59,6 +59,11 @@
         "wontfix"
       ]
     },
+    "source": {
+      "description": "Stable source of an imported Figma comment; omitted on locally authored defects.",
+      "type": "string",
+      "pattern": "^figma-comment:[A-Za-z0-9_-]{1,128}$"
+    },
     "wontfixReason": {
       "type": "string"
     },
