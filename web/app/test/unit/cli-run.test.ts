@@ -91,6 +91,7 @@ describe("CLI runs", () => {
       expect(runs.map((c) => [c.id, c.label, c.menu])).toEqual([
         ["cli-sweep", "Run Sweep…", "project"],
         ["cli-doctor", "Run Doctor…", "project"],
+        ["cli-lint-base", "Lint Against main…", "project"],
         ["cli-evidence-pull", "Pull Evidence…", "project"],
         ["cli-evidence-verify", "Verify Evidence…", "project"],
         ["cli-extends-status", "Base Status…", "project"],

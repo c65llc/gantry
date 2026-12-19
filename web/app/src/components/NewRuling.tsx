@@ -8,6 +8,7 @@
 // dialog's look.
 
 import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { slugFromNoun } from "../model/slug.ts";
 
 import { saveMode } from "../model/amend.ts";
 import { newRulingOp } from "../model/pass.ts";
@@ -36,6 +37,8 @@ export function NewRuling({ onDone }: Props) {
   const result = useRef<{ said: string | null; filed: string | null }>({ said: null, filed: null });
   const [id, setId] = useState("");
   const [noun, setNoun] = useState("");
+  // The ID follows the noun until someone types their own.
+  const [isIdEdited, setIdEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
@@ -109,31 +112,38 @@ export function NewRuling({ onDone }: Props) {
         </p>
         <fieldset class="form-fields" disabled={retained !== null}>
           <div class="defect-form__field">
-            <label for={`${ids}-id`}>ID</label>
-            <input
-              id={`${ids}-id`}
-              type="text"
-              autofocus
-              autocomplete="off"
-              aria-describedby={`${ids}-id-hint`}
-              value={id}
-              onInput={(e) => setId(e.currentTarget.value)}
-            />
-            <span id={`${ids}-id-hint`} class="defect-form__hint">
-              Lower-case words joined by hyphens, such as primary-button; it names the ruling's file.
-            </span>
-          </div>
-          <div class="defect-form__field">
             <label for={`${ids}-noun`}>Noun</label>
             <input
               id={`${ids}-noun`}
               type="text"
+              autofocus
               aria-describedby={`${ids}-noun-hint`}
               value={noun}
-              onInput={(e) => setNoun(e.currentTarget.value)}
+              onInput={(e) => {
+                const typed = e.currentTarget.value;
+                setNoun(typed);
+                if (!isIdEdited) setId(slugFromNoun(typed));
+              }}
             />
             <span id={`${ids}-noun-hint`} class="defect-form__hint">
-              What the ruling is about, as people say it (optional).
+              What the ruling is about, as people say it, such as Primary button.
+            </span>
+          </div>
+          <div class="defect-form__field">
+            <label for={`${ids}-id`}>ID</label>
+            <input
+              id={`${ids}-id`}
+              type="text"
+              autocomplete="off"
+              aria-describedby={`${ids}-id-hint`}
+              value={id}
+              onInput={(e) => {
+                setId(e.currentTarget.value);
+                setIdEdited(e.currentTarget.value !== "");
+              }}
+            />
+            <span id={`${ids}-id-hint`} class="defect-form__hint">
+              Lower-case words joined by hyphens, such as primary-button; it names the ruling's file. Filled in from the noun until you change it.
             </span>
           </div>
         </fieldset>

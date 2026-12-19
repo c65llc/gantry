@@ -31,6 +31,10 @@ class FakeWindow implements ChromeWindow {
     return Promise.resolve(() => undefined);
   }
 
+  setTitle(): Promise<void> {
+    return Promise.resolve();
+  }
+
   resize(fullscreen: boolean): void {
     this.fullscreen = fullscreen;
     this.resized?.();
@@ -97,6 +101,7 @@ describe("the macOS window's chrome", () => {
         resized = handler;
         return Promise.resolve();
       },
+      setTitle: () => Promise.resolve(),
     };
     await expect(followMacChrome(win, root)).rejects.toThrow("not allowed");
     expect(root.dataset["chrome"]).toBe(MAC_OVERLAY);
@@ -110,6 +115,7 @@ describe("the window's capability", () => {
   it("lets the page ask whether the window is full screen, and the toolbar zoom it on a double-click", () => {
     const caps = JSON.parse(readFileSync(new URL("../../../desktop/src-tauri/capabilities/default.json", import.meta.url), "utf8")) as { permissions: string[] };
     expect(caps.permissions).toContain("core:window:allow-is-fullscreen");
+    expect(caps.permissions).toContain("core:window:allow-set-title");
     expect(caps.permissions).toContain("core:window:allow-internal-toggle-maximize");
     expect(caps.permissions).toContain("core:window:allow-start-dragging");
   });

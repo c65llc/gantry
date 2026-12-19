@@ -26,8 +26,8 @@ async function edit(page: Page) {
   const form = await open(page);
   await form.getByLabel("Summary", { exact: true }).fill(SUMMARY);
   await form.getByLabel("Replaces", { exact: true }).selectOption("none");
-  await form.getByLabel("Change", { exact: true }).selectOption("answer");
-  await form.getByLabel("By", { exact: true }).fill("e2e");
+  await form.getByLabel("Kind of change", { exact: true }).selectOption("answer");
+  await form.getByLabel("Decided by", { exact: true }).fill("e2e");
   await form.getByLabel("Current answer (Markdown)", { exact: true }).fill(ANSWER);
   await form.getByLabel("android default", { exact: true }).fill(DEFAULT);
   await form.getByLabel("android / slides: use platform default", { exact: true }).check();

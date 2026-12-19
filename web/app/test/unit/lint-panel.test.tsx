@@ -12,6 +12,9 @@ import { h, render } from "preact";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { blobPath, kbProject, PNG, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
+import type { Bridge } from "../../src/host/tauri.ts";
+import { TauriHost } from "../../src/host/tauri.ts";
+import { app, closeCliRun } from "../../src/store.ts";
 import { historyRules, LintPanel } from "../../src/views/LintPanel.tsx";
 import { realCore } from "./real-core.ts";
 
@@ -98,6 +101,31 @@ describe("LintPanel", () => {
     render(h(LintPanel, { lint, model: null, rules }), document.body);
     expect(document.body.textContent).toContain("No findings from the checks that ran.");
     expect(section(/^Skipped/).querySelectorAll("li")).toHaveLength(6);
+  });
+
+  it("offers to run the skipped rules against main in the desktop app, which asks first", async () => {
+    const asked: unknown[] = [];
+    const bridge: Bridge = {
+      invoke: (cmd, args) => {
+        if (cmd === "cli_run") asked.push(args);
+        return Promise.resolve(null);
+      },
+      listen: () => Promise.resolve(() => {}),
+    };
+    app.host.value = new TauriHost(bridge, { rootId: 0, name: "proj" }, { core: {} as never });
+    try {
+      const lint: LintResult = { diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true };
+      render(h(LintPanel, { lint, model: null, rules }), document.body);
+      const skipped = section(/^Skipped/);
+      expect(skipped.textContent).not.toContain("Copy gantry lint");
+      const run = [...skipped.querySelectorAll("button")].find((b) => b.textContent === "Lint Against main…");
+      run?.click();
+      await Promise.resolve();
+      expect(asked).toEqual([{ rootId: 0, action: "lint-base" }]);
+    } finally {
+      closeCliRun();
+      app.host.value = null;
+    }
   });
 
   it("says it is linting before the first result", () => {

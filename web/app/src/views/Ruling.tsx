@@ -16,6 +16,8 @@ import { EvidenceStrip } from "../components/EvidenceStrip.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { RefText } from "../components/RefText.tsx";
+import { InSidebar } from "../components/Slots.tsx";
+import { RulingList } from "./Ledger.tsx";
 import { refHref } from "../refs.ts";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
@@ -262,6 +264,11 @@ export function RulingView({ route: r }: { route: Route }) {
   const ruling = model?.rulings.find((x) => x.id === id);
   return (
     <main id="main" tabIndex={-1} class="view ruling">
+      {model ? (
+        <InSidebar>
+          <RulingList model={model} current={id} />
+        </InSidebar>
+      ) : null}
       <h1>
         {ruling ? (
           <>

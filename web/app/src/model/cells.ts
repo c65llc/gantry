@@ -88,3 +88,20 @@ export function overrideCount(m: Model, rulingID: string, platform: string): num
   const cell = indexFor(m).rulings.get(rulingID)?.cells[platform];
   return Object.keys(cell?.apps ?? {}).length;
 }
+
+/**
+ * applicablePlatforms is the project's platforms, in its order, on which at
+ * least one of rulings is not n/a: a platform every one of them leaves n/a
+ * says nothing in the ledger's matrix, so it is hidden there until asked for.
+ */
+export function applicablePlatforms(m: Model, rulings: readonly Ruling[]): string[] {
+  return m.config.platforms.filter((platform) => rulings.some((r) => cellState(m, r.id, platform).kind !== "na"));
+}
+
+/** naPlatforms is the platforms on which ruling r's rule is n/a with no app overriding it, in the project's order. */
+export function naPlatforms(m: Model, r: Ruling): string[] {
+  return m.config.platforms.filter((platform) => {
+    const cell = r.cells[platform];
+    return isNA(cell?.default ?? "") && Object.keys(cell?.apps ?? {}).length === 0;
+  });
+}

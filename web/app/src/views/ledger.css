@@ -247,6 +247,8 @@
   align-items: center;
   background: var(--bg-window);
   border-top: 1px solid var(--separator);
+  /* Covers the sheet's padding under the bar, so the form never shows beneath it. */
+  box-shadow: 0 var(--space-6, 2rem) 0 0 var(--bg-window);
 }
 
 .ledger__cell--ruled .ledger__state {
@@ -263,4 +265,12 @@
   border-top: 1px solid var(--separator);
   color: var(--label-secondary);
   font-size: var(--text-small);
+}
+
+.ledger__na {
+  color: var(--label-secondary);
+}
+
+.ledger__gloss {
+  color: var(--label-secondary);
 }

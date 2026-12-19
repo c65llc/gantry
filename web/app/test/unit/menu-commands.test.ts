@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { appCommands, followNativeMenu, keyLabel, nativeCommands, projectMenuEntries, shellCommands } from "../../src/menu-commands.ts";
 import type { MenuCommand, NativeCommand } from "../../src/menu-commands.ts";
 import { agentOpen, agentSettingsOpen } from "../../src/agent/store.ts";
-import { paneShows, resetStudioPaneChoices, sidebarOpen, sidebarShows, studioPaneLayout } from "../../src/shell.ts";
+import { inspectorHasContent, paneOpen, paneShows, resetStudioPaneChoices, sidebarOpen, sidebarShows, studioPaneLayout, togglePane } from "../../src/shell.ts";
 import { app } from "../../src/store.ts";
 
 afterEach(() => {
@@ -25,6 +25,8 @@ afterEach(() => {
   agentOpen.value = false;
   agentSettingsOpen.value = false;
   app.host.value = null;
+  paneOpen.value = true;
+  inspectorHasContent.value = false;
 });
 
 const noop = () => undefined;
@@ -47,6 +49,24 @@ describe("the shell's commands", () => {
     expect(sidebar?.key).toBe("Ctrl+B");
     sidebar?.run();
     expect(sidebarOpen.value).toBe(true);
+  });
+
+  it("in the browser, shows the Inspector only with something in it, unless asked for on this view", () => {
+    inspectorHasContent.value = false;
+    expect(paneShows()).toBeNull();
+    inspectorHasContent.value = true;
+    expect(paneShows()).toBe("inspector");
+    inspectorHasContent.value = false;
+    togglePane("inspector");
+    expect(paneShows()).toBe("inspector");
+    resetStudioPaneChoices();
+    expect(paneShows()).toBeNull();
+    togglePane("agent");
+    expect(paneShows()).toBe("agent");
+    togglePane("agent");
+    expect(paneShows()).toBeNull();
+    inspectorHasContent.value = true;
+    expect(paneShows()).toBeNull();
   });
 
   it("uses the visible desktop panes for the menu and opens Agent settings in a wide view", () => {

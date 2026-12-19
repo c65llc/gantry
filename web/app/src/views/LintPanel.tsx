@@ -10,14 +10,15 @@
 //
 // The history rules compare the project with an earlier version from git,
 // which a browser does not have; they are listed by name as skipped, as
-// the CLI skips them without --base.
+// the CLI skips them without --base. The desktop app offers to run them
+// with the CLI it carries.
 
 import { useState } from "preact/hooks";
 import type { Diagnostic, LintResult, Model, RuleInfo, Severity } from "@c65llc/gantry-core";
 
 import { ExternalLink } from "../components/ExternalLink.tsx";
 import { hrefFor } from "../router.ts";
-import { app } from "../store.ts";
+import { app, runCli } from "../store.ts";
 import "./lint-panel.css";
 
 const FIRST = 50;
@@ -113,6 +114,8 @@ export function LintPanel({ lint, model, rules }: Props) {
   const diagnostics = lint?.diagnostics ?? [];
   const [copyStatus, setCopyStatus] = useState("");
   const skipped = historyRules(rules ?? []);
+  // The desktop app carries the CLI and can run these itself (src-tauri/src/cli_run.rs).
+  const canRunLintBase = app.host.value?.kind === "tauri";
   return (
     <div class="lint-panel">
       {!lint ? (
@@ -132,16 +135,30 @@ export function LintPanel({ lint, model, rules }: Props) {
           <h2 id="lint-skipped" class="lint-panel__title">
             Skipped (needs git)
           </h2>
-          <p class="lint-panel__note">
-            These rules compare the project with an earlier version of it, which this app cannot read. Run{" "}
-            <code>gantry lint --base &lt;ref&gt;</code> in a checkout to run them.
-          </p>
-          <button type="button" class="button button--small" onClick={() => {
-            void navigator.clipboard.writeText("gantry lint --base main").then(
-              () => setCopyStatus("Command copied."),
-              () => setCopyStatus("Clipboard unavailable. Run gantry lint --base main in the project checkout."),
-            );
-          }}>Copy gantry lint --base main</button>
+          {canRunLintBase ? (
+            <>
+              <p class="lint-panel__note">
+                These rules compare the project with an earlier version of it from git. Lint Against main runs them
+                against the main branch, after asking first.
+              </p>
+              <button type="button" class="button button--small" onClick={() => void runCli("lint-base")}>
+                Lint Against main…
+              </button>
+            </>
+          ) : (
+            <>
+              <p class="lint-panel__note">
+                These rules compare the project with an earlier version of it, which this app cannot read. Run{" "}
+                <code>gantry lint --base &lt;ref&gt;</code> in a checkout to run them.
+              </p>
+              <button type="button" class="button button--small" onClick={() => {
+                void navigator.clipboard.writeText("gantry lint --base main").then(
+                  () => setCopyStatus("Command copied."),
+                  () => setCopyStatus("Clipboard unavailable. Run gantry lint --base main in the project checkout."),
+                );
+              }}>Copy gantry lint --base main</button>
+            </>
+          )}
           <p role="status" class="lint-panel__note">{copyStatus}</p>
           <ul class="lint-panel__list">
             {skipped.map((r) => (
@@ -159,11 +176,11 @@ export function LintPanel({ lint, model, rules }: Props) {
   );
 }
 
-/** LintView is the #/lint page: the open project's lint panel. */
+/** LintView is the #/lint page: the open project's lint findings, named Problems as the toolbar names them. */
 export function LintView() {
   return (
     <main id="main" tabIndex={-1} class="view">
-      <h1>Lint</h1>
+      <h1>Problems</h1>
       <LintPanel lint={app.lint.value} model={app.model.value} rules={app.rules.value} />
     </main>
   );

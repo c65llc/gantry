@@ -71,7 +71,12 @@ function touched(d: AmendDraft): boolean {
   return body !== undefined || Object.keys(cells ?? {}).length > 0 || Object.values(metadata).some((value) => Array.isArray(value) ? value.length > 0 : value !== "");
 }
 
-export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; ruling: Ruling; inDrawer?: boolean }) {
+/**
+ * AmendForm amends ruling: on the ruling's page behind its toggle, or open
+ * from the start in the ledger's sheet (inDrawer), where the sheet's title
+ * is the form's and Cancel or Close shut the sheet through onDone.
+ */
+export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: Model; ruling: Ruling; inDrawer?: boolean; onDone?: () => void }) {
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
   const [open, setOpen] = useState(inDrawer);
@@ -112,7 +117,8 @@ export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; r
       setDraft(emptyDraft());
       setStatus("The amendment is not saved yet: Save again, in the notice, writes it.");
     }
-    close();
+    if (inDrawer && onDone) onDone();
+    else close();
   };
   const files = app.files.value;
   const reads = app.reads.value;
@@ -234,16 +240,24 @@ export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; r
       <p class="amend__status" role="status">
         {status}
       </p>
-      <button
-        ref={toggle}
-        type="button"
-        class="button"
-        aria-expanded={open}
-        aria-controls={open ? id("form") : undefined}
-        onClick={() => (open ? cancel() : setOpen(true))}
-      >
-        Amend this ruling
-      </button>
+      {inDrawer ? (
+        open ? null : (
+          <button type="button" class="button" onClick={onDone}>
+            Close
+          </button>
+        )
+      ) : (
+        <button
+          ref={toggle}
+          type="button"
+          class="button"
+          aria-expanded={open}
+          aria-controls={open ? id("form") : undefined}
+          onClick={() => (open ? cancel() : setOpen(true))}
+        >
+          Amend this ruling
+        </button>
+      )}
       {open ? (
         <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} onSubmit={save} onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -272,9 +286,9 @@ export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; r
                 </select>
               </div>
               <div class="amend__field">
-                <label for={id("change")}>{inDrawer ? "Change classification" : "Change"}</label>
+                <label for={id("change")}>Kind of change</label>
                 <select id={id("change")} value={draft.change} onChange={(e) => set("change", e.currentTarget.value)}>
-                  <option value="">Not said</option>
+                  <option value="">Not specified</option>
                   <option value="answer">{inDrawer ? "Reverse or change the rule" : "answer: the rule itself changed"}</option>
                   <option value="scope">{inDrawer ? "Expand or narrow scope" : "scope: where it applies changed"}</option>
                   <option value="none">{inDrawer ? "Clarify the wording" : "none: wording only"}</option>
@@ -283,8 +297,8 @@ export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; r
             </div>
             <div class="amend__row">
               <div class="amend__field">
-                <label for={id("by")}>By</label>
-                <input id={id("by")} type="text" value={draft.by} onInput={(e) => set("by", e.currentTarget.value)} />
+                <label for={id("by")}>Decided by</label>
+                <input id={id("by")} type="text" placeholder="Name, optional" value={draft.by} onInput={(e) => set("by", e.currentTarget.value)} />
               </div>
               <div class="amend__field">
                 <label for={id("pass")}>Pass</label>
@@ -309,8 +323,12 @@ export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; r
                 onInput={(e) => set("assertions", e.currentTarget.value)}
               />
               <span id={id("assertions-hint")} class="amend__hint">
-                One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>.
+                One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>, or add one below.
               </span>
+              <AssertionPicker
+                platforms={model.config.platforms}
+                onAdd={(line) => set("assertions", draft.assertions.trim() === "" ? line : `${draft.assertions.replace(/\n+$/, "")}\n${line}`)}
+              />
             </div>
             <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(update) => updateDraft((previous) => ({ ...previous, ...update(previous) }))} />
             <fieldset class="amend__evidence">
@@ -362,6 +380,48 @@ export function AmendForm({ model, ruling, inDrawer = false }: { model: Model; r
         </form>
       ) : null}
     </section>
+  );
+}
+
+/** The assertion kinds Gantry knows (internal/scaffold's assertKinds), offered first in the picker. */
+export const ASSERTION_KINDS = ["ui-test", "unit-test", "gate-check", "geometry-fn"] as const;
+
+/**
+ * AssertionPicker builds one assertion line from a kind and a platform,
+ * picked from the closed lists, and the test's symbol, so an assertion can
+ * be added without knowing the kind:platform:symbol form.
+ */
+export function AssertionPicker({ platforms, onAdd }: { platforms: readonly string[]; onAdd: (line: string) => void }) {
+  const ids = useId();
+  const [kind, setKind] = useState<string>(ASSERTION_KINDS[0]);
+  const [platform, setPlatform] = useState(platforms[0] ?? "");
+  const [symbol, setSymbol] = useState("");
+  const trimmed = symbol.trim();
+  const add = () => {
+    if (trimmed === "" || platform === "") return;
+    onAdd(`${kind}:${platform}:${trimmed}`);
+    setSymbol("");
+  };
+  return (
+    <div class="amend__assertion-picker" role="group" aria-label="Add an assertion">
+      <label class="visually-hidden" for={`${ids}-kind`}>Assertion kind</label>
+      <select id={`${ids}-kind`} value={kind} onChange={(e) => setKind(e.currentTarget.value)}>
+        {ASSERTION_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+      </select>
+      <label class="visually-hidden" for={`${ids}-platform`}>Assertion platform</label>
+      <select id={`${ids}-platform`} value={platform} onChange={(e) => setPlatform(e.currentTarget.value)}>
+        {platforms.map((p) => <option key={p} value={p}>{p}</option>)}
+      </select>
+      <label class="visually-hidden" for={`${ids}-symbol`}>Test symbol</label>
+      <input id={`${ids}-symbol`} type="text" placeholder="Test symbol, such as TabBarTests.testOrder" value={symbol}
+        onInput={(e) => setSymbol(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          add();
+        }} />
+      <button type="button" class="button button--small" disabled={trimmed === "" || platform === ""} onClick={add}>Add assertion</button>
+    </div>
   );
 }
 

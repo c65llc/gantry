@@ -80,7 +80,7 @@ test.describe("Open a project", () => {
       ["#/defects", "Defects"],
       ["#/pass/037-editor-iphone", "Pass 037-editor-iphone"],
       ["#/compare", "Compare"],
-      ["#/lint", "Lint"],
+      ["#/lint", "Problems"],
       ["#/nowhere", "Not found"],
     ] as const) {
       // A hash change, not a load: the open project lives in this page.

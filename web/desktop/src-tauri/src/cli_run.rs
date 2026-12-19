@@ -2,8 +2,9 @@
 // Copyright 2026 C65 LLC
 
 //! The desktop app's runs of the CLI it carries: `gantry sweep`, `gantry
-//! doctor`, `gantry evidence pull` and `gantry evidence verify`, the
-//! commands that run processes (a gate's commands, git and git-lfs), which
+//! doctor`, `gantry lint --base main`, `gantry evidence pull`, `gantry
+//! evidence verify` and the base runs, the commands that run processes (a
+//! gate's commands, git and git-lfs), which
 //! the page cannot. The page names an action, never a program or an
 //! argument; Rust asks first in its own dialog, naming the command and the
 //! folder, then runs the bundled CLI in the open project with no shell and
@@ -50,6 +51,7 @@ pub const LIMITS: Limits = Limits {
 pub enum Action {
     Sweep,
     Doctor,
+    LintBase,
     EvidencePull,
     EvidenceVerify,
     ExtendsStatus,
@@ -64,6 +66,7 @@ impl Action {
         match self {
             Action::Sweep => &["sweep"],
             Action::Doctor => &["doctor"],
+            Action::LintBase => &["lint", "--base", "main"],
             Action::EvidencePull => &["evidence", "pull"],
             Action::EvidenceVerify => &["evidence", "verify"],
             Action::ExtendsStatus => &["extends", "status"],
@@ -79,6 +82,7 @@ impl Action {
     /// gate that runs git is refused by the CLI.
     pub fn git_action(self) -> Option<&'static str> {
         match self {
+            Action::LintBase => Some("Lint against main"),
             Action::EvidencePull => Some("Pull evidence"),
             Action::ExtendsStatus => Some("Base Status"),
             Action::ExtendsCheck => Some("Check Base for Updates"),
@@ -98,6 +102,7 @@ impl Action {
         match self {
             Action::Sweep => "It runs the commands the project's gates name in gantry.yaml, as they would run in a terminal.",
             Action::Doctor => "It checks the project's setup and the tools it needs, and changes nothing.",
+            Action::LintBase => "It runs git to read the project as it is on main, and runs every lint rule, including the ones that compare the project with that version. It changes nothing.",
             Action::EvidencePull => "It runs git lfs to download the project's evidence frames from the repository's remote.",
             Action::EvidenceVerify => "It checks that every evidence frame the project records is present and matches its hash.",
             Action::ExtendsStatus => "It runs git to read the base gantry.yaml extends into Gantry's cache, and says whether the pin, the cache and the vendored copy agree. It changes no project file.",
@@ -325,7 +330,7 @@ mod tests {
     #[test]
     fn should_map_each_action_to_one_fixed_command() {
         let parsed: Vec<Action> =
-            serde_json::from_str(r#"["sweep","doctor","evidence-pull","evidence-verify","extends-status","extends-check","extends-vendor","extends-update"]"#)
+            serde_json::from_str(r#"["sweep","doctor","lint-base","evidence-pull","evidence-verify","extends-status","extends-check","extends-vendor","extends-update"]"#)
                 .unwrap();
         let commands: Vec<String> = parsed.iter().map(|a| a.command()).collect();
         assert_eq!(
@@ -333,6 +338,7 @@ mod tests {
             [
                 "gantry sweep",
                 "gantry doctor",
+                "gantry lint --base main",
                 "gantry evidence pull",
                 "gantry evidence verify",
                 "gantry extends status",
@@ -357,6 +363,7 @@ mod tests {
     fn should_name_only_the_actions_that_run_git() {
         assert_eq!(Action::EvidencePull.git_action(), Some("Pull evidence"));
         for action in [
+            Action::LintBase,
             Action::ExtendsStatus,
             Action::ExtendsCheck,
             Action::ExtendsVendor,

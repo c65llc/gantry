@@ -14,8 +14,9 @@ import type { IconName } from "../components/icons.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { InInspector, InSidebar } from "../components/Slots.tsx";
-import { cellState, isActive, overrideCount } from "../model/cells.ts";
+import { applicablePlatforms, cellState, isActive, naPlatforms, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
+import { OWNER_MEANINGS, meaningOf } from "../model/labels.ts";
 import { hrefFor, replaceRoute, route } from "../router.ts";
 import type { Query, Route } from "../router.ts";
 import { paneShows } from "../shell.ts";
@@ -78,7 +79,7 @@ function FilterRow({ icon, label, count, pressed, onPress }: { icon: IconName; l
 }
 
 /** Passes lists the design passes, newest first, in the sidebar, and starts a new one; a started pass opens. */
-export function PassList({ model, heading = "Passes" }: { model: Model; heading?: string }) {
+export function PassList({ model, heading = "Passes", current }: { model: Model; heading?: string; current?: string }) {
   const passes = [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
   return (
     <section class="ledger__passes" aria-labelledby="ledger-passes">
@@ -91,7 +92,7 @@ export function PassList({ model, heading = "Passes" }: { model: Model; heading?
         <ul class="ledger__pass-list">
           {passes.map((p) => (
             <li key={p.id}>
-              <a class="src-row src-row--two" href={hrefFor({ name: "pass", id: p.id })}>
+              <a class="src-row src-row--two" href={hrefFor({ name: "pass", id: p.id })} aria-current={p.id === current ? "page" : undefined}>
                 <Icon name="pass" />
                 <span class="src-row__text">
                   <span>
@@ -125,6 +126,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
   const citing = model.defects.filter((d) => d.rulings.includes(ruling.id));
   const passes = model.passes.filter((pass) => pass.rulings.includes(ruling.id));
   const [copied, setCopied] = useState("");
+  const notApplicable = naPlatforms(model, ruling);
   return (
     <section class="inspector" aria-labelledby="inspector-ruling">
       <h2 id="inspector-ruling" class="inspector__title">
@@ -148,7 +150,10 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
           </>
         ) : null}
         <dt>Owner</dt>
-        <dd>{ruling.owner}</dd>
+        <dd>
+          {ruling.owner}
+          {meaningOf(OWNER_MEANINGS, ruling.owner) ? <span class="ledger__gloss">: {meaningOf(OWNER_MEANINGS, ruling.owner)}</span> : null}
+        </dd>
         <dt>Apps</dt>
         <dd>{ruling.apps.length === 0 ? "all" : ruling.apps.join(", ")}</dd>
         <dt>Amended</dt>
@@ -167,7 +172,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
       <div class="ledger__inspector-section">
         <h3>Platform rules</h3>
         <dl>
-          {model.config.platforms.map((platform) => (
+          {model.config.platforms.filter((platform) => !notApplicable.includes(platform)).map((platform) => (
             <div key={platform}>
               <dt>{platform}</dt>
               <dd>{ruling.cells[platform]?.default || "No rule recorded."}</dd>
@@ -177,6 +182,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
             </div>
           ))}
         </dl>
+        {notApplicable.length > 0 ? <p class="ledger__na">n/a on {notApplicable.join(", ")}</p> : null}
       </div>
       <div class="ledger__inspector-section">
         <h3>Assertions</h3>
@@ -219,6 +225,34 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
   );
 }
 
+/**
+ * RulingList is the sidebar of a ruling's own page: every ruling, the open
+ * one marked, so the next one is a click away rather than a trip back to
+ * the ledger.
+ */
+export function RulingList({ model, current }: { model: Model; current: string }) {
+  const rulings = [...model.rulings].sort((a, b) => a.id.localeCompare(b.id));
+  return (
+    <nav class="sidebar__scroll" aria-labelledby="ruling-list">
+      <h2 id="ruling-list" class="src-head">
+        <a href={hrefFor({ name: "ledger" })}>Rulings</a>
+      </h2>
+      <ul class="ledger__pass-list">
+        {rulings.map((r) => (
+          <li key={r.id}>
+            <a class="src-row src-row--two" href={hrefFor({ name: "ruling", id: r.id })} aria-current={r.id === current ? "page" : undefined}>
+              <span class="src-row__text">
+                <span>{r.noun || r.id}</span>
+                <small class="ledger__pass-date"><code>{r.id}</code> · {r.status}</small>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 /** Detail is the selected ruling under the table: its answer and the rule on each platform. */
 function Detail({ ruling, model }: { ruling: Ruling; model: Model }) {
   return (
@@ -227,7 +261,7 @@ function Detail({ ruling, model }: { ruling: Ruling; model: Model }) {
         {ruling.noun || ruling.id} <code>{ruling.id}</code>
       </h2>
       <p class="ledger__detail-meta">
-        {ruling.status} · Owner {ruling.owner} · Apps {ruling.apps.length === 0 ? "all" : ruling.apps.join(", ")} · <code>{ruling.file}</code>
+        {ruling.status} · Owner <span title={meaningOf(OWNER_MEANINGS, ruling.owner)}>{ruling.owner}</span> · Apps {ruling.apps.length === 0 ? "all" : ruling.apps.join(", ")} · <code>{ruling.file}</code>
       </p>
       <Markdown class="ledger__detail-body" text={ruling.body} model={model} />
     </section>
@@ -245,7 +279,8 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
   const superseded = query?.["superseded"] === "1";
   const picked = query?.["selected"];
   const search = query?.["q"] ?? "";
-  const setFilter = (key: "status" | "app" | "superseded" | "selected" | "q", value: string) => {
+  const allPlatforms = query?.["platforms"] === "all";
+  const setFilter = (key: "status" | "app" | "superseded" | "selected" | "q" | "platforms", value: string) => {
     const current = route.peek();
     if (current.name !== "ledger" || (current.query?.[key] ?? "") === value) return;
     replaceRoute({ name: "ledger", query: { ...current.query, [key]: value } });
@@ -256,9 +291,12 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
   );
   const extra = [...new Set(model.rulings.map((r) => r.status))].filter((s) => !STATUSES.some((x) => x.status === s)).sort();
   const statuses = [...STATUSES, ...extra.map((s) => ({ status: s, label: title(s), icon: "list" as IconName }))];
-  const platforms = model.config.platforms;
+  // A platform every listed ruling leaves n/a is a column of "n/a": hidden until asked for.
+  const applicable = applicablePlatforms(model, rulings);
+  const platforms = allPlatforms || applicable.length === 0 ? model.config.platforms : applicable;
+  const hiddenPlatforms = model.config.platforms.filter((p) => !platforms.includes(p));
   const selected = rulings.find((r) => r.id === picked) ?? rulings[0];
-  const obligations = model.rulings.filter(isActive).flatMap((ruling) => platforms.map((platform) => cellState(model, ruling.id, platform))).filter((state) => state.kind !== "na");
+  const obligations = model.rulings.filter(isActive).flatMap((ruling) => model.config.platforms.map((platform) => cellState(model, ruling.id, platform))).filter((state) => state.kind !== "na");
   const covered = obligations.filter((state) => state.kind === "ruled").length;
   const percent = obligations.length > 0 ? Math.round(covered * 100 / obligations.length) : null;
   const amending = model.rulings.find(ruling => ruling.id === amendingId);
@@ -328,6 +366,12 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
           />{" "}
           Show superseded
         </label>
+        {hiddenPlatforms.length > 0 || allPlatforms ? (
+          <label class="ledger__check" title={allPlatforms ? undefined : `n/a for every ruling listed: ${hiddenPlatforms.join(", ")}`}>
+            <input type="checkbox" checked={allPlatforms} onChange={(e) => setFilter("platforms", e.currentTarget.checked ? "all" : "")} />{" "}
+            Show n/a platforms{allPlatforms ? "" : ` (${hiddenPlatforms.length})`}
+          </label>
+        ) : null}
       </div>
       <h2 id="ledger-heading" class="visually-hidden">
         Rulings by platform
@@ -359,7 +403,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
                     <span class="ledger__noun">{r.noun}</span>
                     <span class="visually-hidden">{r.status}</span>
                   </th>
-                  <td>{r.owner}</td>
+                  <td title={meaningOf(OWNER_MEANINGS, r.owner)}>{r.owner}</td>
                   {platforms.map((p) => {
                     const s = cellState(model, r.id, p);
                     const extra = overrideCount(model, r.id, p);
@@ -393,8 +437,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
       {selected && paneShows() !== "inspector" ? <Detail ruling={selected} model={model} /> : null}
       <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label="Amend ruling" onClose={() => setAmendingId(null)}>
         <div class="defect-form">
-          {amending ? <AmendForm key={amending.id} model={model} ruling={amending} inDrawer /> : null}
-          <button class="button" type="button" onClick={() => amendment.current?.close()}>Close amendment</button>
+          {amending ? <AmendForm key={amending.id} model={model} ruling={amending} inDrawer onDone={() => amendment.current?.close()} /> : null}
         </div>
       </dialog>
     </main>

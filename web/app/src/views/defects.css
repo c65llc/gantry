@@ -92,6 +92,15 @@
   border-left: 3px solid var(--status-error);
 }
 
+/* A done defect no longer blocks anything, so its stripe goes neutral. */
+.defect-card[data-severity="blocking"][data-done] {
+  border-left-color: var(--color-border-strong);
+}
+
+.defect-card__gloss {
+  color: var(--color-secondary);
+}
+
 .defect-card__head {
   margin: 0;
   font-size: var(--text-sm);
@@ -372,4 +381,10 @@
 
 .defects__board[data-layout="list"] .defect-card {
   border-radius: var(--radius-sm);
+}
+
+/* In the list, a status with no defects keeps only its heading and count, dimmed. */
+.defects__board[data-layout="list"] .defects__column[data-empty] h2 {
+  color: var(--color-secondary);
+  font-weight: var(--weight-medium);
 }
