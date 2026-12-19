@@ -19,12 +19,13 @@ import (
 
 	"github.com/c65llc/gantry/internal/config"
 	"github.com/c65llc/gantry/internal/frontmatter"
+	"github.com/c65llc/gantry/internal/refs"
 )
 
 // The canonical key orders. A key not listed keeps its place relative to the
 // other unlisted keys, after the listed ones.
 var (
-	configKeys   = []string{"version", "base", "extends", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint"}
+	configKeys   = []string{"version", "base", "extends", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint", "figma"}
 	platformKeys = []string{"label", "tests"}
 	gateKeys     = []string{"run", "checks", "timeout"}
 	extendsKeys  = []string{"name", "repo", "commit", "path", "overrides", "exempt"}
@@ -32,7 +33,7 @@ var (
 
 	// rulingHead and rulingTail surround the profile fields in a ruling.
 	rulingHead    = []string{"id", "noun", "status", "supersededBy", "apps", "owner", "cells"}
-	rulingTail    = []string{"assertions", "refs", "motion", "amendments"}
+	rulingTail    = []string{"assertions", "refs", "design", "motion", "amendments"}
 	cellKeys      = []string{"default", "apps"}
 	amendmentKeys = []string{"date", "pass", "by", "summary", "change", "replaces", "assertions", "evidence", "accepts"}
 	replacesKeys  = []string{"ruling", "pass", "section"}
@@ -51,7 +52,7 @@ var (
 	// fixedRulingFields are the required-field names that are not profile
 	// fields: they are keys of their own in rulingHead and rulingTail
 	// ("assertion" names the assertions key).
-	fixedRulingFields = []string{"noun", "owner", "cells", "assertion"}
+	fixedRulingFields = []string{"noun", "owner", "cells", "assertion", "design"}
 )
 
 // File returns the canonical form of the file at path, which is slash-separated
@@ -162,6 +163,27 @@ func configShape(root *yaml.Node, _ leafSet) {
 	})
 }
 
+// normalizeFigmaCitation converts only complete validated Figma URLs in
+// citation-bearing strings. Mapping keys and unrelated prose are preserved.
+func normalizeFigmaCitation(n *yaml.Node) {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if n.ShortTag() == "!!str" && refs.IsFigmaURL(n.Value) {
+			if a, err := refs.ParseFigmaAddress(n.Value); err == nil {
+				n.Value = a.Ref()
+			}
+		}
+	case yaml.SequenceNode:
+		for _, child := range seqItems(n) {
+			normalizeFigmaCitation(child)
+		}
+	case yaml.MappingNode:
+		for _, child := range mapValues(n) {
+			normalizeFigmaCitation(child)
+		}
+	}
+}
+
 func rulingShape(cfg *config.Config) shaper {
 	order := slices.Clone(rulingHead)
 	var platforms []string
@@ -177,6 +199,9 @@ func rulingShape(cfg *config.Config) shaper {
 	order = append(order, rulingTail...)
 	return func(root *yaml.Node, leaves leafSet) {
 		reorder(root, order)
+		for _, field := range []string{"refs", "design", "cells"} {
+			each(root, field, normalizeFigmaCitation)
+		}
 		each(root, "cells", func(cells *yaml.Node) {
 			reorder(cells, platforms)
 			for _, c := range mapValues(cells) {
@@ -185,7 +210,7 @@ func rulingShape(cfg *config.Config) shaper {
 			}
 		})
 		for _, f := range profile {
-			each(root, f, func(n *yaml.Node) { leaf(n, leaves) })
+			each(root, f, func(n *yaml.Node) { normalizeFigmaCitation(n); leaf(n, leaves) })
 		}
 		each(root, "assertions", func(as *yaml.Node) {
 			for _, a := range seqItems(as) {
@@ -195,6 +220,7 @@ func rulingShape(cfg *config.Config) shaper {
 		each(root, "amendments", func(ams *yaml.Node) {
 			for _, am := range seqItems(ams) {
 				reorder(am, amendmentKeys)
+				each(am, "summary", normalizeFigmaCitation)
 				each(am, "replaces", func(r *yaml.Node) {
 					reorder(r, replacesKeys)
 					leaf(r, leaves)
@@ -215,6 +241,7 @@ func rulingShape(cfg *config.Config) shaper {
 
 func defectShape(root *yaml.Node, leaves leafSet) {
 	reorder(root, defectKeys)
+	each(root, "title", normalizeFigmaCitation)
 	each(root, "owes", func(owes *yaml.Node) {
 		for _, o := range seqItems(owes) {
 			reorder(o, owesKeys)
@@ -226,6 +253,7 @@ func defectShape(root *yaml.Node, leaves leafSet) {
 
 func passShape(root *yaml.Node, _ leafSet) {
 	reorder(root, passKeys)
+	each(root, "title", normalizeFigmaCitation)
 }
 
 func primerShape(root *yaml.Node, _ leafSet) {
@@ -233,6 +261,9 @@ func primerShape(root *yaml.Node, _ leafSet) {
 	each(root, "lines", func(lines *yaml.Node) {
 		for _, l := range seqItems(lines) {
 			reorder(l, lineKeys)
+			for _, field := range []string{"wrong", "right", "reference", "why"} {
+				each(l, field, normalizeFigmaCitation)
+			}
 		}
 	})
 }

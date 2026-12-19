@@ -357,3 +357,28 @@ func TestFormatConfigExtends(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "version: 1\nextends:\n  name: s\n  repo: x\n  commit: c\n  path: p\n  overrides:\n    - ruling: a\n      reason: r\n  exempt:\n    - ruling: b\n      platforms: [web]\n      reason: r\nplatforms:\n  web: {}\n", string(got))
 }
+
+func TestFormatFigmaDesignAddresses(t *testing.T) {
+	src := []byte(`---
+id: tab-bar
+design:
+  - https://www.figma.com/design/KnownKey/Plans?node-id=01-002&t=share # design
+  - "@screen:trip.timeline"
+refs:
+  - https://figma.com/file/KnownKey?node-id=3-4
+  - "@component:tab-bar"
+---
+Body.
+`)
+	out, err := File("rulings/tab-bar.md", src, testConfig(t))
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "@figma:KnownKey/01:002")
+	assert.Contains(t, string(out), "@figma:KnownKey/3:4")
+	assert.Contains(t, string(out), "# design")
+	assert.Contains(t, string(out), "@screen:trip.timeline")
+	assert.Contains(t, string(out), "@component:tab-bar")
+	assert.NotContains(t, string(out), "t=share")
+	again, err := File("rulings/tab-bar.md", out, testConfig(t))
+	require.NoError(t, err)
+	assert.Equal(t, out, again)
+}

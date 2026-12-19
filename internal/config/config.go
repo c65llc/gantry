@@ -100,6 +100,8 @@ type Config struct {
 	// references resolve against, cleaned, as written; nil when gantry.yaml
 	// names none (AirframeRoots is then the root alone).
 	Airframe []string
+	// FigmaFiles lists the known design file keys; an empty list makes no claim.
+	FigmaFiles []string
 	// Extends names the pinned base project whose rulings this one
 	// follows; nil when gantry.yaml has no extends block.
 	Extends *Extends
@@ -176,6 +178,7 @@ type raw struct {
 	}
 	Appearances []string
 	Airframe    []string
+	Figma       struct{ Files []string }
 	Base        bool
 	Extends     *struct {
 		Name, Repo, Commit, Path string
@@ -424,6 +427,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		Citations:            r.Lint.Citations,
 		RetiredPaths:         r.Lint.RetiredPaths,
 		Base:                 r.Base,
+		FigmaFiles:           r.Figma.Files,
 	}
 	for _, dir := range r.Airframe {
 		c.Airframe = append(c.Airframe, path.Clean(dir))

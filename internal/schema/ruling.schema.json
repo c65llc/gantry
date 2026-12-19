@@ -79,6 +79,11 @@
         "minLength": 1
       }
     },
+    "design": {
+      "description": "Design citations: Figma node addresses or Starboard screen comps.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
     "motion": {
       "description": "The Airframe transition tokens this ruling holds, by name (as @token refs name them), for the motion gate.",
       "type": "array",

@@ -276,3 +276,14 @@ func TestLoadAirframeRoots(t *testing.T) {
 		assert.Equal(t, "config-invalid", ds[0].Rule, name)
 	}
 }
+
+func TestFigmaFilesConfig(t *testing.T) {
+	cfg, ds := Load([]byte(minimalYAML + "figma:\n  files: [ExampleKey, Another123]\n"))
+	require.Empty(t, ds)
+	assert.Equal(t, []string{"ExampleKey", "Another123"}, cfg.FigmaFiles)
+	for _, value := range []string{"[bad-key]", "[ExampleKey, ExampleKey]", "[\"example/key\"]"} {
+		_, ds := Load([]byte(minimalYAML + "figma:\n  files: " + value + "\n"))
+		require.NotEmpty(t, ds, value)
+		assert.Equal(t, "config-invalid", ds[0].Rule)
+	}
+}

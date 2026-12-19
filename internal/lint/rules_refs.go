@@ -23,7 +23,11 @@ var refsRules = []Rule{
 	correctness(diag.RungRefs, primerSectionDuplicate, "Two headings in one primer declare the same section ID.", rulePrimerSectionDuplicate),
 	correctness(diag.RungRefs, linkUnresolved, "A relative Markdown link in a record or generated page points at a path that does not exist.", ruleLinkUnresolved),
 	correctness(diag.RungRefs, primerLineDrift, "A legacy ❌/✅ bullet in a primer body disagrees with a structured line whose wrong text matches.", rulePrimerLineDrift),
-	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list.", ruleRefUnresolved),
+	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list. A malformed Figma node address or a design entry without a Figma node or a Starboard screen comp is also a finding.", ruleRefUnresolved),
+	{
+		ID: "figma-file-unknown", Rung: diag.RungRefs, Default: diag.Info, Run: ruleFigmaFileUnknown,
+		Summary: "A Figma reference names a file key not listed in gantry.yaml's figma.files.",
+	},
 	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
 	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),
 	correctness(diag.RungRefs, "unruled-without-stub", "An open defect of class unruled cites no ruling with status proposed, or a closed one cites no ruling.", ruleUnruledWithoutStub),
@@ -58,10 +62,19 @@ type cite struct {
 	// replaces marks an amendment's replaces.ruling: it names what the
 	// amendment replaces, which may well be retired.
 	replaces bool
+	// design is a ruling design citation and invalid is a redacted parse failure.
+	design  bool
+	invalid string
 }
 
 // text is the reference as written.
 func (c cite) text() string {
+	if c.invalid != "" && c.ID == "" {
+		if c.Kind == "figma" {
+			return "Figma URL"
+		}
+		return "design citation"
+	}
 	s := "@" + c.Kind + ":" + c.ID
 	if c.State != "" {
 		s += "~" + c.State
@@ -88,6 +101,11 @@ func citations(p *project.Project) []cite {
 	// prose collects the references in one front-matter string value, at its
 	// own YAML path and line.
 	prose := func(file, at, text string, lines map[string]int, live bool) {
+		if refs.IsFigmaURL(text) {
+			r, invalid := figmaCite(text)
+			out = append(out, cite{Ref: r, file: file, path: at, line: lines[at], live: live, invalid: invalid})
+			return
+		}
 		for _, r := range refs.Find([]byte(text), prefix) {
 			out = append(out, cite{Ref: r, file: file, path: at, line: lines[at], live: live})
 		}
@@ -102,9 +120,12 @@ func citations(p *project.Project) []cite {
 		live := isLive(r)
 		for i, s := range r.Refs {
 			at := fmt.Sprintf("refs[%d]", i)
-			for _, ref := range refs.Find([]byte(s), prefix) {
-				out = append(out, cite{Ref: ref, file: r.File, path: at, line: r.Lines[at], live: live})
-			}
+			prose(r.File, at, s, r.Lines, live)
+		}
+		for i, value := range r.Design {
+			at := fmt.Sprintf("design[%d]", i)
+			ref, invalid := designCite(value)
+			out = append(out, cite{Ref: ref, file: r.File, path: at, line: r.Lines[at], live: live, design: true, invalid: invalid})
 		}
 		list("token", r.File, r.Motion, "motion", r.Lines, live)
 		if r.SupersededBy != "" {
@@ -155,6 +176,31 @@ func citations(p *project.Project) []cite {
 		body(pr.File, pr.Body, pr.BodyLine, true)
 	}
 	return out
+}
+
+// figmaCite retains a canonical identity or a safe diagnostic for a malformed URL.
+func figmaCite(value string) (refs.Ref, string) {
+	a, err := refs.ParseFigmaAddress(value)
+	if err != nil {
+		id, _ := strings.CutPrefix(value, "@figma:")
+		if !strings.HasPrefix(value, "@figma:") {
+			id = "" // A URL can contain credentials; leave it out of diagnostic text.
+		}
+		return refs.Ref{Kind: "figma", ID: id}, err.Error()
+	}
+	return refs.Ref{Kind: "figma", ID: a.FileKey + "/" + a.NodeID}, ""
+}
+
+func designCite(value string) (refs.Ref, string) {
+	if strings.HasPrefix(value, "@figma:") || refs.IsFigmaURL(value) {
+		return figmaCite(value)
+	}
+	for _, r := range refs.Find([]byte(value), "") {
+		if r.Kind == "screen" && value == "@screen:"+r.ID && r.State == "" && r.Fragment == "" {
+			return r, ""
+		}
+	}
+	return refs.Ref{Kind: "design"}, "a design citation must name a Figma node or a Starboard screen comp"
 }
 
 // walkStrings calls fn with the YAML path and value of every string in v, a
@@ -223,6 +269,9 @@ func unchecked(p *project.Project, c cite) bool {
 // missing says what c names that does not exist, or "" when it resolves.
 // Callers pass only references that are not unchecked.
 func missing(p *project.Project, c cite) string {
+	if c.invalid != "" {
+		return c.invalid
+	}
 	if c.State != "" && c.Kind != "screen" {
 		return fmt.Sprintf("only a @screen reference names a state, and this @%s names ~%s", c.Kind, c.State)
 	}
@@ -238,6 +287,10 @@ func missing(p *project.Project, c cite) string {
 	case "pass":
 		if _, ok := p.Passes[c.ID]; !ok {
 			return "there is no pass " + c.ID
+		}
+	case "figma":
+		if _, err := refs.ParseFigmaAddress(c.text()); err != nil {
+			return err.Error()
 		}
 	case "evidence":
 		if !hasFrame(p, c.ID) {
@@ -266,6 +319,8 @@ func missing(p *project.Project, c cite) string {
 			return fmt.Sprintf("screen %s has no state ~%s%s", c.ID, c.State, stateList(p.Siblings.States[c.ID]))
 		case c.Fragment != "" && !regions[c.Fragment]:
 			return fmt.Sprintf("screen %s has no region #%s", c.ID, c.Fragment)
+		case c.design && !hasDeclaredComp(p.Siblings.Comps[c.ID]):
+			return "screen " + c.ID + " has no declared design comp"
 		}
 	case "widget":
 		regions, ok := p.Siblings.Widgets[c.ID]
@@ -277,6 +332,18 @@ func missing(p *project.Project, c cite) string {
 		}
 	}
 	return ""
+}
+
+func hasDeclaredComp(comp project.Comp) bool {
+	if comp.All != "" && comp.All != "pending" {
+		return true
+	}
+	for _, file := range comp.Per {
+		if file != "" && file != "pending" {
+			return true
+		}
+	}
+	return false
 }
 
 // airframeUnreadable is the note that some of Airframe's files were left
@@ -309,6 +376,30 @@ func ruleRefUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int) 
 			ref := c.text()
 			d := finding("ref-unresolved", c.file, c.path, c.line, ref+" does not resolve: "+why)
 			d.Subject = ref
+			out = append(out, d)
+		}
+	}
+	return out, examined
+}
+
+func ruleFigmaFileUnknown(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	if len(p.Config.FigmaFiles) == 0 {
+		return nil, 0
+	}
+	var out []diag.Diagnostic
+	examined := 0
+	for _, c := range citations(p) {
+		if c.Kind != "figma" || c.invalid != "" {
+			continue
+		}
+		a, err := refs.ParseFigmaAddress(c.text())
+		if err != nil {
+			continue // ref-unresolved reports malformed addresses.
+		}
+		examined++
+		if !slices.Contains(p.Config.FigmaFiles, a.FileKey) {
+			d := finding("figma-file-unknown", c.file, c.path, c.line, "Figma file "+a.FileKey+" is not listed in gantry.yaml's figma.files; check the citation or add the file key")
+			d.Subject = a.Ref()
 			out = append(out, d)
 		}
 	}

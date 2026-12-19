@@ -108,3 +108,19 @@ func TestFindReadsAScreenState(t *testing.T) {
 	assert.Equal(t, Ref{Kind: "screen", ID: "cart.main", State: "two-up", Fragment: "items", Offset: 25}, got[1])
 	assert.Equal(t, Ref{Kind: "screen", ID: "a", Offset: 60}, got[2], "a state is lowercase; ~Bad is prose")
 }
+
+func TestFindFigmaAddressesAndMalformedCitations(t *testing.T) {
+	text := "See @figma:ExampleKey/1:2, @screen:home and @figma:other/03:004. " +
+		"`@figma:masked/1:2` @figma:bad/abc @figma:Key/1:2#bad @figma: @figma:D-7/1:2 D-8"
+	got := Find([]byte(text), "D-")
+	var refs []string
+	for _, r := range got {
+		refs = append(refs, r.Kind+"="+r.ID)
+		if r.Kind == "figma" {
+			assert.Equal(t, "@figma:"+r.ID, text[r.Offset:r.Offset+len("@figma:")+len(r.ID)])
+			assert.Empty(t, r.Fragment)
+			assert.Empty(t, r.State)
+		}
+	}
+	assert.Equal(t, []string{"figma=ExampleKey/1:2", "screen=home", "figma=other/03:004", "figma=bad/abc", "figma=Key/1:2#bad", "figma=", "figma=D-7/1:2", "defect=D-8"}, refs)
+}
