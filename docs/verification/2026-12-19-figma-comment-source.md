@@ -42,3 +42,18 @@ known author emails in titles and replies, including an address whose local
 part starts with an underscore. Unrelated embedded contact addresses remain
 unchanged. The focused race tests retain 100% statement coverage, vet and lint
 pass.
+
+## Import planning
+
+The failing-first planner tests use selected threads from the recorded response
+and existing defects in multiple lifecycle states. The dry-run plan keeps the
+existing IDs, reserves numbers from unreadable defect files, matches exact
+canonical file and node pairs against ruled local and inherited design citations,
+and allocates distinct proposed ruling IDs for unmatched threads. A reviewer
+will classify matched defects after import; the planner assigns `unruled` only
+when it allocates a proposed ruling. Duplicate source markers, repeated input,
+invalid pins and exhausted defect numbers are refused before any write.
+
+The focused package race tests, 100% statement coverage, vet and lint pass.
+Rendering and applying the planned files, real provider transport, evidence and
+MCP remain subsequent layers.
