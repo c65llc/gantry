@@ -167,7 +167,7 @@ describe("checkResult (Rust → page)", () => {
 
   it("knows every command Rust registers", () => {
     expect([...COMMANDS].sort()).toEqual(
-      ["clear_watch_folder", "cli_run", "get_watch_folder", "git_head", "initialize_project", "list", "open_dialog", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
+      ["clear_watch_folder", "cli_run", "get_watch_folder", "git_head", "initialize_project", "list", "open_dialog", "open_figma_node", "open_recent", "read_blob", "read_head", "read_text", "recents", "refresh", "set_badge", "set_watch_folder", "stat", "write"],
     );
     const all = [...COMMANDS, ...AGENT_COMMANDS, ...CLI_COMMANDS, ...MENU_COMMANDS, ...STUDIO_COMMANDS, ...GIT_ACCESS_COMMANDS].sort();
     // build.rs lists the commands each needing a permission; capabilities/default.json grants them.
@@ -266,4 +266,15 @@ describe("the capture events", () => {
     const rust = /pub const FOLDER_REASON: &str =\s*"([^"]+)";/.exec(intake)?.[1];
     expect(rust).toBe(FOLDER_REASON);
   });
+});
+
+it("accepts only a complete Figma node identity at the desktop boundary", () => {
+  const command = "open_figma_node";
+  expect(checkArgs(command, { id: "Key/01:002" }).ok).toBe(true);
+  for (const id of ["https://figma.com/design/Key?node-id=1-2", "Key/1:2\n", "bad-key/1:2", "Key/1:2/3", "Key/1:2?x=3", "Key/", "Key/-1:2"]) {
+    expect(checkArgs(command, { id }).ok).toBe(false);
+  }
+  expect(checkArgs(command, { id: "Key/1:2", url: "https://example.com" }).ok).toBe(false);
+  expect(checkResult(command, null).ok).toBe(true);
+  expect(checkResult(command, "arbitrary output").ok).toBe(false);
 });

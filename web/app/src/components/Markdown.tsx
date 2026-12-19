@@ -87,6 +87,17 @@ function linkRefs(fragment: DocumentFragment, model: Model | null): void {
       ...pieces.map((p) => {
         if (!("ref" in p)) return doc.createTextNode(p.text);
         const figma = p.ref.kind === "figma" ? figmaNodeURL(p.ref.id) : null;
+        if (figma && inTauri()) {
+          const button = doc.createElement("button");
+          button.type = "button";
+          button.className = "ref-link ref-link--external";
+          button.title = "Open Figma node in the browser";
+          button.textContent = p.ref.text;
+          button.addEventListener("click", () => {
+            void import("../store.ts").then(({ openFigmaNode }) => openFigmaNode(p.ref.id));
+          });
+          return button;
+        }
         const href = figma ?? refHref(p.ref.kind, p.ref.id, model);
         const suite = suiteReference(p.ref.kind, p.ref.id, p.ref.fragment);
         if (suite && hasSuiteRecord(suite.app, suite.kind, suite.id)) {

@@ -1334,13 +1334,15 @@ code {
   color: var(--label-secondary);
 }
 
-.ref-link--suite {
+.ref-link--suite,
+.ref-link--external {
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 
-button.ref-link--suite:not(.ref-chip__link) {
+button.ref-link--suite:not(.ref-chip__link),
+button.ref-link--external {
   background: transparent;
   border: 0;
   padding: 0;

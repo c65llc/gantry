@@ -5,8 +5,9 @@
 //! navigate anywhere by default, so a link in a ruling, a rule's docs link
 //! or the footer's would load a remote page in the app window: no way back,
 //! unsaved state lost, and a network request the desktop app promises not
-//! to make. The page shows outside links as text in the desktop app
-//! (web/app's ExternalLink and Markdown); this guard refuses the rest.
+//! to make. The page shows general outside links as text in the desktop app.
+//! Valid Figma references open through figma_link in the system browser.
+//! This guard refuses external navigation in the app window.
 //!
 //! IPC was never at risk: the capability names no remote origin, so a
 //! remote page would get no command. This guard keeps the page from leaving.

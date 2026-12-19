@@ -8,6 +8,7 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "open_dialog",
+            "open_figma_node",
             "initialize_project",
             "studio_branch",
             "git_access_state",
