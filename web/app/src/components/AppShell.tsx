@@ -72,21 +72,34 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
         .then((rs: RecentEntry[]) => shown(rs.map((r) => ({ label: r.name, run: () => void openRecent(r), current: r.name === name }))))
         .catch(() => undefined);
     }
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const outside = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => {
-      live = false;
-      document.removeEventListener("pointerdown", outside);
-    };
+    return () => { live = false; };
   }, [open, name]);
 
   const close = (refocus: boolean) => {
     setOpen(false);
     if (refocus) setTimeout(() => button.current?.focus(), 0);
   };
+  useLayoutEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    };
+    // WebKit does not focus a button on every pointer click. Install the
+    // dismissal handler and focus the menu before its first visible paint.
+    document.addEventListener("keydown", escape, true);
+    document.addEventListener("pointerdown", outside);
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener("keydown", escape, true);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [open, name]);
   const commands = appCommands();
   // The desktop app's native menu bar holds the app's own commands (New Project…,
   // Install Command Line Tools…); this menu keeps to the open project's.
@@ -120,10 +133,7 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
   const onKeyDown = (e: KeyboardEvent) => {
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape") {
-      e.preventDefault();
-      close(true);
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const by = e.key === "ArrowDown" ? 1 : -1;
       items[(at + by + items.length) % items.length]?.focus();

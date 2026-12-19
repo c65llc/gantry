@@ -31,12 +31,29 @@ async function run(page: Page, item: string): Promise<void> {
 }
 
 test.describe("CLI runs in the desktop app", () => {
+  test("Escape dismisses the project menu even before focus leaves its trigger", async ({ page }) => {
+    await openDesktop(page);
+    const trigger = page.getByRole("banner").getByRole("button", { name: /^reference-slice/ });
+    const menu = await projectMenu(page);
+    await expect(menu).toBeVisible();
+    await trigger.focus();
+    await expect(trigger).toBeFocused();
+    await trigger.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await run(page, "Run Doctor…");
+    const dialog = page.getByRole("dialog", { name: "Run Doctor" });
+    await expect(dialog.getByRole("status")).toHaveText("gantry doctor finished.");
+  });
+
   test("Run Doctor… shows what the CLI printed and that it finished", async ({ page }) => {
     const csp = cspViolations(page);
     await openDesktop(page);
-    const names = (await (await projectMenu(page)).getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
+    const menu = await projectMenu(page);
+    const names = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
     for (const name of ["Run Sweep…", "Run Doctor…", "Pull Evidence…", "Verify Evidence…"]) expect(names).toContain(name);
     await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
     await run(page, "Run Doctor…");
     const dialog = page.getByRole("dialog", { name: "Run Doctor" });
     await expect(dialog.getByRole("status")).toHaveText("gantry doctor finished.");
