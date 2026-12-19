@@ -787,3 +787,16 @@ func TestLsFigmaEvidencePreservesProvenance(t *testing.T) {
 	require.Equal(t, ExitOK, listEvidence(fsys, "", false, &out, &errs), errs.String())
 	assert.Equal(t, "a  pulled  figma:ExampleKey/1:2@123  001  2x3\n", out.String())
 }
+
+func TestLsFigmaEvidenceWithAppearanceAndFailedOutput(t *testing.T) {
+	fsys, _ := framesFS(t)
+	manifest, diagnostics := records.ParseManifest(manifestPath, fsys[manifestPath])
+	require.Empty(t, diagnostics)
+	frame := manifest.Frames[0]
+	fsys[manifestPath] = []byte(fmt.Sprintf("frames:\n  - {id: a, sha256: %s, bytes: %d, mime: image/png, width: %d, height: %d, source: figma, figma: {file: ExampleKey, node: '1:2', version: '123'}, pass: '001', appearance: dark}\n", frame.SHA256, frame.Bytes, frame.Width, frame.Height))
+	var out, errs bytes.Buffer
+	require.Equal(t, ExitOK, listEvidence(fsys, "", false, &out, &errs), errs.String())
+	assert.Equal(t, "a  pulled  figma:ExampleKey/1:2@123/dark  001  2x3\n", out.String())
+	assert.Equal(t, ExitUsage, listEvidence(fsys, "", true, failWriter{}, &errs))
+	assert.Contains(t, errs.String(), "gantry: disk full")
+}
