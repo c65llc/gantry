@@ -43,6 +43,18 @@ describe("counterpart", () => {
     expect(counterpart(model, model.frames[3] as Frame, "002")).toBeNull();
     expect(counterpart(model, model.frames[4] as Frame, "002")).toBeNull();
   });
+  it("matches prior Figma evidence only when its source node also agrees", () => {
+    const figma = { source: "figma" as const, figma: { file: "DesignKey", node: "1:2", version: "123" }, platform: "", app: "" };
+    const design = frame("001-home", "001", figma);
+    const other = { ...model, frames: [design,
+      frame("002-home", "002", { platform: "", app: "" }),
+      frame("home", "002", { ...figma, figma: { ...figma.figma, node: "1:3" } }),
+    ] } as unknown as Model;
+    expect(counterpart(other, design, "002")).toBeNull();
+    const same = frame("002-home-design", "002", { ...figma, figma: { ...figma.figma, version: "next" } });
+    const matched = { ...other, frames: [design, { ...same, id: "002-home" }] } as unknown as Model;
+    expect(counterpart(matched, design, "002")?.frame.figma?.version).toBe("next");
+  });
   it("does not match another app", () => {
     const other = { ...model, frames: [frame("001-x", "001"), frame("002-x", "002", { app: "tasks" })] } as unknown as Model;
     expect(counterpart(other, other.frames[0] as Frame, "002")).toBeNull();

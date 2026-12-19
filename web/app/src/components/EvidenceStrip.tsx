@@ -94,7 +94,9 @@ export function EvidenceStrip({ model, ruling }: Props) {
 function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass: Pass; cites: (f: FrameRecord) => boolean; previous: Pass | undefined; slider: ComponentChildren }) {
   // What the ruling is about comes first in each cell, then the rest of the pass.
   const all = framesIn(model, pass.id);
-  const frames = [...all.filter(cites), ...all.filter((f) => !cites(f))];
+  const ordered = [...all.filter(cites), ...all.filter((f) => !cites(f))];
+  const frames = ordered.filter((f) => f.source !== "figma");
+  const designs = ordered.filter((f) => f.source === "figma");
   const { platforms, appearances } = axes(model, pass, frames);
   const missing = appearances.filter((a) => !frames.some((f) => f.appearance === a));
   return (
@@ -153,6 +155,24 @@ function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass
           </tbody>
         </table>
       </div>
+      {designs.length > 0 ? (
+        <section aria-label="Figma design evidence" class="strip__design">
+          <h3>Figma design</h3>
+          <ul class="frame-grid__frames" aria-label="Figma design frames">
+            {designs.map((f) => {
+              const query = previous ? compareWith(model, f, previous.id) : null;
+              return (
+                <li key={f.id}>
+                  <Frame frame={f} model={model} />
+                  {query ? <a class="strip__compare" href={hrefFor({ name: "compare", query })}>
+                    Compare <span class="visually-hidden">{f.id} </span>with the previous pass
+                  </a> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
       {missing.length > 0 ? (
         <ul class="strip__missing">
           {missing.map((a) => (

@@ -26,6 +26,7 @@ export interface AppearanceGroup {
 
 export interface PlatformGroup {
   platform: string;
+  source?: "figma";
   appearances: AppearanceGroup[];
 }
 
@@ -47,28 +48,21 @@ export function groupFrames(
   frames: readonly Frame[],
   config: { platforms: readonly string[]; appearances: readonly string[] },
 ): PlatformGroup[] {
-  return inOrder(
-    frames.map((f) => f.platform),
-    config.platforms,
-  ).map((platform) => {
-    const here = frames.filter((f) => f.platform === platform);
+  const appearances = (items: readonly Frame[]) => inOrder(items.map((f) => f.appearance), config.appearances).map((appearance) => {
+    const same = items.filter((f) => f.appearance === appearance);
     return {
-      platform,
-      appearances: inOrder(
-        here.map((f) => f.appearance),
-        config.appearances,
-      ).map((appearance) => {
-        const same = here.filter((f) => f.appearance === appearance);
-        return {
-          appearance,
-          apps: inOrder(
-            same.map((f) => f.app),
-            [],
-          ).map((app) => ({ app, frames: same.filter((f) => f.app === app) })),
-        };
-      }),
+      appearance,
+      apps: inOrder(same.map((f) => f.app), []).map((app) => ({ app, frames: same.filter((f) => f.app === app) })),
     };
   });
+  const captures = frames.filter((f) => f.source !== "figma");
+  const designs = frames.filter((f) => f.source === "figma");
+  const groups: PlatformGroup[] = inOrder(captures.map((f) => f.platform), config.platforms).map((platform) => ({
+    platform,
+    appearances: appearances(captures.filter((f) => f.platform === platform)),
+  }));
+  if (designs.length > 0) groups.push({ platform: "", source: "figma", appearances: appearances(designs) });
+  return groups;
 }
 
 /** One entry of the ruling picker. */
@@ -94,9 +88,10 @@ export function rulingPicks(model: Model, pass: Pass): RulingPick[] {
 }
 
 /** defectTitle is the title stub "<ruling noun> on <platform> (<appearance>)". */
-export function defectTitle(ruling: Pick<Ruling, "noun" | "id">, frame: Pick<Frame, "platform" | "appearance">): string {
+export function defectTitle(ruling: Pick<Ruling, "noun" | "id">, frame: Pick<Frame, "platform" | "appearance" | "source">): string {
   const noun = ruling.noun || ruling.id;
-  return frame.appearance ? `${noun} on ${frame.platform} (${frame.appearance})` : `${noun} on ${frame.platform}`;
+  const location = frame.source === "figma" ? "in Figma design" : `on ${frame.platform}`;
+  return frame.appearance ? `${noun} ${location} (${frame.appearance})` : `${noun} ${location}`;
 }
 
 /** disagreement is the new-defect draft for a frame that disagrees with ruling. */
@@ -105,7 +100,7 @@ export function disagreement(frame: Frame, ruling: Ruling): NewDefectDraft {
     ...emptyNewDefect(),
     title: defectTitle(ruling, frame),
     rulings: [ruling.id],
-    platforms: [frame.platform],
+    platforms: frame.source === "figma" || !frame.platform ? [] : [frame.platform],
     apps: frame.app ? [frame.app] : [],
     frames: [frame.id],
   };
