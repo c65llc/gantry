@@ -17,7 +17,7 @@ const LARGE = png(8, 6);
 const UNREADABLE = Uint8Array.of(137, 80, 78, 71);
 const POINTER = "c".repeat(64);
 
-function project() {
+function project(secondId = "038-ios-light-home") {
   const files = referenceSlice();
   const frame = (id: string, pass: string, oid: string, bytes: number, appearance: string, size: string) =>
     `  - id: ${id}\n    sha256: "${oid}"\n    bytes: ${bytes}\n    mime: image/png\n    platform: ios\n    device: iPhone SE\n` +
@@ -25,7 +25,7 @@ function project() {
   files["docs/design/evidence/manifest.yaml"] =
     "frames:\n" +
     frame("037-ios-light-home", "037", sha256(SMALL), SMALL.length, "light", "    width: 4\n    height: 3\n") +
-    frame("038-ios-light-home", "038", sha256(LARGE), LARGE.length, "light", "    width: 8\n    height: 6\n") +
+    frame(secondId, "038", sha256(LARGE), LARGE.length, "light", "    width: 8\n    height: 6\n") +
     frame("038-ios-dark-home", "038", POINTER, 99, "dark", "") +
     frame("038-ios-light-unreadable", "038", sha256(UNREADABLE), UNREADABLE.length, "light", "    width: 4\n    height: 3\n");
   files[blobPath(POINTER)] = lfsPointer(POINTER, 99);
@@ -35,8 +35,8 @@ function project() {
   return { files, blobs: { [blobPath(sha256(SMALL))]: SMALL, [blobPath(sha256(LARGE))]: LARGE, [blobPath(sha256(UNREADABLE))]: UNREADABLE } };
 }
 
-async function open(page: Page, hash: string) {
-  const { files, blobs } = project();
+async function open(page: Page, hash: string, secondId?: string) {
+  const { files, blobs } = project(secondId);
   await page.goto("./");
   await openFiles(page, files, "frames", blobs);
   await page.evaluate((h) => (location.hash = h), hash);
@@ -62,6 +62,28 @@ test.describe("Compare", () => {
     expect(boxA?.width).toBeCloseTo(boxB?.width ?? -1, 0);
     expect(boxA?.height).toBeCloseTo(boxB?.height ?? -1, 0);
     await expectNoAxeViolations(page);
+    expect(csp).toEqual([]);
+  });
+
+  test("a wrapped caption keeps the desktop image canvases aligned and mobile canvases stacked", async ({ page }) => {
+    const csp = cspViolations(page);
+    const longID = "038-ios-light-home-long-capture-label-that-must-wrap-across-several-lines";
+    await page.setViewportSize({ width: 960, height: 800 });
+    const main = await open(page, `#/compare?a=037-ios-light-home&b=${longID}`, longID);
+    const a = main.getByRole("img", { name: "Frame 037-ios-light-home" });
+    const b = main.getByRole("img", { name: `Frame ${longID}` });
+    await expect.poll(() => decoded(a)).toBe(4);
+    await expect.poll(() => decoded(b)).toBe(8);
+    await expect(main).toContainText("4 × 3 px");
+    await expect(main).toContainText("8 × 6 px");
+    const [boxA, boxB] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+    expect(boxA?.y).toBeCloseTo(boxB?.y ?? -1, 0);
+    expect(boxA?.height).toBeCloseTo(boxB?.height ?? -1, 0);
+    expect(boxA?.width).toBeCloseTo(boxB?.width ?? -1, 0);
+    await expectNoAxeViolations(page);
+    await page.setViewportSize({ width: 600, height: 800 });
+    const [mobileA, mobileB] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+    expect(mobileB?.y ?? 0).toBeGreaterThan((mobileA?.y ?? 0) + (mobileA?.height ?? 0));
     expect(csp).toEqual([]);
   });
 
@@ -212,6 +234,11 @@ test.describe("Compare", () => {
     await expect(main.locator(".compare__score").first()).toContainText("Comp drift 0.000, within the threshold 0.15");
     await expect(main.locator(".compare__score").first()).toHaveAttribute("title", "Perceptual 0.000, structural 0.000, against comps/home.png");
     await expect(main.locator(".compare__score").nth(1)).toContainText("Not scored against a comp: map's comp cannot be read");
+    const a = main.getByRole("img", { name: "Frame 037-ios-home-phone" });
+    const b = main.getByRole("img", { name: "Frame 037-ios-map-phone" });
+    const [boxA, boxB] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+    expect(boxA?.y).toBeCloseTo(boxB?.y ?? -1, 0);
+    expect(boxA?.height).toBeCloseTo(boxB?.height ?? -1, 0);
     // A frame of no comp says nothing.
     await page.evaluate(() => (location.hash = "#/compare?a=037-ios-light-home&b=037-ios-home-phone"));
     await expect(main.locator(".compare__score")).toHaveCount(1);
