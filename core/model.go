@@ -244,6 +244,17 @@ type Frame struct {
 	// State is where the frame's blob stands: pulled (the real file),
 	// pointer (a Git LFS pointer, not yet pulled) or missing (no file).
 	State string `json:"state"`
+	// Source defaults to capture; design renders carry provider-specific identity.
+	Source string           `json:"source,omitempty"`
+	Figma  *FigmaProvenance `json:"figma,omitempty"`
+}
+
+// FigmaProvenance describes the rendered design node and its exact file version.
+type FigmaProvenance struct {
+	File    string  `json:"file"`
+	Node    string  `json:"node"`
+	Version string  `json:"version"`
+	Scale   float64 `json:"scale,omitempty"`
 }
 
 // Model returns f as a ModelResult, as far as it loaded: a record that does not parse is
@@ -324,11 +335,16 @@ func Model(f Files) (ModelResult, error) {
 // more than its first evidence.HeadSize bytes. MemFS reads never fail.
 func frameOf(fsys project.MemFS, content string, fr records.Frame) Frame {
 	st, _, _ := evidence.Inspect(fsys, evidence.BlobPath(content, fr))
-	return Frame{
+	frame := Frame{
 		ID: fr.ID, SHA256: fr.SHA256, MIME: fr.MIME, Kind: evidence.KindOf(fr), Platform: fr.Platform, Device: fr.Device,
 		Appearance: fr.Appearance, App: fr.App, Pass: fr.Pass, Commit: fr.Commit, Note: fr.Note,
-		Bytes: fr.Bytes, Width: fr.Width, Height: fr.Height, Dirty: fr.Dirty, State: string(st),
+		Bytes: fr.Bytes, Width: fr.Width, Height: fr.Height, Dirty: fr.Dirty, State: string(st), Source: fr.Source,
 	}
+	if fr.Figma != nil {
+		provenance := FigmaProvenance(*fr.Figma)
+		frame.Figma = &provenance
+	}
+	return frame
 }
 
 func modelConfig(c *config.Config) ModelConfig {

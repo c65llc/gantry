@@ -19,6 +19,7 @@ import type {
   Extends,
   Fix,
   Frame,
+  FigmaProvenance,
   GenerateResult,
   LintResult,
   Model,
@@ -183,7 +184,11 @@ export const FRAME: Fields<Frame> = {
   height: true,
   dirty: true,
   state: true,
+  source: false,
+  figma: false,
 };
+
+export const FIGMA_PROVENANCE: Fields<FigmaProvenance> = { file: true, node: true, version: true, scale: false };
 
 export const LINT: Fields<LintResult> = {
   diagnostics: true,

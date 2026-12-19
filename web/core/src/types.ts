@@ -342,6 +342,17 @@ export interface Frame {
   dirty: boolean;
   /** Where the frame's blob stands: the real file, an LFS pointer not yet pulled, or no file. */
   state: FrameState;
+  /** Absent on legacy capture records. */
+  source?: "capture" | "figma";
+  figma?: FigmaProvenance;
+}
+
+/** The exact design node and revision that produced a Figma frame. */
+export interface FigmaProvenance {
+  file: string;
+  node: string;
+  version: string;
+  scale?: number;
 }
 
 /** core.Frame's kind. */

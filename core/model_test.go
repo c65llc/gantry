@@ -325,3 +325,17 @@ func TestModelExposesFigmaCommentSource(t *testing.T) {
 	require.Len(t, m.Defects, 1)
 	assert.Equal(t, "figma-comment:12345", m.Defects[0].Source)
 }
+
+func TestModelPreservesFigmaFrameIdentityWithoutDeviceFields(t *testing.T) {
+	f := referenceSlice(t)
+	f["docs/design/evidence/manifest.yaml"] = "frames:\n  - {id: f1, sha256: " + strings.Repeat("ab", 32) + ", bytes: 3, mime: image/png, source: figma, figma: {file: ExampleKey, node: '1:2', version: '123', scale: 2}}\n"
+	m, err := Model(f)
+	require.NoError(t, err)
+	require.Zero(t, m.LoadErrors)
+	require.Len(t, m.Frames, 1)
+	frame := m.Frames[0]
+	assert.Equal(t, "figma", frame.Source)
+	assert.Equal(t, &FigmaProvenance{File: "ExampleKey", Node: "1:2", Version: "123", Scale: 2}, frame.Figma)
+	assert.Empty(t, frame.Device)
+	assert.Empty(t, frame.Platform)
+}

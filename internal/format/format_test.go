@@ -397,3 +397,18 @@ func TestFormatDefectPreservesCommentSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "---\nid: D-1\ntitle: Comment\nstatus: open\nsource: figma-comment:12345\nissue: 42\n---\nBody.\n", string(got))
 }
+
+func TestFormatManifestOrdersFigmaProvenance(t *testing.T) {
+	src := "frames:\n  - figma: {scale: 2, version: '123', node: '1:2', file: ExampleKey}\n    source: figma\n    mime: image/png\n    bytes: 3\n    sha256: " + strings.Repeat("a", 64) + "\n    id: design\n"
+	got, err := File("evidence/manifest.yaml", []byte(src), nil)
+	require.NoError(t, err)
+	text := string(got)
+	assert.Less(t, strings.Index(text, "mime:"), strings.Index(text, "source:"))
+	assert.Less(t, strings.Index(text, "source:"), strings.Index(text, "figma:"))
+	assert.Less(t, strings.Index(text, "file:"), strings.Index(text, "node:"))
+	assert.Less(t, strings.Index(text, "node:"), strings.Index(text, "version:"))
+	assert.Less(t, strings.Index(text, "version:"), strings.Index(text, "scale:"))
+	again, err := File("evidence/manifest.yaml", got, nil)
+	require.NoError(t, err)
+	assert.Equal(t, got, again)
+}

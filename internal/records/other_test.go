@@ -163,3 +163,47 @@ func TestParseManifestViolations(t *testing.T) {
 		assert.Contains(t, ds[0].Message, tt.contains, tt.name)
 	}
 }
+
+func TestParseManifestFigmaProvenance(t *testing.T) {
+	m, ds := ParseManifest("evidence/manifest.yaml", []byte(`frames:
+  - {id: captured, sha256: `+sha+`, bytes: 1, mime: image/png, platform: web}
+  - id: designed
+    sha256: `+sha+`
+    bytes: 2
+    mime: image/png
+    source: figma
+    figma: {file: ExampleKey, node: "1:2", version: "123", scale: 2}
+    pass: "037"
+`))
+	require.Empty(t, ds)
+	require.Len(t, m.Frames, 2)
+	assert.Empty(t, m.Frames[0].Source, "older manifests retain the implicit capture source")
+	assert.Nil(t, m.Frames[0].Figma)
+	assert.Equal(t, "figma", m.Frames[1].Source)
+	assert.Equal(t, &FigmaProvenance{File: "ExampleKey", Node: "1:2", Version: "123", Scale: 2}, m.Frames[1].Figma)
+	assert.Empty(t, m.Frames[1].Platform)
+	assert.Empty(t, m.Frames[1].Device)
+}
+
+func TestParseManifestRejectsInvalidFigmaProvenance(t *testing.T) {
+	base := "frames: [{id: f, sha256: " + sha + ", bytes: 1, mime: image/png, "
+	for _, fields := range []string{
+		"source: figma",
+		"source: figma, figma: {file: ExampleKey, node: '1:2'}",
+		"figma: {file: ExampleKey, node: '1:2', version: '123'}",
+		"source: capture, figma: {file: ExampleKey, node: '1:2', version: '123'}",
+		"source: figma, figma: {file: 'https://figma.com/file/Example', node: '1:2', version: '123'}",
+		"source: figma, figma: {file: ExampleKey, node: '1-2', version: '123'}",
+		"source: figma, figma: {file: ExampleKey, node: '1:2', version: ''}",
+		"source: figma, figma: {file: ExampleKey, node: '1:2', version: '123', scale: 5}",
+		"source: figma, kind: clip, figma: {file: ExampleKey, node: '1:2', version: '123'}",
+		"source: other",
+	} {
+		t.Run(fields, func(t *testing.T) {
+			m, ds := ParseManifest("evidence/manifest.yaml", []byte(base+fields+"}]"))
+			assert.Nil(t, m)
+			require.NotEmpty(t, ds)
+			assert.Equal(t, "schema-invalid", ds[0].Rule)
+		})
+	}
+}
