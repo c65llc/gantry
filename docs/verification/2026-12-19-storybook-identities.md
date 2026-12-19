@@ -31,3 +31,11 @@ escapes refused.
 Focused race tests pass at 100% statement coverage, with vet and lint clean.
 The full exact-head gate and updated automated review are required before
 these corrections merge.
+
+The next review found valid CSF render/play bodies containing regular-expression
+literals and JSX text with apostrophes. Failing-first regressions now cover both,
+including regex escapes, class delimiters and flags, division and increment,
+JSX fragments, nested tags, quoted attributes, spread attributes and embedded
+JavaScript expressions. The scanner treats those bodies as opaque lexical tokens
+and enforces balanced delimiters and nesting limits inside their expressions.
+The focused race suite retains 100% statement coverage; vet and lint pass.

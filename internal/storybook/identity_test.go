@@ -131,3 +131,62 @@ func TestCSFStaticLiteralUsesJavaScriptStringEscapes(t *testing.T) {
 	_, err := lex("'first\\\r\nsecond'")
 	require.NoError(t, err)
 }
+
+func TestCSFLexTreatsRegexLiteralsAsOpaqueExpressions(t *testing.T) {
+	for _, pattern := range []string{`/[}]/`, `/[\]/{}]+/gi`, `/a\/b[\]]/`, `/['"` + "`" + `]/`} {
+		source := `export const Primary = { play: () => { const pattern = ` + pattern + `; const ratio = 12 / 3; } };`
+		tokens, err := lex(source)
+		require.NoError(t, err, pattern)
+		found := false
+		for _, item := range tokens {
+			if item.text == pattern {
+				found = true
+			}
+		}
+		require.True(t, found, "regex must be one token: %s", pattern)
+	}
+	for _, source := range []string{
+		`export const Primary = { play: () => { if (true) /[}]/.test('}'); } };`,
+		"const text = `outer ${/[}]/.test('}')} tail`; export const Primary = {};",
+		`const ratio = (20 + 4) / 3; const counter = 2; counter++ / 3;`,
+	} {
+		_, err := lex(source)
+		require.NoError(t, err, source)
+	}
+	for _, source := range []string{"const pattern = /unfinished", "const pattern = /[unfinished/", "const pattern = /one\ntwo/", "const pattern = /one\\\ntwo/", "const pattern = /one\\"} {
+		_, err := lex(source)
+		require.ErrorContains(t, err, "regular-expression")
+	}
+}
+
+func TestCSFLexTreatsJSXTextAndNestedExpressionsAsOpaque(t *testing.T) {
+	for _, jsx := range []string{
+		`<button>Don't click</button>`,
+		`<><Card heading="Don't click > now" data-id={'a'}><span>It's here</span>{/[}]/.test('}') ? <Text /> : null}</Card></>`,
+		`<UI.Button {...props} aria-label="a > b" />`,
+		`<div>{/* Don't misread */ ` + "`x ${/[}]/.test('}')}`" + `}</div>`,
+	} {
+		tokens, err := lex(`export const Primary = { render: () => ` + jsx + ` }; export const Secondary = {};`)
+		require.NoError(t, err, jsx)
+		found := false
+		for _, item := range tokens {
+			if item.text == jsx {
+				found = true
+			}
+		}
+		require.True(t, found, "JSX must be one token: %s", jsx)
+	}
+	_, err := lex(`const less = 2 < 3; const identity = <T,>(x: T) => x;`)
+	require.NoError(t, err)
+	for _, source := range []string{`const node = <button>Don't click`, `const node = <div><span></div>`, `const node = <div title="unfinished>`, `const node = <div>{(bad]}</div>`, `const node = <div attr={(bad]}/>`, `const node = <div attr=<span>`, `const node = <div attr`, `const node = <div>< 3</div>`, strings.Repeat("<div>", maxNesting+1) + strings.Repeat("</div>", maxNesting+1)} {
+		_, err := lex(source)
+		require.Error(t, err, source)
+	}
+}
+
+func TestJSXStartShouldDistinguishNonMarkupTokens(t *testing.T) {
+	require.False(t, isJSXStart("<", 0))
+	require.False(t, isJSXStart("<123>value", 0))
+	require.False(t, isJSXStart("<T,>(x:T)=>x", 0))
+	require.True(t, isJSXStart("<UI.Button />", 0))
+}

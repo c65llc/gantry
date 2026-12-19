@@ -27,13 +27,26 @@ func lex(source string) ([]token, error) {
 	if len(source) > maxSourceBytes || !utf8.ValidString(source) {
 		return nil, fmt.Errorf("CSF must be valid UTF-8 and at most 2 MiB")
 	}
+	tokens, _, err := lexCode(source, 0, 0, false)
+	return tokens, err
+}
+
+// lexCode scans ordinary code or a brace-delimited embedded expression. The
+// same lexical context is used in templates and JSX, so body punctuation never
+// escapes into the top-level CSF metadata scanner.
+func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, error) {
+	if depth > maxNesting {
+		return nil, 0, fmt.Errorf("CSF delimiter nesting exceeds %d", maxNesting)
+	}
 	var out []token
 	var open []int
-	previousEnd := 0
-	for cursor := 0; cursor < len(source); {
+	previousEnd := cursor
+	allowExpression := true
+	for cursor < len(source) {
 		start := cursor
 		r, size := utf8.DecodeRuneInString(source[cursor:])
 		cursor += size
+		var err error
 		switch {
 		case unicode.IsSpace(r):
 			continue
@@ -47,16 +60,16 @@ func lex(source string) ([]token, error) {
 		case strings.HasPrefix(source[start:], "/*"):
 			end := strings.Index(source[start+2:], "*/")
 			if end < 0 {
-				return nil, fmt.Errorf("unterminated block comment")
+				return nil, 0, fmt.Errorf("unterminated block comment")
 			}
 			cursor = start + 2 + end + 2
 			continue
 		case r == '\'' || r == '"' || r == '`':
-			var err error
-			cursor, err = quotedEnd(source, start)
-			if err != nil {
-				return nil, err
-			}
+			cursor, err = quotedEndAt(source, start, depth+len(open))
+		case r == '/' && allowExpression:
+			cursor, err = regexEnd(source, start)
+		case r == '<' && allowExpression && isJSXStart(source, start):
+			cursor, err = jsxEnd(source, start, depth+len(open)+1)
 		case identifierRune(r):
 			for cursor < len(source) {
 				next, width := utf8.DecodeRuneInString(source[cursor:])
@@ -66,54 +79,80 @@ func lex(source string) ([]token, error) {
 				cursor += width
 			}
 		default:
-			if strings.HasPrefix(source[start:], "...") {
-				cursor = start + 3
-			} else if strings.HasPrefix(source[start:], "=>") {
-				cursor = start + 2
+			for _, punctuation := range []string{"...", "=>", "++", "--"} {
+				if strings.HasPrefix(source[start:], punctuation) {
+					cursor = start + len(punctuation)
+					break
+				}
 			}
 		}
+		if err != nil {
+			return nil, 0, err
+		}
 		text := source[start:cursor]
+		if embedded && text == "}" && len(open) == 0 {
+			return out, cursor, nil
+		}
 		index := len(out)
 		out = append(out, token{text: text, lineBreakBefore: strings.ContainsAny(source[previousEnd:start], "\r\n"), close: -1})
 		previousEnd = cursor
+		allowExpression = expressionFollows(text)
 		switch text {
 		case "{", "(", "[":
 			open = append(open, index)
-			if len(open) > maxNesting {
-				return nil, fmt.Errorf("CSF delimiter nesting exceeds %d", maxNesting)
+			if depth+len(open) > maxNesting {
+				return nil, 0, fmt.Errorf("CSF delimiter nesting exceeds %d", maxNesting)
 			}
 		case "}", ")", "]":
 			if len(open) == 0 {
-				return nil, fmt.Errorf("unexpected closing delimiter %s", text)
+				return nil, 0, fmt.Errorf("unexpected closing delimiter %s", text)
 			}
 			top := open[len(open)-1]
 			if strings.Index("{([", out[top].text) != strings.Index("})]", text) {
-				return nil, fmt.Errorf("mismatched delimiter %s", text)
+				return nil, 0, fmt.Errorf("mismatched delimiter %s", text)
 			}
 			out[top].close = index
 			open = open[:len(open)-1]
+			if text == ")" && top > 0 {
+				allowExpression = controlCondition(out[top-1].text)
+			}
 		}
 	}
-	if len(open) > 0 {
-		return nil, fmt.Errorf("unclosed CSF delimiter")
+	if embedded {
+		return nil, 0, fmt.Errorf("unterminated embedded expression")
 	}
-	return out, nil
+	if len(open) > 0 {
+		return nil, 0, fmt.Errorf("unclosed CSF delimiter")
+	}
+	return out, cursor, nil
+}
+
+func expressionFollows(text string) bool {
+	switch text {
+	case "{", "(", "[", ",", ";", ":", "=", "=>", "?", "!", "~", "+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "...",
+		"return", "throw", "case", "yield", "await", "typeof", "void", "delete", "new", "in", "of", "instanceof", "else", "do":
+		return true
+	default:
+		return false
+	}
+}
+
+func controlCondition(text string) bool {
+	switch text {
+	case "if", "while", "for", "with", "switch", "catch":
+		return true
+	default:
+		return false
+	}
 }
 
 func identifierRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '$'
 }
 
-func quotedEnd(source string, start int) (int, error) {
-	return quotedEndAt(source, start, 0)
-}
-
 // quotedEndAt keeps interpolations within their enclosing template, including
 // nested templates. The lexical depth limit also bounds recursive quoting.
 func quotedEndAt(source string, start, depth int) (int, error) {
-	if depth > maxNesting {
-		return 0, fmt.Errorf("CSF template nesting exceeds %d", maxNesting)
-	}
 	quote := source[start]
 	for cursor := start + 1; cursor < len(source); cursor++ {
 		switch source[cursor] {
@@ -126,7 +165,7 @@ func quotedEndAt(source string, start, depth int) (int, error) {
 			return cursor + 1, nil
 		case '$':
 			if quote == '`' && cursor+1 < len(source) && source[cursor+1] == '{' {
-				end, err := interpolationEnd(source, cursor+2, depth+1)
+				_, end, err := lexCode(source, cursor+2, depth+1, true)
 				if err != nil {
 					return 0, err
 				}
@@ -139,45 +178,6 @@ func quotedEndAt(source string, start, depth int) (int, error) {
 		}
 	}
 	return 0, fmt.Errorf("unterminated string or template literal")
-}
-
-func interpolationEnd(source string, start, depth int) (int, error) {
-	remaining := 1
-	for cursor := start; cursor < len(source); cursor++ {
-		switch source[cursor] {
-		case '\'', '"', '`':
-			end, err := quotedEndAt(source, cursor, depth+remaining)
-			if err != nil {
-				return 0, err
-			}
-			cursor = end - 1
-		case '/':
-			if strings.HasPrefix(source[cursor:], "//") {
-				end := strings.IndexByte(source[cursor:], '\n')
-				if end < 0 {
-					return 0, fmt.Errorf("unterminated template interpolation")
-				}
-				cursor += end
-			} else if strings.HasPrefix(source[cursor:], "/*") {
-				end := strings.Index(source[cursor+2:], "*/")
-				if end < 0 {
-					return 0, fmt.Errorf("unterminated block comment")
-				}
-				cursor += end + 3
-			}
-		case '{':
-			remaining++
-			if depth+remaining > maxNesting {
-				return 0, fmt.Errorf("CSF template nesting exceeds %d", maxNesting)
-			}
-		case '}':
-			remaining--
-			if remaining == 0 {
-				return cursor + 1, nil
-			}
-		}
-	}
-	return 0, fmt.Errorf("unterminated template interpolation")
 }
 
 // literal decodes JavaScript string literals, including JavaScript's identity
