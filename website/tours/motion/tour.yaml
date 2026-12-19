@@ -1,0 +1,32 @@
+project: {repo: c65llc/ui-jig, commit: 23d68ebb7a488ba831f32f1d27da145d0cf18ea2, path: examples/lull}
+viewport: {width: 1400, height: 880}
+shots:
+  - {id: ledger, app: gantry, route: "#/ledger"}
+  - {id: ruling, app: gantry, route: "#/ruling/sheet-motion"}
+  - id: pass
+    app: gantry
+    route: "#/passes"
+    steps: &pass
+      - click: "role=link[name=/^001/]"
+      - wait: 1200
+  - id: frames
+    app: gantry
+    route: "#/passes"
+    steps:
+      - *pass
+      - eval: "(() => { const h = [...document.querySelectorAll('h2,h3')].find((e) => e.textContent.trim() === 'Frames'); let box = h.parentElement; while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement; box.scrollTop += h.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; })()"
+      - wait: 600
+  - id: clip
+    app: gantry
+    route: "#/passes"
+    steps:
+      - *pass
+      - eval: "(() => { const h = [...document.querySelectorAll('h2,h3')].find((e) => e.textContent.trim() === 'Frames'); let box = h.parentElement; while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement; box.scrollTop += h.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; })()"
+      - click: "main img >> nth=0"
+      - wait: 800
+  - id: defect
+    app: gantry
+    route: "#/defects"
+    steps:
+      - click: "text=/^D-001/"
+      - wait: 600
