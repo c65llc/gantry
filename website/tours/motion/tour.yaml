@@ -1,4 +1,4 @@
-project: {repo: c65llc/ui-jig, commit: 3dddabe46feaf31c36be6dabe9652ac0463165c6, path: examples/lull}
+project: {repo: c65llc/ui-jig, commit: 23d68ebb7a488ba831f32f1d27da145d0cf18ea2, path: examples/lull}
 viewport: {width: 1400, height: 880}
 shots:
   - {id: ledger, app: gantry, route: "#/ledger"}
