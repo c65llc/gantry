@@ -108,3 +108,31 @@ func TestFindReadsAScreenState(t *testing.T) {
 	assert.Equal(t, Ref{Kind: "screen", ID: "cart.main", State: "two-up", Fragment: "items", Offset: 25}, got[1])
 	assert.Equal(t, Ref{Kind: "screen", ID: "a", Offset: 60}, got[2], "a state is lowercase; ~Bad is prose")
 }
+
+func TestFindFigmaAddressesAndMalformedCitations(t *testing.T) {
+	text := "See @figma:ExampleKey/1:2, @screen:home and @figma:other/03:004. " +
+		"`@figma:masked/1:2` @figma:bad/abc @figma:Key/1:2#bad @figma: @figma:D-7/1:2 D-8"
+	got := Find([]byte(text), "D-")
+	var refs []string
+	for _, r := range got {
+		refs = append(refs, r.Kind+"="+r.ID)
+		if r.Kind == "figma" {
+			assert.Equal(t, "@figma:"+r.ID, text[r.Offset:r.Offset+len("@figma:")+len(r.ID)])
+			assert.Empty(t, r.Fragment)
+			assert.Empty(t, r.State)
+		}
+	}
+	assert.Equal(t, []string{"figma=ExampleKey/1:2", "screen=home", "figma=other/03:004", "figma=bad/abc", "figma=Key/1:2#bad", "figma=", "figma=D-7/1:2", "defect=D-8"}, refs)
+}
+
+func TestFindFigmaMarkdownEmphasis(t *testing.T) {
+	text := "**@figma:Key/1:2**. *@figma:Key/2:3* _@figma:Key/3:4_ ~~@figma:Key/4:5~~ " +
+		"**see @figma:Key/5:6** @figma:Key/6:7*bad @figma:Key/7:8_"
+	var ids []string
+	for _, ref := range Find([]byte(text), "") {
+		ids = append(ids, ref.ID)
+		assert.Equal(t, "@figma:"+ref.ID, text[ref.Offset:ref.Offset+len("@figma:")+len(ref.ID)])
+	}
+	assert.Equal(t, []string{"Key/1:2", "Key/2:3", "Key/3:4", "Key/4:5", "Key/5:6", "Key/6:7*bad", "Key/7:8_"}, ids)
+	assert.Equal(t, "Key/1:2**", FindIn([]byte("**@figma:Key/1:2**"), "", false)[0].ID)
+}

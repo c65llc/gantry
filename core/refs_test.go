@@ -78,3 +78,12 @@ func TestRefsShouldCountAScreenStateInTheLength(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, Ref{Kind: "screen", ID: "cart.main", State: "empty", Fragment: "items", Offset: 4, Length: len("@screen:cart.main~empty#items")}, got[0])
 }
+
+func TestRefsFigmaAddressOffsets(t *testing.T) {
+	text := "🚀 @figma:Key/01:002, @figma:bad/invalid#part."
+	got := Refs(text, "", true)
+	require.Len(t, got, 2)
+	u := units(text)
+	assert.Equal(t, "@figma:Key/01:002", string(utf16.Decode(u[got[0].Offset:got[0].Offset+got[0].Length])))
+	assert.Equal(t, "@figma:bad/invalid#part", string(utf16.Decode(u[got[1].Offset:got[1].Offset+got[1].Length])))
+}

@@ -100,6 +100,8 @@ type Ruling struct {
 	Fields                                map[string]any
 	Assertions                            []Assertion
 	Refs                                  []string
+	// Design cites Figma nodes or Starboard screens with design comps.
+	Design []string
 	// Motion is the Airframe transition tokens the ruling holds, by name:
 	// the motion gate's tokens for the screens it cites.
 	Motion     []string
@@ -116,7 +118,7 @@ type Ruling struct {
 
 // rulingFixed are the keys every ruling may have, whatever the profile.
 var rulingFixed = []string{
-	"id", "noun", "status", "supersededBy", "apps", "owner", "cells", "assertions", "refs", "motion", "amendments",
+	"id", "noun", "status", "supersededBy", "apps", "owner", "cells", "assertions", "refs", "design", "motion", "amendments",
 }
 
 // appList is a ruling's apps: all (nil), or a list.
@@ -157,7 +159,7 @@ func ParseRuling(file string, src []byte, profileFields []string) (*Ruling, []di
 	}
 	return &Ruling{
 		ID: raw.ID, Noun: raw.Noun, Status: raw.Status, SupersededBy: raw.SupersededBy, Owner: raw.Owner,
-		Apps: raw.Apps, Cells: raw.Cells, Fields: raw.Fields, Assertions: raw.Assertions, Refs: raw.Refs, Motion: raw.Motion,
+		Apps: raw.Apps, Cells: raw.Cells, Fields: raw.Fields, Assertions: raw.Assertions, Refs: raw.Refs, Design: raw.Design, Motion: raw.Motion,
 		Amendments: raw.Amendments, Body: doc.body, BodyLine: doc.bodyLine, File: file, Lines: yamlschema.Lines(doc.root),
 	}, nil
 }
@@ -171,6 +173,7 @@ type rulingRaw struct {
 	Cells                   map[string]Cell
 	Assertions              []Assertion
 	Refs                    []string
+	Design                  []string
 	Motion                  []string
 	Amendments              []Amendment
 	Fields                  map[string]any `yaml:",inline"`
