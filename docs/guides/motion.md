@@ -127,3 +127,7 @@ table when the pass holds clips or traces: each clip (a GIF inline, so the
 pull request plays it), and each traced animation beside its token with the
 gate's verdict. The app plays WebM and MP4 clips in its frame view, from
 their first frame, never by themselves.
+
+## Try it
+
+[Check motion against its tokens](../tutorials/motion.md) walks through all of this in the app with Lull, a breathing timer on uijig.com whose first pass the motion gate caught off its token.

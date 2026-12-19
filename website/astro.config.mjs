@@ -118,7 +118,7 @@ export default defineConfig({
           label: 'Tutorials',
           items: [
             { label: 'Overview', link: '/tutorials/' },
-            ...['ledger', 'rulings', 'amend', 'passes', 'compare', 'defects', 'gates'].map((slug) => `tutorials/${slug}`),
+            ...['ledger', 'rulings', 'amend', 'passes', 'compare', 'defects', 'gates', 'motion'].map((slug) => `tutorials/${slug}`),
           ],
         },
         { label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },

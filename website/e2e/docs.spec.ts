@@ -34,7 +34,7 @@ test("the sidebar's groups: Getting Started, Use with agents, Tutorials, Concept
   );
   expect(await groupLinks(page, "Tutorials")).toEqual([
     "/tutorials/",
-    ...["ledger", "rulings", "amend", "passes", "compare", "defects", "gates"].map((slug) => `/tutorials/${slug}/`),
+    ...["ledger", "rulings", "amend", "passes", "compare", "defects", "gates", "motion"].map((slug) => `/tutorials/${slug}/`),
   ]);
   expect(await groupLinks(page, "Concepts")).toEqual([
     "/concepts/rulings-and-cells/",
