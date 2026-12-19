@@ -566,12 +566,19 @@ func TestReadTools(t *testing.T) {
 		ok(t, fsys, "gantry_query", map[string]any{"expr": "defects status=open"}, &got)
 		assert.Equal(t, []map[string]any{}, got.Records, "an empty match is [], never null")
 
+		defectPath := defects + "D-0001.md"
+		fsys[defectPath] = []byte(strings.Replace(string(fsys[defectPath]), "\n---\n", "\nsource: figma-comment:12345\n---\n", 1))
+		ok(t, fsys, "gantry_query", map[string]any{"expr": "defects source=figma-comment:12345"}, &got)
+		require.Len(t, got.Records, 1)
+		assert.Equal(t, "D-0001", got.Records[0]["id"])
+		assert.Equal(t, "figma-comment:12345", got.Records[0]["source"])
+
 		for expr, want := range map[string]string{
 			"widgets":            `unknown kind "widgets"; query rulings, defects, passes or frames`,
 			"   ":                "expr is empty: write a kind and field=value terms, such as \"defects status=open\"",
 			"defects status":     `term "status" is not field=value`,
 			"defects =x":         `term "=x" is not field=value`,
-			"defects platfrom=x": `unknown field "platfrom" for defects; its fields are apps, class, frames, id, issue, legacyDuplicateOf, owes, platforms, rulings, severity, status, title, wontfixReason`,
+			"defects platfrom=x": `unknown field "platfrom" for defects; its fields are apps, class, frames, id, issue, legacyDuplicateOf, owes, platforms, rulings, severity, source, status, title, wontfixReason`,
 		} {
 			assert.Equal(t, want, fails(t, fsys, "gantry_query", map[string]any{"expr": expr}), expr)
 		}

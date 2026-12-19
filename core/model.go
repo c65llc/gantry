@@ -179,6 +179,7 @@ type Defect struct {
 	Severity          string   `json:"severity"`
 	Class             string   `json:"class"`
 	Status            string   `json:"status"`
+	Source            string   `json:"source,omitempty"`
 	LegacyDuplicateOf string   `json:"legacyDuplicateOf"`
 	WontfixReason     string   `json:"wontfixReason"`
 	Frames            []string `json:"frames"`
@@ -453,7 +454,7 @@ func plain(v any) any {
 func defectOf(d *records.Defect) Defect {
 	out := Defect{
 		ID: d.ID, Title: d.Title, Platforms: nonNil(d.Platforms), Apps: nonNil(d.Apps), Rulings: nonNil(d.Rulings),
-		Severity: d.Severity, Class: d.Class, Status: d.Status, LegacyDuplicateOf: d.LegacyDuplicateOf,
+		Severity: d.Severity, Class: d.Class, Status: d.Status, Source: d.Source, LegacyDuplicateOf: d.LegacyDuplicateOf,
 		WontfixReason: d.WontfixReason, Frames: nonNil(d.Frames), Issue: d.Issue, Owes: []Owe{},
 		Body: string(d.Body), File: d.File,
 	}

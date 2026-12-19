@@ -215,6 +215,19 @@ export async function createProject(profile: string, bridge?: Bridge): Promise<v
   }
 }
 
+/** Open a Figma node in the desktop user's system browser after activation. */
+export async function openFigmaNode(id: string): Promise<void> {
+  try {
+    const native = await tauriHost();
+    const host = app.host.value;
+    const bridge = host?.kind === "tauri" && "bridge" in host ? (host as TauriHost).bridge : native.tauriBridge();
+    await native.call(bridge, "open_figma_node", { id });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "The browser command failed.";
+    app.notices.value = `Gantry could not open the Figma node. ${detail} Try again or open the citation in your browser manually.`;
+  }
+}
+
 /** Whether the current native project has a capture watcher that started successfully. */
 export const watchFolderName = signal<string | null>(null);
 let watchRequest = 0;

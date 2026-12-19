@@ -40,7 +40,7 @@ var (
 	acceptsKeys   = []string{"screen", "score", "token", "duration", "delay", "curve"}
 	assertionKeys = []string{"kind", "ref", "platform"}
 
-	defectKeys = []string{"id", "title", "platforms", "apps", "rulings", "severity", "class", "status", "legacyDuplicateOf", "wontfixReason", "frames", "issue", "owes"}
+	defectKeys = []string{"id", "title", "platforms", "apps", "rulings", "severity", "class", "status", "source", "legacyDuplicateOf", "wontfixReason", "frames", "issue", "owes"}
 	owesKeys   = []string{"kind", "ref"}
 	passKeys   = []string{"id", "title", "date", "status", "apps", "platforms", "appearances", "rulings", "defects"}
 	primerKeys = []string{"platform", "lines"}

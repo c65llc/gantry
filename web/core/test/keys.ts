@@ -131,6 +131,7 @@ export const DEFECT: Fields<Defect> = {
   severity: true,
   class: true,
   status: true,
+  source: false,
   legacyDuplicateOf: true,
   wontfixReason: true,
   frames: true,
