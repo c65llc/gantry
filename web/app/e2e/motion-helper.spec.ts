@@ -206,16 +206,21 @@ test("leaves out an animation the action made but left paused", async ({ page })
 
 test("notes a CSS animation that finished before its animationstart", async ({ page }) => {
   await page.setContent(`<style>
-    @keyframes blink { from { opacity: 0 } to { opacity: 1 } }
-    #led.on { animation: spin 1s linear, blink 6ms steps(3) 4ms; }
+    #led { animation: spin 1s linear, blink 6ms steps(3) 4ms; }
   </style>
   <main data-region="status"><i id="led" data-motion-token="blink">led</i></main>`);
-  // The live list never shows the animation, as when one ends before the
-  // event that announces it is dispatched.
+  // With no matching keyframes, the browser cannot race the simulated
+  // start event. The declaration still supplies the computed timing for
+  // an animation that disappeared from the live list before its event.
   await page.evaluate(() => {
     document.getAnimations = () => [];
   });
-  const trace = await traceMotion(page, () => page.evaluate(() => document.getElementById("led")?.classList.add("on")));
+  const trace = await traceMotion(page, () =>
+    page.evaluate(() => {
+      const event = new AnimationEvent("animationstart", { animationName: "blink", bubbles: true });
+      document.getElementById("led")?.dispatchEvent(event);
+    }),
+  );
   expect(trace.animations).toEqual([
     {
       target: "i#led",
