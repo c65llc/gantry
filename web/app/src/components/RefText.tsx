@@ -8,9 +8,11 @@
 import { figmaNodeURL } from "@c65llc/gantry-core";
 import type { Model } from "@c65llc/gantry-core";
 
+import { inTauri } from "../host/tauri-messages.ts";
 import { ExternalLink } from "./ExternalLink.tsx";
 import { refHref, splitRefs, suiteReference } from "../refs.ts";
 import { hasSuiteRecord, jumpToSuiteRecord } from "../shell-adapter.ts";
+import { openFigmaNode } from "../store.ts";
 
 interface Props {
   text: string;
@@ -25,7 +27,12 @@ export function RefText({ text, model, figmaOnly = false }: Props) {
         if (!("ref" in p)) return p.text;
         if (figmaOnly && p.ref.kind !== "figma") return p.ref.text;
         const figma = p.ref.kind === "figma" ? figmaNodeURL(p.ref.id) : null;
-        if (figma) return <ExternalLink key={i} href={figma} class="ref-link">{p.ref.text}</ExternalLink>;
+        if (figma) {
+          if (inTauri()) return <button key={i} type="button" class="ref-link ref-link--external" title="Open Figma node in the browser" onClick={() => {
+            void openFigmaNode(p.ref.id);
+          }}>{p.ref.text}</button>;
+          return <ExternalLink key={i} href={figma} class="ref-link">{p.ref.text}</ExternalLink>;
+        }
         const href = refHref(p.ref.kind, p.ref.id, model);
         const suite = suiteReference(p.ref.kind, p.ref.id, p.ref.fragment);
         if (suite && hasSuiteRecord(suite.app, suite.kind, suite.id)) {

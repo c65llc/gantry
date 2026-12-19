@@ -13,6 +13,7 @@
 // absolute path, but to reopen a recent checkout by the path Rust itself
 // listed (openRecent).
 
+import { figmaNodeURL } from "@c65llc/gantry-core";
 import { STUDIO_CATALOG_COMMANDS } from "./suite-catalog.ts";
 
 import { checkPath, HEAD_BYTES } from "./host.ts";
@@ -122,6 +123,8 @@ export interface StampValue {
 /** Each command's arguments, as the page sends them. */
 export interface Args {
   open_dialog: Record<string, never>;
+  /** Opens a validated Figma node in the system browser. */
+  open_figma_node: { id: string };
   /** New Project: core.init's files, which Rust writes into the empty folder its own dialog picks. The page names no folder. */
   initialize_project: { files: Record<string, string> };
   open_recent: { path: string };
@@ -148,6 +151,7 @@ export interface Args {
 /** What each command answers. */
 export interface Results {
   open_dialog: Opened | null;
+  open_figma_node: null;
   initialize_project: Opened | null;
   open_recent: Opened;
   recents: RecentCheckout[];
@@ -171,6 +175,7 @@ export type Command = keyof Args;
 
 export const COMMANDS: readonly Command[] = [
   "open_dialog",
+  "open_figma_node",
   "initialize_project",
   "open_recent",
   "recents",
@@ -315,6 +320,8 @@ export function checkArgs<C extends Command>(cmd: C, args: unknown): Checked<Arg
     case "open_dialog":
     case "recents":
       return shape([]);
+    case "open_figma_node":
+      return shape(["id"], typeof a["id"] === "string" && figmaNodeURL(a["id"]) !== null ? undefined : "id must be a Figma file key and numeric node ID");
     case "open_recent":
       return shape(["path"], typeof a["path"] === "string" && a["path"] !== "" ? undefined : "path is a recent checkout's path");
     case "initialize_project": {
@@ -402,6 +409,7 @@ export function checkResult<C extends Command>(cmd: C, value: unknown): Checked<
             typeof value["dirtyChecked"] === "boolean"),
         "a commit",
       );
+    case "open_figma_node":
     case "refresh":
     case "clear_watch_folder":
     case "set_badge":

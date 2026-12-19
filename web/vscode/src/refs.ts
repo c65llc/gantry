@@ -13,6 +13,7 @@
 
 import * as vscode from "vscode";
 
+import { figmaNodeURL } from "@c65llc/gantry-core";
 import type { Frame, Model, Ref } from "@c65llc/gantry-core";
 
 import { DONE, oweOf } from "../../app/src/model/defects.ts";
@@ -307,7 +308,7 @@ interface Context {
   refs: Ref[];
 }
 
-class RefProviders implements vscode.HoverProvider, vscode.DefinitionProvider, vscode.CompletionItemProvider {
+class RefProviders implements vscode.HoverProvider, vscode.DefinitionProvider, vscode.CompletionItemProvider, vscode.DocumentLinkProvider {
   private readonly cache = new RefsCache();
   private readonly projects: Projects;
 
@@ -358,6 +359,21 @@ class RefProviders implements vscode.HoverProvider, vscode.DefinitionProvider, v
       return { ctx, ref, target, range: new vscode.Range(doc.positionAt(ref.offset), doc.positionAt(ref.offset + ref.length)) };
     }
     return undefined;
+  }
+
+  async provideDocumentLinks(doc: vscode.TextDocument, token: vscode.CancellationToken): Promise<vscode.DocumentLink[]> {
+    const version = doc.version;
+    const ctx = await this.context(doc).catch(() => undefined);
+    if (!ctx || token.isCancellationRequested || doc.version !== version) return [];
+    const links: vscode.DocumentLink[] = [];
+    for (const ref of ctx.refs) {
+      if (ref.kind !== "figma") continue;
+      const url = figmaNodeURL(ref.id);
+      if (url === null) continue;
+      const range = new vscode.Range(doc.positionAt(ref.offset), doc.positionAt(ref.offset + ref.length));
+      links.push(new vscode.DocumentLink(range, vscode.Uri.parse(url, true)));
+    }
+    return links;
   }
 
   async provideHover(doc: vscode.TextDocument, pos: vscode.Position): Promise<vscode.Hover | undefined> {
@@ -437,7 +453,7 @@ function triggers(projects: Projects, models: Map<Project, Model>): string[] {
 }
 
 /**
- * registerRefs registers the three providers, and registers completion
+ * registerRefs registers hover, definition, document links and completion, and registers completion
  * again whenever a project's defect prefix gives it a new trigger
  * character. It also registers gantry.openFile, one of the two commands
  * the hover card links; panel.ts registers the other, gantry.open.
@@ -447,6 +463,7 @@ export function registerRefs(projects: Projects): vscode.Disposable {
   const subscriptions: vscode.Disposable[] = [
     vscode.languages.registerHoverProvider(SELECTOR, providers),
     vscode.languages.registerDefinitionProvider(SELECTOR, providers),
+    vscode.languages.registerDocumentLinkProvider(SELECTOR, providers),
     vscode.workspace.onDidCloseTextDocument((doc) => providers.drop(doc)),
     vscode.commands.registerCommand(OPEN_FILE_COMMAND, (arg: unknown) => openRecord(projects, arg)),
   ];
