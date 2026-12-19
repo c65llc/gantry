@@ -45,6 +45,10 @@ test("read-only changes remain downloadable below a narrow toolbar", async ({ pa
       if (width === 900) {
         await panel.press("Escape"); await expect(panel).toBeHidden();
       } else {
+        await panel.press("Escape"); await expect(panel).toBeHidden();
+        await expect(pending).toBeFocused();
+        await pending.press("Enter");
+        await expect(download).toBeInViewport({ ratio: 1 });
         const started = page.waitForEvent("download"); await download.click();
         expect(await (await started).failure()).toBeNull();
       }

@@ -520,7 +520,6 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                 ))}
               </nav>
               <div class="toolbar__spacer" data-tauri-drag-region />
-              {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
               <Problems studio={studio !== undefined} />
               <span class="toolbar__sep" aria-hidden="true" />
               {agentOffered ? (
@@ -546,6 +545,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
                 {studio ? "Inspector" : <Icon name="inspector" />}
               </button>
             </div>
+            {host instanceof ReadonlyHost ? <Pending host={host} /> : null}
           </>
         ) : null}
       </header>
