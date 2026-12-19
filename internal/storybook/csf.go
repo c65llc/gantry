@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package storybook
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Story is a named CSF export resolved to its stable Storybook identity.
+// HasPlay is true only when its own or inherited meta play function is static.
+type Story struct {
+	ID, Title, Export string
+	HasPlay           bool
+}
+
+type span struct{ start, end int }
+type binding struct {
+	name     string
+	value    span
+	exported bool
+}
+type module struct {
+	tokens      []token
+	defaultMeta span
+	bindings    []binding
+	mutations   map[string]bool
+}
+
+var bindingName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
+
+var statementStarts = []string{"export", "import", "const", "let", "var", "type", "interface", "class"}
+
+// ParseCSF resolves a story file relative to its plain configured glob root.
+// It accepts the verified CSF object and typed preview factory forms. Dynamic
+// metadata, re-exports and unrecognized story expressions return a located
+// error instead of contributing guessed assertion IDs.
+func ParseCSF(file, root string, source []byte) ([]Story, error) {
+	fallbackTitle, err := autoTitle(file, root)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; configure the plain story glob root", file, err)
+	}
+	tokens, err := lex(string(source))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; simplify the CSF source", file, err)
+	}
+	stories, err := resolve(fallbackTitle, tokens)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; use static CSF metadata and exports", file, err)
+	}
+	return stories, nil
+}
+
+func readModule(tokens []token) (module, error) {
+	result := module{tokens: tokens, mutations: map[string]bool{}}
+	for i := 0; i < len(tokens); {
+		exported := tokens[i].text == "export"
+		if exported {
+			i++
+			if i >= len(tokens) {
+				return result, fmt.Errorf("incomplete export")
+			}
+			switch tokens[i].text {
+			case "default":
+				start := i + 1
+				end := expressionEnd(tokens, start)
+				if result.defaultMeta.end != 0 {
+					return result, fmt.Errorf("repeated default meta export")
+				}
+				result.defaultMeta = span{start, end}
+				i = end
+				continue
+			case "type", "interface":
+				i = expressionEnd(tokens, i+1)
+				continue
+			case "const":
+			default:
+				return result, fmt.Errorf("unsupported named export %s", tokens[i].text)
+			}
+		}
+		if tokens[i].text == "const" {
+			if i+1 >= len(tokens) {
+				return result, fmt.Errorf("incomplete const declaration")
+			}
+			name := tokens[i+1].text
+			if !bindingName.MatchString(name) {
+				return result, fmt.Errorf("unsupported const binding %s", name)
+			}
+			valueStart := i + 2
+			for valueStart < len(tokens) && tokens[valueStart].text != "=" && tokens[valueStart].text != ";" {
+				if slices.Contains(statementStarts, tokens[valueStart].text) {
+					break
+				}
+				valueStart = next(tokens, valueStart)
+			}
+			if valueStart < len(tokens) && tokens[valueStart].text == "=" {
+				start := valueStart + 1
+				end := expressionEnd(tokens, start)
+				result.bindings = append(result.bindings, binding{name, span{start, end}, exported})
+				i = end
+				continue
+			}
+			if exported {
+				return result, fmt.Errorf("export %s has no static initializer", name)
+			}
+		}
+		if i+1 < len(tokens) && tokens[i+1].text == "=" {
+			result.mutations[tokens[i].text] = true
+		}
+		if i+3 < len(tokens) && tokens[i+1].text == "." {
+			if tokens[i+3].text == "=" {
+				result.mutations[tokens[i].text] = true
+			}
+			if tokens[i].text == "Object" && tokens[i+3].text == "(" && i+4 < len(tokens) &&
+				slices.Contains([]string{"assign", "defineProperty", "defineProperties", "setPrototypeOf"}, tokens[i+2].text) {
+				result.mutations[tokens[i+4].text] = true
+			}
+		}
+		if i+1 < len(tokens) && tokens[i+1].text == "[" {
+			after := next(tokens, i+1)
+			if after < len(tokens) && tokens[after].text == "=" {
+				result.mutations[tokens[i].text] = true
+			}
+		}
+		i = next(tokens, i)
+	}
+	return result, nil
+}
+
+func expressionEnd(tokens []token, start int) int {
+	i := start
+	for i < len(tokens) {
+		if tokens[i].text == ";" || (i > start && tokens[i].lineBreakBefore && tokens[i-1].text != "as" && slices.Contains(statementStarts, tokens[i].text)) {
+			break
+		}
+		i = next(tokens, i)
+	}
+	return i
+}
+
+type property struct {
+	value  span
+	method bool
+}
+
+func objectFields(tokens []token, object span) (map[string]property, error) {
+	fields := map[string]property{}
+	for i := object.start + 1; i < object.end-1; {
+		name := tokens[i].text
+		if name == "async" && i+2 < object.end-1 && tokens[i+2].text == "(" {
+			i++
+			name = tokens[i].text
+		}
+		if name == "..." {
+			return nil, fmt.Errorf("unsupported spread in CSF object")
+		}
+		if name == "[" {
+			return nil, fmt.Errorf("unsupported computed CSF property")
+		}
+		if key, ok := literal(name); ok {
+			name = key
+		}
+		if _, found := fields[name]; found {
+			return nil, fmt.Errorf("repeated CSF property %s", name)
+		}
+		start := i + 1
+		p := property{}
+		if start < object.end-1 && tokens[start].text == ":" {
+			start++
+		} else if start < object.end-1 && tokens[start].text == "(" {
+			p.method = true
+		} else {
+			start = i // static shorthand is not a literal metadata value
+		}
+		end := start
+		for end < object.end-1 && tokens[end].text != "," {
+			end = next(tokens, end)
+		}
+		p.value = span{start, end}
+		fields[name] = p
+		i = end + 1
+	}
+	return fields, nil
+}
+
+func staticObject(tokens []token, value span, receiver, method string) (span, bool) {
+	start := value.start
+	if method != "" {
+		if value.end-start < 6 || tokens[start].text != receiver || tokens[start+1].text != "." ||
+			tokens[start+2].text != method || tokens[start+3].text != "(" || tokens[start+3].close != value.end-1 {
+			return span{}, false
+		}
+		start += 4
+		value.end--
+	}
+	if start >= value.end || tokens[start].text != "{" {
+		return span{}, false
+	}
+	end := tokens[start].close + 1
+	if end > value.end || !staticTypeSuffix(tokens, end, value.end) {
+		return span{}, false
+	}
+	return span{start, end}, true
+}
+
+// staticTypeSuffix permits an optional narrow TypeScript assertion or
+// satisfies clause. Runtime operators after the object make it an expression,
+// not the static object whose identity we can prove.
+func staticTypeSuffix(tokens []token, start, end int) bool {
+	if start == end {
+		return true
+	}
+	if end-start < 2 || (tokens[start].text != "as" && tokens[start].text != "satisfies") {
+		return false
+	}
+	angles := 0
+	for i := start + 1; i < end; i++ {
+		text := tokens[i].text
+		switch text {
+		case "<":
+			angles++
+		case ">":
+			angles--
+			if angles < 0 {
+				return false
+			}
+		case ",":
+			if angles == 0 {
+				return false
+			}
+		case "|", "&":
+			if i+1 < end && tokens[i+1].text == text {
+				return false
+			}
+		case ".":
+		default:
+			if _, ok := literal(text); ok {
+				continue
+			}
+			for _, r := range text {
+				if !identifierRune(r) {
+					return false
+				}
+			}
+		}
+	}
+	return angles == 0
+}
+
+func metaObject(m module) (span, string, bool, error) {
+	value := m.defaultMeta
+	name := ""
+	if value.end-value.start == 1 {
+		name = m.tokens[value.start].text
+		for _, b := range m.bindings {
+			if b.name == name {
+				value = b.value
+				break
+			}
+		}
+	}
+	if m.mutations[name] {
+		return span{}, "", false, fmt.Errorf("unsupported meta mutation for %s", name)
+	}
+	if object, ok := staticObject(m.tokens, value, "", ""); ok {
+		return object, name, false, nil
+	}
+	if value.end-value.start >= 6 && name != "" {
+		if object, ok := staticObject(m.tokens, value, m.tokens[value.start].text, "meta"); ok {
+			return object, name, true, nil
+		}
+	}
+	return span{}, "", false, fmt.Errorf("default export must have static CSF meta")
+}
+
+func literalField(tokens []token, fields map[string]property, name string) (string, error) {
+	field, exists := fields[name]
+	if !exists {
+		return "", nil
+	}
+	if field.value.end-field.value.start == 1 {
+		if text, ok := literal(tokens[field.value.start].text); ok && text != "" {
+			return text, nil
+		}
+	}
+	return "", fmt.Errorf("%s must be a non-empty static string", name)
+}
+
+func stringList(tokens []token, fields map[string]property, name string) ([]string, error) {
+	field, exists := fields[name]
+	if !exists {
+		return nil, nil
+	}
+	start, end := field.value.start, field.value.end
+	bad := fmt.Errorf("%s must be a static string array", name)
+	if end-start < 2 || tokens[start].text != "[" || tokens[start].close != end-1 {
+		return nil, bad
+	}
+	out := []string{}
+	for i := start + 1; i < end-1; i++ {
+		item, ok := literal(tokens[i].text)
+		if !ok {
+			return nil, bad
+		}
+		out = append(out, item)
+		if i+1 < end-1 {
+			i++
+			if tokens[i].text != "," {
+				return nil, bad
+			}
+		}
+	}
+	return out, nil
+}
+
+func staticPlay(tokens []token, fields map[string]property, inherited bool) bool {
+	field, exists := fields["play"]
+	if !exists {
+		return inherited
+	}
+	if field.method {
+		return true
+	}
+	start, end := field.value.start, field.value.end
+	if start < end && tokens[start].text == "async" {
+		start++
+	}
+	if start >= end {
+		return false
+	}
+	if tokens[start].text == "function" {
+		for i := start + 1; i < end; i = next(tokens, i) {
+			if tokens[i].text == "{" {
+				return next(tokens, i) == end
+			}
+		}
+		return false
+	}
+	after := next(tokens, start)
+	return after < end && tokens[after].text == "=>"
+
+}
+
+func resolve(fallbackTitle string, tokens []token) ([]Story, error) {
+	m, err := readModule(tokens)
+	if err != nil {
+		return nil, err
+	}
+	meta, metaName, factory, err := metaObject(m)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := objectFields(tokens, meta)
+	if err != nil {
+		return nil, err
+	}
+	title, err := literalField(tokens, fields, "title")
+	if err != nil {
+		return nil, err
+	}
+	if title == "" {
+		title = fallbackTitle
+	}
+	id, err := literalField(tokens, fields, "id")
+	if err != nil {
+		return nil, err
+	}
+	if id == "" {
+		id = title
+	}
+	include, err := stringList(tokens, fields, "includeStories")
+	if err != nil {
+		return nil, err
+	}
+	exclude, err := stringList(tokens, fields, "excludeStories")
+	if err != nil {
+		return nil, err
+	}
+	var stories []Story
+	seen := map[string]bool{}
+	inherited := staticPlay(tokens, fields, false)
+	for _, b := range m.bindings {
+		if !b.exported || b.name == "__esModule" || (include != nil && !slices.Contains(include, b.name)) || slices.Contains(exclude, b.name) {
+			continue
+		}
+		method := ""
+		if factory {
+			method = "story"
+		}
+		object, ok := staticObject(tokens, b.value, metaName, method)
+		if !ok || m.mutations[b.name] {
+			return nil, fmt.Errorf("export %s must be a static story object", b.name)
+		}
+		properties, err := objectFields(tokens, object)
+		if err != nil {
+			return nil, err
+		}
+		storyID := sanitize(id) + "--" + sanitize(storyName(b.name))
+		if strings.HasPrefix(storyID, "--") || strings.HasSuffix(storyID, "--") {
+			return nil, fmt.Errorf("title, id or export %s cannot form a Storybook ID", b.name)
+		}
+		if seen[storyID] {
+			return nil, fmt.Errorf("duplicate story ID %s", storyID)
+		}
+		seen[storyID] = true
+		stories = append(stories, Story{storyID, title, b.name, staticPlay(tokens, properties, inherited)})
+	}
+	return stories, nil
+}

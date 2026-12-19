@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+
+package storybook
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestParseCSFMatchesRecordedStorybookIndexes(t *testing.T) {
+	base := os.DirFS(filepath.Join("..", "..", "docs", "specs", "fixtures", "storybook-10.6.10"))
+	for _, framework := range []string{"react", "web-components"} {
+		t.Run(framework, func(t *testing.T) {
+			indexBytes, err := fs.ReadFile(base, framework+"-index.json")
+			require.NoError(t, err)
+			var index struct {
+				Entries map[string]struct {
+					Type, ID, Title, ImportPath, ExportName string
+					Tags                                    []string
+				}
+			}
+			require.NoError(t, json.Unmarshal(indexBytes, &index))
+			expected := map[string]map[string]Story{}
+			for _, item := range index.Entries {
+				if item.Type != "story" {
+					continue
+				}
+				file := strings.TrimPrefix(item.ImportPath, "./")
+				if expected[file] == nil {
+					expected[file] = map[string]Story{}
+				}
+				expected[file][item.ID] = Story{ID: item.ID, Title: item.Title, Export: item.ExportName, HasPlay: slices.Contains(item.Tags, "play-fn")}
+			}
+			for file, want := range expected {
+				t.Run(file, func(t *testing.T) {
+					require.True(t, fs.ValidPath(file), file)
+					src, err := fs.ReadFile(base, path.Join("source", file))
+					require.NoError(t, err)
+					stories, err := ParseCSF(file, framework, src)
+					require.NoError(t, err)
+					got := map[string]Story{}
+					for _, story := range stories {
+						got[story.ID] = story
+					}
+					assert.Equal(t, want, got)
+				})
+			}
+		})
+	}
+}
+
+func TestParseCSFStaticMetaAndExportIdentity(t *testing.T) {
+	source := []byte(`// export const FalsePositive = {};
+const note = "export const AlsoFalse = {}";
+export default {
+  title: "Design System/Text + Icon",
+  excludeStories: ['Ignored'],
+  play: async () => { console.log("ready"); }
+};
+export const HTTP2Button = { name: "Friendly title", args: { name: "Nested" } };
+export const loadingState: Story = { play: async () => {} };
+export const Ignored = 42;
+export type TypeOnly = string;
+`)
+	stories, err := ParseCSF("stories/Button.stories.tsx", "stories", source)
+	require.NoError(t, err)
+	assert.Equal(t, []Story{
+		{ID: "design-system-text-icon--http-2-button", Title: "Design System/Text + Icon", Export: "HTTP2Button", HasPlay: true},
+		{ID: "design-system-text-icon--loading-state", Title: "Design System/Text + Icon", Export: "loadingState", HasPlay: true},
+	}, stories)
+}
+
+func TestParseCSFRejectsUnsupportedOrAmbiguousIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, reason string
+	}{
+		{"unknown default", "export default buildMeta(); export const Demo = {};", "static"},
+		{"dynamic title", "export default { title: makeTitle() }; export const Demo = {};", "title"},
+		{"dynamic ID", "export default { id: id }; export const Demo = {};", "id"},
+		{"dynamic include", "export default { includeStories: /Demo/ }; export const Demo = {};", "includeStories"},
+		{"dynamic exclude", "export default { excludeStories: names }; export const Demo = {};", "excludeStories"},
+		{"spread", "export default { ...other, title: 'Name' }; export const Demo = {};", "spread"},
+		{"reexport", "export default { title: 'Name' }; export { Demo } from './other';", "export"},
+		{"unknown story", "export default { title: 'Name' }; export const Demo = makeStory();", "static"},
+		{"invalid delimiters", "export default { title: 'Name' ];", "delimiter"},
+		{"duplicate metadata", "export default { title: 'One', title: 'Two' }; export const Demo = {};", "repeated"},
+		{"duplicate ID", "export default { title: 'Name' }; export const FooBar = {}; export const Foo_Bar = {};", "duplicate story ID"},
+		{"mutation", "const meta = {title:'Name'}; export default meta; meta.title='New'; export const Demo = {};", "mutation"},
+		{"binding mutation", "const meta = {title:'Name'}; export default meta; meta=other; export const Demo = {};", "mutation"},
+		{"destructured export", "export default {}; export const {Demo} = {};", "unsupported const binding"},
+		{"computed mutation", "const meta = {title:'Name'}; export default meta; meta['title']='New'; export const Demo = {};", "mutation"},
+		{"assign mutation", "const meta = {title:'Name'}; export default meta; Object.assign(meta, {title:'New'}); export const Demo = {};", "mutation"},
+		{"missing declaration", "export", "incomplete export"},
+		{"repeat default export", "export default {}; export default {};", "repeated default"},
+		{"incomplete const", "export const", "incomplete const"},
+		{"uninitialized story", "export default {}; export const Story;", "initializer"},
+		{"computed key", "export default { [key]: 'Name' }; export const Demo = {};", "computed"},
+		{"nonliteral include", "export default {includeStories:[chosen]}; export const Demo = {};", "string array"},
+		{"invalid array syntax", "export default {includeStories:['One' 'Two']}; export const Demo = {};", "string array"},
+		{"invalid factory", "const meta=preview.meta({}); export default meta; export const Demo = other.story({});", "static story"},
+		{"invalid factory argument", "const meta=preview.meta({}); export default meta; export const Demo = meta.story(other);", "static story"},
+		{"story object spread", "export default {}; export const Demo = {...other};", "spread"},
+		{"empty identity", "export default { id: '---' }; export const Demo = {};", "cannot form"},
+		{"comma expression", "export default {}; export const Demo = {} as Story, other;", "static story"},
+		{"type assertion call", "export default {}; export const Demo = {} as SomeType(other);", "static story"},
+		{"invalid type assertion", "export default {}; export const Demo = {} as Story || other;", "static story"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseCSF("stories/Example.stories.ts", "stories", []byte(tc.input))
+			require.ErrorContains(t, err, tc.reason)
+			assert.ErrorContains(t, err, "stories/Example.stories.ts")
+		})
+	}
+}
+
+func TestParseCSFRequiresAStaticallyKnownPlayFunction(t *testing.T) {
+	stories, err := ParseCSF("story/Group.stories.js", "story", []byte(`export default { play: importedPlay }; export const One = {}; export const Two = { play: async function () {} }; export const Three = { play() {} }; export const Four = { async play() {} }; export const Five = { play: flag ? () => {} : importedPlay };`))
+	require.NoError(t, err)
+	require.Len(t, stories, 5)
+	assert.False(t, stories[0].HasPlay)
+	assert.True(t, stories[1].HasPlay)
+	assert.True(t, stories[2].HasPlay)
+	assert.True(t, stories[3].HasPlay)
+	assert.False(t, stories[4].HasPlay)
+}
+
+func TestParseCSFAutoTitleRequiresThePlainGlobRoot(t *testing.T) {
+	stories, err := ParseCSF("stories/widgets/Toggle.stories.mjs", "stories", []byte("export default {}; export const Disabled = {};"))
+	require.NoError(t, err)
+	assert.Equal(t, []Story{{ID: "widgets-toggle--disabled", Title: "widgets/Toggle", Export: "Disabled"}}, stories)
+	_, err = ParseCSF("elsewhere/Toggle.stories.ts", "stories", []byte("export default {}; export const Disabled = {};"))
+	assert.ErrorContains(t, err, "root")
+}
+
+func TestParseCSFSupportsPlainNestedAutoTitlesAndSemicolonFreeSources(t *testing.T) {
+	source := []byte("const meta = {} as const\nexport default meta\nexport const Default = {}\n")
+	for file, want := range map[string]string{
+		"stories/Widgets/Toggle/Toggle.stories.ts": "Widgets/Toggle",
+		"stories/Widgets/Toggle/index.stories.ts":  "Widgets/Toggle",
+		"stories/Widgets/Toggle/Other.stories.ts":  "Widgets/Toggle/Other",
+	} {
+		stories, err := ParseCSF(file, "stories", source)
+		require.NoError(t, err, file)
+		require.Len(t, stories, 1, file)
+		assert.Equal(t, want, stories[0].Title)
+	}
+	for _, file := range []string{"/Story.stories.ts", "stories/NotCSF.ts", "stories/Story.stories.mdx"} {
+		_, err := ParseCSF(file, "stories", source)
+		require.Error(t, err, file)
+	}
+}
+
+func TestParseCSFLexicalBoundaries(t *testing.T) {
+	source := []byte("/* export const Fake = {}; */\nexport default { 'title': 'Don\\'s Button' }; export const Default = {}; // EOF")
+	stories, err := ParseCSF("stories/Button.stories.ts", "stories", source)
+	require.NoError(t, err)
+	require.Len(t, stories, 1)
+	assert.Equal(t, "don-s-button--default", stories[0].ID)
+	for _, tc := range []struct {
+		source []byte
+		reason string
+	}{
+		{[]byte{0xff}, "UTF-8"},
+		{make([]byte, maxSourceBytes+1), "2 MiB"},
+		{[]byte("/* bad"), "block comment"},
+		{[]byte("}"), "closing delimiter"},
+		{[]byte("export default {"), "unclosed"},
+		{[]byte(strings.Repeat("(", maxNesting+1) + strings.Repeat(")", maxNesting+1)), "nesting"},
+		{[]byte("export default { title: 'bad\n' };"), "unterminated"},
+		{[]byte("export default { title: 'bad"), "unterminated"},
+		{[]byte("export default { title: '\\q' };"), "title"},
+	} {
+		_, err := ParseCSF("stories/Button.stories.ts", "stories", tc.source)
+		assert.ErrorContains(t, err, tc.reason)
+	}
+}
