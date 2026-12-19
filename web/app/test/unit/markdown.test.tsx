@@ -70,4 +70,19 @@ describe("Markdown", () => {
     ]);
     expect(body.querySelector("code")?.textContent).toBe("@ruling:tabs");
   });
+
+  it("keeps the ~ of screen state references instead of striking text through", () => {
+    const body = show("@screen:cart.main~empty swells, @screen:cart.main~filled holds.\n");
+    expect(body.querySelector("del")).toBeNull();
+    expect(body.textContent?.trim()).toBe("@screen:cart.main~empty swells, @screen:cart.main~filled holds.");
+    expect([...body.querySelectorAll(".ref-link, .ref-unknown")].map((el) => el.textContent)).toEqual([
+      "@screen:cart.main~empty",
+      "@screen:cart.main~filled",
+    ]);
+  });
+
+  it("still strikes through text between double tildes", () => {
+    const body = show("This is ~~gone~~.\n");
+    expect(body.querySelector("del")?.textContent).toBe("gone");
+  });
 });

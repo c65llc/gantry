@@ -39,6 +39,14 @@ const marked = new Marked({
     image(token) {
       return escapeHTML(token.text);
     },
+    // GFM strikes through text between single tildes too, but a body cites
+    // screen states as @screen:cart.main~empty, so two such references in
+    // one paragraph would strike out the text between them. Only ~~double~~
+    // tildes strike through; single ones stay the text they are.
+    del(token) {
+      const inner = this.parser.parseInline(token.tokens);
+      return token.raw.startsWith("~~") ? `<del>${inner}</del>` : `~${inner}~`;
+    },
   },
 });
 
