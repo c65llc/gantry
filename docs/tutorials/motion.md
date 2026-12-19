@@ -75,7 +75,7 @@ The sheet's panel carries `data-motion-token="sheet-enter"`, so the gate knows w
 Each trace goes into a pass as evidence of kind `trace`, and a recording as a `clip` for people to watch. Lull's script adds both with `--pass`:
 
 ```console
-$ gantry new pass --slug motion --title "Motion, first pass"
+$ gantry new pass --title "Motion, first pass" motion
 $ node checks/trace-motion.mjs --clips --pass 001
 ```
 
@@ -148,7 +148,7 @@ The defect cites `@token:fade` and the trace. Its class, `motion`, says closing 
 After the fix, pass 002 traced the app again and the gate passed all 34 animations. The defect closes on the check that now keeps it fixed:
 
 ```console
-$ gantry new pass --slug fade-fix --title "Motion, after the fade fix"
+$ gantry new pass --title "Motion, after the fade fix" fade-fix
 $ node checks/trace-motion.mjs --pass 002
 $ gantry motion --pass 002
 $ gantry close --owes 'gate:motion#duration' D-001
