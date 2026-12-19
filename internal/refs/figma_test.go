@@ -60,3 +60,16 @@ func TestIsFigmaURLCandidate(t *testing.T) {
 		assert.False(t, IsFigmaURL(text), text)
 	}
 }
+
+func TestFigmaAddressRequiresAStandaloneURL(t *testing.T) {
+	for _, separator := range []string{" ", "\t", "\n", "\u00a0"} {
+		prose := "https://figma.com/design/Key?node-id=1-2&t=compare" + separator + "@ruling:missing before shipping"
+		assert.False(t, IsFigmaURL(prose))
+		_, err := ParseFigmaAddress(prose)
+		require.Error(t, err)
+	}
+	encoded := "https://figma.com/design/Key?node-id=1-2&t=compare%20text"
+	assert.True(t, IsFigmaURL(encoded))
+	_, err := ParseFigmaAddress(encoded)
+	require.NoError(t, err)
+}

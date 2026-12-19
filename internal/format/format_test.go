@@ -382,3 +382,11 @@ Body.
 	require.NoError(t, err)
 	assert.Equal(t, out, again)
 }
+
+func TestFormatPreservesProseFollowingFigmaURL(t *testing.T) {
+	prose := "https://figma.com/design/Key?node-id=1-2&t=compare @ruling:missing before shipping"
+	src := []byte("---\nid: tab-bar\nrefs:\n  - \"" + prose + "\"\n---\nBody.\n")
+	out, err := File("rulings/tab-bar.md", src, testConfig(t))
+	require.NoError(t, err)
+	assert.Contains(t, string(out), prose)
+}

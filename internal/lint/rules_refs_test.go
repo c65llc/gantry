@@ -655,3 +655,13 @@ assertions:`, 1))
 		assert.Contains(t, d.Path, "design[")
 	}
 }
+
+func TestFollowingFigmaURLDoesNotHideRecordCitation(t *testing.T) {
+	m := clean()
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(cleanRuling, "assertions:", `refs:
+  - "https://figma.com/design/Key?node-id=1-2&t=compare @ruling:missing before shipping"
+assertions:`, 1))
+	missing := only(lintFS(t, m), "ref-unresolved")
+	require.Len(t, missing, 1)
+	assert.Contains(t, missing[0].Message, "@ruling:missing")
+}

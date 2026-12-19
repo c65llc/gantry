@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // FigmaAddress identifies a design node without any sharing query or credential.
@@ -42,6 +43,9 @@ var figmaNodePattern = regexp.MustCompile(`^[0-9]+:[0-9]+$`)
 // It validates the same address shape as Starboard's comp sources without
 // making a network request; a valid shape does not prove the node exists.
 func ParseFigmaAddress(address string) (FigmaAddress, error) {
+	if strings.ContainsFunc(address, unicode.IsSpace) {
+		return FigmaAddress{}, &InvalidFigmaAddressError{Reason: "The Figma address must be a standalone URL or citation without raw whitespace"}
+	}
 	if id, ok := strings.CutPrefix(address, "@figma:"); ok {
 		key, node, _ := strings.Cut(id, "/")
 		return figmaIdentity(key, node)
@@ -80,6 +84,9 @@ func ParseFigmaAddress(address string) (FigmaAddress, error) {
 // and credentialed addresses that need a diagnostic. ParseFigmaAddress remains
 // the only validation boundary.
 func IsFigmaURL(address string) bool {
+	if strings.ContainsFunc(address, unicode.IsSpace) {
+		return false
+	}
 	if !strings.Contains(address, "://") && !strings.HasPrefix(address, "//") {
 		return false
 	}
