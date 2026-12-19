@@ -376,3 +376,37 @@ func TestPrimerProseAnchorsAndLinks(t *testing.T) {
 	assert.Contains(t, page, "[the guide](../../../guide.md)")
 	assert.Contains(t, page, "<a id=\"primer-ios-tab-bar-safe-area\"></a>")
 }
+
+func TestGeneratedFigmaCitationsLinkToNodes(t *testing.T) {
+	files := sliceFiles()
+	rulingPath := "docs/design/rulings/mobile-tab-bar.md"
+	files[rulingPath] = strings.Replace(files[rulingPath], "assertions:", `design:
+  - https://www.figma.com/design/DesignKey/Plans?node-id=01-002
+refs: ["@figma:RefsKey/3:4"]
+assertions:`, 1)
+	files[rulingPath] = strings.Replace(files[rulingPath], "Bottom tab bar, five items.", "Bottom tab bar, see @figma:CellKey/7:8.", 1)
+	files[rulingPath] = strings.Replace(files[rulingPath], "Body.\n", "Body cites @figma:BodyKey/5:6 and `@figma:CodeKey/1:2`.\n", 1)
+	defectPath := "docs/design/defects/D-042.md"
+	files[defectPath] = strings.Replace(files[defectPath], "Tab bar clips on iPhone SE", "Tab bar clips @figma:DefectTitle/1:2", 1)
+	files[defectPath] = strings.Replace(files[defectPath], "Body.\n", "Designed in @figma:DefectBody/9:10. Invalid @figma:Wrong/bad.\n", 1)
+	pages := All(loadFiles(t, files, false))
+	ledger := string(pages["docs/design/generated/ledger.md"])
+	platform := string(pages["docs/design/generated/platforms/ios.md"])
+	defects := string(pages["docs/design/generated/defects.md"])
+	for _, page := range []string{ledger, platform} {
+		for _, link := range []string{
+			"[@figma:DesignKey/01:002](https://www.figma.com/design/DesignKey?node-id=01-002)",
+			"[@figma:RefsKey/3:4](https://www.figma.com/design/RefsKey?node-id=3-4)",
+			"[@figma:BodyKey/5:6](https://www.figma.com/design/BodyKey?node-id=5-6)",
+			"[@figma:CellKey/7:8](https://www.figma.com/design/CellKey?node-id=7-8)",
+		} {
+			assert.Contains(t, page, link)
+		}
+		assert.NotContains(t, page, "https://www.figma.com/design/CodeKey")
+	}
+	for _, page := range []string{defects, platform} {
+		assert.Contains(t, page, "[@figma:DefectTitle/1:2](https://www.figma.com/design/DefectTitle?node-id=1-2)")
+		assert.Contains(t, page, "[@figma:DefectBody/9:10](https://www.figma.com/design/DefectBody?node-id=9-10)")
+		assert.NotContains(t, page, "https://www.figma.com/design/Wrong")
+	}
+}

@@ -13,6 +13,7 @@ import DOMPurify from "dompurify";
 import type { DOMPurify as Purifier } from "dompurify";
 import { Marked } from "marked";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { figmaNodeURL } from "@c65llc/gantry-core";
 import type { Model } from "@c65llc/gantry-core";
 
 import { inTauri } from "../host/tauri-messages.ts";
@@ -85,7 +86,8 @@ function linkRefs(fragment: DocumentFragment, model: Model | null): void {
     t.replaceWith(
       ...pieces.map((p) => {
         if (!("ref" in p)) return doc.createTextNode(p.text);
-        const href = refHref(p.ref.kind, p.ref.id, model);
+        const figma = p.ref.kind === "figma" ? figmaNodeURL(p.ref.id) : null;
+        const href = figma ?? refHref(p.ref.kind, p.ref.id, model);
         const suite = suiteReference(p.ref.kind, p.ref.id, p.ref.fragment);
         if (suite && hasSuiteRecord(suite.app, suite.kind, suite.id)) {
           const button = doc.createElement("button");
@@ -98,6 +100,10 @@ function linkRefs(fragment: DocumentFragment, model: Model | null): void {
         const el = doc.createElement(href === null ? "code" : "a");
         el.className = href === null ? "ref-unknown" : "ref-link";
         if (href !== null) el.setAttribute("href", href);
+        if (figma) {
+          el.setAttribute("target", "_blank");
+          el.setAttribute("rel", "noopener noreferrer");
+        }
         el.textContent = p.ref.text;
         return el;
       }),

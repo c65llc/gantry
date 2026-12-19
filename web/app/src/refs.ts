@@ -13,7 +13,8 @@ import type { Model } from "@c65llc/gantry-core";
 import { hrefFor } from "./router.ts";
 
 /** The record kinds a typed reference may name, as internal/refs lists them. */
-export const REF_KINDS = ["ruling", "defect", "pass", "evidence", "screen", "widget", "component", "token"] as const;
+const RECORD_KINDS = ["ruling", "defect", "pass", "evidence", "screen", "widget", "component", "token"] as const;
+export const REF_KINDS = [...RECORD_KINDS, "figma"] as const;
 
 export type RefKind = (typeof REF_KINDS)[number];
 
@@ -23,7 +24,7 @@ export const NAME = "[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?";
 /** A Starboard state name: lowercase words joined by hyphens. */
 export const STATE = "[a-z0-9]+(?:-[a-z0-9]+)*";
 
-const TYPED = new RegExp(`@(${REF_KINDS.join("|")}):(${NAME})(?:~(${STATE}))?(?:#(${NAME}))?`, "g");
+const TYPED = new RegExp(`@(${RECORD_KINDS.join("|")}):(${NAME})(?:~(${STATE}))?(?:#(${NAME}))?|@figma:([^\\s,;()\\[\\]<>"'@\\x60]*)`, "g");
 
 /** One reference: its kind and ID, and where it sits in the text. */
 export interface Ref {
@@ -51,6 +52,12 @@ export function findRefs(text: string, defectPrefix: string): Ref[] {
   const out: Ref[] = [];
   for (const m of text.matchAll(TYPED)) {
     const at = m.index;
+    if (m[5] !== undefined) {
+      const id = m[5].replace(/[.?!]+$/, "");
+      const citation = `@figma:${id}`;
+      out.push({ kind: "figma", id, text: citation, from: at, to: at + citation.length });
+      continue;
+    }
     out.push({
       kind: m[1] as RefKind,
       id: m[2] as string,

@@ -86,3 +86,14 @@ describe("Markdown", () => {
     expect(body.querySelector("del")?.textContent).toBe("gone");
   });
 });
+
+it("opens only valid Figma references as safe external links", () => {
+  const body = show("See @figma:DesignKey/01:002 and @figma:bad/invalid#part. Example `@figma:CodeKey/1:2`. [Existing](https://example.com)");
+  const links = [...body.querySelectorAll("a")];
+  const figma = links.find((link) => link.textContent === "@figma:DesignKey/01:002");
+  expect(figma?.getAttribute("href")).toBe("https://www.figma.com/design/DesignKey?node-id=01-002");
+  expect(figma?.target).toBe("_blank");
+  expect(figma?.rel).toBe("noopener noreferrer");
+  expect(body.querySelector("code.ref-unknown")?.textContent).toBe("@figma:bad/invalid#part");
+  expect(links).toHaveLength(2);
+});

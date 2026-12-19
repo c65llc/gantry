@@ -27,7 +27,7 @@ describe("the patterns", () => {
   });
 
   it("the kinds are internal/refs's typed kinds", () => {
-    expect(/regexp\.MustCompile\(`@\(([a-z|]+)\):/.exec(goSource)?.[1]?.split("|")).toEqual([...REF_KINDS]);
+    expect(/regexp\.MustCompile\(`@\(([a-z|]+)\):/.exec(goSource)?.[1]?.split("|")).toEqual(REF_KINDS.filter((kind) => kind !== "figma"));
   });
 });
 
@@ -85,4 +85,13 @@ describe("refHref", () => {
     expect(refHref("defect", "D-042", model)).toBe("#/defects?focus=D-042");
     expect(refHref("defect", "D-1", model)).toBeNull();
   });
+});
+
+it("finds complete Figma references and leaves malformed addresses visible", () => {
+  const text = "@figma:DesignKey/01:002, @figma:bad/invalid#part. @figma:D-7/1:2 D-8";
+  const refs = findRefs(text, "D-");
+  expect(refs.map(({ kind, id }) => [kind, id])).toEqual([
+    ["figma", "DesignKey/01:002"], ["figma", "bad/invalid#part"], ["figma", "D-7/1:2"], ["defect", "D-8"],
+  ]);
+  expect(splitRefs(text, "D-").map((piece) => "ref" in piece ? piece.ref.text : piece.text).join("")).toBe(text);
 });
