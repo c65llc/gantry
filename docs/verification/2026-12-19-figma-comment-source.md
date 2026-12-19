@@ -36,3 +36,9 @@ The package's race tests have 100% statement coverage, and vet and
 golangci-lint pass. Ruling matching, idempotent local allocation and writes,
 evidence, MCP, real API transport and clean project lint remain subsequent
 layers.
+
+The review regression also verifies Markdown-emphasized and punctuation-prefixed
+known author emails in titles and replies, including an address whose local
+part starts with an underscore. Unrelated embedded contact addresses remain
+unchanged. The focused race tests retain 100% statement coverage, vet and lint
+pass.

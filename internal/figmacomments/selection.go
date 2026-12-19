@@ -187,13 +187,13 @@ func readResponse(data []byte) ([]wireComment, error) {
 func parseComments(fileKey string, wire []wireComment) (map[string]parsedComment, error) {
 	// Some integrations add profile fields to a recorded REST response. Use
 	// supplied author emails only to redact them from text; never retain them.
-	emails := make(map[string]bool)
+	emails := make(map[string]int)
 	for _, comment := range wire {
 		if email := strings.TrimSpace(comment.User.Email); email != "" {
-			emails[strings.ToLower(email)] = true
+			rememberEmail(emails, email)
 		}
 		for _, email := range emailPattern.FindAllString(comment.User.Handle, -1) {
-			emails[strings.ToLower(email)] = true
+			rememberEmail(emails, email)
 		}
 	}
 	parsed := make(map[string]parsedComment, len(wire))
@@ -224,8 +224,9 @@ func parseComments(fileKey string, wire []wireComment) (map[string]parsedComment
 			author = "Figma reviewer"
 		}
 		message := emailPattern.ReplaceAllStringFunc(raw.Message, func(email string) string {
-			if emails[strings.ToLower(email)] {
-				return "[email removed]"
+			key := strings.TrimLeft(strings.ToLower(email), "._")
+			if length := emails[key]; length > 0 && length <= len(email) {
+				return email[:len(email)-length] + "[email removed]"
 			}
 			return email
 		})
@@ -235,6 +236,17 @@ func parseComments(fileKey string, wire []wireComment) (map[string]parsedComment
 		}
 	}
 	return parsed, nil
+}
+
+// Leading dots and underscores may be absorbed from Markdown or punctuation.
+// Index the remaining address and keep the shortest actual known suffix so an
+// unrelated address without the required prefix is preserved.
+func rememberEmail(emails map[string]int, email string) {
+	lower := strings.ToLower(email)
+	key := strings.TrimLeft(lower, "._")
+	if length, exists := emails[key]; !exists || len(lower) < length {
+		emails[key] = len(lower)
+	}
 }
 
 func selectRoots(fileKey string, comments map[string]parsedComment, selection Selection, tag *regexp.Regexp) ([]Thread, error) {

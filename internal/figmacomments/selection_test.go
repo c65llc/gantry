@@ -134,3 +134,23 @@ func TestReadResponseShouldProtectStructuralAndTextLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectThreadsShouldRedactKnownEmailsSurroundedByMarkdown(t *testing.T) {
+	response := `{"comments":[
+ {"id":"one","file_key":"DesignKey","message":"#gantry _first@example.test_ and ...FIRST@example.test. Keep otherfirst@example.test and _other@example.test_.","created_at":"2026-12-19T12:00:00Z","user":{"handle":"Reviewer One","email":"first@example.test"}},
+ {"id":"two","file_key":"DesignKey","message":"__ _second@example.test__ and ..._second@example.test. Keep second@example.test.","parent_id":"one","created_at":"2026-12-19T12:01:00Z","user":{"handle":"Reviewer Two","email":"_second@example.test"}}]}`
+	threads, err := SelectThreads("DesignKey", []byte(response), Selection{})
+	if err != nil || len(threads) != 1 {
+		t.Fatalf("selection: %+v, %v", threads, err)
+	}
+	root := threads[0]
+	for _, value := range []string{root.Root.Text, root.Title} {
+		if strings.Contains(value, "_first@example.test") || strings.Contains(value, "FIRST@example.test") || !strings.Contains(value, "otherfirst@example.test") || !strings.Contains(value, "_other@example.test_") {
+			t.Errorf("unexpected root redaction: %s", value)
+		}
+	}
+	reply := root.Replies[0].Text
+	if strings.Contains(reply, "_second@example.test") || !strings.Contains(reply, "Keep second@example.test.") || strings.Count(reply, "[email removed]") != 2 {
+		t.Errorf("unexpected reply redaction: %s", reply)
+	}
+}
