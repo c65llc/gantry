@@ -47,7 +47,13 @@ func ParseDesignAddress(address, penpotBase string) (DesignAddress, error) {
 			return DesignAddress{}, err
 		}
 		return DesignAddress{Provider: "penpot", File: a.FileID, Shape: a.ShapeID, Page: a.PageID, Citation: a.Ref(), Link: a.URL()}, nil
+	case strings.HasPrefix(address, "@sketch:"):
+		a, err := ParseSketchAddress(address)
+		if err != nil {
+			return DesignAddress{}, err
+		}
+		return DesignAddress{Provider: "sketch", File: a.Document, Shape: a.Frame, Citation: a.Ref()}, nil
 	default:
-		return DesignAddress{}, fmt.Errorf("a design citation must name a supported Figma or Penpot node")
+		return DesignAddress{}, fmt.Errorf("a design citation must name a supported Figma, Penpot or Sketch reference")
 	}
 }
