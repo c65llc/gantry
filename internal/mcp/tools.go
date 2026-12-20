@@ -274,47 +274,70 @@ func encodeJSON(v any) []byte {
 
 // load reads the project, refusing one whose gantry.yaml does not parse.
 func (s *server) load() (*project.Project, error) {
-	p, _, err := project.Load(s.fsys)
+	p, _, err := loadFrom(s.fsys, project.DefaultBase)
+	return p, err
+}
+
+func loadFrom(fsys fs.FS, base project.BaseSource) (*project.Project, []diag.Diagnostic, error) {
+	p, ds, err := project.LoadWith(fsys, base)
 	if err != nil {
-		return nil, err
+		return nil, ds, err
 	}
 	if p == nil {
-		return nil, failf("gantry.yaml does not parse; gantry_lint reports why: fix that, then retry")
+		return nil, ds, failf("gantry.yaml does not parse; gantry_lint reports why: fix that, then retry")
 	}
-	return p, nil
+	return p, ds, nil
 }
 
 // model is core's model of the project: its record files, and the first
 // evidence.HeadSize bytes of each frame's blob, which is all core reads to
 // tell a pulled blob from a Git LFS pointer.
 func (s *server) model() (*project.Project, core.ModelResult, error) {
-	p, err := s.load()
+	return modelFrom(s.fsys, project.DefaultBase)
+}
+
+// modelFrom keeps project loading and evidence reads on the same supplied view.
+func modelFrom(fsys fs.FS, base project.BaseSource) (*project.Project, core.ModelResult, error) {
+	p, ds, err := loadFrom(fsys, base)
 	if err != nil {
 		return nil, core.ModelResult{}, err
 	}
-	files := sources(p)
+	return modelFor(p, fsys, ds)
+}
+
+// modelFor uses only the supplied loaded project and its matching evidence view.
+func modelFor(p *project.Project, fsys fs.FS, ds []diag.Diagnostic) (*project.Project, core.ModelResult, error) {
+	heads := core.Files{}
 	for _, fr := range p.Manifest.Frames {
 		blob := evidence.BlobPath(path.Clean(p.Config.Content), fr)
-		head, err := readHead(s.fsys, blob)
+		head, err := readHead(fsys, blob)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			continue
 		case err != nil:
 			return nil, core.ModelResult{}, err
 		}
-		files[blob] = string(head)
+		heads[blob] = string(head)
 	}
-	m, err := core.Model(files) // the names are the project's own, so valid
-	return p, m, err
+	return p, core.ModelLoaded(p, ds, heads), nil
 }
 
 // readHead is the first evidence.HeadSize bytes of name.
-func readHead(fsys fs.FS, name string) ([]byte, error) {
+func readHead(fsys fs.FS, name string) (data []byte, err error) {
+	if observed, ok := fsys.(interface {
+		ReadPrefix(string, int64) ([]byte, error)
+	}); ok {
+		return observed.ReadPrefix(name, evidence.HeadSize)
+	}
 	f, err := fsys.Open(name)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if closed := f.Close(); closed != nil {
+			err = errors.Join(err, closed)
+		}
+	}()
 	return io.ReadAll(io.LimitReader(f, evidence.HeadSize))
 }
 
