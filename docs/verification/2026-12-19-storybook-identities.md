@@ -45,3 +45,12 @@ TypeScript postfix non-null assertions followed by division. The failing-first
 regressions exercise nested and function types, quoted generic type arguments,
 component nesting, ordinary division, prefix negation and comparison followed
 by a regex. The focused race suite passes at 100% statement coverage.
+
+The next review reproduced unconstrained generic arrow helpers in `.stories.ts`
+and localized story IDs that differed from JavaScript. The failing-first tests
+now recognize a complete `<T>(...) => ...` sequence while retaining ordinary JSX
+text as markup. Locale-neutral full Unicode casing uses the project's existing
+`golang.org/x/text` dependency. Node 24's actual lowercase output confirmed
+Turkish dotted I expansion and Greek final sigma behavior. The full Storybook
+race suite passes with 100% statement coverage, zero lint findings and passing
+vet.

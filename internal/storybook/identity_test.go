@@ -241,7 +241,7 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends "a\">b">(x: T) => x`,
 		`<T extends Array<{value: string}>>(x: T): T => x`,
 	} {
-		require.True(t, constrainedGenericArrow(expression, 0), expression)
+		require.True(t, genericArrow(expression, 0), expression)
 		_, err := lex("const identity = " + expression + ";")
 		require.NoError(t, err, expression)
 	}
@@ -256,7 +256,7 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends number>(x: T): string; const later=()=>1`,
 		`<T extends number>(x): text</T> => later`,
 	} {
-		assert.False(t, constrainedGenericArrow(expression, 0), expression)
+		assert.False(t, genericArrow(expression, 0), expression)
 	}
 }
 
@@ -285,5 +285,30 @@ func TestCSFLexPreservesPostfixNonNullAssertionAndPrefixNegationContexts(t *test
 	} {
 		_, err := lex(source)
 		require.NoError(t, err, source)
+	}
+}
+
+func TestCSFLexRecognizesUnconstrainedTypeScriptGenericArrows(t *testing.T) {
+	for _, expression := range []string{`<T>(x: T) => x`, `<Result>(x: Result): Result => x`, `<T>(x: T = value) => x`} {
+		assert.False(t, isJSXStart(expression, 0), expression)
+		_, err := lex(`const identity = ` + expression + `; export default {title: "Fixture/Button"}; export const Primary = {};`)
+		require.NoError(t, err, expression)
+	}
+	for _, markup := range []string{`<T>(ordinary JSX text)</T>`, `<T>(text without an arrow)</T>`, `<T>Label</T>`} {
+		assert.True(t, isJSXStart(markup, 0), markup)
+		_, err := lex(`const view = ` + markup + `;`)
+		require.NoError(t, err, markup)
+	}
+}
+
+func TestStorybookIdentityMatchesJavaScriptUnicodeLowercasing(t *testing.T) {
+	for _, item := range []struct{ input, want string }{
+		{"UI/İstanbul", "ui-i\u0307stanbul"},
+		{"ΟΣ", "ος"},
+		{"Σ", "σ"},
+		{"AΣ / ΣA", "aς-σa"},
+		{"Straße", "straße"},
+	} {
+		assert.Equal(t, item.want, sanitize(item.input), item.input)
 	}
 }

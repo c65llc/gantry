@@ -9,6 +9,9 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 func autoTitle(file, root string) (string, error) {
@@ -64,5 +67,8 @@ func storyName(export string) string {
 var punctuation = regexp.MustCompile(`[ ’–—―′¿'` + "`" + `~!@#$%^&*()_|+\-=?;:'",.<>\{\}\[\]\\\/]+`)
 
 func sanitize(name string) string {
-	return strings.Trim(punctuation.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	// Storybook uses JavaScript toLowerCase, including Unicode expansions
+	// and context-sensitive sigma. Locale-neutral full casing matches it.
+	lower := cases.Lower(language.Und).String(name)
+	return strings.Trim(punctuation.ReplaceAllString(lower, "-"), "-")
 }

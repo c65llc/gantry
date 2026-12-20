@@ -62,19 +62,22 @@ func isJSXStart(source string, start int) bool {
 	if end >= len(source) || source[end] == ',' || source[end] == '=' {
 		return false
 	}
+	if source[end] == '>' && genericArrow(source, start) {
+		return false
+	}
 	if strings.HasPrefix(source[end:], "extends") {
 		after := end + len("extends")
-		if after < len(source) && !identifierRune(rune(source[after])) && constrainedGenericArrow(source, start) {
+		if after < len(source) && !identifierRune(rune(source[after])) && genericArrow(source, start) {
 			return false
 		}
 	}
 	return true
 }
 
-// A JSX attribute may itself be called extends. Only classify the ambiguous
-// spelling as a TypeScript constraint when a complete generic parameter list
-// is followed by an arrow function's parameter list and arrow.
-func constrainedGenericArrow(source string, start int) bool {
+// A JSX opening element can resemble TypeScript generic parameters. Only
+// classify the ambiguous spelling as a generic arrow when a complete parameter
+// list is followed by the function parameters and arrow.
+func genericArrow(source string, start int) bool {
 	end := lookaheadPair(source, start, '<', '>')
 	if end < 0 {
 		return false
