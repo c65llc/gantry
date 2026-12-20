@@ -39,8 +39,9 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 		return nil, 0, fmt.Errorf("CSF delimiter nesting exceeds %d", maxNesting)
 	}
 	var out []token
-	var open []int
+	var open []openDelimiter
 	previousEnd := cursor
+	lastClosedParen := -1
 	allowExpression := true
 	for cursor < len(source) {
 		start := cursor
@@ -96,10 +97,15 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 		index := len(out)
 		out = append(out, token{text: text, lineBreakBefore: strings.ContainsAny(source[previousEnd:start], "\r\n"), close: -1})
 		previousEnd = cursor
+		previousAllowsExpression := allowExpression
 		allowExpression = expressionFollows(text)
 		switch text {
 		case "{", "(", "[":
-			open = append(open, index)
+			delimiter := openDelimiter{index: index}
+			if text == "{" {
+				delimiter.scope, delimiter.statement = braceContext(out[:index], open, lastClosedParen, previousAllowsExpression, embedded)
+			}
+			open = append(open, delimiter)
 			if depth+len(open) > maxNesting {
 				return nil, 0, fmt.Errorf("CSF delimiter nesting exceeds %d", maxNesting)
 			}
@@ -107,14 +113,19 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 			if len(open) == 0 {
 				return nil, 0, fmt.Errorf("unexpected closing delimiter %s", text)
 			}
-			top := open[len(open)-1]
+			delimiter := open[len(open)-1]
+			top := delimiter.index
 			if strings.Index("{([", out[top].text) != strings.Index("})]", text) {
 				return nil, 0, fmt.Errorf("mismatched delimiter %s", text)
 			}
 			out[top].close = index
 			open = open[:len(open)-1]
-			if text == ")" && top > 0 {
-				allowExpression = controlCondition(out[top-1].text)
+			switch text {
+			case ")":
+				lastClosedParen = top
+				allowExpression = top > 0 && controlCondition(out[top-1].text)
+			case "}":
+				allowExpression = delimiter.statement
 			}
 		}
 	}
@@ -125,6 +136,61 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 		return nil, 0, fmt.Errorf("unclosed CSF delimiter")
 	}
 	return out, cursor, nil
+}
+
+// A statement block can be followed by a regex expression statement. A
+// function body has a statement scope internally, even when its containing
+// function expression must allow arithmetic division after its closing brace.
+type openDelimiter struct {
+	index            int
+	scope, statement bool
+}
+
+func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, previousAllowsExpression, embedded bool) (scope, statement bool) {
+	if len(tokens) == 0 {
+		return !embedded, !embedded
+	}
+	previous := tokens[len(tokens)-1].text
+	switch previous {
+	case "=>":
+		return true, false
+	case ")":
+		return true, previousAllowsExpression || (lastClosedParen > 0 && followsFunctionDeclaration(tokens, lastClosedParen))
+	case "else", "do", "try", "finally", "catch":
+		return true, true
+	case "{", ";":
+		if len(open) == 0 {
+			return !embedded, !embedded
+		}
+		if open[len(open)-1].scope {
+			return true, true
+		}
+	}
+	return false, false
+}
+
+func followsFunctionDeclaration(tokens []token, parameterOpen int) bool {
+	before := parameterOpen - 1
+	if tokens[before].text != "function" {
+		before-- // optional name
+	}
+	if before >= 0 && tokens[before].text == "*" {
+		before-- // generator marker
+	}
+	if before < 0 || tokens[before].text != "function" {
+		return false
+	}
+	if before > 0 && tokens[before-1].text == "async" {
+		before--
+	}
+	if before == 0 {
+		return true
+	}
+	switch tokens[before-1].text {
+	case "export", "default", ";", "{", "}":
+		return true
+	}
+	return false
 }
 
 func expressionFollows(text string) bool {

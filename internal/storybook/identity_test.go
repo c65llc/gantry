@@ -190,3 +190,72 @@ func TestJSXStartShouldDistinguishNonMarkupTokens(t *testing.T) {
 	require.False(t, isJSXStart("<T,>(x:T)=>x", 0))
 	require.True(t, isJSXStart("<UI.Button />", 0))
 }
+
+func TestCSFLexAcceptsConstrainedGenericArrowsWithoutMisreadingMarkup(t *testing.T) {
+	for _, source := range []string{
+		`const identity = <T extends {}>(x: T) => x; export const Primary = {};`,
+		`const identity = <T extends Record<string, unknown>, U = T>(x: T): T => x;`,
+		`const identity = <T extends "a>b">(x: T) => x;`,
+		`const identity = <T = string>(x: T) => x;`,
+		`const view = <T extends active>(ordinary JSX text)</T>;`,
+		`const view = <T extends={true} />;`,
+	} {
+		_, err := lex(source)
+		require.NoError(t, err, source)
+	}
+	for _, expression := range []string{`<T extends {}>(x: T) => x`, `<T extends Record<string, unknown>>(x: T) => x`, `<T = string>(x: T) => x`} {
+		assert.False(t, isJSXStart(expression, 0), expression)
+	}
+	for _, markup := range []string{`<T extends active>(ordinary JSX text)</T>`, `<T extends={true} />`, `<T extends />`} {
+		assert.True(t, isJSXStart(markup, 0), markup)
+	}
+}
+
+func TestCSFLexRestoresRegexContextOnlyAfterStatementBlocks(t *testing.T) {
+	for _, source := range []string{
+		`export const Primary = {play: () => { if (true) {} /[}]/.test('}'); }};`,
+		`export const Primary = {play: () => { if (true) {} else {} /[}]/.test('}'); }};`,
+		`export const Primary = {play: () => { try {} catch {} finally {} /[}]/.test('}'); }};`,
+		`export const Primary = {play: () => { {} /[}]/.test('}'); }};`,
+		`const ratio = ({ value: {} }) / 2; export const Primary = {};`,
+		`const ratio = { value: 4 } / 2; export const Primary = {};`,
+		`const ratio = (() => {}) / 2; export const Primary = {};`,
+		`function declared(value = {}) {} /[}]/.test("}"); export const Primary = {};`,
+		`const value = 1; {} /[}]/.test("}");`,
+		`export async function* declared() {} /[}]/.test("}");`,
+		`const ratio = function named() {} / 2;`,
+		`const ratio = function* () {} / 2;`,
+		`class Example { method() {} }`,
+		`export const Primary = {play: () => { if (true) { function nested() {} /[}]/.test("}"); } }};`,
+	} {
+		_, err := lex(source)
+		require.NoError(t, err, source)
+	}
+}
+
+func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) {
+	for _, expression := range []string{
+		`<T extends /* > */ Record<string, unknown>>(x: T) => x`,
+		"<T extends // a > comment\n { field: 'a>b' }>(x: T) => x",
+		`<T extends (value: string) => string>(x: T) => x`,
+		`<T extends "a\">b">(x: T) => x`,
+		`<T extends Array<{value: string}>>(x: T): T => x`,
+	} {
+		require.True(t, constrainedGenericArrow(expression, 0), expression)
+		_, err := lex("const identity = " + expression + ";")
+		require.NoError(t, err, expression)
+	}
+	for _, expression := range []string{
+		`<T extends /* comment without end`,
+		`<T extends // comment`,
+		`<T extends "unterminated`,
+		`<T extends (number>`,
+		`<T extends number>`,
+		`<T extends number>(unclosed`,
+		`<T extends number>(x: T) + 1`,
+		`<T extends number>(x: T): string; const later=()=>1`,
+		`<T extends number>(x): text</T> => later`,
+	} {
+		assert.False(t, constrainedGenericArrow(expression, 0), expression)
+	}
+}

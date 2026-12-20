@@ -59,7 +59,89 @@ func isJSXStart(source string, start int) bool {
 	}
 	_, end := jsxName(source, start+1)
 	end = skipJSXSpace(source, end)
-	return end < len(source) && source[end] != ','
+	if end >= len(source) || source[end] == ',' || source[end] == '=' {
+		return false
+	}
+	if strings.HasPrefix(source[end:], "extends") {
+		after := end + len("extends")
+		if after < len(source) && !identifierRune(rune(source[after])) && constrainedGenericArrow(source, start) {
+			return false
+		}
+	}
+	return true
+}
+
+// A JSX attribute may itself be called extends. Only classify the ambiguous
+// spelling as a TypeScript constraint when a complete generic parameter list
+// is followed by an arrow function's parameter list and arrow.
+func constrainedGenericArrow(source string, start int) bool {
+	end := lookaheadPair(source, start, '<', '>')
+	if end < 0 {
+		return false
+	}
+	end = skipJSXSpace(source, end)
+	if end >= len(source) || source[end] != '(' {
+		return false
+	}
+	end = lookaheadPair(source, end, '(', ')')
+	if end < 0 {
+		return false
+	}
+	end = skipJSXSpace(source, end)
+	if strings.HasPrefix(source[end:], "=>") {
+		return true
+	}
+	if end >= len(source) || source[end] != ':' {
+		return false
+	}
+	// A return-type annotation can appear before the arrow. Stop at the
+	// statement or a JSX closing tag instead of consuming following markup.
+	tail := source[end+1:]
+	arrow := strings.Index(tail, "=>")
+	return arrow >= 0 && !strings.Contains(tail[:arrow], ";") && !strings.Contains(tail[:arrow], "</")
+}
+
+// lookaheadPair recognizes the delimiters of a generic parameter or argument
+// list without publishing tokens or interpreting types. Quotes and comments
+// can contain apparent delimiters that do not close the list.
+func lookaheadPair(source string, start int, opening, closing byte) int {
+	depth := 0
+	for cursor := start; cursor < len(source); cursor++ {
+		switch {
+		case source[cursor] == '\'' || source[cursor] == '"' || source[cursor] == '`':
+			quote := source[cursor]
+			cursor++
+			for cursor < len(source) && source[cursor] != quote {
+				if source[cursor] == '\\' {
+					cursor++
+				}
+				cursor++
+			}
+		case strings.HasPrefix(source[cursor:], "/*"):
+			end := strings.Index(source[cursor+2:], "*/")
+			if end < 0 {
+				return -1
+			}
+			cursor += end + 3
+		case strings.HasPrefix(source[cursor:], "//"):
+			end := strings.IndexByte(source[cursor+2:], '\n')
+			if end < 0 {
+				return -1
+			}
+			cursor += end + 2
+		case source[cursor] == opening:
+			depth++
+		case source[cursor] == closing:
+			if closing == '>' && cursor > start && source[cursor-1] == '=' {
+				continue // function arrow inside a type constraint
+			}
+			depth--
+			if depth == 0 {
+				return cursor + 1
+			}
+		}
+	}
+	return -1
 }
 
 func jsxName(source string, start int) (string, int) {
