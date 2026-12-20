@@ -267,6 +267,28 @@ func Model(f Files) (ModelResult, error) {
 	if err != nil {
 		return ModelResult{}, err
 	}
+	return projectModel(fsys, p, ds), nil
+}
+
+// ModelLoaded projects an already loaded project p, its original load findings
+// ds and captured evidence heads. This Go-only entry point lets in-module
+// adapters preserve loader context that a files-only reload cannot represent.
+// It does not read or retain p.FS or any provider. heads is a map of blob paths
+// to their captured prefix bytes; absent heads are missing evidence. The result
+// contains copied serializable records and the error-finding count. A nil p
+// gives an empty model. Outer consumers normally use Model(Files).
+//
+// An in-module host can call ModelLoaded(p, findings, Files{blob: string(head)})
+// after loading p and capturing its evidence heads through the same read view.
+func ModelLoaded(p *project.Project, ds []diag.Diagnostic, heads Files) ModelResult {
+	fsys := project.MemFS{}
+	for name, data := range heads {
+		fsys[name] = []byte(data)
+	}
+	return projectModel(fsys, p, ds)
+}
+
+func projectModel(fsys project.MemFS, p *project.Project, ds []diag.Diagnostic) ModelResult {
 	m := ModelResult{
 		Config:  ModelConfig{},
 		Rulings: []Ruling{}, Defects: []Defect{}, Passes: []Pass{}, Primers: []Primer{}, Frames: []Frame{},
@@ -279,7 +301,7 @@ func Model(f Files) (ModelResult, error) {
 		}
 	}
 	if p == nil {
-		return m, nil
+		return m
 	}
 	m.Config = modelConfig(p.Config)
 	for _, r := range p.Rulings {
@@ -328,7 +350,7 @@ func Model(f Files) (ModelResult, error) {
 			m.CitedBy[ref] = append(m.CitedBy[ref], c.Kind+":"+c.ID)
 		}
 	}
-	return m, nil
+	return m
 }
 
 // frameOf is fr with the state of its blob in fsys, as lint reads it: no
