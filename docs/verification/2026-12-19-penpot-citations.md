@@ -21,3 +21,10 @@ native link opening belong to the subsequent provider layers. A two-part
 citation leaves page selection to the Penpot host; retain the page suffix
 from a copied workspace link to navigate directly to a non-default page.
 No network or credentials were used by these reference tests.
+
+The expanded reference layer initially exceeded the unchanged 10.85 MB WASM
+cap by 26,151 bytes. The suite's Airframe-style classic Go JSON WASM build
+produces 9,982,204 raw bytes and 1,975,520 Brotli bytes, below both existing
+limits. The native CLI retains its usual compiler settings. `make wasm-vet`
+now verifies the linked packages with the same JSON implementation; all 27
+linked Gantry package test suites passed before the full gate was repeated.

@@ -118,11 +118,17 @@ design-check: build app-chrome-check ## Check the website's tokens and rulings (
 	fi
 
 WASM_DIST := web/core/dist
+WASM_ENV := GOOS=js GOARCH=wasm GOEXPERIMENT=nojsonv2
 
 # The js/wasm entry point builds only for GOOS=js, so the plain `go vet`
-# in golangci-lint never sees it.
-wasm-vet: ## go vet the WebAssembly entry point for GOOS=js GOARCH=wasm
-	GOOS=js GOARCH=wasm go vet ./cmd/gantry-wasm/...
+# in golangci-lint never sees it. The bridge uses the smaller classic JSON
+# implementation, as Airframe does. Test its linked packages with that same
+# implementation and keep the native CLI on the default compiler settings.
+wasm-vet: ## Vet the WebAssembly entry point and test its linked packages with classic JSON
+	$(WASM_ENV) go vet ./cmd/gantry-wasm/...
+	@! $(WASM_ENV) go list -deps ./cmd/gantry-wasm | grep -E '^encoding/json/(v2|jsontext)$$' \
+		|| { echo "gantry.wasm links json/v2; build it with WASM_ENV" >&2; exit 1; }
+	GOEXPERIMENT=nojsonv2 go test $$($(WASM_ENV) go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./cmd/gantry-wasm | grep -E '^github.com/c65llc/gantry/(core|internal/)')
 
 # wasm_exec.js is the JavaScript half of Go's js/wasm ABI, so it is copied
 # from the same toolchain that builds gantry.wasm. Optimize the module with
@@ -132,7 +138,7 @@ wasm: web-install ## Build and optimize gantry.wasm and copy the matching wasm_e
 	@set -e; \
 	raw="$(WASM_DIST)/gantry.raw.wasm"; \
 	trap 'rm -f "$$raw"' EXIT; \
-	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$$raw" ./cmd/gantry-wasm; \
+	$(WASM_ENV) go build -trimpath -ldflags="-s -w" -o "$$raw" ./cmd/gantry-wasm; \
 	(cd web && pnpm exec wasm-opt \
 	  --enable-bulk-memory --enable-nontrapping-float-to-int --enable-mutable-globals --enable-sign-ext \
 	  -O1 ../"$$raw" -o ../$(WASM_DIST)/gantry.wasm)
