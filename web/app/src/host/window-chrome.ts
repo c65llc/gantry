@@ -24,6 +24,8 @@ export const MAC_OVERLAY = "mac-overlay";
 export interface ChromeWindow {
   isFullscreen(): Promise<boolean>;
   onResized(handler: () => void): Promise<unknown>;
+  /** Names the window (core:window:allow-set-title): the Window menu, the Dock and Mission Control show it. */
+  setTitle(title: string): Promise<void>;
 }
 
 /** The element whose data-chrome the chrome's CSS reads: the document's root. */
@@ -37,6 +39,7 @@ export function tauriWindow(): ChromeWindow {
   return {
     isFullscreen: () => win.isFullscreen(),
     onResized: (handler) => win.onResized(() => handler()),
+    setTitle: (title) => win.setTitle(title),
   };
 }
 
@@ -63,4 +66,32 @@ export async function followMacChrome(win: ChromeWindow, root: ChromeRoot): Prom
     check().catch(() => undefined); // no answer: the chrome stays as it is
   });
   await check();
+}
+
+/** The document whose title the native window follows: its <head> is watched for the <title>'s changes. */
+export interface TitledDocument {
+  readonly title: string;
+  readonly head: Node;
+}
+
+/**
+ * followTitle gives the native window the page's title now, then again
+ * after each change of the document's <title> (AppShell names the open
+ * project there); a title that cannot be set is reported and left as it
+ * was. It answers the function that stops following.
+ */
+export function followTitle(win: Pick<ChromeWindow, "setTitle">, doc: TitledDocument, observe = (target: Node, changed: () => void) => {
+  const observer = new MutationObserver(changed);
+  observer.observe(target, { subtree: true, childList: true, characterData: true });
+  return () => observer.disconnect();
+}): () => void {
+  let last: string | null = null;
+  const copy = () => {
+    const title = doc.title;
+    if (title === last) return;
+    last = title;
+    win.setTitle(title).catch((err: unknown) => console.warn("The window's title could not be set; it keeps its last one.", err));
+  };
+  copy();
+  return observe(doc.head, copy);
 }

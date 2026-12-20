@@ -28,6 +28,11 @@ test.describe("Ledger", () => {
     await openLedger(page);
     await expect(await cell(page, "mobile-tab-bar", "ios")).toHaveAttribute("data-state", "ruled");
     await expect(await cell(page, "mobile-tab-bar", "ios")).toContainText("Ruled");
+    // web, android and windows are n/a for every ruling: hidden until asked for.
+    const table = page.getByRole("table", { name: /state on each platform/ });
+    await expect(table.getByRole("columnheader", { name: "web", exact: true })).toHaveCount(0);
+    await page.getByLabel(/Show n\/a platforms/).check();
+    await expect(page).toHaveURL(/platforms=all/);
     await expect(await cell(page, "mobile-tab-bar", "web")).toHaveAttribute("data-state", "na");
     await expect(await cell(page, "mobile-tab-bar", "web")).toContainText("n/a");
     await expect(await cell(page, "editability", "macos")).toHaveAttribute("data-state", "ruled");

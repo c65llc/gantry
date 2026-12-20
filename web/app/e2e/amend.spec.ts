@@ -41,8 +41,8 @@ test.describe("Amend", () => {
     const { op } = golden;
     await form.getByLabel("Summary", { exact: true }).fill(op.summary);
     await form.getByLabel("Replaces", { exact: true }).selectOption(op.replaces);
-    await form.getByLabel("Change", { exact: true }).selectOption(op.change);
-    await form.getByLabel("By", { exact: true }).fill(op.by);
+    await form.getByLabel("Kind of change", { exact: true }).selectOption(op.change);
+    await form.getByLabel("Decided by", { exact: true }).fill(op.by);
     await form.getByLabel("Pass", { exact: true }).selectOption(op.pass);
     await form.getByLabel("Assertions", { exact: true }).fill(op.assertions.join("\n"));
     for (const id of op.evidence) await form.getByRole("checkbox", { name: new RegExp(id) }).check();

@@ -47,11 +47,21 @@ export const studioPaneLayout = signal<{
 const studioSidebarChoice = signal<boolean | null>(null);
 const studioInspectorChoice = signal<boolean | null>(null);
 
+/**
+ * The current view has put something in the inspector (set by AppShell as
+ * the slot fills and empties). In the browser, as in the desktop app, an
+ * open pane shows the Inspector only when it has something to show, unless
+ * the Inspector was asked for on this view.
+ */
+export const inspectorHasContent = signal(false);
+const browserInspectorChoice = signal(false);
+
 /** Restore the next view's automatic pane visibility. */
 export function resetStudioPaneChoices(): void {
   batch(() => {
     studioSidebarChoice.value = null;
     studioInspectorChoice.value = null;
+    browserInspectorChoice.value = false;
   });
 }
 
@@ -90,7 +100,8 @@ export function paneShows(): PaneTab | null {
   const studio = studioPaneLayout.value;
   if (!studio) {
     if (!paneOpen.value) return null;
-    return agentOpen.value ? "agent" : "inspector";
+    if (agentOpen.value) return "agent";
+    return inspectorHasContent.value || browserInspectorChoice.value ? "inspector" : null;
   }
   const choice = studioInspectorChoice.value;
   const agent = studio.hasAgent && agentOpen.value && (!studio.wide || choice === true);
@@ -102,7 +113,10 @@ export function paneShows(): PaneTab | null {
 export function openPane(tab: PaneTab): void {
   batch(() => {
     if (studioPaneLayout.value) studioInspectorChoice.value = true;
-    else paneOpen.value = true;
+    else {
+      paneOpen.value = true;
+      browserInspectorChoice.value = tab === "inspector";
+    }
     agentOpen.value = tab === "agent";
   });
 }

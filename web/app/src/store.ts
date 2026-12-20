@@ -273,6 +273,7 @@ export async function chooseWatchFolder(): Promise<void> {
 export const CLI_RUN_LABELS: Record<CliAction, string> = {
   sweep: "Run Sweep",
   doctor: "Run Doctor",
+  "lint-base": "Lint Against main",
   "evidence-pull": "Pull Evidence",
   "evidence-verify": "Verify Evidence",
   "extends-status": "Base Status",
@@ -289,7 +290,7 @@ export const cliRun = signal<{ label: string; ran: CliRan | null } | null>(null)
 let cliRunRequest = 0;
 
 /**
- * runCli is Project → Run Sweep, Run Doctor, Pull Evidence, Verify Evidence
+ * runCli is Project → Run Sweep, Run Doctor, Lint Against main, Pull Evidence, Verify Evidence
  * and the base runs (Base Status, Check Base for Updates, Vendor Base, Update
  * Base) in the desktop app: Rust asks first, then runs the CLI the app
  * carries in the open project, and the output shows in a dialog. A run the

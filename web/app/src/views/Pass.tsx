@@ -15,6 +15,7 @@ import type { Model, Pass } from "@c65llc/gantry-core";
 import { FrameGrid } from "../components/FrameGrid.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefText } from "../components/RefText.tsx";
+import { InSidebar } from "../components/Slots.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { evidenceAddCommand } from "../model/pass.ts";
 import { framesIn } from "../model/evidence.ts";
@@ -200,6 +201,13 @@ export function PassView({ route: r }: { route: Route }) {
   const pass = model?.passes.find((p) => p.id === id);
   return (
     <main id="main" tabIndex={-1} class="view pass">
+      {model ? (
+        <InSidebar>
+          <div class="sidebar__scroll">
+            <PassList model={model} current={id} />
+          </div>
+        </InSidebar>
+      ) : null}
       <h1>
         {pass ? (
           <>

@@ -242,7 +242,17 @@ export function CompareView({ route }: { route: Route }) {
         ) : null}
         {resolved.error === null && (mode === "side" || !a || !b) ? (
           <>
-            {!a || !b ? <p class="compare__message">{a || b ? "Choose the other frame to compare it with." : "Choose two frames to compare."}</p> : null}
+            {!a || !b ? (
+              <p class="compare__message">
+                {model.frames.length === 0
+                  ? app.host.value?.kind === "tauri"
+                    ? "This project has no frames yet. Open a pass and use Import Captures…, or File → Watch Folder…, then choose two of them here."
+                    : "This project has no frames yet. Frames come from a pass's evidence: add screenshots to a pass, then choose two of them here."
+                  : a || b
+                    ? "Choose the other frame to compare it with."
+                    : "Choose two frames to compare."}
+              </p>
+            ) : null}
             <div class="compare__sides">
               {a ? <Side name="A" f={a} model={model} sizes={sizes} report={report} onScroll={sync} /> : null}
               {b ? <Side name="B" f={b} model={model} sizes={sizes} report={report} onScroll={sync} /> : null}

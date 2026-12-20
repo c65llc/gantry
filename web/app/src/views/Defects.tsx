@@ -22,6 +22,7 @@ import type { DefectFilter } from "../model/defects.ts";
 import { replaceRoute } from "../router.ts";
 import type { Route } from "../router.ts";
 import { app } from "../store.ts";
+import { DEFECT_CLASS_MEANINGS, meaningOf } from "../model/labels.ts";
 import "./defects.css";
 
 /**
@@ -36,6 +37,7 @@ function FilterList({
   options,
   count,
   onChange,
+  describe,
 }: {
   text: string;
   value: string;
@@ -43,6 +45,8 @@ function FilterList({
   options: readonly string[];
   count: (v: string) => number;
   onChange: (v: string) => void;
+  /** Plain words for a value, shown on hover and read with it; undefined for none. */
+  describe?: (v: string) => string | undefined;
 }) {
   const shown = value === "" || options.includes(value) ? options : [...options, value];
   return (
@@ -54,7 +58,7 @@ function FilterList({
         <span class="src-row__text">{all}</span>
       </button>
       {shown.map((o) => (
-        <button key={o} type="button" class="src-row" aria-pressed={value === o} onClick={() => onChange(o)}>
+        <button key={o} type="button" class="src-row" aria-pressed={value === o} title={describe?.(o)} aria-description={describe?.(o)} onClick={() => onChange(o)}>
           <span class="src-row__text">{o}</span>
           <span class="src-row__badge">{count(o)}</span>
         </button>
@@ -109,7 +113,7 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
         <div class="sidebar__scroll">
           <div class="sidebar-filters defects__filters" role="group" aria-label="Filter defects">
             <FilterList text="Platform" all="All platforms" value={filter.platform} options={model.config.platforms} count={(v) => model.defects.filter((d) => d.platforms.includes(v)).length} onChange={(v) => setFilter("platform", v)} />
-            <FilterList text="Class" all="All classes" value={filter.class} options={model.config.classes} count={(v) => model.defects.filter((d) => d.class === v).length} onChange={(v) => setFilter("class", v)} />
+            <FilterList text="Class" all="All classes" value={filter.class} options={model.config.classes} count={(v) => model.defects.filter((d) => d.class === v).length} onChange={(v) => setFilter("class", v)} describe={(v) => meaningOf(DEFECT_CLASS_MEANINGS, v)} />
             <FilterList text="Severity" all="All severities" value={filter.severity} options={model.config.severities} count={(v) => model.defects.filter((d) => d.severity === v).length} onChange={(v) => setFilter("severity", v)} />
           </div>
         </div>
@@ -135,12 +139,12 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
         {columns(shown).map((c) => {
           const heading = `defects-col-${c.status}`;
           return (
-            <section key={c.status} class="defects__column" aria-labelledby={heading}>
+            <section key={c.status} class="defects__column" aria-labelledby={heading} data-empty={c.defects.length === 0 ? "" : undefined}>
               <h2 id={heading}>
                 {title(c.status)} <span class="defects__n">{c.defects.length}</span>
               </h2>
               {c.defects.length === 0 ? (
-                <p class="defects__empty">None.</p>
+                layout === "list" ? null : <p class="defects__empty">None.</p>
               ) : (
                 <ul class="defects__cards">
                   {c.defects.map((d) => (

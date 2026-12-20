@@ -8,7 +8,7 @@ import type { Files, GantryCore, Model } from "@c65llc/gantry-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { exampleFiles } from "../../src/example.ts";
-import { cellState, overrideCount } from "../../src/model/cells.ts";
+import { applicablePlatforms, cellState, naPlatforms, overrideCount } from "../../src/model/cells.ts";
 import { realCore } from "./real-core.ts";
 
 const RULINGS = "docs/design/rulings/";
@@ -123,5 +123,31 @@ describe("cellState", () => {
     );
     expect(cellState(m, "editability", "web")).toEqual({ kind: "missing-assertion" });
     expect(overrideCount(m, "editability", "web")).toBe(1);
+  });
+});
+
+describe("applicablePlatforms", () => {
+  const overriddenWeb = edited({
+    [`${RULINGS}editability.md`]: (t) =>
+      t.replace(/ {2}web: ".*"\n/, '  web: {default: "n/a: not on the web", apps: {tasks: "Tap it."}}\n'),
+  });
+  const naWeb = edited({
+    [`${RULINGS}editability.md`]: (t) => t.replace(/ {2}web: ".*"\n/, '  web: "n/a: not on the web"\n'),
+  });
+
+  it("keeps a platform whose only rule there is an app override on an n/a default", async () => {
+    const m = await model(overriddenWeb);
+    const ruling = m.rulings.find((r) => r.id === "editability");
+    if (!ruling) throw new Error("example has no editability ruling");
+    expect(applicablePlatforms(m, [ruling])).toContain("web");
+    expect(naPlatforms(m, ruling)).not.toContain("web");
+  });
+
+  it("hides a platform every ruling leaves n/a with no override", async () => {
+    const m = await model(naWeb);
+    const ruling = m.rulings.find((r) => r.id === "editability");
+    if (!ruling) throw new Error("example has no editability ruling");
+    expect(applicablePlatforms(m, [ruling])).not.toContain("web");
+    expect(naPlatforms(m, ruling)).toContain("web");
   });
 });

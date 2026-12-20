@@ -76,8 +76,8 @@ test.describe("A failed save", () => {
     const summary = "Amended once, saved on retry";
     await form.getByLabel("Summary", { exact: true }).fill(summary);
     await form.getByLabel("Replaces", { exact: true }).selectOption("none");
-    await form.getByLabel("Change", { exact: true }).selectOption("none");
-    await form.getByLabel("By", { exact: true }).fill("e2e");
+    await form.getByLabel("Kind of change", { exact: true }).selectOption("none");
+    await form.getByLabel("Decided by", { exact: true }).fill("e2e");
     await expect(form.getByRole("region", { name: "Preview" })).toContainText(RULING);
     const before = (await hostFiles(page))[RULING] ?? "";
     await failWrites(page, REFUSED);

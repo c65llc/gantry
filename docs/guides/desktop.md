@@ -224,7 +224,7 @@ Settings… (Cmd+, on macOS; File → Settings… on Windows and Linux) has an
 project, and is kept in the app's settings file in your config folder.
 
 Turned off, Gantry runs no `git` and reads nothing in a project's `.git`
-folder: it shows no branch, and actions that need git (Pull Evidence… and the four base runs) are refused before they start, with a message naming the setting.
+folder: it shows no branch, and actions that need git (Lint Against main…, Pull Evidence… and the four base runs) are refused before they start, with a message naming the setting.
 Every program the app starts, its command line tool (Run Sweep…, Run Doctor…,
 Verify Evidence…) and a local agent, gets
 `UIJIG_DENY_GIT=1`, and the `gantry` command then runs no git either. (A
@@ -258,7 +258,9 @@ expects:
   browser as well. The desktop app writes only under the content
   directory, so Format Files leaves a root `gantry.yaml` alone; run
   `gantry fmt` for that. Below them, in the desktop app only: **Run
-  Sweep…** (`gantry sweep`), **Run Doctor…** (`gantry doctor`), **Pull
+  Sweep…** (`gantry sweep`), **Run Doctor…** (`gantry doctor`), **Lint
+  Against main…** (`gantry lint --base main`, which runs the rules that
+  compare the project with main; Problems offers it too), **Pull
   Evidence…** (`gantry evidence pull`) and **Verify Evidence…** (`gantry
   evidence verify`), and, when `gantry.yaml` extends a base ([Extends](extends.md)),
   **Base Status…** (`gantry extends status`), **Check Base for Updates…**
@@ -294,12 +296,12 @@ the app's sidebar, and the toolbar is the title bar you drag the window by.
   commit. The processes it starts are an update's installer; when you install the
   command line tools, `osascript` (macOS, for the password prompt) or
   PowerShell (Windows, for your PATH); and the command line tool it
-  carries, for Run Sweep…, Run Doctor…, Pull Evidence…, Verify
-  Evidence… and the four base runs, each only after you confirm it in the
+  carries, for Run Sweep…, Run Doctor…, Lint Against main…, Pull
+  Evidence…, Verify Evidence… and the four base runs, each only after you confirm it in the
   app's dialog. Those run what the CLI runs: a sweep runs the commands the
-  project's gates name, Pull Evidence runs git and git-lfs, and the base
-  runs run git to read the base's repository, so those five are refused while
-  Git access is off.
+  project's gates name, Lint Against main runs git to read main, Pull
+  Evidence runs git and git-lfs, and the base runs run git to read the
+  base's repository, so those six are refused while Git access is off.
 - It **writes only inside the project's content directory** (the one
   `gantry.yaml` names), and each write is atomic: a temporary file, then a
   rename.
