@@ -127,3 +127,32 @@ func TestShippedUnseenScreens(t *testing.T) {
 	// Without a registry at the fork point there is nothing to compare.
 	assert.Empty(t, only(lintAgainst(t, head, seenProject("ruled", nil)), ShippedUnseen))
 }
+
+func TestShippedUnseenRequiresActualCaptures(t *testing.T) {
+	design := func(id, platform string) string {
+		return strings.Replace(frameYAML(id, platform, "002"), "}\n",
+			", source: figma, figma: {file: DesignKey, node: '1:2', version: '123'}}\n", 1)
+	}
+	ruleBase := seenProject("proposed", nil)
+	ruleHead := seenProject("ruled", []string{"designed"}, design("designed", "ios"))
+	result := lintAgainst(t, ruleHead, ruleBase)
+	require.Len(t, only(result, ShippedUnseen), 1)
+	assert.Empty(t, only(result, "frame-unresolved"))
+
+	// A design reference alone supplies no old-capture hint either.
+	result = lintAgainst(t, ruleHead, seenProject("proposed", nil, design("designed", "ios")))
+	findings := only(result, ShippedUnseen)
+	require.Len(t, findings, 1)
+	assert.NotContains(t, findings[0].Message, "from before")
+
+	capture := strings.Replace(frameYAML("actual", "ios", "002"), "}\n", ", source: capture}\n", 1)
+	ruleHead = seenProject("ruled", []string{"designed", "actual"}, design("designed", "ios"), capture)
+	assert.Empty(t, only(lintAgainst(t, ruleHead, ruleBase), ShippedUnseen))
+
+	screenBase := withScreens(seenProject("ruled", nil), "proposed", "")
+	screenHead := withScreens(seenProject("ruled", nil,
+		design("002-ios-home", "ios"), frameYAML("002-web-home", "web", "002")), "shipped", "")
+	findings = only(lintAgainst(t, screenHead, screenBase), ShippedUnseen)
+	require.Len(t, findings, 1)
+	assert.Contains(t, findings[0].Message, "on ios with no new capture")
+}

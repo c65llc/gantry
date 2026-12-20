@@ -238,11 +238,16 @@ func listEvidence(fsys fs.FS, pass string, asJSON bool, stdout, stderr io.Writer
 			return ExitUsage
 		}
 		f := x.f
-		frames = append(frames, core.Frame{
+		frame := core.Frame{
 			ID: f.ID, SHA256: f.SHA256, MIME: f.MIME, Kind: evidence.KindOf(f), Platform: f.Platform, Device: f.Device,
 			Appearance: f.Appearance, App: f.App, Pass: f.Pass, Commit: f.Commit, Note: f.Note,
-			Bytes: f.Bytes, Width: f.Width, Height: f.Height, Dirty: f.Dirty, State: string(state),
-		})
+			Bytes: f.Bytes, Width: f.Width, Height: f.Height, Dirty: f.Dirty, State: string(state), Source: f.Source,
+		}
+		if f.Figma != nil {
+			provenance := core.FigmaProvenance(*f.Figma)
+			frame.Figma = &provenance
+		}
+		frames = append(frames, frame)
 	}
 	if asJSON {
 		enc := json.NewEncoder(stdout)
@@ -254,7 +259,14 @@ func listEvidence(fsys fs.FS, pass string, asJSON bool, stdout, stderr io.Writer
 		return ExitOK
 	}
 	for _, f := range frames {
-		_, _ = fmt.Fprintf(stdout, "%s  %s  %s/%s  %s  %dx%d\n", f.ID, f.State, f.Platform, f.Appearance, cmp.Or(f.Pass, "-"), f.Width, f.Height)
+		location := f.Platform + "/" + f.Appearance
+		if f.Figma != nil {
+			location = fmt.Sprintf("figma:%s/%s@%s", f.Figma.File, f.Figma.Node, f.Figma.Version)
+			if f.Appearance != "" {
+				location += "/" + f.Appearance
+			}
+		}
+		_, _ = fmt.Fprintf(stdout, "%s  %s  %s  %s  %dx%d\n", f.ID, f.State, location, cmp.Or(f.Pass, "-"), f.Width, f.Height)
 	}
 	return ExitOK
 }

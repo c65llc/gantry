@@ -31,6 +31,7 @@ import {
   EDIT,
   FIX,
   FRAME,
+  FIGMA_PROVENANCE,
   GENERATE,
   keysMatch,
   LINT,
@@ -443,6 +444,20 @@ describe("gantry.wasm", () => {
       ["f-pointer", "pointer"],
     ]);
     for (const f of model.frames) expect(keysMatch(f, FRAME)).toEqual(none);
+  });
+
+  it("exposes pinned Figma provenance through the shared worker without capture-only fields", async () => {
+    const fixture = { ...readAll(join(examples, "minimal")), "docs/design/evidence/manifest.yaml": `frames:\n  - {id: designed, sha256: "${"a".repeat(64)}", bytes: 1, mime: image/png, source: figma, figma: {file: ExampleKey, node: "1:2", version: "123", scale: 2}}\n` };
+    const model = await core.model(fixture);
+    expect(model.loadErrors).toBe(0);
+    const frame = model.frames[0];
+    if (!frame?.figma) throw new Error("Figma frame provenance is missing");
+    expect(keysMatch(frame, FRAME)).toEqual({ unknown: [], missing: [] });
+    expect(keysMatch(frame.figma, FIGMA_PROVENANCE)).toEqual({ unknown: [], missing: [] });
+    expect(frame.source).toBe("figma");
+    expect(frame.figma).toEqual({ file: "ExampleKey", node: "1:2", version: "123", scale: 2 });
+    expect(frame.platform).toBe("");
+    expect(frame.device).toBe("");
   });
 
   it("evidence matches the CLI when the content directory is not docs/design (two-step scope)", async () => {

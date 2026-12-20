@@ -21,6 +21,18 @@ type Frame struct {
 	Bytes                                                                         int64
 	Width, Height                                                                 int
 	Dirty                                                                         bool
+
+	// Source is capture by default, or figma with pinned design provenance.
+	Source string           `yaml:"source,omitempty" json:",omitempty"`
+	Figma  *FigmaProvenance `yaml:"figma,omitempty" json:",omitempty"`
+}
+
+// FigmaProvenance identifies the rendered node and the exact design revision.
+type FigmaProvenance struct {
+	File    string  `yaml:"file"`
+	Node    string  `yaml:"node"`
+	Version string  `yaml:"version"`
+	Scale   float64 `yaml:"scale,omitempty"`
 }
 
 // Manifest is evidence/manifest.yaml.

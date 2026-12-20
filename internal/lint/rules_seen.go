@@ -23,7 +23,8 @@ const ShippedUnseen = "shipped-unseen"
 // new frame is one the fork point's manifest does not have. A ruling is
 // seen on a platform when one of its amendments cites a new frame of that
 // platform; a screen is seen when a new frame of the platform carries the
-// label starboard capture gives it. Platforms the config lists under
+// label starboard capture gives it. Design renders do not constitute a
+// capture of the running build. Platforms the config lists under
 // evidence.uncaptured, a ruling's n/a cells and the core cell are not asked.
 func ruleShippedUnseen(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
 	from := forkPoint(ctx)
@@ -65,7 +66,7 @@ func rulingsUnseen(p, from *project.Project, frames map[string]records.Frame, ol
 			for _, id := range a.Evidence {
 				f, ok := frames[id]
 				switch {
-				case !ok:
+				case !ok || f.Source == "figma":
 				case old[id]:
 					newest[f.Platform] = id
 				default:
@@ -142,7 +143,7 @@ func screensUnseen(p, from *project.Project, fresh []records.Frame, asked func(s
 // screen's dots as hyphens, and the form factor the frame's device. A
 // frame without a device is labelled <pass>-<platform>-<screen>.
 func captures(f records.Frame, platform, screen string) bool {
-	if f.Platform != platform {
+	if f.Source == "figma" || f.Platform != platform {
 		return false
 	}
 	parts := []string{f.Pass, platform, strings.ReplaceAll(screen, ".", "-")}

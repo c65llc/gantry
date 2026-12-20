@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"io/fs"
@@ -767,4 +768,35 @@ func TestEvidenceAddCommandShouldRecordATrace(t *testing.T) {
 	code, _, errs = run("--dir", dir, "evidence", "add", trace, "--kind", "clip", "--platform", "web", "--appearance", "light")
 	assert.Equal(t, ExitFindings, code)
 	assert.Contains(t, errs, "sheet.trace.json is text/plain, and a clip is WebM, MP4 or GIF")
+}
+
+func TestLsFigmaEvidencePreservesProvenance(t *testing.T) {
+	fsys, _ := framesFS(t)
+	manifest, diagnostics := records.ParseManifest(manifestPath, fsys[manifestPath])
+	require.Empty(t, diagnostics)
+	frame := manifest.Frames[0]
+	fsys[manifestPath] = []byte(fmt.Sprintf("frames:\n  - {id: a, sha256: %s, bytes: %d, mime: image/png, width: %d, height: %d, source: figma, figma: {file: ExampleKey, node: '1:2', version: '123', scale: 2}, pass: '001'}\n", frame.SHA256, frame.Bytes, frame.Width, frame.Height))
+	var out, errs bytes.Buffer
+	require.Equal(t, ExitOK, listEvidence(fsys, "", true, &out, &errs), errs.String())
+	var got []core.Frame
+	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+	require.Len(t, got, 1)
+	assert.Equal(t, "figma", got[0].Source)
+	assert.Equal(t, &core.FigmaProvenance{File: "ExampleKey", Node: "1:2", Version: "123", Scale: 2}, got[0].Figma)
+	out.Reset()
+	require.Equal(t, ExitOK, listEvidence(fsys, "", false, &out, &errs), errs.String())
+	assert.Equal(t, "a  pulled  figma:ExampleKey/1:2@123  001  2x3\n", out.String())
+}
+
+func TestLsFigmaEvidenceWithAppearanceAndFailedOutput(t *testing.T) {
+	fsys, _ := framesFS(t)
+	manifest, diagnostics := records.ParseManifest(manifestPath, fsys[manifestPath])
+	require.Empty(t, diagnostics)
+	frame := manifest.Frames[0]
+	fsys[manifestPath] = []byte(fmt.Sprintf("frames:\n  - {id: a, sha256: %s, bytes: %d, mime: image/png, width: %d, height: %d, source: figma, figma: {file: ExampleKey, node: '1:2', version: '123'}, pass: '001', appearance: dark}\n", frame.SHA256, frame.Bytes, frame.Width, frame.Height))
+	var out, errs bytes.Buffer
+	require.Equal(t, ExitOK, listEvidence(fsys, "", false, &out, &errs), errs.String())
+	assert.Equal(t, "a  pulled  figma:ExampleKey/1:2@123/dark  001  2x3\n", out.String())
+	assert.Equal(t, ExitUsage, listEvidence(fsys, "", true, failWriter{}, &errs))
+	assert.Contains(t, errs.String(), "gantry: disk full")
 }
