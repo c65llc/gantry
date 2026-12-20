@@ -28,9 +28,9 @@ const name = `[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?`
 // state is a Starboard state name: lowercase words joined by hyphens.
 const state = `[a-z0-9]+(?:-[a-z0-9]+)*`
 
-// The Figma branch retains malformed spellings so lint can report them instead
+// The design branch retains malformed spellings so lint can report them instead
 // of silently skipping a design citation. A node ID may contain a slash and colon.
-var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|widget|component|token):(` + name + `)(?:~(` + state + `))?(?:#(` + name + `))?|@figma:([^\s,;()\[\]<>"'@\x60]*)`)
+var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|widget|component|token):(` + name + `)(?:~(` + state + `))?(?:#(` + name + `))?|@(figma|penpot):([^\s,;()\[\]<>"'@\x60]*)`)
 
 // Find returns the references in text in the order they appear. Code spans
 // and fenced code blocks are ignored. A bare defect ID is the defect prefix
@@ -54,11 +54,11 @@ func FindIn(text []byte, defectPrefix string, markdown bool) []Ref {
 	for _, m := range typed.FindAllSubmatchIndex(masked, -1) {
 		spans = append(spans, [2]int{m[0], m[1]})
 		if m[10] >= 0 {
-			id := strings.TrimRight(string(masked[m[10]:m[11]]), ".?!")
+			id := strings.TrimRight(string(masked[m[12]:m[13]]), ".?!")
 			if markdown {
-				id = trimFigmaEmphasis(masked[:m[0]], id)
+				id = trimDesignEmphasis(masked[:m[0]], id)
 			}
-			out = append(out, Ref{Kind: "figma", ID: id, Offset: m[0]})
+			out = append(out, Ref{Kind: string(masked[m[10]:m[11]]), ID: id, Offset: m[0]})
 			continue
 		}
 		r := Ref{Kind: string(masked[m[2]:m[3]]), ID: string(masked[m[4]:m[5]]), Offset: m[0]}
@@ -84,9 +84,9 @@ func FindIn(text []byte, defectPrefix string, markdown bool) []Ref {
 	return out
 }
 
-// trimFigmaEmphasis recognizes a closing emphasis run only if it has an
+// trimDesignEmphasis recognizes a closing emphasis run only if it has an
 // opening run on the same line. Other malformed suffixes remain diagnosable.
-func trimFigmaEmphasis(before []byte, id string) string {
+func trimDesignEmphasis(before []byte, id string) string {
 	address := strings.TrimRight(id, "*_~")
 	closing := id[len(address):]
 	if closing == "" {

@@ -25,7 +25,7 @@ import (
 // The canonical key orders. A key not listed keeps its place relative to the
 // other unlisted keys, after the listed ones.
 var (
-	configKeys   = []string{"version", "base", "extends", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint", "figma"}
+	configKeys   = []string{"version", "base", "extends", "content", "platforms", "core", "appearances", "ids", "rulings", "defects", "apps", "gates", "evidence", "lint", "figma", "penpot"}
 	platformKeys = []string{"label", "tests"}
 	gateKeys     = []string{"run", "checks", "timeout"}
 	extendsKeys  = []string{"name", "repo", "commit", "path", "overrides", "exempt"}
@@ -76,11 +76,11 @@ func File(filePath string, src []byte, cfg *config.Config) ([]byte, error) {
 	case dir == "rulings" && strings.HasSuffix(base, ".md"):
 		return markdown(src, rulingShape(cfg))
 	case dir == "defects" && strings.HasSuffix(base, ".md"):
-		return markdown(src, defectShape)
+		return markdown(src, defectShape(cfg))
 	case dir == "primers" && strings.HasSuffix(base, ".md"):
-		return markdown(src, primerShape)
+		return markdown(src, primerShape(cfg))
 	case base == "pass.md" && path.Base(path.Dir(path.Clean(filePath+"/.."))) == "passes":
-		return markdown(src, passShape)
+		return markdown(src, passShape(cfg))
 	}
 	return nil, errors.New("not a record file gantry formats")
 }
@@ -163,28 +163,37 @@ func configShape(root *yaml.Node, _ leafSet) {
 	})
 }
 
-// normalizeFigmaCitation converts only complete validated Figma URLs in
-// citation-bearing strings. Mapping keys and unrelated prose are preserved.
-func normalizeFigmaCitation(n *yaml.Node) {
-	switch n.Kind {
-	case yaml.ScalarNode:
-		if n.ShortTag() == "!!str" && refs.IsFigmaURL(n.Value) {
-			if a, err := refs.ParseFigmaAddress(n.Value); err == nil {
-				n.Value = a.Ref()
+// normalizeDesignCitation converts only complete validated design citations.
+// Mapping keys and unrelated prose are preserved.
+func normalizeDesignCitation(cfg *config.Config) func(*yaml.Node) {
+	base := ""
+	if cfg != nil {
+		base = cfg.PenpotBaseURL
+	}
+	var normalize func(*yaml.Node)
+	normalize = func(n *yaml.Node) {
+		switch n.Kind {
+		case yaml.ScalarNode:
+			if n.ShortTag() == "!!str" {
+				if a, err := refs.ParseDesignAddress(n.Value, base); err == nil {
+					n.Value = a.Citation
+				}
+			}
+		case yaml.SequenceNode:
+			for _, child := range seqItems(n) {
+				normalize(child)
+			}
+		case yaml.MappingNode:
+			for _, child := range mapValues(n) {
+				normalize(child)
 			}
 		}
-	case yaml.SequenceNode:
-		for _, child := range seqItems(n) {
-			normalizeFigmaCitation(child)
-		}
-	case yaml.MappingNode:
-		for _, child := range mapValues(n) {
-			normalizeFigmaCitation(child)
-		}
 	}
+	return normalize
 }
 
 func rulingShape(cfg *config.Config) shaper {
+	normalize := normalizeDesignCitation(cfg)
 	order := slices.Clone(rulingHead)
 	var platforms []string
 	if cfg != nil {
@@ -200,7 +209,7 @@ func rulingShape(cfg *config.Config) shaper {
 	return func(root *yaml.Node, leaves leafSet) {
 		reorder(root, order)
 		for _, field := range []string{"refs", "design", "cells"} {
-			each(root, field, normalizeFigmaCitation)
+			each(root, field, normalize)
 		}
 		each(root, "cells", func(cells *yaml.Node) {
 			reorder(cells, platforms)
@@ -210,7 +219,7 @@ func rulingShape(cfg *config.Config) shaper {
 			}
 		})
 		for _, f := range profile {
-			each(root, f, func(n *yaml.Node) { normalizeFigmaCitation(n); leaf(n, leaves) })
+			each(root, f, func(n *yaml.Node) { normalize(n); leaf(n, leaves) })
 		}
 		each(root, "assertions", func(as *yaml.Node) {
 			for _, a := range seqItems(as) {
@@ -220,7 +229,7 @@ func rulingShape(cfg *config.Config) shaper {
 		each(root, "amendments", func(ams *yaml.Node) {
 			for _, am := range seqItems(ams) {
 				reorder(am, amendmentKeys)
-				each(am, "summary", normalizeFigmaCitation)
+				each(am, "summary", normalize)
 				each(am, "replaces", func(r *yaml.Node) {
 					reorder(r, replacesKeys)
 					leaf(r, leaves)
@@ -239,33 +248,42 @@ func rulingShape(cfg *config.Config) shaper {
 	}
 }
 
-func defectShape(root *yaml.Node, leaves leafSet) {
-	reorder(root, defectKeys)
-	each(root, "title", normalizeFigmaCitation)
-	each(root, "owes", func(owes *yaml.Node) {
-		for _, o := range seqItems(owes) {
-			reorder(o, owesKeys)
-			leaf(o, leaves)
-			each(o, "ref", func(r *yaml.Node) { assertion(r, leaves) })
-		}
-	})
-}
-
-func passShape(root *yaml.Node, _ leafSet) {
-	reorder(root, passKeys)
-	each(root, "title", normalizeFigmaCitation)
-}
-
-func primerShape(root *yaml.Node, _ leafSet) {
-	reorder(root, primerKeys)
-	each(root, "lines", func(lines *yaml.Node) {
-		for _, l := range seqItems(lines) {
-			reorder(l, lineKeys)
-			for _, field := range []string{"wrong", "right", "reference", "why"} {
-				each(l, field, normalizeFigmaCitation)
+func defectShape(cfg *config.Config) shaper {
+	normalize := normalizeDesignCitation(cfg)
+	return func(root *yaml.Node, leaves leafSet) {
+		reorder(root, defectKeys)
+		each(root, "title", normalize)
+		each(root, "owes", func(owes *yaml.Node) {
+			for _, o := range seqItems(owes) {
+				reorder(o, owesKeys)
+				leaf(o, leaves)
+				each(o, "ref", func(r *yaml.Node) { assertion(r, leaves) })
 			}
-		}
-	})
+		})
+	}
+}
+
+func passShape(cfg *config.Config) shaper {
+	normalize := normalizeDesignCitation(cfg)
+	return func(root *yaml.Node, _ leafSet) {
+		reorder(root, passKeys)
+		each(root, "title", normalize)
+	}
+}
+
+func primerShape(cfg *config.Config) shaper {
+	normalize := normalizeDesignCitation(cfg)
+	return func(root *yaml.Node, _ leafSet) {
+		reorder(root, primerKeys)
+		each(root, "lines", func(lines *yaml.Node) {
+			for _, l := range seqItems(lines) {
+				reorder(l, lineKeys)
+				for _, field := range []string{"wrong", "right", "reference", "why"} {
+					each(l, field, normalize)
+				}
+			}
+		})
+	}
 }
 
 // manifestShape orders the frames by id (a stable sort, so a repeated id keeps

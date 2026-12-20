@@ -410,3 +410,22 @@ assertions:`, 1)
 		assert.NotContains(t, page, "https://www.figma.com/design/Wrong")
 	}
 }
+
+func TestGeneratedPenpotCitationsUseConfiguredInstance(t *testing.T) {
+	files := sliceFiles()
+	const file = "12345678-1234-1234-1234-123456789abc"
+	const page = "23456789-1234-1234-1234-123456789abc"
+	const shape = "3456789a-1234-1234-1234-123456789abc"
+	const base = "https://design.example.test:8443"
+	files["gantry.yaml"] += "\npenpot:\n  baseUrl: " + base + "\n"
+	ruling := "docs/design/rulings/mobile-tab-bar.md"
+	link := base + "/?screen=workspace&file-id=" + file + "&page-id=" + page + "&board-id=" + shape
+	citation := "@penpot:" + file + "/" + shape + "#" + page
+	files[ruling] = strings.Replace(files[ruling], "assertions:", "design:\n  - "+link+"\nassertions:", 1)
+	files[ruling] = strings.Replace(files[ruling], "Bottom tab bar, five items.", "See "+citation+".", 1)
+	pages := All(loadFiles(t, files, false))
+	want := "[" + citation + "](" + base + "/?board-id=" + shape + "&file-id=" + file + "&page-id=" + page + "&screen=workspace)"
+	for _, file := range []string{"docs/design/generated/ledger.md", "docs/design/generated/platforms/ios.md"} {
+		assert.Contains(t, string(pages[file]), want)
+	}
+}

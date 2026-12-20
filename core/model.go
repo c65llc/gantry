@@ -58,7 +58,8 @@ type ModelConfig struct {
 	// them. A platform with no globs maps to an empty list.
 	TestGlobs map[string][]string `json:"testGlobs"`
 	// Extends is the pinned base the project follows; absent without one.
-	Extends *Extends `json:"extends,omitempty"`
+	Extends       *Extends `json:"extends,omitempty"`
+	PenpotBaseURL string   `json:"penpotBaseUrl,omitempty"`
 }
 
 // ClassOwes is what closing a defect of one class must carry, as
@@ -119,7 +120,7 @@ type Ruling struct {
 	Fields       map[string]any  `json:"fields"`
 	Assertions   []Assertion     `json:"assertions"`
 	Refs         []string        `json:"refs"`
-	// Design cites Figma nodes and screens with design comps.
+	// Design cites Figma and Penpot nodes and screens with design comps.
 	Design []string `json:"design"`
 	// Motion is the Airframe transition tokens the ruling holds, by name.
 	Motion     []string    `json:"motion"`
@@ -272,7 +273,7 @@ func Model(f Files) (ModelResult, error) {
 	}
 	m.Config = modelConfig(p.Config)
 	for _, r := range p.Rulings {
-		m.Rulings = append(m.Rulings, rulingOf(r))
+		m.Rulings = append(m.Rulings, rulingOf(r, p.Config.PenpotBaseURL))
 		if x, ok := p.Extends.Exempted(r); ok {
 			m.Rulings[len(m.Rulings)-1].Exempt = &Exemption{Platforms: nonNil(x.Platforms), Reason: x.Reason}
 		}
@@ -360,6 +361,7 @@ func modelConfig(c *config.Config) ModelConfig {
 		DefectPrefix:         c.DefectID.Prefix,
 		TestGlobs:            globs,
 		Extends:              extendsOf(c.Extends),
+		PenpotBaseURL:        c.PenpotBaseURL,
 	}
 }
 
@@ -386,23 +388,23 @@ func assertionsOf(as []records.Assertion) []Assertion {
 	return out
 }
 
-// canonicalCitations exposes valid Figma URLs as the same identity as typed
+// canonicalCitations exposes valid design URLs as the same identity as typed
 // references while leaving other citations and malformed input visible.
-func canonicalCitations(citations []string) []string {
+func canonicalCitations(citations []string, penpotBase string) []string {
 	out := nonNil(citations)
 	for i, citation := range out {
-		if address, err := refs.ParseFigmaAddress(citation); err == nil {
-			out[i] = address.Ref()
+		if address, err := refs.ParseDesignAddress(citation, penpotBase); err == nil {
+			out[i] = address.Citation
 		}
 	}
 	return out
 }
 
-func rulingOf(r *records.Ruling) Ruling {
+func rulingOf(r *records.Ruling, penpotBase string) Ruling {
 	out := Ruling{
 		ID: r.ID, Noun: r.Noun, Status: r.Status, SupersededBy: r.SupersededBy, Owner: r.Owner,
 		Apps: nonNil(r.Apps), Cells: map[string]Cell{}, Fields: map[string]any{},
-		Assertions: assertionsOf(r.Assertions), Refs: canonicalCitations(r.Refs), Design: canonicalCitations(r.Design), Motion: nonNil(r.Motion), Amendments: []Amendment{},
+		Assertions: assertionsOf(r.Assertions), Refs: canonicalCitations(r.Refs, penpotBase), Design: canonicalCitations(r.Design, penpotBase), Motion: nonNil(r.Motion), Amendments: []Amendment{},
 		Body: string(r.Body), File: r.File, Base: r.Base, Source: project.SourceFile(r),
 	}
 	for pl, c := range r.Cells {

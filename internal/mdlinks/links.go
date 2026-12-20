@@ -334,15 +334,15 @@ func Rebase(text, from, to string) string {
 	return out.String()
 }
 
-// LinkFigma renders valid Figma citations as Markdown links without rewriting
+// LinkDesign renders valid design provider citations as Markdown links without rewriting
 // code, an existing link label or destination, or text inside an HTML tag.
-func LinkFigma(text string) string {
-	if refs.IsFigmaURL(text) {
-		if a, err := refs.ParseFigmaAddress(text); err == nil {
-			return "[" + a.Ref() + "](" + a.URL() + ")"
+func LinkDesign(text, penpotBase string) string {
+	if refs.IsFigmaURL(text) || refs.IsPenpotURL(text) {
+		if a, err := refs.ParseDesignAddress(text, penpotBase); err == nil {
+			return "[" + a.Citation + "](" + a.Link + ")"
 		}
 	}
-	if !strings.Contains(text, "@figma:") {
+	if !strings.Contains(text, "@figma:") && !strings.Contains(text, "@penpot:") {
 		return text
 	}
 	masked := maskIndentCode(refs.MaskCode([]byte(text)))
@@ -351,7 +351,7 @@ func LinkFigma(text string) string {
 	var out strings.Builder
 	last, protectedIndex, protectedEnd := 0, 0, 0
 	for _, r := range refs.FindIn(masked, "", true) {
-		if r.Kind != "figma" {
+		if r.Kind != "figma" && r.Kind != "penpot" {
 			continue
 		}
 		for protectedIndex < len(protected) && protected[protectedIndex].Start <= r.Offset {
@@ -361,13 +361,13 @@ func LinkFigma(text string) string {
 		if r.Offset < protectedEnd {
 			continue
 		}
-		a, err := refs.ParseFigmaAddress("@figma:" + r.ID)
+		a, err := refs.ParseDesignAddress("@"+r.Kind+":"+r.ID, penpotBase)
 		if err != nil {
 			continue
 		}
 		out.WriteString(text[last:r.Offset])
-		out.WriteString("[" + a.Ref() + "](" + a.URL() + ")")
-		last = r.Offset + len(a.Ref())
+		out.WriteString("[" + a.Citation + "](" + a.Link + ")")
+		last = r.Offset + len(r.Kind) + len(r.ID) + 2
 	}
 	out.WriteString(text[last:])
 	return out.String()

@@ -397,3 +397,21 @@ func TestFormatDefectPreservesCommentSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "---\nid: D-1\ntitle: Comment\nstatus: open\nsource: figma-comment:12345\nissue: 42\n---\nBody.\n", string(got))
 }
+
+func TestFormatPenpotDesignAddressKeepsPageAndOtherProse(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.PenpotBaseURL = "https://design.example.test:8443"
+	const file = "12345678-1234-1234-1234-123456789abc"
+	const page = "23456789-1234-1234-1234-123456789abc"
+	const shape = "3456789a-1234-1234-1234-123456789abc"
+	link := cfg.PenpotBaseURL + "/?screen=workspace&file-id=" + file + "&page-id=" + page + "&board-id=" + shape
+	src := []byte("---\nid: tab-bar\ndesign:\n  - " + link + " # board\nrefs:\n  - \"" + link + " @ruling:tab-bar\"\n---\nBody.\n")
+	out, err := File("rulings/tab-bar.md", src, cfg)
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "@penpot:"+file+"/"+shape+"#"+page)
+	assert.Contains(t, string(out), "# board")
+	assert.Contains(t, string(out), link+" @ruling:tab-bar")
+	again, err := File("rulings/tab-bar.md", out, cfg)
+	require.NoError(t, err)
+	assert.Equal(t, out, again)
+}

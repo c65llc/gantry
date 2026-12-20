@@ -50,6 +50,19 @@
         }
       }
     },
+    "penpot": {
+      "description": "Penpot instance origin and known file UUIDs for offline citation checks.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseUrl": { "type": "string", "minLength": 1 },
+        "files": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$" },
+          "uniqueItems": true
+        }
+      }
+    },
     "base": {
       "description": "true marks a base: a project other projects extend, whose rulings' assertions name the extending apps' tests. lint checks its assertions' shape and leaves resolving them to each app. A base has no tests, core or gates of its own, and extends nothing. See https://gantry.uijig.com/guides/extends/#a-base-with-no-tests-of-its-own.",
       "type": "boolean"

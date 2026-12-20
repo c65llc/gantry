@@ -665,3 +665,25 @@ assertions:`, 1))
 	require.Len(t, missing, 1)
 	assert.Contains(t, missing[0].Message, "@ruling:missing")
 }
+
+func TestPenpotCitationsUseTheConfiguredInstanceWithoutLeakingInput(t *testing.T) {
+	m := clean()
+	const file = "12345678-1234-1234-1234-123456789abc"
+	const page = "23456789-1234-1234-1234-123456789abc"
+	const shape = "3456789a-1234-1234-1234-123456789abc"
+	const other = "456789ab-1234-1234-1234-123456789abc"
+	const base = "https://design.example.test:8443"
+	m["gantry.yaml"] = []byte(cleanConfig + "penpot:\n  baseUrl: " + base + "\n  files: [" + file + "]\n")
+	m["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(withBody("tab-bar", "See @penpot:"+other+"/"+shape+" and @penpot:bad/fixture-private.\n"), "assertions:", "design:\n  - "+base+"/?screen=workspace&file-id="+file+"&page-id="+page+"&board-id="+shape+"\n  - "+base+"/?screen=workspace&file-id="+file+"&board-id="+shape+"&token=fixture-private\n  - \"@penpot:"+file+"/"+shape+"\"\nassertions:", 1))
+	res := lintFS(t, m)
+	require.Empty(t, only(res, "schema-invalid"))
+	missing := only(res, "ref-unresolved")
+	require.Len(t, missing, 2, "%v", missing)
+	for _, d := range missing {
+		assert.NotContains(t, d.Message, "fixture-private")
+	}
+	unknown := only(res, "penpot-file-unknown")
+	require.Len(t, unknown, 1)
+	assert.Equal(t, diag.Info, unknown[0].Severity)
+	assert.Contains(t, unknown[0].Message, other)
+}

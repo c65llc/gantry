@@ -57,7 +57,7 @@ func ledgerTable(b *strings.Builder, p *project.Project, rs []*records.Ruling, d
 	}
 	b.WriteString(head + " Assertions | Open defects |\n" + rule + " --- | --- |\n")
 	for _, r := range rs {
-		row := "| " + rulingHeading(p, r, tableCell(rebaseWithFigma(r.Noun, project.SourceFile(r), file)), file) + " | " + tableCell(r.Owner) + " |"
+		row := "| " + rulingHeading(p, r, tableCell(rebaseWithDesign(p, r.Noun, project.SourceFile(r), file)), file) + " | " + tableCell(r.Owner) + " |"
 		for _, pf := range pfs {
 			row += " " + summaryCell(r, pf) + " |"
 		}
@@ -83,27 +83,27 @@ func summaryCell(r *records.Ruling, pf string) string {
 // ledgerEntry writes r's ### section: its cells verbatim and its newest
 // amendment.
 func ledgerEntry(b *strings.Builder, p *project.Project, r *records.Ruling, file string) {
-	b.WriteString("\n### " + oneLine(rebaseWithFigma(r.Noun, project.SourceFile(r), file)) + baseNote(r) + "\n\n")
+	b.WriteString("\n### " + oneLine(rebaseWithDesign(p, r.Noun, project.SourceFile(r), file)) + baseNote(r) + "\n\n")
 	for _, pf := range p.Config.PlatformOrder {
 		if c, ok := r.Cells[pf]; ok {
-			b.WriteString(cellBullets(label(p, pf), c, project.SourceFile(r), file))
+			b.WriteString(cellBullets(p, label(p, pf), c, project.SourceFile(r), file))
 		}
 	}
 	if links := rulingDesignLinks(p, r, file); len(links) > 0 {
 		b.WriteString("\nDesign: " + strings.Join(links, ", ") + "\n")
 	}
 	if a := newestAmendment(r); a != nil {
-		b.WriteString("\nLatest amendment " + oneLine(a.Date) + ": " + oneLine(rebaseWithFigma(a.Summary, project.SourceFile(r), file)) + "\n")
+		b.WriteString("\nLatest amendment " + oneLine(a.Date) + ": " + oneLine(rebaseWithDesign(p, a.Summary, project.SourceFile(r), file)) + "\n")
 	}
 }
 
 // cellBullets is the list item for one platform's cell, then one nested item
 // per app variant.
-func cellBullets(name string, c records.Cell, from, to string) string {
+func cellBullets(p *project.Project, name string, c records.Cell, from, to string) string {
 	var b strings.Builder
-	b.WriteString(bullet("", name+": "+rebaseWithFigma(c.Default, from, to)))
+	b.WriteString(bullet("", name+": "+rebaseWithDesign(p, c.Default, from, to)))
 	for _, app := range sortedKeys(c.Apps) {
-		b.WriteString(bullet("  ", app+": "+rebaseWithFigma(c.Apps[app], from, to)))
+		b.WriteString(bullet("  ", app+": "+rebaseWithDesign(p, c.Apps[app], from, to)))
 	}
 	return b.String()
 }
