@@ -1,0 +1,28 @@
+# Observed filesystem contract verification
+
+- **Related:** #207
+- **Scope:** Third focused layer; actual MCP adoption follows separately
+
+The synchronous view captures full files, explicit prefixes, directory discovery,
+optional absence and consumed portable stat fields. It memoizes copied values,
+revalidates observations before sealing, and refuses unsupported streaming,
+changed inputs, incomplete reads, mixed absence/cleanup failures and declared
+count/byte/path limits. It owns no underlying provider and exposes no write API.
+
+The complete contract is kept in one test-heavy foundation: its full-file,
+prefix and metadata implementations validate one another and directory entries
+route through tracked stat. Splitting those files would create an incomplete or
+unbuildable intermediate API. The actual project-loader consumer tests preserve
+sibling configuration and discovery omitted by record-only source lists.
+
+Tests were developed failing-first in the retained unpublished checkpoints.
+The unchanged full local `make ci` and 100% observation-package statement
+coverage must pass on this layer before publication. Record the exact tested
+commit in the PR; required CI and a clean current-head automated review remain
+merge conditions. Original failed attempts remain in the retained QA evidence.
+
+This is optimistic stable-read validation, not an arbitrary-filesystem
+transaction. Consumers needing an atomic source must supply an immutable owned
+snapshot. Not established here: MCP routing/metadata, actual provider ownership,
+six compiled platform controls, Corten source authority, generation or native
+macOS/Android UI acceptance. No dependencies or policy changes are included.
