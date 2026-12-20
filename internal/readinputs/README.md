@@ -18,7 +18,11 @@ filesystem path errors omit their provider host path from the formatted message.
 The outer tool boundary remains responsible for safe public error text.
 
 Generic streaming `Open` remains unsupported: returning an underlying handle
-would produce a false read set. Directory-entry `Info` uses tracked `Stat`.
+would produce a false read set. Regular directory-entry `Info` uses tracked `Stat`. Symbolic-link entry `Info`
+refuses certification: returning target metadata would violate the directory-entry
+contract. Consumers requiring entry metadata use a source snapshot without
+symbolic links. Directory fallback handles are owned through their close; read
+and close failures are joined, including optional absence and revalidation.
 The actual project loader can consume the supported helper operations, and
 consumer tests exercise its sibling configuration, discovery and optional
 absence. MCP evidence-head routing, actual base coordination and the public

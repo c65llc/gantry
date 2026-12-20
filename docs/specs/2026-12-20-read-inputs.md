@@ -42,6 +42,11 @@ Version 1 observations:
   empty directory. A newly discovered file must invalidate the read.
 - Missing observations distinguish optional absence from unrecorded input.
 - Stat observations retain the portable metadata actually used by this reader.
+  Directory-entry metadata supports regular entries; symbolic-link entry `Info`
+  explicitly refuses certification. This gives up link-entry metadata in favor
+  of an honest portable contract; Corten owned snapshots already reject links.
+  Generic `Stat` retains its provider semantics. Fallback directory handles are
+  closed by the observer, and close errors survive reads and revalidation.
 
 The project source has a logical project-relative root. Base identities identify
 the configured base name/pin/subdirectory and actual provider, with explicit

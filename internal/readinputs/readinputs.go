@@ -213,8 +213,28 @@ func (v *View) ReadFile(name string) ([]byte, error) {
 	return slices.Clone(data), err
 }
 
+func readDirectory(base fs.FS, name string) (entries []fs.DirEntry, err error) {
+	if provider, ok := base.(fs.ReadDirFS); ok {
+		return provider.ReadDir(name)
+	}
+	file, err := base.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if closed := file.Close(); closed != nil {
+			err = errors.Join(err, closed)
+		}
+	}()
+	reader, ok := file.(fs.ReadDirFile)
+	if !ok {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrInvalid}
+	}
+	return reader.ReadDir(-1)
+}
+
 func directory(base fs.FS, name string) ([]Entry, error) {
-	entries, err := fs.ReadDir(base, name)
+	entries, err := readDirectory(base, name)
 	if err != nil {
 		return nil, err
 	}
@@ -234,6 +254,7 @@ func directory(base fs.FS, name string) ([]Entry, error) {
 		}
 		values = append(values, Entry{Name: entry.Name(), Kind: kind, Type: uint32(entry.Type())})
 	}
+	slices.SortFunc(values, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
 	return values, nil
 }
 
@@ -247,6 +268,9 @@ func (e capturedEntry) Name() string      { return e.entry.Name }
 func (e capturedEntry) IsDir() bool       { return e.entry.Kind == "directory" }
 func (e capturedEntry) Type() fs.FileMode { return fs.FileMode(e.entry.Type) }
 func (e capturedEntry) Info() (fs.FileInfo, error) {
+	if e.Type()&fs.ModeSymlink != 0 {
+		return nil, e.view.refuse(e.path, "symbolic-link entry metadata is unsupported; use a no-symlink source snapshot", fs.ErrInvalid)
+	}
 	return e.view.Stat(e.path)
 }
 

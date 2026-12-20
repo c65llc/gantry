@@ -26,3 +26,14 @@ transaction. Consumers needing an atomic source must supply an immutable owned
 snapshot. Not established here: MCP routing/metadata, actual provider ownership,
 six compiled platform controls, Corten source authority, generation or native
 macOS/Android UI acceptance. No dependencies or policy changes are included.
+
+Automated review found two additional contract defects at `ef890b3`. New
+failing-first tests reproduced lost fallback directory-close errors on initial
+reads and final revalidation, including mixed absence/close failures and a
+file without directory-read capability. Portable and real Unix filesystem
+regressions also reproduced entry `Info` following a valid or dangling symlink.
+The observer now owns fallback close handling and explicitly refuses symbolic
+entry metadata; the complete observation race suite passes with 100% statement
+coverage after these fixes. Native symlink cases use the Unix SDK; portable
+provider cases cover every CI OS. A new exact-head full gate and clean review
+are still required; earlier passing gates do not qualify the appended fix.
