@@ -401,4 +401,8 @@ func TestObservedModelKeepsInheritedRulesWithoutOwnRecordFiles(t *testing.T) {
 	_, observed, _, err := modelWithInputs(files, project.Vendored{})
 	require.NoError(t, err)
 	assert.True(t, slices.ContainsFunc(observed.Rulings, func(r core.Ruling) bool { return r.ID == "no-accent" }))
+	for _, mode := range []bool{false, true} {
+		response := callTool(t, files, Options{ReadOnly: true}, "gantry_ruling_for_platform", map[string]any{"ruling": "no-accent", "platform": "ios", "includeInputs": mode})
+		assert.False(t, response.IsError, response.Content[0].Text)
+	}
 }

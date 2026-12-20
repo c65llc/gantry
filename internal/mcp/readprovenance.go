@@ -30,6 +30,8 @@ type inputSource struct {
 	Observations     []readinputs.Observation `json:"observations"`
 }
 
+const maximumReadInputsJSONBytes = 8 << 20
+
 type rulingReadContext struct {
 	Ruling   string `json:"ruling"`
 	Platform string `json:"platform"`
@@ -258,4 +260,23 @@ func modelWithInputs(fsys fs.FS, base project.BaseSource) (*project.Project, cor
 		return nil, core.ModelResult{}, modelInputs{}, inputFailure("gantry.yaml", "base was not loaded completely; run gantry lint, fix extends and retry", fs.ErrInvalid)
 	}
 	return p, model, inputs, nil
+}
+
+// baseDiagnostics preserves every original finding in quoted audit data, while
+// public errors expose only server-written categories and recovery guidance.
+func baseDiagnostics(err error) []diag.Diagnostic {
+	switch cause := err.(type) {
+	case *baseInputDiagnostic:
+		return []diag.Diagnostic{cause.Diagnostic}
+	case interface{ Unwrap() []error }:
+		result := []diag.Diagnostic{}
+		for _, child := range cause.Unwrap() {
+			result = append(result, baseDiagnostics(child)...)
+		}
+		return result
+	case interface{ Unwrap() error }:
+		return baseDiagnostics(cause.Unwrap())
+	default:
+		return nil
+	}
 }
