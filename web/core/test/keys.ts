@@ -65,6 +65,7 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   requiredRulingFields: true,
   defectPrefix: true,
   testGlobs: true,
+  penpotBaseUrl: false,
   extends: false,
 };
 
