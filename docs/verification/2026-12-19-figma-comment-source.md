@@ -77,3 +77,21 @@ scaffold statement coverage; vet and configured lint passed. No provider
 credentials or network were required. Durable application, requested frame
 capture, native HTTP selection and explicit replies remain to be wired and
 verified through the CLI and MCP entry points.
+
+## Revalidated application
+
+The application reloads the current project, refuses load errors, regenerates
+the canonical record plan, and compares it with the reviewed selection and
+bytes before any create. The rooted filesystem stages the complete file and
+installs it atomically with a no-replace link. Existing records, symbolic
+links and concurrent creations are preserved; no application capture or
+provider reply is performed here. A partial failure reports precisely the
+files already created and retains the underlying storage error; the caller
+must preview again using the resulting project.
+
+Failing-first tests cover both successful and repeated imports, altered/stale
+plans, a malformed project, unknown source, partial creation, existing records,
+symlinks and concurrent attempts. Race coverage passed (comment import 98.8%,
+rooted filesystem 96.2%), as did scoped lint and vet. CLI preview/selection,
+provider replies, optional frame integration and the MCP write tool remain
+subsequent layers.

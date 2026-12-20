@@ -161,6 +161,17 @@ func (d *Dir) ResolvePath(name string) (string, error) {
 // which is then renamed over name. A symbolic link at name is replaced, not
 // followed.
 func (d *Dir) WriteFile(name string, data []byte) error {
+	return d.installFile(name, data, d.root.Rename)
+}
+
+// CreateFile atomically installs a regular file only when name is absent.
+// Concurrent writers and existing symbolic links are never overwritten.
+func (d *Dir) CreateFile(name string, data []byte) error {
+	return d.installFile(name, data, d.root.Link)
+}
+
+// installFile stages the complete contents before the final filesystem operation.
+func (d *Dir) installFile(name string, data []byte, install func(string, string) error) error {
 	if err := check("write", name); err != nil {
 		return err
 	}
@@ -181,11 +192,10 @@ func (d *Dir) WriteFile(name string, data []byte) error {
 		err = d.root.Chmod(tmp, 0o644) //nolint:gosec // G302: project files are ordinary, world-readable source files
 	}
 	if err == nil {
-		err = d.root.Rename(tmp, name)
+		err = install(tmp, name)
 	}
-	if err != nil {
-		_ = d.root.Remove(tmp)
-	}
+	// A link installation retains the temporary name; a rename consumes it.
+	_ = d.root.Remove(tmp)
 	return err
 }
 

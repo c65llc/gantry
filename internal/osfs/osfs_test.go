@@ -532,3 +532,47 @@ func TestDirRoot(t *testing.T) {
 	root, _ := sandbox(t)
 	assert.Equal(t, root, open(t, root).Root())
 }
+
+func TestCreateFileNeverReplacesExistingFile(t *testing.T) {
+	root, _ := sandbox(t)
+	d := open(t, root)
+	require.NoError(t, d.CreateFile("new/path.md", []byte("first")))
+	require.ErrorIs(t, d.CreateFile("new/path.md", []byte("second")), fs.ErrExist)
+	data, err := fs.ReadFile(d, "new/path.md")
+	require.NoError(t, err)
+	require.Equal(t, "first", string(data))
+	entries, err := os.ReadDir(filepath.Join(root, "new"))
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, "path.md", entries[0].Name())
+	require.ErrorIs(t, d.CreateFile("../escape", nil), fs.ErrInvalid)
+	require.Error(t, d.CreateFile("new", nil))
+}
+
+func TestCreateFileRefusesSymlinkAndConcurrentOverwrite(t *testing.T) {
+	root, outside := sandbox(t)
+	d := open(t, root)
+	sentinel := filepath.Join(outside, "sentinel")
+	require.NoError(t, os.WriteFile(sentinel, []byte("keep"), 0o600))
+	symlink(t, sentinel, filepath.Join(root, "record.md"))
+	require.ErrorIs(t, d.CreateFile("record.md", []byte("new")), fs.ErrExist)
+	kept, err := os.ReadFile(sentinel) // #nosec G304 -- Sentinel is created inside the test-owned temporary directory.
+	require.NoError(t, err)
+	require.Equal(t, "keep", string(kept))
+	require.NoError(t, d.Remove("record.md"))
+	writes := make(chan error, 2)
+	for _, candidate := range []string{"first", "second"} {
+		go func() { writes <- d.CreateFile("record.md", []byte(candidate)) }()
+	}
+	first, second := <-writes, <-writes
+	if first == nil {
+		require.ErrorIs(t, second, fs.ErrExist)
+	} else {
+		require.ErrorIs(t, first, fs.ErrExist)
+		require.NoError(t, second)
+	}
+	data, err := fs.ReadFile(d, "record.md")
+	require.NoError(t, err)
+	require.Contains(t, []string{"first", "second"}, string(data))
+	require.Equal(t, []string{".", "record.md"}, entries(t, root))
+}
