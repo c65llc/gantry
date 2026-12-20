@@ -39,3 +39,9 @@ JSX fragments, nested tags, quoted attributes, spread attributes and embedded
 JavaScript expressions. The scanner treats those bodies as opaque lexical tokens
 and enforces balanced delimiters and nesting limits inside their expressions.
 The focused race suite retains 100% statement coverage; vet and lint pass.
+
+The subsequent review reproduced generic TSX component type arguments and
+TypeScript postfix non-null assertions followed by division. The failing-first
+regressions exercise nested and function types, quoted generic type arguments,
+component nesting, ordinary division, prefix negation and comparison followed
+by a regex. The focused race suite passes at 100% statement coverage.

@@ -174,6 +174,13 @@ func jsxEnd(source string, start, depth int) (int, error) {
 		return 0, fmt.Errorf("CSF JSX nesting exceeds %d", maxNesting)
 	}
 	name, cursor := jsxName(source, start+1)
+	cursor = skipJSXSpace(source, cursor)
+	if name != "" && cursor < len(source) && source[cursor] == '<' {
+		cursor = lookaheadPair(source, cursor, '<', '>')
+		if cursor < 0 {
+			return 0, fmt.Errorf("unterminated JSX component type arguments")
+		}
+	}
 	cursor, selfClosing, err := jsxAttributes(source, cursor, depth)
 	if err != nil || selfClosing {
 		return cursor, err

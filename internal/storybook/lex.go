@@ -100,6 +100,10 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 		previousAllowsExpression := allowExpression
 		allowExpression = expressionFollows(text)
 		switch text {
+		case "!":
+			// TypeScript's postfix non-null assertion preserves the preceding
+			// expression; prefix negation still expects its operand.
+			allowExpression = previousAllowsExpression || out[index].lineBreakBefore
 		case "{", "(", "[":
 			delimiter := openDelimiter{index: index}
 			if text == "{" {

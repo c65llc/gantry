@@ -259,3 +259,31 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		assert.False(t, constrainedGenericArrow(expression, 0), expression)
 	}
 }
+
+func TestCSFLexKeepsGenericJSXComponentTypeArgumentsOpaque(t *testing.T) {
+	for _, markup := range []string{
+		`<Table<Row> rows={[]} />`,
+		`<UI.Table<Array<{ value: string }>> rows={[]}><Cell<Row>>text</Cell></UI.Table>`,
+		`<Table<(row: Row) => string> rows={[]} />`,
+		`<Grid<"a>b", /* > */ Row> data={[]} />`,
+	} {
+		tokens, err := lex(`export const Primary = {render: () => ` + markup + `};`)
+		require.NoError(t, err, markup)
+		assert.Contains(t, tokens, token{text: markup, close: -1})
+	}
+	_, err := lex(`export const Primary = {render: () => <Table<Row`)
+	require.ErrorContains(t, err, "type arguments")
+}
+
+func TestCSFLexPreservesPostfixNonNullAssertionAndPrefixNegationContexts(t *testing.T) {
+	for _, source := range []string{
+		`const value = count! / 2; export const Primary = {};`,
+		`const value = (count!) / 2; export const Primary = {};`,
+		`const value = record!.count! / 2; export const Primary = {};`,
+		`const value = !/[}]/.test("}"); export const Primary = {};`,
+		`const value = count !== /[}]/.test("}"); export const Primary = {};`,
+	} {
+		_, err := lex(source)
+		require.NoError(t, err, source)
+	}
+}
