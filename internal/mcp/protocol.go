@@ -353,6 +353,9 @@ func (s *server) auditLine(t tool, out toolResult, err error, took time.Duration
 	}
 	if err != nil {
 		line += fmt.Sprintf(" error=%q", err.Error())
+		if diagnostics := baseDiagnostics(err); len(diagnostics) > 0 {
+			line += fmt.Sprintf(" base_diagnostics=%q", string(encodeJSON(diagnostics)))
+		}
 	}
 	_, _ = fmt.Fprintln(s.log, line)
 }

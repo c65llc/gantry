@@ -102,9 +102,10 @@ var tools = []tool{
 		name: "gantry_ruling_for_platform", title: "Get a ruling's rule for a platform",
 		description: "What a ruling says for one platform, and what has gone wrong with it there. Call it before you change that UI. Returns the ruling; its recordVersion; cell, the platform's cell (null when the ruling has none); value, the cell's text for app when it has an override for it, else its default; primer, the platform's primer file and the lines of it the ruling's defects bring: each line whose defect is one of the ruling's defects, or that one of them owes (a ruling cannot name a primer line itself); and openDefects, the ruling's defects that are not closed or wontfix and whose platforms include this one or are empty. A ruling whose base is set is a base ruling, read from the base gantry.yaml's extends pins: the project's own tests must hold it, it is read-only here, its source is its file in the vendored copy, and exempt, when present, gives the platforms the project does not follow it on (every one when empty) and why.",
 		input: object([]string{"ruling", "platform"}, map[string]any{
-			"ruling":   str("The ruling ID, such as safe-area."),
-			"platform": str("A platform gantry.yaml lists, such as ios."),
-			"app":      str("An app gantry.yaml lists. Default: none, so value is the cell's default."),
+			"ruling":        str("The ruling ID, such as safe-area."),
+			"platform":      str("A platform gantry.yaml lists, such as ios."),
+			"app":           str("An app gantry.yaml lists. Default: none, so value is the cell's default."),
+			"includeInputs": map[string]any{"type": "boolean", "description": "Include versioned readInputs from the same observed model: files, consumed prefixes, discovery, optional absence and supported base providers. Refuses changed or incomplete inputs. Default false; recordVersion remains the ruling edit precondition."},
 		}),
 		run: rulingForPlatformTool,
 	},
@@ -458,6 +459,7 @@ type rulingForPlatform struct {
 	Value         string        `json:"value"`
 	Primer        primerResult  `json:"primer"`
 	OpenDefects   []core.Defect `json:"openDefects"`
+	ReadInputs    *modelInputs  `json:"readInputs,omitempty"`
 }
 
 // closedStatuses are the defect statuses that are not open: closed (the
@@ -466,9 +468,10 @@ var closedStatuses = []string{"closed", "wontfix"}
 
 func rulingForPlatformTool(s *server, raw json.RawMessage) (toolResult, error) {
 	var a struct {
-		Ruling   string `json:"ruling"`
-		Platform string `json:"platform"`
-		App      string `json:"app"`
+		Ruling        string `json:"ruling"`
+		Platform      string `json:"platform"`
+		App           string `json:"app"`
+		IncludeInputs bool   `json:"includeInputs"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
 		return toolResult{}, err
@@ -479,7 +482,17 @@ func rulingForPlatformTool(s *server, raw json.RawMessage) (toolResult, error) {
 	case a.Platform == "":
 		return toolResult{}, required("platform", "a platform gantry.yaml lists, such as ios")
 	}
-	p, m, err := s.model()
+	var p *project.Project
+	var m core.ModelResult
+	var inputs *modelInputs
+	var err error
+	if a.IncludeInputs {
+		var observed modelInputs
+		p, m, observed, err = modelWithInputs(s.fsys, project.DefaultBase)
+		inputs = &observed
+	} else {
+		p, m, err = s.model()
+	}
 	if err != nil {
 		return toolResult{}, err
 	}
@@ -514,7 +527,7 @@ func rulingForPlatformTool(s *server, raw json.RawMessage) (toolResult, error) {
 	r := m.Rulings[i]
 	res := rulingForPlatform{
 		Ruling: r, RecordVersion: recordVersion(p, r.File), Platform: a.Platform,
-		Primer: primerResult{Lines: []core.PrimerLine{}}, OpenDefects: []core.Defect{},
+		Primer: primerResult{Lines: []core.PrimerLine{}}, OpenDefects: []core.Defect{}, ReadInputs: inputs,
 	}
 	if c, ok := r.Cells[a.Platform]; ok {
 		res.Cell = &c
@@ -539,6 +552,12 @@ func rulingForPlatformTool(s *server, raw json.RawMessage) (toolResult, error) {
 			if slices.ContainsFunc(mine, func(d core.Defect) bool { return brings(d, a.Platform, line) }) {
 				res.Primer.Lines = append(res.Primer.Lines, line)
 			}
+		}
+	}
+	if res.ReadInputs != nil {
+		res.ReadInputs.Context = &rulingReadContext{Ruling: a.Ruling, Platform: a.Platform, App: a.App}
+		if len(encodeJSON(res.ReadInputs)) > maximumReadInputsJSONBytes {
+			return toolResult{}, failf("the ruling input record exceeds the 8 MiB JSON limit; contact the Gantry maintainers to qualify a larger limit before retrying")
 		}
 	}
 	return fencedJSON(encodeJSON(res)), nil
