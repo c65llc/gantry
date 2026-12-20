@@ -73,8 +73,9 @@ func NewRuling(p *project.Project, id, noun string) (file string, data []byte, e
 
 // DefectOpts is what NewDefect writes.
 type DefectOpts struct {
-	Title, Class, Severity           string
+	Title, Class, Severity, Source   string
 	Rulings, Platforms, Apps, Frames []string
+	Body                             []byte
 }
 
 // NewDefect writes an open defect under the next ID: one more than the
@@ -82,13 +83,33 @@ type DefectOpts struct {
 // D-249b counts as 249), zero-padded to the configured width. Existing IDs
 // are never re-padded.
 func NewDefect(p *project.Project, o DefectOpts) (id, file string, data []byte, err error) {
-	if strings.TrimSpace(o.Title) == "" {
-		return "", "", nil, errors.New("a defect needs a title")
-	}
 	// A file that did not parse, or whose id differs from its name, still
 	// holds its number, so the next file is never one that exists.
 	id = records.FormatDefectID(records.NextDefectNumber(p.DefectNames(), p.Config.DefectID), p.Config.DefectID)
+	file, data, err = NewDefectWithID(p, id, o)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return id, file, data, nil
+}
+
+// NewDefectWithID renders a new defect using an ID already reserved by the
+// caller's batch planner. It refuses invalid or occupied canonical identities.
+// The planner must reserve numbers across all existing and planned file names.
+func NewDefectWithID(p *project.Project, id string, o DefectOpts) (file string, data []byte, err error) {
+	if strings.TrimSpace(o.Title) == "" {
+		return "", nil, errors.New("a defect needs a title")
+	}
+	number, suffix, valid := records.ParseDefectID(id, p.Config.DefectID)
+	if !valid || number <= 0 || suffix != "" || records.FormatDefectID(number, p.Config.DefectID) != id {
+		return "", nil, fmt.Errorf("defect identity %q is not a canonical new ID; allocate a current ID and retry", id)
+	}
 	file = path.Join(p.Config.Content, "defects", id+".md")
+	_, recordExists := p.Defects[id]
+	_, fileExists := p.Sources[file]
+	if recordExists || fileExists {
+		return "", nil, fmt.Errorf("defect %s already exists; allocate a current ID and retry", id)
+	}
 	front := mapping("id", str(id), "title", str(o.Title))
 	addList(front, "platforms", o.Platforms)
 	addList(front, "apps", o.Apps)
@@ -96,9 +117,10 @@ func NewDefect(p *project.Project, o DefectOpts) (id, file string, data []byte, 
 	addIf(front, "severity", o.Severity)
 	addIf(front, "class", o.Class)
 	add(front, "status", str("open"))
+	addIf(front, "source", o.Source)
 	addList(front, "frames", o.Frames)
-	data, err = render(p, file, front, nil)
-	return id, file, data, err
+	data, err = render(p, file, front, o.Body)
+	return file, data, err
 }
 
 // NewPass writes an open pass dated date (YYYY-MM-DD) under the next
