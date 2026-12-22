@@ -10,12 +10,12 @@ import (
 	"io"
 	"maps"
 	"math"
-	"os"
 	"slices"
 	"strconv"
 
 	"github.com/c65llc/gantry/internal/capture"
 	"github.com/c65llc/gantry/internal/figmaclient"
+	"github.com/c65llc/gantry/internal/hostexec"
 	"github.com/c65llc/gantry/internal/osfs"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/records"
@@ -66,7 +66,7 @@ func runEvidenceAddFigma(inv *invocation) int {
 		return inv.fail(err)
 	}
 	defer func() { _ = dir.Close() }()
-	client, err := figmaclient.New(os.Getenv("FIGMA_TOKEN"), nil)
+	client, err := figmaclient.New(hostexec.FigmaToken(), nil)
 	if err != nil {
 		return inv.fail(err)
 	}
