@@ -45,7 +45,7 @@ test.describe("New defect", () => {
       ["Apps", op.apps],
       ["Frames", op.frames],
     ] as const) {
-      for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`^${v}\\b`) }).check();
+      for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`) }).check();
     }
 
     const preview = dialog.getByRole("region", { name: "Preview" });
@@ -65,6 +65,30 @@ test.describe("New defect", () => {
     await expect(page.getByRole("region", { name: /^Open\b/ }).getByRole("article", { name: /D-043/ })).toContainText(op.title);
   });
 
+  test("Escape keeps what was typed, and Cancel drops it", async ({ page }) => {
+    const dialog = await openForm(page);
+    // What the form still needs is said beside its button, from the start.
+    await expect(dialog.getByText("Give it a title before filing.")).toBeInViewport();
+    await dialog.getByLabel("Title", { exact: true }).fill("Half a defect");
+    await expect(dialog.getByText("Choose a class and severity before filing.")).toBeInViewport();
+    await dialog.getByRole("group", { name: "Platforms" }).getByRole("checkbox").first().check();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("status").filter({ hasText: "What you typed is kept" })).toBeVisible();
+
+    const open = page.getByRole("button", { name: /^New defect/ });
+    await expect(open).toHaveText("New defect · not saved");
+    await expect(open).toBeFocused();
+    await open.click();
+    await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Half a defect");
+    await expect(dialog.getByRole("group", { name: "Platforms" }).getByRole("checkbox").first()).toBeChecked();
+
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(open).toHaveText("New defect");
+    await open.click();
+    await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("");
+  });
+
   test("requires class and severity and previews the whole project's lint findings", async ({ page }) => {
     const dialog = await openForm(page);
     await dialog.getByLabel("Title", { exact: true }).fill(golden.op.title);
@@ -78,7 +102,7 @@ test.describe("New defect", () => {
     const dialog = await openForm(page);
     const before = await hostFiles(page);
     await dialog.getByLabel("Severity", { exact: true }).selectOption("polish");
-    await expect(dialog.getByRole("alert")).toContainText("a defect needs a title");
+    await expect(dialog.getByRole("alert")).toContainText("A defect needs a title");
     await expect(dialog.getByRole("button", { name: "File defect" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

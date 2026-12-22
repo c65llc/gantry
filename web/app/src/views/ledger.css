@@ -157,6 +157,7 @@
 }
 
 .ledger__cell--open-defect .ledger__state,
+.ledger__cell--test-not-found .ledger__state,
 .ledger__cell--missing-assertion .ledger__state {
   color: var(--status-warn-text);
 }
@@ -247,6 +248,8 @@
   align-items: center;
   background: var(--bg-window);
   border-top: 1px solid var(--separator);
+  /* Covers the sheet's padding under the bar, so the form never shows beneath it. */
+  box-shadow: 0 var(--space-6, 2rem) 0 0 var(--bg-window);
 }
 
 .ledger__cell--ruled .ledger__state {
@@ -263,4 +266,28 @@
   border-top: 1px solid var(--separator);
   color: var(--label-secondary);
   font-size: var(--text-small);
+}
+
+.ledger__na {
+  color: var(--label-secondary);
+}
+
+.ledger__gloss {
+  color: var(--label-secondary);
+}
+
+/* The sidebar heading's link back to the ledger is a pointer target: give it the 24px minimum (WCAG 2.5.8). */
+.src-head > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.ledger__status,
+.ledger__unsaved {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
 }

@@ -19,7 +19,8 @@ app and site, then runs the complete website gate. Configuration lives in
 preview and icon. Replace files under `public/showcase/` to refresh captures;
 keep their dimensions or update the image dimensions in the component.
 `RelatedTools.astro` owns the linked toolkit below the hero. Its current-app
-mark uses the local showcase copy of docs/brand/gantry-mark.svg;
+mark comes from the site kit, and the hero shows docs/brand/gantry-icon.svg,
+the icon on its solid tile;
 peer marks live in `public/showcase/suite/`. Replace those SVGs in place when
 the suite icons change. Source peer marks are UI Jig’s `public/assets/*-mark.svg`.
 

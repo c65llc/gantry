@@ -13,6 +13,7 @@ import type { Diagnostic, EditOp, Files } from "@c65llc/gantry-core";
 import { getCore } from "../core.ts";
 import { lineDiff } from "../model/linediff.ts";
 import type { DiffLine } from "../model/linediff.ts";
+import { refusal } from "../model/refusal.ts";
 
 const CONTEXT = 3;
 
@@ -26,10 +27,6 @@ export type Preview =
       diagnostics: Diagnostic[];
     }
   | { key: string; op: EditOp; error: string };
-
-function message(err: unknown): string {
-  return err instanceof Error && err.message ? err.message : String(err);
-}
 
 /**
  * usePreview runs op (null: nothing to preview) through core.edit on files
@@ -65,7 +62,7 @@ export function usePreview(op: EditOp | null, files: Files, reads: number, proje
           });
       })
       .catch((err: unknown) => {
-        if (live) setPreview({ key, op, error: message(err) });
+        if (live) setPreview({ key, op, error: refusal(err) });
       });
     return () => {
       live = false;
@@ -91,18 +88,16 @@ interface Props {
   preview: Preview | null;
   /** Whether the form holds enough to preview: without it the pane asks for more. */
   asked: boolean;
-  /** What core refused, as "Core refused this <what>". */
-  what: string;
   projectScope?: boolean;
 }
 
-export function EditPreview({ preview, asked, what, projectScope = false }: Props) {
+export function EditPreview({ preview, asked, projectScope = false }: Props) {
   const heading = useId();
   const scope = projectScope ? "the project" : "the changed files";
   if (preview !== null && "error" in preview) {
     return (
       <p class="edit-preview__error" role="alert">
-        Core refused this {what}: {preview.error}
+        {preview.error}
       </p>
     );
   }

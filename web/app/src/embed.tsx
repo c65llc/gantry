@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import "./generated/chrome.css";
 import "./app.css";
 import { lintSummary } from "./components/lint-summary.ts";
+import { RefCard } from "./components/RefCard.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { getChannel } from "./embed/channel.ts";
 import { EDITOR_RELOADED_NOTICE, VscodeHost } from "./host/vscode.ts";
@@ -124,6 +125,7 @@ function Embed({ config, channel, failed }: { config: EmbedConfig; channel: Chan
         </main>
       )}
       <Toasts />
+      <RefCard />
     </>
   );
 }

@@ -7,10 +7,10 @@
 // file equal to the one Chromium writes in place: the golden
 // (test/fixtures/amend-golden.json), which e2e/amend.spec.ts checks
 // Chromium's write against and internal/cli's TestAppAmendGolden checks
-// `gantry amend --evidence` against. One changed file downloads alone, by
-// its base name; two (the amendment and a new defect, whose golden is
-// test/fixtures/defect-new-golden.json) download as one zip of
-// project-relative paths. The folder is a copy of examples/reference-slice
+// `gantry amend --evidence` against. An edit changes the pages
+// generated from it too, so it downloads as one zip of project-relative
+// paths, alone or with a new defect (whose golden is
+// test/fixtures/defect-new-golden.json). The folder is a copy of examples/reference-slice
 // with the goldens' evidence manifest, picked with the directory input as
 // a user would. e2e/test.ts carries the Firefox workaround these role
 // queries need.
@@ -86,8 +86,8 @@ async function amendThroughForm(page: Page): Promise<void> {
   const { op } = amend;
   await form.getByLabel("Summary", { exact: true }).fill(op.summary);
   await form.getByLabel("Replaces", { exact: true }).selectOption(op.replaces);
-  await form.getByLabel("Change", { exact: true }).selectOption(op.change);
-  await form.getByLabel("By", { exact: true }).fill(op.by);
+  await form.getByLabel("Kind of change", { exact: true }).selectOption(op.change);
+  await form.getByLabel("Decided by", { exact: true }).fill(op.by);
   await form.getByLabel("Pass", { exact: true }).selectOption(op.pass);
   await form.getByLabel("Assertions", { exact: true }).fill(op.assertions.join("\n"));
   for (const id of op.evidence) await form.getByRole("checkbox", { name: new RegExp(id) }).check();
@@ -117,7 +117,7 @@ async function fileDefect(page: Page): Promise<void> {
     ["Apps", op.apps],
     ["Frames", op.frames],
   ] as const) {
-    for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`^${v}\\b`) }).check();
+    for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`) }).check();
   }
   const save = dialog.getByRole("button", { name: "Queue defect for download" });
   await expect(save).toBeEnabled();
@@ -127,20 +127,29 @@ async function fileDefect(page: Page): Promise<void> {
 
 const panel = (page: Page) => page.getByRole("region", { name: /^Changes (not saved to disk|downloaded)$/ });
 
-/** download opens the header's panel and downloads what it lists. */
-async function download(page: Page, files: number): Promise<Download> {
-  const toggle = page.getByRole("banner").getByRole("button", { name: `Not saved to disk (${files})` });
+/** download opens the header's panel and downloads what it lists: the edited files and the generated pages they change. */
+async function download(page: Page): Promise<Download> {
+  const toggle = page.getByRole("banner").getByRole("button", { name: /^Not saved to disk \(\d+\)$/ });
   await toggle.click();
   await expect(panel(page)).toBeFocused();
   await expectNoAxeViolations(page);
   const started = page.waitForEvent("download");
-  await panel(page).getByRole("button", { name: `Download ${files} changed file${files === 1 ? "" : "s"}` }).click();
+  await panel(page).getByRole("button", { name: /^Download \d+ changed files$/ }).click();
   return started;
 }
 
+/** unzipped is the download's files by their project paths. */
+async function unzipped(d: Download): Promise<Record<string, string>> {
+  const zip = unzipSync(new Uint8Array(await bytesOf(d)));
+  return Object.fromEntries(Object.entries(zip).map(([p, b]) => [p, strFromU8(b)]));
+}
+
+/** isGenerated reports whether path is a page `gantry generate` writes, not a record. */
+const isGenerated = (path: string): boolean => /\.html$/.test(path) || !/\/(rulings|defects|passes)\//.test(path);
+
 const bytesOf = async (d: Download): Promise<Buffer> => readFileSync(await d.path());
 
-test("an amendment downloads as the one file, equal to Chromium's write", async ({ page }) => {
+test("an amendment downloads with the pages it changes, equal to Chromium's write", async ({ page }) => {
   const csp = cspViolations(page);
   await openViewOnly(page);
   const before = onDisk(amend.file);
@@ -149,12 +158,14 @@ test("an amendment downloads as the one file, equal to Chromium's write", async 
   const first = page.getByRole("list", { name: "Amendments, newest first" }).getByRole("listitem").first();
   await expect(first).toContainText(amend.op.summary);
 
-  const d = await download(page, 1);
-  expect(d.suggestedFilename()).toBe("mobile-tab-bar.md");
-  expect((await bytesOf(d)).toString("utf8")).toBe(amend.want);
+  const d = await download(page);
+  expect(d.suggestedFilename()).toBe("reference-slice-changes.zip");
+  const entries = await unzipped(d);
+  expect(Object.keys(entries).filter((path) => !isGenerated(path))).toEqual([amend.file]);
+  expect(entries[amend.file]).toBe(amend.want);
   // The folder itself is untouched: the browser cannot write it.
   expect(onDisk(amend.file)).toBe(before);
-  await expect(page.getByRole("status").filter({ hasText: `Save as ${amend.file} in your project` })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Unzip reference-slice-changes.zip into reference-slice." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Downloaded — download again" })).toBeVisible();
   expect(csp).toEqual([]);
 });
@@ -164,11 +175,10 @@ test("an amendment and a new defect download as one zip of project paths, each e
   await amendThroughForm(page);
   await fileDefect(page);
 
-  const d = await download(page, 2);
+  const d = await download(page);
   expect(d.suggestedFilename()).toBe("reference-slice-changes.zip");
-  const zip = unzipSync(new Uint8Array(await bytesOf(d)));
-  const entries = Object.fromEntries(Object.entries(zip).map(([p, b]) => [p, strFromU8(b)]));
-  expect(Object.keys(entries).sort()).toEqual([defect.file, amend.file].sort());
+  const entries = await unzipped(d);
+  expect(Object.keys(entries).filter((path) => !isGenerated(path)).sort()).toEqual([defect.file, amend.file].sort());
   expect(entries[amend.file]).toBe(amend.want);
   expect(entries[defect.file]).toBe(defect.want);
   await expect(page.getByRole("status").filter({ hasText: "Unzip reference-slice-changes.zip into reference-slice." })).toBeVisible();

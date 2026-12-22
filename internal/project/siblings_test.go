@@ -260,8 +260,8 @@ func TestAirframeContent(t *testing.T) {
 	}
 }
 
-func TestTokenNames(t *testing.T) {
-	names, why := tokenNames([]byte(`{
+func TestTokenValues(t *testing.T) {
+	values, why := tokenValues([]byte(`{
   "a": {"$value": 1, "inner": {"$value": 2}},
   "list": [1, {"x": {"$value": 3}}, [[]]],
   "scalar": 4,
@@ -269,25 +269,28 @@ func TestTokenNames(t *testing.T) {
   "$value": 7
 }`))
 	assert.Empty(t, why)
-	assert.ElementsMatch(t, []string{"a", "late"}, names,
+	assert.Equal(t, map[string]tokenValue{"a": {base: "1"}, "late": {base: "6"}}, values,
 		"a token's contents are not names, wherever its $value sits; arrays and scalars add none")
 
 	for name, in := range map[string]string{
-		"empty":           ``,
-		"scalar root":     `3`,
-		"array root":      `[]`,
-		"trailing":        `{} {}`,
-		"cut at a key":    `{"a"`,
-		"cut at a group":  `{"a": {"b": `,
-		"cut in $value":   `{"a": {"$value": [1, `,
-		"cut in an array": `{"a": [1, `,
-		"bad syntax":      `{"a" 1}`,
-		"cut at the end":  `{"a": 1`,
+		"empty":            ``,
+		"scalar root":      `3`,
+		"array root":       `[]`,
+		"trailing":         `{} {}`,
+		"cut at a key":     `{"a"`,
+		"cut at a group":   `{"a": {"b": `,
+		"cut in $value":    `{"a": {"$value": [1, `,
+		"cut in an array":  `{"a": [1, `,
+		"cut in an object": `{"a": [{"b": `,
+		"cut before a key": `{"a": [{`,
+		"cut at a $key":    `{"a": {"$value"`,
+		"bad syntax":       `{"a" 1}`,
+		"cut at the end":   `{"a": 1`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			names, why := tokenNames([]byte(in))
+			values, why := tokenValues([]byte(in))
 			assert.NotEmpty(t, why)
-			assert.Nil(t, names)
+			assert.Nil(t, values)
 		})
 	}
 }

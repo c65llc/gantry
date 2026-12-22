@@ -8,11 +8,12 @@ import type { AmendDraft } from "../model/amend.ts";
 type ContentDraft = Pick<AmendDraft, "body" | "cells">;
 
 /** Native controls for the current answer, platform defaults and explicit app inheritance. */
-export function RulingContentFields({ config, ruling, value, onChange }: {
+export function RulingContentFields({ config, ruling, value, onChange, legend = "Current ruling content" }: {
   config: Pick<ModelConfig, "platforms" | "apps">;
   ruling: Ruling;
   value: ContentDraft;
   onChange(update: (current: ContentDraft) => ContentDraft): void;
+  legend?: string;
 }) {
   const prefix = useId();
   const cell = (platform: string) => Object.hasOwn(ruling.cells, platform) ? ruling.cells[platform] : undefined;
@@ -25,7 +26,7 @@ export function RulingContentFields({ config, ruling, value, onChange }: {
     ...current, apps: { ...current.apps, [application]: inherits ? null : current.default ?? cell(platform)?.default ?? "" },
   }));
   return <fieldset class="amend__evidence">
-    <legend>Current ruling content</legend>
+    <legend>{legend}</legend>
     <div class="amend__field">
       <label for={`${prefix}-body`}>Current answer (Markdown)</label>
       <textarea id={`${prefix}-body`} rows={10} value={value.body ?? ruling.body} onInput={(event) => answer(event.currentTarget.value)} />

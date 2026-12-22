@@ -12,6 +12,10 @@ import { h, render } from "preact";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { blobPath, kbProject, PNG, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
+import { MemoryHost } from "../../src/host/memory.ts";
+import type { Bridge } from "../../src/host/tauri.ts";
+import { TauriHost } from "../../src/host/tauri.ts";
+import { app, closeCliRun } from "../../src/store.ts";
 import { historyRules, LintPanel } from "../../src/views/LintPanel.tsx";
 import { realCore } from "./real-core.ts";
 
@@ -44,6 +48,25 @@ function section(name: RegExp): HTMLElement {
 }
 
 describe("LintPanel", () => {
+  it("offers to regenerate old pages where the app writes them, and not in an editor's panel", () => {
+    const lint = { diagnostics: [{ rule: "generated-stale", severity: "error", path: "docs/rulings.md", line: 1, message: "old", docs: "https://example.com/" }] } as unknown as LintResult;
+    const offered = (host: MemoryHost): boolean => {
+      app.host.value = host;
+      render(null, document.body);
+      render(h(LintPanel, { lint, model: null, rules: null }), document.body);
+      return [...document.querySelectorAll("button")].some((button) => button.textContent === "Regenerate pages");
+    };
+    const before = app.host.value;
+    try {
+      expect(offered(new MemoryHost({}, { name: "One" }))).toBe(true);
+      const panel = new MemoryHost({}, { name: "One" });
+      Object.defineProperty(panel, "kind", { value: "vscode" });
+      expect(offered(panel)).toBe(false);
+    } finally {
+      app.host.value = before;
+    }
+  });
+
   it("lists the history rules as skipped, by name, with their docs", async () => {
     const history = historyRules(rules).map((r) => r.id);
     // Not vacuous: these are the rules `gantry lint` skips without --base.
@@ -98,6 +121,31 @@ describe("LintPanel", () => {
     render(h(LintPanel, { lint, model: null, rules }), document.body);
     expect(document.body.textContent).toContain("No findings from the checks that ran.");
     expect(section(/^Skipped/).querySelectorAll("li")).toHaveLength(6);
+  });
+
+  it("offers to run the skipped rules against main in the desktop app, which asks first", async () => {
+    const asked: unknown[] = [];
+    const bridge: Bridge = {
+      invoke: (cmd, args) => {
+        if (cmd === "cli_run") asked.push(args);
+        return Promise.resolve(null);
+      },
+      listen: () => Promise.resolve(() => {}),
+    };
+    app.host.value = new TauriHost(bridge, { rootId: 0, name: "proj" }, { core: {} as never });
+    try {
+      const lint: LintResult = { diagnostics: [], tally: [], errors: 0, warnings: 0, infos: 0, passed: true };
+      render(h(LintPanel, { lint, model: null, rules }), document.body);
+      const skipped = section(/^Skipped/);
+      expect(skipped.textContent).not.toContain("Copy gantry lint");
+      const run = [...skipped.querySelectorAll("button")].find((b) => b.textContent === "Lint Against main…");
+      run?.click();
+      await Promise.resolve();
+      expect(asked).toEqual([{ rootId: 0, action: "lint-base" }]);
+    } finally {
+      closeCliRun();
+      app.host.value = null;
+    }
   });
 
   it("says it is linting before the first result", () => {

@@ -74,6 +74,65 @@ var _ project.BaseSource = ExtendsSource{}
 // into e.Path). A failure is one extends-unavailable error naming the repo,
 // commit and cause.
 func (s ExtendsSource) Base(app fs.FS, e *config.Extends) (fs.FS, project.BaseInfo, []diag.Diagnostic) {
+	files, info, ds, err := s.base(app, e, false)
+	if err != nil {
+		return nil, project.BaseInfo{}, []diag.Diagnostic{Unavailable(e, err)}
+	}
+	return files, info, ds
+}
+
+// ReadBase reads the same selected provider and pin as Base, but never fetches
+// or initializes a cache. A missing cached pin returns ErrOffline. Explicit
+// local overrides and repo "." retain their ordinary working-tree fallback.
+// app supplies the project root and e the validated extends settings. The
+// returned FS has the same ownership rules as Base; failures retain their
+// original cause instead of reducing it to a diagnostic string.
+func (s ExtendsSource) ReadBase(app fs.FS, e *config.Extends) (project.BaseRead, error) {
+	selection := []string{os.Getenv(ExtendsDirEnv), os.Getenv(CacheEnv), os.Getenv(OfflineEnv)}
+	files, info, ds, err := s.base(app, e, true)
+	selected, identityError := baseReadIdentity(files, info)
+	err = errors.Join(err, identityError)
+	provider := "git-tree"
+	if info.Local != "" {
+		provider = "local-directory"
+	}
+	return project.BaseRead{FS: files, Info: info, Diagnostics: ds, Provider: provider, Revalidate: func() error {
+		current := []string{os.Getenv(ExtendsDirEnv), os.Getenv(CacheEnv), os.Getenv(OfflineEnv)}
+		if !slices.Equal(selection, current) {
+			return project.ErrBaseReadChanged
+		}
+		// Re-resolve without fetching: relative settings, the default cache root,
+		// local overrides and a shallow clone's fallback can select another FS
+		// even when their environment strings have not changed.
+		latest, latestInfo, _, readError := s.base(app, e, true)
+		if readError != nil {
+			return readError
+		}
+		identity, identityError := baseReadIdentity(latest, latestInfo)
+		if identityError != nil {
+			return identityError
+		}
+		if identity != selected {
+			return project.ErrBaseReadChanged
+		}
+		return nil
+	}}, err
+}
+
+// The resolved host identity is kept private; portable records identify the
+// source role and pin, never an absolute host path.
+func baseReadIdentity(files fs.FS, info project.BaseInfo) (string, error) {
+	if info.Local != "" {
+		return "local:" + info.Local, nil
+	}
+	if tree, ok := files.(*treeFS); ok {
+		dir, err := filepath.Abs(tree.dir)
+		return "git:" + dir + ":" + tree.commit, err
+	}
+	return "", nil
+}
+
+func (s ExtendsSource) base(app fs.FS, e *config.Extends, readOnly bool) (fs.FS, project.BaseInfo, []diag.Diagnostic, error) {
 	appDir := ""
 	if r, ok := app.(rooted); ok {
 		appDir = r.Root()
@@ -87,46 +146,44 @@ func (s ExtendsSource) Base(app fs.FS, e *config.Extends) (fs.FS, project.BaseIn
 			}
 		}
 		if err != nil {
-			return nil, project.BaseInfo{}, []diag.Diagnostic{Unavailable(e, fmt.Errorf("%s=%s cannot be read: %w", ExtendsDirEnv, local, err))}
+			return nil, project.BaseInfo{}, nil, fmt.Errorf("%s=%s cannot be read: %w", ExtendsDirEnv, local, err)
 		}
 		return os.DirFS(abs), project.BaseInfo{Local: abs}, []diag.Diagnostic{project.OnExtends(e, project.ExtendsLocal, diag.Warn,
-			fmt.Sprintf("%s is read from the working tree at %s (%s), not from the pinned commit %s of %s", e.Label(), abs, ExtendsDirEnv, e.Commit, e.Repo))}
+			fmt.Sprintf("%s is read from the working tree at %s (%s), not from the pinned commit %s of %s", e.Label(), abs, ExtendsDirEnv, e.Commit, e.Repo))}, nil
 	}
 	if e.Repo == ThisRepo {
-		return thisRepo(e, appDir)
+		return readThisRepo(e, appDir)
 	}
 	loc, err := RepoLocation(e.Repo, appDir)
 	if err != nil {
-		return nil, project.BaseInfo{}, []diag.Diagnostic{Unavailable(e, err)}
+		return nil, project.BaseInfo{}, nil, err
 	}
-	dir, err := fetch(loc, e.Commit, s.Offline)
+	dir, err := fetch(loc, e.Commit, s.Offline || readOnly)
 	if err != nil {
-		return nil, project.BaseInfo{}, []diag.Diagnostic{Unavailable(e, err)}
+		return nil, project.BaseInfo{}, nil, err
 	}
-	return &treeFS{dir: dir, commit: e.Commit}, project.BaseInfo{}, nil
+	return &treeFS{dir: dir, commit: e.Commit}, project.BaseInfo{}, nil, nil
 }
 
-// thisRepo serves the base of repo "." from the project's own repository:
-// the pinned commit's tree, from the local object store, with no fetch.
-// When the clone lacks the commit (a shallow CI checkout), it serves the
-// working tree instead, with an extends-local warning saying why.
-func thisRepo(e *config.Extends, appDir string) (fs.FS, project.BaseInfo, []diag.Diagnostic) {
+// readThisRepo serves the actual pinned tree or the existing shallow-clone
+// fallback without losing the original error before ReadBase can retain it.
+func readThisRepo(e *config.Extends, appDir string) (fs.FS, project.BaseInfo, []diag.Diagnostic, error) {
 	if appDir == "" {
-		return nil, project.BaseInfo{}, []diag.Diagnostic{Unavailable(e, errors.New("repo . is the repository the project is in, and the project's folder is unknown here"))}
+		return nil, project.BaseInfo{}, nil, errors.New("repo . is the repository the project is in, and the project's folder is unknown here")
 	}
 	top, pre, err := workTree(appDir)
 	if err != nil {
-		return nil, project.BaseInfo{}, []diag.Diagnostic{Unavailable(e, err)}
+		return nil, project.BaseInfo{}, nil, err
 	}
 	if e.Path == strings.TrimSuffix(pre, "/") {
 		return nil, project.BaseInfo{}, []diag.Diagnostic{project.OnExtends(e, config.ExtendsInvalid, diag.Error,
-			fmt.Sprintf("%s: repo . with path %q is this project; a project cannot extend itself", e.Label(), e.Path))}
+			fmt.Sprintf("%s: repo . with path %q is this project; a project cannot extend itself", e.Label(), e.Path))}, nil
 	}
 	if _, err := runGit(top, "cat-file", "-e", "--end-of-options", e.Commit+"^{commit}"); err != nil {
 		return os.DirFS(top), project.BaseInfo{Local: top}, []diag.Diagnostic{project.OnExtends(e, project.ExtendsLocal, diag.Warn,
-			fmt.Sprintf("%s is read from the working tree at %s: this clone of the repository (repo .) does not have the pinned commit %s; fetch it (a full clone, or git fetch origin %s) to read the pin", e.Label(), top, e.Commit, e.Commit))}
+			fmt.Sprintf("%s is read from the working tree at %s: this clone of the repository (repo .) does not have the pinned commit %s; fetch it (a full clone, or git fetch origin %s) to read the pin", e.Label(), top, e.Commit, e.Commit))}, nil
 	}
-	return &treeFS{dir: top, commit: e.Commit}, project.BaseInfo{}, nil
+	return &treeFS{dir: top, commit: e.Commit}, project.BaseInfo{}, nil, nil
 }
 
 // workTree is the root of the git work tree holding dir, and dir's slash

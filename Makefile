@@ -132,7 +132,9 @@ wasm-vet: ## Vet the WebAssembly entry point and test its linked packages with c
 
 # wasm_exec.js is the JavaScript half of Go's js/wasm ABI, so it is copied
 # from the same toolchain that builds gantry.wasm. Optimize the module with
-# Binaryen using only the Wasm features emitted by Go.
+# Binaryen using only the Wasm features emitted by Go. Keep O1 with the first
+# shrink level: higher shrink levels reduce raw bytes but grow the compressed
+# Go module. This combination meets both existing transfer-size budgets.
 wasm: web-install ## Build and optimize gantry.wasm and copy the matching wasm_exec.js
 	@mkdir -p $(WASM_DIST)
 	@set -e; \
@@ -141,7 +143,7 @@ wasm: web-install ## Build and optimize gantry.wasm and copy the matching wasm_e
 	$(WASM_ENV) go build -trimpath -ldflags="-s -w" -o "$$raw" ./cmd/gantry-wasm; \
 	(cd web && pnpm exec wasm-opt \
 	  --enable-bulk-memory --enable-nontrapping-float-to-int --enable-mutable-globals --enable-sign-ext \
-	  -O1 ../"$$raw" -o ../$(WASM_DIST)/gantry.wasm)
+	  -O1 --shrink-level=1 ../"$$raw" -o ../$(WASM_DIST)/gantry.wasm)
 	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" $(WASM_DIST)/wasm_exec.js
 
 web-install: ## Install web/ dependencies from the committed lockfile

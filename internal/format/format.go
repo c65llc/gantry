@@ -46,8 +46,9 @@ var (
 	primerKeys = []string{"platform", "lines"}
 	lineKeys   = []string{"id", "wrong", "right", "reference", "why", "defect"}
 
-	manifestKeys = []string{"frames"}
-	frameKeys    = []string{"id", "sha256", "bytes", "mime", "kind", "width", "height", "platform", "device", "appearance", "app", "pass", "commit", "dirty", "note"}
+	manifestKeys        = []string{"frames"}
+	frameKeys           = []string{"id", "sha256", "bytes", "mime", "kind", "source", "figma", "width", "height", "platform", "device", "appearance", "app", "pass", "commit", "dirty", "note"}
+	figmaProvenanceKeys = []string{"file", "node", "version", "scale"}
 
 	// fixedRulingFields are the required-field names that are not profile
 	// fields: they are keys of their own in rulingHead and rulingTail
@@ -300,6 +301,7 @@ func manifestShape(root *yaml.Node, _ leafSet) {
 		})
 		for _, f := range frames.Content {
 			reorder(f, frameKeys)
+			each(f, "figma", func(provenance *yaml.Node) { reorder(provenance, figmaProvenanceKeys) })
 		}
 	})
 }

@@ -19,6 +19,7 @@ import type {
   Extends,
   Fix,
   Frame,
+  FigmaProvenance,
   GenerateResult,
   LintResult,
   Model,
@@ -50,6 +51,7 @@ export const MODEL: Fields<Model> = {
   frames: true,
   citedBy: true,
   loadErrors: true,
+  references: true,
 };
 
 export const MODEL_CONFIG: Fields<ModelConfig> = {
@@ -64,6 +66,7 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   owners: true,
   requiredRulingFields: true,
   defectPrefix: true,
+  gates: true,
   testGlobs: true,
   penpotBaseUrl: false,
   extends: false,
@@ -184,7 +187,11 @@ export const FRAME: Fields<Frame> = {
   height: true,
   dirty: true,
   state: true,
+  source: false,
+  figma: false,
 };
+
+export const FIGMA_PROVENANCE: Fields<FigmaProvenance> = { file: true, node: true, version: true, scale: false };
 
 export const LINT: Fields<LintResult> = {
   diagnostics: true,
@@ -193,6 +200,7 @@ export const LINT: Fields<LintResult> = {
   warnings: true,
   infos: true,
   passed: true,
+  tests: true,
 };
 
 export const DIAGNOSTIC: Fields<Diagnostic> = {

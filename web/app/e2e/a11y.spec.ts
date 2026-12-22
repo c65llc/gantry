@@ -44,7 +44,7 @@ const ROUTE_GROUPS = {
     ["#/defects?platform=ios&class=unread", "Defects"],
     ["#/passes", "Passes"],
     ["#/compare", "Compare"],
-    ["#/lint", "Lint"],
+    ["#/lint", "Problems"],
     ["#/nowhere", "Not found"],
   ],
   evidence: [

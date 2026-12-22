@@ -28,6 +28,11 @@ test.describe("Ledger", () => {
     await openLedger(page);
     await expect(await cell(page, "mobile-tab-bar", "ios")).toHaveAttribute("data-state", "ruled");
     await expect(await cell(page, "mobile-tab-bar", "ios")).toContainText("Ruled");
+    // web, android and windows are n/a for every ruling: hidden until asked for.
+    const table = page.getByRole("table", { name: /state on each platform/ });
+    await expect(table.getByRole("columnheader", { name: "web", exact: true })).toHaveCount(0);
+    await page.getByLabel(/Show n\/a platforms/).check();
+    await expect(page).toHaveURL(/platforms=all/);
     await expect(await cell(page, "mobile-tab-bar", "web")).toHaveAttribute("data-state", "na");
     await expect(await cell(page, "mobile-tab-bar", "web")).toContainText("n/a");
     await expect(await cell(page, "editability", "macos")).toHaveAttribute("data-state", "ruled");
@@ -155,4 +160,17 @@ test.describe("Ledger", () => {
     await id.focus();
     await expect(id).toBeFocused();
   });
+});
+
+test("a new ruling starts from the ledger, and its row says it is proposed", async ({ page }) => {
+  await page.goto("./");
+  await openFiles(page, referenceSlice(), "new-ruling");
+  await page.getByRole("link", { name: "Ledger" }).first().click();
+  await page.getByRole("button", { name: "New ruling" }).click();
+  const dialog = page.getByRole("dialog", { name: "New ruling" });
+  await dialog.getByLabel("Noun", { exact: true }).fill("Empty inbox");
+  await dialog.getByRole("button", { name: /ruling/ }).click();
+  await expect(page).toHaveURL(/#\/ruling\/empty-inbox$/);
+  await page.getByRole("link", { name: "Ledger" }).first().click();
+  await expect(page.getByRole("rowheader", { name: /empty-inbox/ })).toContainText("Proposed");
 });

@@ -42,6 +42,12 @@ if (desktop) {
     .catch((err: unknown) => {
       console.warn("Gantry could not follow the app's File menu; close the project from the project menu instead.", err);
     });
+  // The native window takes the page's title, which names the open project.
+  void import("./host/window-chrome.ts")
+    .then((m) => m.followTitle(m.tauriWindow(), document))
+    .catch((err: unknown) => {
+      console.warn("Gantry could not name its window after the project; the window keeps the app's name.", err);
+    });
   // macOS draws the window's traffic lights over the page (tauri.conf.json,
   // the overlay title bar): the chrome leaves room for them (the titlebar
   // mode, data-chrome), but for in full screen, where macOS hides them.

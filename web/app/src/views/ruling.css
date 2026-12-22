@@ -297,6 +297,8 @@
   min-height: 7rem;
   padding: var(--space-3);
   font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: var(--color-surface);
   border: 2px dashed var(--color-border-strong);
   border-radius: var(--radius-md);
 }
@@ -380,7 +382,10 @@
 }
 
 .strip__compare {
-  display: block;
+  display: flex;
+  align-items: center;
+  /* A target of its own under the frame's, so it is as tall as one must be. */
+  min-height: 24px;
   margin-top: var(--space-1);
   font-size: var(--text-sm);
 }
@@ -431,6 +436,8 @@
   font-size: var(--text-sm);
 }
 
+.amend__assertion-picker input,
+.amend__assertion-picker select,
 .amend__field input,
 .amend__field select,
 .amend__field textarea {
@@ -540,4 +547,89 @@
 .amend__actions {
   display: flex;
   gap: var(--space-3);
+}
+
+.amend__assertion-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-block-start: var(--space-2);
+}
+
+.amend__unknown {
+  flex-basis: 100%;
+}
+
+/* Empty it takes no row, but it stays in the page: a live region that comes and goes is not read out. */
+.amend__unknown:empty {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+
+.amend__assertion-picker input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+/* A rule is read, not scanned: it keeps a book's line length however wide the window is. */
+.ruling__cell {
+  max-width: 75ch;
+}
+
+/* An assertion that names no test: it holds nothing, so it reads as a warning wherever it is listed. */
+.assertion-missing {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--status-warn-text);
+}
+
+.answer__missing {
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+.answer__missing p,
+.answer__missing ul {
+  margin: 0;
+}
+
+.answer__preview summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.trace {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.trace th,
+.trace td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.trace code {
+  overflow-wrap: anywhere;
+}
+
+.trace__drift {
+  white-space: nowrap;
+}
+
+.trace__note {
+  margin: 0;
+}
+
+.answer__assertions {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
