@@ -10,6 +10,7 @@
 package scaffold
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -75,7 +76,8 @@ func NewRuling(p *project.Project, id, noun string) (file string, data []byte, e
 type DefectOpts struct {
 	Title, Class, Severity, Source   string
 	Rulings, Platforms, Apps, Frames []string
-	Body                             []byte
+	// Body is the account of what is wrong, as Markdown; nil writes none.
+	Body *string
 }
 
 // NewDefect writes an open defect under the next ID: one more than the
@@ -119,8 +121,63 @@ func NewDefectWithID(p *project.Project, id string, o DefectOpts) (file string, 
 	add(front, "status", str("open"))
 	addIf(front, "source", o.Source)
 	addList(front, "frames", o.Frames)
-	data, err = render(p, file, front, o.Body)
+	var body []byte
+	if o.Body != nil && strings.TrimSpace(*o.Body) != "" {
+		body = []byte("\n" + strings.TrimSpace(*o.Body) + "\n")
+	}
+	data, err = render(p, file, front, body)
 	return file, data, err
+}
+
+// PassChange is what EditPass sets: the whole of a pass's front matter but
+// its ID, and its account when Body is given.
+type PassChange struct {
+	Title, Date, Status                            string
+	Apps, Platforms, Appearances, Rulings, Defects []string
+	Body                                           *string
+}
+
+// EditPass replaces what pass passID's file says of it: a list given empty
+// is dropped, and an empty Date or Status keeps the one there was. Its
+// directory keeps the slug it was made with.
+func EditPass(p *project.Project, passID string, c PassChange) (file string, data []byte, err error) {
+	pass, ok := p.Passes[passID]
+	if !ok {
+		return "", nil, fmt.Errorf("no pass %s", passID)
+	}
+	if strings.TrimSpace(c.Title) == "" {
+		return "", nil, errors.New("a pass needs a title")
+	}
+	if c.Status != "" && c.Status != "open" && c.Status != "landed" {
+		return "", nil, fmt.Errorf("status must be open or landed, not %s", c.Status)
+	}
+	data, err = editWithBody(p, pass.File, account(c.Body), func(root *yaml.Node) error {
+		set(root, "title", str(c.Title))
+		if c.Date != "" && c.Date != pass.Date {
+			set(root, "date", str(c.Date))
+		}
+		set(root, "status", str(cmp.Or(c.Status, pass.Status)))
+		setList(root, "apps", c.Apps)
+		setList(root, "platforms", c.Platforms)
+		setList(root, "appearances", c.Appearances)
+		setList(root, "rulings", c.Rulings)
+		setList(root, "defects", c.Defects)
+		return nil
+	})
+	return pass.File, data, err
+}
+
+// account is a record's body as a form gives it, set off from the front
+// matter by a blank line; nil when the form gives none.
+func account(body *string) *string {
+	if body == nil {
+		return nil
+	}
+	text := strings.TrimSpace(*body)
+	if text != "" {
+		text = "\n" + text + "\n"
+	}
+	return &text
 }
 
 // NewPass writes an open pass dated date (YYYY-MM-DD) under the next
@@ -227,17 +284,7 @@ func AmendContent(p *project.Project, rulingID string, a records.Amendment, body
 	}
 	data, err = editWithBody(p, file, body, func(root *yaml.Node) error {
 		applyCellUpdates(root, cells)
-		cur := value(root, "amendments")
-		switch {
-		case cur == nil:
-			add(root, "amendments", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{node}})
-		case cur.Kind == yaml.SequenceNode:
-			cur.Style &^= yaml.FlowStyle
-			cur.Content = append(cur.Content, node)
-		default:
-			return errors.New("amendments is not a list")
-		}
-		return nil
+		return appendAmendment(root, node)
 	})
 	return file, data, err
 }
@@ -259,6 +306,48 @@ func Close(p *project.Project, defectID string, owes []records.Owe) (file string
 			}
 			set(root, "owes", list)
 		}
+		return nil
+	})
+	return file, data, err
+}
+
+// DefectChange is what EditDefect writes over a defect: every field a filing
+// form shows, so an empty list or string clears that one. Status is "open"
+// or "fixed"; "" keeps the status the defect has.
+type DefectChange struct {
+	DefectOpts
+	Status string
+}
+
+// EditDefect replaces defect defectID's title, class, severity, rulings,
+// platforms, apps, frames and, when c.Body is given, its account. What it
+// owes, its issue and every other field stay as they are, but for the
+// reason a wontfix defect gives, which goes when Status reopens it. It does
+// not close a defect: Close does, with the proof a close needs.
+func EditDefect(p *project.Project, defectID string, c DefectChange) (file string, data []byte, err error) {
+	d, ok := p.Defects[defectID]
+	if !ok {
+		return "", nil, fmt.Errorf("no defect %s", defectID)
+	}
+	if strings.TrimSpace(c.Title) == "" {
+		return "", nil, errors.New("a defect needs a title")
+	}
+	if c.Status != "" && c.Status != "open" && c.Status != "fixed" {
+		return "", nil, fmt.Errorf("status must be open or fixed, not %s; close a defect with its proof instead", c.Status)
+	}
+	file = d.File
+	data, err = editWithBody(p, file, account(c.Body), func(root *yaml.Node) error {
+		set(root, "title", str(c.Title))
+		setList(root, "platforms", c.Platforms)
+		setList(root, "apps", c.Apps)
+		setList(root, "rulings", c.Rulings)
+		setText(root, "severity", c.Severity)
+		setText(root, "class", c.Class)
+		setText(root, "status", cmp.Or(c.Status, d.Status))
+		if c.Status != "" {
+			remove(root, "wontfixReason") // the reason goes with the status it explains
+		}
+		setList(root, "frames", c.Frames)
 		return nil
 	})
 	return file, data, err
@@ -426,11 +515,43 @@ func addList(m *yaml.Node, key string, l []string) {
 	if len(l) == 0 {
 		return
 	}
+	add(m, key, list(l))
+}
+
+// list is a sequence of string scalars.
+func list(l []string) *yaml.Node {
 	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 	for _, s := range l {
 		seq.Content = append(seq.Content, str(s))
 	}
-	add(m, key, seq)
+	return seq
+}
+
+// setList sets key to l, or drops the key when l is empty. A list that
+// already reads as l is left as it is written, comments and all.
+func setList(m *yaml.Node, key string, l []string) {
+	if len(l) == 0 {
+		remove(m, key)
+		return
+	}
+	seq := list(l)
+	if old := value(m, key); old != nil {
+		var have []string
+		if old.Decode(&have) == nil && slices.Equal(have, l) {
+			return
+		}
+		seq.Style = old.Style // on one line, a comment after the list stays with it
+	}
+	set(m, key, seq)
+}
+
+// setText sets key to s, or drops the key when s is empty.
+func setText(m *yaml.Node, key, s string) {
+	if s == "" {
+		remove(m, key)
+		return
+	}
+	set(m, key, str(s))
 }
 
 // value is the value of key in the mapping m, or nil.
@@ -452,6 +573,16 @@ func set(m *yaml.Node, key string, v *yaml.Node) {
 		return
 	}
 	add(m, key, v)
+}
+
+// remove drops key and its value, when m has it.
+func remove(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = slices.Delete(m.Content, i, i+2)
+			return
+		}
+	}
 }
 
 // number is a float scalar, written as short as it reads back exactly.

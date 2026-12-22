@@ -159,6 +159,64 @@ func TestAmendBadSource(t *testing.T) {
 	assert.ErrorContains(t, err, "amendments is not a list")
 }
 
+func TestEditDefect(t *testing.T) {
+	const file = "docs/design/defects/D-10.md"
+	src := "---\nid: D-10\ntitle: T\nplatforms: [ios, web] # both\napps: [slides]\nseverity: polish\nclass: residue\nstatus: wontfix\nwontfixReason: No time.\nissue: 7\nowes:\n  - {kind: gate, ref: chrome#pattern-has-row}\n---\n\nOld words.\n"
+	p := load(t, project.MemFS{"gantry.yaml": []byte(cfgWidth3), file: []byte(src)})
+	body := " New words.\n"
+	got, data, err := EditDefect(p, "D-10", DefectChange{Status: "open", DefectOpts: DefectOpts{
+		Title: "Bar clips", Severity: "blocking", Class: "unread", Rulings: []string{"tab-bar"}, Platforms: []string{"ios", "web"}, Body: &body,
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, file, got)
+	// The list that did not change keeps its comment; a list or text given empty is dropped; what a form does not show stays.
+	assert.Equal(t, "---\nid: D-10\ntitle: Bar clips\nplatforms: [ios, web] # both\nrulings: [tab-bar]\nseverity: blocking\nclass: unread\nstatus: open\nissue: 7\nowes:\n  - {kind: gate, ref: chrome#pattern-has-row}\n---\n\nNew words.\n", string(data))
+
+	// Without a body or a status, both stay, and so does the reason.
+	_, data, err = EditDefect(p, "D-10", DefectChange{DefectOpts: DefectOpts{Title: "T", Platforms: []string{"web"}}})
+	require.NoError(t, err)
+	assert.Equal(t, "---\nid: D-10\ntitle: T\nplatforms: [web] # both\nstatus: wontfix\nwontfixReason: No time.\nissue: 7\nowes:\n  - {kind: gate, ref: chrome#pattern-has-row}\n---\n\nOld words.\n", string(data))
+
+	// An empty account removes the one there was.
+	empty := "  "
+	_, data, err = EditDefect(p, "D-10", DefectChange{DefectOpts: DefectOpts{Title: "T", Body: &empty}})
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "Old words")
+
+	_, _, err = EditDefect(p, "D-10", DefectChange{DefectOpts: DefectOpts{Title: " "}})
+	assert.ErrorContains(t, err, "title")
+	_, _, err = EditDefect(p, "D-10", DefectChange{Status: "closed", DefectOpts: DefectOpts{Title: "T"}})
+	assert.ErrorContains(t, err, "close a defect with its proof")
+	_, _, err = EditDefect(p, "D-99", DefectChange{DefectOpts: DefectOpts{Title: "T"}})
+	assert.ErrorContains(t, err, "no defect D-99")
+}
+
+func TestEditPass(t *testing.T) {
+	const file = "docs/design/passes/001-first/pass.md"
+	src := "---\nid: \"001\"\ntitle: First\ndate: 2026-11-27\nstatus: open # for now\nplatforms: [ios, web] # both\nrulings: [tab-bar]\n---\n\nOld words.\n"
+	p := load(t, project.MemFS{"gantry.yaml": []byte(cfgWidth3), file: []byte(src)})
+	body := " What we saw.\n"
+	got, data, err := EditPass(p, "001", PassChange{
+		Title: "Tab bar", Date: "2026-11-28", Status: "landed", Apps: []string{"slides"}, Platforms: []string{"ios", "web"},
+		Appearances: []string{"light"}, Defects: []string{"D-1"}, Body: &body,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, file, got)
+	assert.Equal(t, "---\nid: \"001\"\ntitle: Tab bar\ndate: \"2026-11-28\"\nstatus: landed # for now\napps: [slides]\nplatforms: [ios, web] # both\nappearances: [light]\ndefects: [D-1]\n---\n\nWhat we saw.\n", string(data))
+
+	// What is left out of the scalars, and the account, stays.
+	_, data, err = EditPass(p, "001", PassChange{Title: "First", Platforms: []string{"ios", "web"}, Rulings: []string{"tab-bar"}})
+	require.NoError(t, err)
+	assert.Equal(t, src, string(data))
+
+	_, _, err = EditPass(p, "001", PassChange{Title: " "})
+	assert.ErrorContains(t, err, "a pass needs a title")
+	_, _, err = EditPass(p, "001", PassChange{Title: "T", Status: "closed"})
+	assert.ErrorContains(t, err, "status must be open or landed, not closed")
+	_, _, err = EditPass(p, "009", PassChange{Title: "T"})
+	assert.ErrorContains(t, err, "no pass 009")
+}
+
 func TestClose(t *testing.T) {
 	p := load(t, defectFS(cfgWidth3, "D-10"))
 	owes := []records.Owe{
@@ -317,7 +375,8 @@ func TestNewDefectWithIDRendersReservedIdentityWithoutAllocatingAgain(t *testing
 	fsys := defectFS(cfgWidth4, "D-0004")
 	fsys["docs/design/defects/D-0007.md"] = []byte("---\nid: [\n---\n")
 	p := load(t, fsys)
-	file, data, err := NewDefectWithID(p, "D-0009", DefectOpts{Title: "Imported", Source: "figma-comment:test", Body: []byte("Quotation\n")})
+	quotation := "Quotation\n"
+	file, data, err := NewDefectWithID(p, "D-0009", DefectOpts{Title: "Imported", Source: "figma-comment:test", Body: &quotation})
 	require.NoError(t, err)
 	assert.Equal(t, "docs/design/defects/D-0009.md", file)
 	assert.Contains(t, string(data), "source: figma-comment:test\n")

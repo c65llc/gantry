@@ -4,12 +4,14 @@
 package figmacomments
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/c65llc/gantry/internal/lint"
 	"github.com/c65llc/gantry/internal/project"
+	"github.com/c65llc/gantry/internal/records"
 	"github.com/c65llc/gantry/internal/refs"
 	"github.com/stretchr/testify/require"
 )
@@ -97,5 +99,41 @@ func TestPrepareRecordsRejectsInvalidSelectionWithoutPartialChanges(t *testing.T
 		require.Error(t, err)
 		require.Empty(t, result.Files)
 		require.Len(t, files, 3)
+	}
+}
+
+func TestPrepareRecordsKeepsTitlesInertAndStubNounsUnique(t *testing.T) {
+	files := recordProject(t)
+	p, findings, err := project.Load(files)
+	require.NoError(t, err)
+	require.Empty(t, findings)
+	taken := p.Rulings["safe-area"].Noun
+	p.Rulings["other"] = &records.Ruling{ID: "other", Noun: "same title (figma-comment-7)"}
+	var threads []Thread
+	for i, title := range []string{
+		"#gantry Fix D-0099, `then` @ruling:unknown", "Same title", "same title ", taken,
+		"https://www.figma.com/design/DesignKey/Name", "@figma:broken",
+	} {
+		id := fmt.Sprintf("title-%d", i)
+		threads = append(threads, Thread{Source: "figma-comment:" + id, Title: title, Root: Comment{ID: id, Text: title}})
+	}
+	result, err := PrepareRecords(p, threads)
+	require.NoError(t, err)
+	for _, record := range result.Files {
+		require.NoError(t, files.WriteFile(record.Name, record.Data))
+	}
+	loaded, diagnostics, err := project.Load(files)
+	require.NoError(t, err)
+	require.Empty(t, diagnostics)
+	first := loaded.Defects["D-0005"]
+	require.Equal(t, "#gantry Fix `D-0099,` 'then' `@ruling:unknown`", first.Title)
+	require.Contains(t, string(first.Body), "#gantry Fix D-0099, `then` @ruling:unknown", "the body keeps the reviewer's words")
+	require.Equal(t, "Same title", loaded.Rulings["figma-comment-6"].Noun)
+	require.Equal(t, "same title (figma-comment-7, 2)", loaded.Rulings["figma-comment-7"].Noun)
+	require.Equal(t, taken+" (figma-comment-8)", loaded.Rulings["figma-comment-8"].Noun)
+	checked := lint.Run(loaded, diagnostics, lint.Options{})
+	require.Zero(t, checked.Errors, "%+v", checked.Diagnostics)
+	for _, finding := range checked.Diagnostics {
+		require.NotContains(t, []string{"ref-unresolved", "ruling-duplicate-noun", "figma-file-unknown"}, finding.Rule, "%+v", finding)
 	}
 }

@@ -8,7 +8,7 @@
 /** What each defect class means, keyed by the class name gantry.yaml lists. */
 export const DEFECT_CLASS_MEANINGS: Readonly<Record<string, string>> = {
   unruled: "No ruling covers the pattern",
-  unread: "A ruling answers it, and the change did not follow it",
+  unread: "It is built differently from the ruling",
   mistranslated: "The ruling is right, and one platform's port got it wrong",
   contested: "The ruling itself is disputed",
   unwired: "The ruling holds, but nothing enforces it",
@@ -23,6 +23,15 @@ export const OWNER_MEANINGS: Readonly<Record<string, string>> = {
   os: "The operating system decides",
   system: "The design system decides",
   split: "Split between the operating system and the design system",
+};
+
+/** FIELD_MEANINGS is the reference profile's ruling fields in plain words; a project may name others. */
+export const FIELD_MEANINGS: Readonly<Record<string, string>> = {
+  box: "Its height in each density, in points",
+  states: "The states it has",
+  touch: "The smallest touch target, in points",
+  "dark-edge": "How its edge stays visible in dark mode",
+  tokens: "The design tokens it uses",
 };
 
 /** meaningOf gives the plain words for a term, or undefined for a term a project made up itself. */

@@ -17,6 +17,7 @@ import type { Defect, Model } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { saveMode } from "../model/amend.ts";
+import { suggestedTests } from "../model/assertions.ts";
 import { ASSERTION_KINDS, BLOCKING_RULES, OWE_KINDS, oweOf, oweString, stillOwed } from "../model/defects.ts";
 import type { OweKind, OwePick } from "../model/defects.ts";
 import type { EditOutcome } from "../state.ts";
@@ -122,7 +123,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
     setPick(freshPick(pick.kind, model, d));
   }
 
-  // Enter in an owe's text field adds the owe; it never submits the form.
+  // Enter in a proof's text field adds the proof; it never submits the form.
   function addOnEnter(e: KeyboardEvent) {
     if (e.key !== "Enter") return;
     e.preventDefault();
@@ -149,6 +150,8 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
 
   const primers = primerChoices(model, d);
   const amendments = amendmentChoices(model, d);
+  const gates = Object.keys(model.config.gates).sort();
+  const checks = pick.kind === "gate" && Object.hasOwn(model.config.gates, pick.gate) ? model.config.gates[pick.gate] ?? [] : [];
   const classLine = d.class
     ? classOwes
       ? `Closure proof for ${d.class}`
@@ -173,7 +176,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
           {owes.length === 0 ? (
             <p class="defect-form__hint">Add proof that the defect is resolved.</p>
           ) : (
-            <ul aria-label="Owes to close with" class="defect-form__owe-list">
+            <ul aria-label="Proof to close with" class="defect-form__owe-list">
               {owes.map((o) => (
                 <li key={o}>
                   <code>{o}</code>{" "}
@@ -226,12 +229,17 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                   <input
                     id={id("symbol")}
                     type="text"
+                    list={id("tests")}
+                    autocomplete="off"
                     placeholder="TabBarIOSTests.testOrder"
                     value={pick.symbol}
                     onInput={(e) => setPick({ ...pick, symbol: e.currentTarget.value })}
                     onKeyDown={addOnEnter}
                     aria-describedby={id("symbol-hint")}
                   />
+                  <datalist id={id("tests")}>
+                    {suggestedTests(app.lint.value?.tests, pick.platform, pick.symbol).map((name) => <option key={name} value={name} />)}
+                  </datalist>
                   <span id={id("symbol-hint")} class="defect-form__hint">Referenced in repo. Gantry verifies the symbol exists, and the test runner executes it.</span>
                 </div>
               </>
@@ -260,11 +268,18 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
               <>
                 <div class="defect-form__field">
                   <label for={id("gate")}>Gate</label>
-                  <input id={id("gate")} type="text" value={pick.gate} onInput={(e) => setPick({ ...pick, gate: e.currentTarget.value })} onKeyDown={addOnEnter} />
+                  <select id={id("gate")} value={pick.gate} onChange={(e) => setPick({ ...pick, gate: e.currentTarget.value, check: "" })}>
+                    <option value="">{gates.length === 0 ? "gantry.yaml declares no gates" : "Choose a gate…"}</option>
+                    {gates.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
                 </div>
                 <div class="defect-form__field">
                   <label for={id("check")}>Check</label>
-                  <input id={id("check")} type="text" value={pick.check} onInput={(e) => setPick({ ...pick, check: e.currentTarget.value })} onKeyDown={addOnEnter} />
+                  <select id={id("check")} aria-describedby={id("check-hint")} value={pick.check} disabled={pick.gate === ""} onChange={(e) => setPick({ ...pick, check: e.currentTarget.value })}>
+                    <option value="">{pick.gate === "" ? "Choose a gate first" : checks.length === 0 ? "This gate lists no checks" : "Choose a check…"}</option>
+                    {checks.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <span id={id("check-hint")} class="defect-form__hint">Gantry does not run checks, so it cannot say whether this one passes. Run it first.</span>
                 </div>
               </>
             ) : null}
@@ -290,7 +305,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
               </div>
             ) : null}
             <button type="button" class="button" disabled={!canAdd} onClick={add}>
-              Add owe
+              Add proof
             </button>
           </div>
         </section>
@@ -298,9 +313,9 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
         <section class="defect-form__owed" aria-labelledby={id("owed")} aria-live="polite">
           <h3 id={id("owed")}>Missing proof</h3>
           {owed.length === 0 ? (
-            <p class="defect-form__hint">Nothing more is owed.</p>
+            <p class="defect-form__hint">Nothing is missing: this can be closed.</p>
           ) : (
-            <ul aria-label="Still owed">
+            <ul aria-label="Missing proof">
               {owed.map((o) => (
                 <li key={o}>{o}</li>
               ))}
@@ -308,12 +323,12 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
           )}
         </section>
 
-        <EditPreview preview={preview} asked={op !== null} what="close" />
+        <EditPreview preview={preview} asked={op !== null} />
 
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         <div class="defect-form__actions">
           <button type="submit" class="button button--primary" disabled={!canSave}>
-            {mode === "queue" ? "Save for download" : "Save"}
+            {mode === "queue" ? "Close for download" : "Close defect"}
           </button>
           <button type="button" class="button" onClick={() => shut(null)}>
             Cancel

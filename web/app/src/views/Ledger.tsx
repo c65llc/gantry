@@ -6,14 +6,17 @@
 // proof and links in the inspector.
 
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Model, Ruling } from "@c65llc/gantry-core";
+import type { Model, Pass, Ruling } from "@c65llc/gantry-core";
 
 import { AmendForm } from "../components/AmendForm.tsx";
+import { AnswerForm } from "../components/AnswerForm.tsx";
+import { hasRulingDraft } from "../drafts.ts";
 import { Icon } from "../components/icons.tsx";
 import type { IconName } from "../components/icons.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { InInspector, InSidebar } from "../components/Slots.tsx";
+import { isMissing } from "../model/assertions.ts";
 import { applicablePlatforms, cellState, isActive, naPlatforms, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
 import { OWNER_MEANINGS, meaningOf } from "../model/labels.ts";
@@ -35,6 +38,8 @@ function label(s: CellState): string {
       return "n/a";
     case "missing-assertion":
       return "No assertion";
+    case "test-not-found":
+      return "Test not found";
     case "open-defect":
       return `${s.defects.length} ${s.defects.length === 1 ? "Defect" : "Defects"}`;
   }
@@ -60,6 +65,7 @@ export function filterRulings(
 
 /** The statuses the sidebar always lists, each with its glyph; any other a project uses follows them. */
 const STATUSES: { status: string; label: string; icon: IconName }[] = [
+  { status: "proposed", label: "Proposed", icon: "list" },
   { status: "ruled", label: "Ruled", icon: "ok" },
   { status: "contested", label: "Contested", icon: "warn" },
   { status: "superseded", label: "Superseded", icon: "minus" },
@@ -78,13 +84,18 @@ function FilterRow({ icon, label, count, pressed, onPress }: { icon: IconName; l
   );
 }
 
+/** newestPasses is the model's passes by date, newest first. */
+export function newestPasses(model: Model): Pass[] {
+  return [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
+}
+
 /** Passes lists the design passes, newest first, in the sidebar, and starts a new one; a started pass opens. */
-export function PassList({ model, heading = "Passes", current }: { model: Model; heading?: string; current?: string }) {
-  const passes = [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
+export function PassList({ model, current }: { model: Model; current?: string }) {
+  const passes = newestPasses(model);
   return (
     <section class="ledger__passes" aria-labelledby="ledger-passes">
       <h2 id="ledger-passes" class="src-head">
-        {heading}
+        Passes
       </h2>
       {passes.length === 0 ? (
         <p class="recent__empty">No design pass yet.</p>
@@ -197,6 +208,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
                   );
                 }}>{assertion.kind} · {assertion.platform}<span class="visually-hidden"> · Copy {assertion.ref}</span></button>
                 <code>{assertion.ref}</code>
+                {isMissing(model.config, app.lint.value?.tests, assertion) ? <span class="assertion-missing">Test not found</span> : null}
               </li>
             ))}
           </ul>
@@ -217,7 +229,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
             if (viewShortcut(event) !== "a") return;
             event.preventDefault();
             onAmend();
-          }}>Amend ruling</button>
+          }}>{ruling.status === "proposed" ? "Write the answer" : "Amend ruling"}</button>
         ) : null}
         <a class="button button--small" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
       </div>
@@ -243,7 +255,7 @@ export function RulingList({ model, current }: { model: Model; current: string }
             <a class="src-row src-row--two" href={hrefFor({ name: "ruling", id: r.id })} aria-current={r.id === current ? "page" : undefined}>
               <span class="src-row__text">
                 <span>{r.noun || r.id}</span>
-                <small class="ledger__pass-date"><code>{r.id}</code> · {r.status}</small>
+                <small class="ledger__pass-date"><code>{r.id}</code> · {r.status}{hasRulingDraft(r.id) ? " · not saved" : ""}</small>
               </span>
             </a>
           </li>
@@ -274,6 +286,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
   useLayoutEffect(() => {
     if (amendingId !== null) amendment.current?.showModal();
   }, [amendingId]);
+  const tests = app.lint.value?.tests;
   const status = query?.["status"] ?? ALL;
   const appFilter = query?.["app"] ?? ALL;
   const superseded = query?.["superseded"] === "1";
@@ -296,7 +309,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
   const platforms = allPlatforms || applicable.length === 0 ? model.config.platforms : applicable;
   const hiddenPlatforms = model.config.platforms.filter((p) => !platforms.includes(p));
   const selected = rulings.find((r) => r.id === picked) ?? rulings[0];
-  const obligations = model.rulings.filter(isActive).flatMap((ruling) => model.config.platforms.map((platform) => cellState(model, ruling.id, platform))).filter((state) => state.kind !== "na");
+  const obligations = model.rulings.filter(isActive).flatMap((ruling) => model.config.platforms.map((platform) => cellState(model, ruling.id, platform, tests))).filter((state) => state.kind !== "na");
   const covered = obligations.filter((state) => state.kind === "ruled").length;
   const percent = obligations.length > 0 ? Math.round(covered * 100 / obligations.length) : null;
   const amending = model.rulings.find(ruling => ruling.id === amendingId);
@@ -354,7 +367,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
       <div class="subbar ledger__bar">
         <h1>Ledger</h1>
         <span class="ledger__count" role="status">
-          {rulings.length} of {model.rulings.length} rulings
+          {rulings.length} of {model.rulings.length} {model.rulings.length === 1 ? "ruling" : "rulings"}
         </span>
         <span class="toolbar__spacer" />
         <label class="ledger__check">
@@ -372,12 +385,18 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
             Show n/a platforms{allPlatforms ? "" : ` (${hiddenPlatforms.length})`}
           </label>
         ) : null}
+        <button type="button" class="button button--small button--primary" onClick={(event) => {
+          event.currentTarget.focus();
+          newRecord.value = "ruling";
+        }}>
+          New ruling
+        </button>
       </div>
       <h2 id="ledger-heading" class="visually-hidden">
         Rulings by platform
       </h2>
       {model.rulings.length === 0 ? (
-        <p class="view__note ledger__note">This project has no rulings yet.</p>
+        <p class="view__note ledger__note">This project has no rulings yet. A ruling is one design question and its answer: start the first with New ruling.</p>
       ) : (
         <div class="ledger__scroll" role="region" aria-labelledby="ledger-heading" tabIndex={0}>
           <table class="ledger__table">
@@ -401,15 +420,16 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
                       <code>{r.id}</code>
                     </a>
                     <span class="ledger__noun">{r.noun}</span>
-                    <span class="visually-hidden">{r.status}</span>
+                    {r.status === "ruled" ? <span class="visually-hidden">ruled</span> : <span class="ledger__status" data-status={r.status}>{title(r.status)}</span>}
+                    {hasRulingDraft(r.id) ? <span class="ledger__unsaved">Not saved</span> : null}
                   </th>
                   <td title={meaningOf(OWNER_MEANINGS, r.owner)}>{r.owner}</td>
                   {platforms.map((p) => {
-                    const s = cellState(model, r.id, p);
+                    const s = cellState(model, r.id, p, tests);
                     const extra = overrideCount(model, r.id, p);
                     return (
                       <td key={p} class={`ledger__cell ledger__cell--${s.kind}`} data-state={s.kind}>
-                        <span class="ledger__state" title={s.kind === "na" ? r.cells[p]?.default : s.kind === "open-defect" ? s.defects.join(", ") : undefined}>
+                        <span class="ledger__state" title={s.kind === "na" ? r.cells[p]?.default : s.kind === "open-defect" ? s.defects.join(", ") : s.kind === "test-not-found" ? `No test called ${s.refs.join(", ")}` : undefined}>
                           {s.kind !== "na" ? <Icon name={s.kind === "ruled" ? "ok" : "warn"} /> : null}
                           {label(s)}
                           <span class="visually-hidden">
@@ -435,9 +455,10 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
         {percent === null ? "No applicable platform rules" : `Obligation coverage · ${percent}% · ${covered} of ${obligations.length} platform rules covered`}
       </div>
       {selected && paneShows() !== "inspector" ? <Detail ruling={selected} model={model} /> : null}
-      <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label="Amend ruling" onClose={() => setAmendingId(null)}>
+      <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label={amending?.status === "proposed" ? "Answer ruling" : "Amend ruling"} onClose={() => setAmendingId(null)}>
         <div class="defect-form">
-          {amending ? <AmendForm key={amending.id} model={model} ruling={amending} inDrawer onDone={() => amendment.current?.close()} /> : null}
+          {amending?.status === "proposed" ? <AnswerForm key={amending.id} model={model} ruling={amending} onDone={() => amendment.current?.close()} />
+            : amending ? <AmendForm key={amending.id} model={model} ruling={amending} inDrawer onDone={() => amendment.current?.close()} /> : null}
         </div>
       </dialog>
     </main>

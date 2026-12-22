@@ -3,13 +3,15 @@
 
 // A pass's frames, grouped by platform, then appearance, then app. Each
 // frame is the Frame thumbnail (which opens full size) with a button that
-// selects it; the selected frame offers "Disagrees with…". Selecting is a
-// toggle, so a second press lets go.
+// selects it; the selected frame offers "Disagrees with…", and a second one
+// selected offers to compare the two. Selecting is a toggle, so another
+// press lets go; a third selection replaces the older of the two.
 
 import { useId, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model, Pass } from "@c65llc/gantry-core";
 
 import { groupFrames } from "../model/pass.ts";
+import { hrefFor } from "../router.ts";
 import { Disagrees } from "./Disagrees.tsx";
 import { Frame } from "./Frame.tsx";
 
@@ -20,11 +22,23 @@ interface Props {
 }
 
 export function FrameGrid({ model, pass, frames }: Props) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<readonly string[]>([]);
   const uid = useId();
   const groups = groupFrames(frames, model.config);
+  const toggle = (id: string) => setSelected((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id].slice(-2)));
+  const [a, b] = selected;
   return (
     <div class="frame-grid">
+      {frames.length > 1 ? (
+        <p class="frame-grid__hint" role="status">
+          {a && b ? (
+            <>
+              <code>{a}</code> and <code>{b}</code> selected.{" "}
+              <a class="button button--small button--primary" href={hrefFor({ name: "compare", query: { a, b } })}>Compare them</a>
+            </>
+          ) : a ? "Select a second frame to compare the two." : "Select a frame to say which ruling it breaks, or two to compare them."}
+        </p>
+      ) : null}
       {groups.map((pg) => (
         <section key={pg.platform} class="frame-grid__platform" aria-labelledby={`${uid}-${pg.platform}`}>
           <h3 id={`${uid}-${pg.platform}`}>{pg.platform}</h3>
@@ -40,18 +54,18 @@ export function FrameGrid({ model, pass, frames }: Props) {
                   <h5>{g.app || "No app"}</h5>
                   <ul class="frame-grid__frames" aria-label={`Frames: ${pg.platform}, ${ag.appearance || "no appearance"}, ${g.app || "no app"}`}>
                     {g.frames.map((f) => (
-                      <li key={f.id} class={selected === f.id ? "frame-grid__item frame-grid__item--selected" : "frame-grid__item"}>
+                      <li key={f.id} class={selected.includes(f.id) ? "frame-grid__item frame-grid__item--selected" : "frame-grid__item"}>
                         <Frame frame={f} model={model} />
                         <button
                           type="button"
                           class="button button--small frame-grid__select"
-                          aria-pressed={selected === f.id}
-                          onClick={() => setSelected(selected === f.id ? null : f.id)}
+                          aria-pressed={selected.includes(f.id)}
+                          onClick={() => toggle(f.id)}
                         >
-                          {selected === f.id ? "Selected" : "Select"}
+                          {selected.includes(f.id) ? "Selected" : "Select"}
                           <span class="visually-hidden"> {f.id}</span>
                         </button>
-                        {selected === f.id ? <Disagrees model={model} pass={pass} frame={f} /> : null}
+                        {selected.length === 1 && a === f.id ? <Disagrees model={model} pass={pass} frame={f} /> : null}
                       </li>
                     ))}
                   </ul>

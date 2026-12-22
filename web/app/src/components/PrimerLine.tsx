@@ -119,7 +119,7 @@ function PrimerDialog({ title, what, verb, op, saved, onDone, cli, children }: D
         <fieldset class="form-fields" disabled={retained !== null}>
           {children}
         </fieldset>
-        {retained ? null : <EditPreview preview={preview} asked={op !== null} what={what} />}
+        {retained ? null : <EditPreview preview={preview} asked={op !== null} />}
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         {outside.length > 0 ? (
           <p class="defect-form__hint" role="alert">

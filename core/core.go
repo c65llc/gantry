@@ -57,6 +57,11 @@ var (
 	// ErrInvalidRulingChange: an answer/cell update names an invalid target or
 	// would leave a blank platform/app answer. The error names the input to fix.
 	ErrInvalidRulingChange = scaffold.ErrInvalidRulingChange
+	// ErrRulingNotReady: an answer op marks a ruling as ruled that still
+	// lacks an answer, a platform's rule or a required owner; it lists them.
+	ErrRulingNotReady = scaffold.ErrNotReady
+	// ErrRulingSettled: an answer op names a ruling that is not proposed.
+	ErrRulingSettled = scaffold.ErrSettled
 )
 
 // validName reports whether name is a project-relative slash path: no
@@ -158,6 +163,11 @@ type LintResult struct {
 	Warnings    int               `json:"warnings"`
 	Infos       int               `json:"infos"`
 	Passed      bool              `json:"passed"`
+	// Tests is the names an assertion on each platform (and core) resolves
+	// to, sorted: every test found by that platform's test globs, by its
+	// scoped name and by its bare one. A platform whose globs match no test
+	// has an empty list, and a base, whose tests are its apps', has none.
+	Tests map[string][]string `json:"tests"`
 }
 
 // Lint lints f as `gantry lint` does, and with opts.Base as
@@ -200,6 +210,13 @@ func Lint(f Files, opts LintOptions) (LintResult, error) {
 		}
 	}
 	res := lint.Run(p, ds, lo)
+	tests := make(map[string][]string, len(lo.Symbols))
+	for platform, names := range lo.Symbols {
+		if p.Config.Base {
+			break // the apps that extend a base hold its rulings, with their own tests
+		}
+		tests[platform] = append([]string{}, slices.Sorted(maps.Keys(names))...)
+	}
 	return LintResult{
 		Diagnostics: res.Diagnostics,
 		Tally:       res.Tally,
@@ -207,6 +224,7 @@ func Lint(f Files, opts LintOptions) (LintResult, error) {
 		Warnings:    res.Warnings,
 		Infos:       res.Infos,
 		Passed:      res.Errors == 0 && (!opts.Strict || res.Warnings == 0),
+		Tests:       tests,
 	}, nil
 }
 

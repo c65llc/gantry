@@ -495,13 +495,13 @@
   },
   "control-h-sm": {
     "$type": "dimension",
-    "$value": "{dim.22}",
+    "$value": "{dim.24}",
     "$description": "A small control's height; 28px under a coarse pointer.",
     "$extensions": {
       "com.c65llc.airframe": {
         "tier": "semantic",
         "density": {
-          "standard": "{dim.22}",
+          "standard": "{dim.24}",
           "touch": "{dim.28}"
         }
       }

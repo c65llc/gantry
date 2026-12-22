@@ -20,3 +20,32 @@ A failing-first lint regression now verifies both a ruling moving to ruled
 and a screen moving to shipped still require actual runtime captures.
 A design frame can still be cited in an amendment and explicit and legacy
 capture sources still satisfy the existing requirements.
+
+## Content-addressed design writer
+
+The writer now stages all PNGs and validates the final canonical manifest
+before storing any blobs. Design inputs require a pass and an explicit label
+per node, with optional appearance and note. Their pinned provenance is
+independent of capture metadata. A captured frame and a render with identical
+bytes point to the same blob; existing capture records and comments are
+preserved. New design records omit Git commit and dirty fields.
+
+Failing-first tests covered the new write path and batch refusal. The complete
+capture package race suite subsequently passed at 96.9% statement coverage.
+Tests cover duplicate labels, invalid context and provenance, missing/truncated
+PNGs, 32 MiB and 32-megapixel bounds, write failures, and canonical ordering.
+Go vet and package lint also passed. The remote render transport and end-user
+workflow remain to be verified.
+
+## Pinned Figma API transport
+
+The suite's existing Starboard Figma metadata and render request implementation
+was reused with Gantry's canonical citation parser. Failing-first regressions
+exercise version lookup, deduplicated file batches, scale and pinned version,
+missing render refusals, typed 429 waits, canceled or malformed requests, and
+opaque credential-free render references. A Gantry-specific test mixes a design
+URL and canonical citations in the same batch. Race tests have 100% statement
+coverage and vet and lint pass.
+
+The anonymous image downloader and actual CLI evidence command remain
+subsequent layers. No live Figma API credentials or design files were used.

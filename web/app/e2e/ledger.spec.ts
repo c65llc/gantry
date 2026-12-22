@@ -161,3 +161,16 @@ test.describe("Ledger", () => {
     await expect(id).toBeFocused();
   });
 });
+
+test("a new ruling starts from the ledger, and its row says it is proposed", async ({ page }) => {
+  await page.goto("./");
+  await openFiles(page, referenceSlice(), "new-ruling");
+  await page.getByRole("link", { name: "Ledger" }).first().click();
+  await page.getByRole("button", { name: "New ruling" }).click();
+  const dialog = page.getByRole("dialog", { name: "New ruling" });
+  await dialog.getByLabel("Noun", { exact: true }).fill("Empty inbox");
+  await dialog.getByRole("button", { name: /ruling/ }).click();
+  await expect(page).toHaveURL(/#\/ruling\/empty-inbox$/);
+  await page.getByRole("link", { name: "Ledger" }).first().click();
+  await expect(page.getByRole("rowheader", { name: /empty-inbox/ })).toContainText("Proposed");
+});

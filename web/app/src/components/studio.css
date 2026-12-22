@@ -267,8 +267,11 @@
   min-height: 24px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 800px) {
   .window--studio .pane { top: var(--studio-inset); }
+}
+
+@media (max-width: 1000px) {
   .studio-context .toolbar__subtitle { display: none; }
 }
 
