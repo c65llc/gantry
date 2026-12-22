@@ -86,7 +86,8 @@ export function cellState(m: Model, rulingID: string, platform: string, tests?: 
   if (value === "") return isActive(ruling) ? { kind: "missing-assertion" } : { kind: "na" };
   if (isNA(value)) return { kind: "na" };
   if (!isActive(ruling)) return { kind: "ruled", value };
-  const assertions = ruling.assertions.filter((a) => a.platform === platform);
+  // An amendment's assertions hold the ruling too, as lint reads them.
+  const assertions = [ruling, ...ruling.amendments].flatMap((r) => r.assertions).filter((a) => a.platform === platform);
   if (assertions.length === 0) return { kind: "missing-assertion" };
   if (assertions.every((a) => isMissing(m.config, tests, a))) return { kind: "test-not-found", refs: assertions.map((a) => a.ref) };
   return { kind: "ruled", value };

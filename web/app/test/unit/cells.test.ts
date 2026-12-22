@@ -61,6 +61,9 @@ describe("cellState", () => {
     // Before lint has listed the tests nothing is known to be missing, and a test that exists holds its cell.
     expect(cellState(wrong, "editability", "ios").kind).toBe("ruled");
     expect(cellState(m, "editability", "ios", tests).kind).toBe("ruled");
+    // An amendment's test that exists holds the cell its ruling's own no longer does.
+    const amended = wrong.rulings.map((r) => (r.id === "editability" ? { ...r, amendments: [{ assertions: [{ kind: "ui-test", platform: "ios", ref }] }] } : r)) as typeof wrong.rulings;
+    expect(cellState({ ...wrong, rulings: amended }, "editability", "ios", tests).kind).toBe("ruled");
   });
 
   it("is missing-assertion for an empty cell of an active ruling, na of a superseded one", async () => {
