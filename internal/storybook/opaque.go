@@ -166,13 +166,32 @@ func commentEnd(source string, cursor int) int {
 
 // lookaheadPair recognizes the delimiters of a generic parameter or argument
 // list without publishing tokens or interpreting types. Quotes and comments
-// can contain apparent delimiters that do not close the list.
+// can contain apparent delimiters that do not close the list, and so can the
+// regular expressions in parameter defaults. One left open means this was markup.
 func lookaheadPair(source string, start int, opening, closing byte) int {
 	depth := 0
+	previous := start // the last character outside space and comments
 	for cursor := start; cursor < len(source); cursor++ {
-		if end := opaqueEnd(source, cursor); end > cursor {
+		if end := commentEnd(source, cursor); end > cursor {
 			cursor = end - 1
 			continue
+		}
+		if end := opaqueEnd(source, cursor); end > cursor {
+			cursor = end - 1
+			previous = cursor
+			continue
+		}
+		if source[cursor] == '/' && regexFollows(source[start:previous+1]) {
+			end, err := regexEnd(source, cursor)
+			if err != nil {
+				return -1
+			}
+			cursor = end - 1
+			previous = cursor
+			continue
+		}
+		if strings.IndexByte(" \t\r\n", source[cursor]) < 0 {
+			previous = cursor
 		}
 		switch source[cursor] {
 		case opening:
@@ -188,6 +207,19 @@ func lookaheadPair(source string, start int, opening, closing byte) int {
 		}
 	}
 	return -1
+}
+
+// regexFollows reports whether a slash after this code starts a regular
+// expression rather than a division or a closing tag.
+func regexFollows(code string) bool {
+	before := strings.TrimRightFunc(code, identifierRune)
+	if word := code[len(before):]; word != "" {
+		return expressionFollows(word) && !strings.HasSuffix(before, ".")
+	}
+	if strings.HasSuffix(code, ">") {
+		return strings.HasSuffix(code, "=>")
+	}
+	return !strings.HasSuffix(code, "<") && expressionFollows(code[len(code)-1:])
 }
 
 func jsxName(source string, start int) (string, int) {

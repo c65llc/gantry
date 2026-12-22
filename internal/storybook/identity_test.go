@@ -213,6 +213,30 @@ func TestCSFLexReadsReservedWordsAsPropertyNames(t *testing.T) {
 	}
 }
 
+func TestCSFLexDividesAfterTypeArguments(t *testing.T) {
+	const story = ` export default {title:'UI/Button'}; export const Primary = {};`
+	for _, statement := range []string{
+		`const half = count as Readonly<number> / 2;`,
+		`const half = count as Pick<Array<number>, 'length' | "size"> / 2;`,
+		`const half = count as Of<A & B, {a: 1; b?: 2}, T extends U ? X : Y> / 2;`,
+		`const half = count satisfies Box<() => void> / 2;`,
+		`const both = low < high && high > /[}]/.exec(text).length;`,
+		`const both = low < high || high > /[}]/.exec(text).length;`,
+		`const both = low < high ?? high > /[}]/.exec(text).length;`,
+		`const both = low < high ? high > /[}]/.exec(text).length : 0;`,
+		`const less = low < high; const more = high > /[}]/.exec(text).length;`,
+		"const less = low < high\nconst more = high > /[}]/.exec(text).length;",
+		`const more = (low < high) > /[}]/.exec(text).length;`,
+	} {
+		tokens, err := lex("Button.stories.tsx", statement+story)
+		require.NoError(t, err, statement)
+		assert.Equal(t, "Primary", tokens[len(tokens)-5].text, statement)
+	}
+	tokens, err := lex("Button.stories.ts", `const pattern = <RegExp>/[}]/;`+story)
+	require.NoError(t, err)
+	assert.Equal(t, "Primary", tokens[len(tokens)-5].text)
+}
+
 func TestJSXStartShouldDistinguishNonMarkupTokens(t *testing.T) {
 	require.False(t, isJSXStart("<", 0))
 	require.False(t, isJSXStart("<123>value", 0))
@@ -276,6 +300,11 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends {}>(x: T): ((y: T) => T) => (y) => y`,
 		`<const T extends readonly unknown[]>(x: T): T => x`,
 		`<const T, U = Array<T>>(x: T, y: U) => x`,
+		`<T extends {}>(x: T = /[)]/) => x`,
+		`<T extends {}>(x: T = /* ) */ /\)/g, y = 4 / 2) => x`,
+		`<T extends {}>(x = () => /[)]/, y = "a" / 2, z = (4) / 2) => x`,
+		`<T extends {}>(x = () => { return /[)]/ }, y = args.in / 2) => x`,
+		`<T extends {}>(x = count as Of<T> / 2) => x`,
 	} {
 		require.True(t, genericArrow(expression, 0), expression)
 		_, err := lex("Button.stories.tsx", "const identity = "+expression+";")
@@ -297,6 +326,9 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends number>(x) } => later`,
 		`<T extends number>(x): text } => later`,
 		`<T extends number>(x): text`,
+		`<T extends number>(either = /or)</T>`,
+		`<T extends number>(either = /[or)</T>`,
+		`<T extends number>(<b></b>) + 1`,
 	} {
 		assert.False(t, genericArrow(expression, 0), expression)
 	}

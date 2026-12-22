@@ -57,6 +57,7 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 	}
 	var out []token
 	var open []openDelimiter
+	var angles []openAngle
 	previousEnd := cursor
 	lastClosedParen := -1
 	allowExpression := true
@@ -112,7 +113,17 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 		previousEnd = cursor
 		previousAllowsExpression := allowExpression
 		allowExpression = expressionFollows(text) && (!identifierRune(r) || !isProperty(out, index))
+		angles = compared(angles, out, len(open))
 		switch text {
+		case "<":
+			angles = append(angles, openAngle{depth: len(open), arguments: !previousAllowsExpression})
+		case ">":
+			// Closing the type arguments of an expression's type, as in
+			// count as Readonly<number>, leaves an operand that can be divided.
+			if top := len(angles) - 1; top >= 0 && angles[top].depth == len(open) {
+				allowExpression = !angles[top].arguments
+				angles = angles[:top]
+			}
 		case "!":
 			// TypeScript's postfix non-null assertion preserves the preceding
 			// expression; prefix negation still expects its operand.
@@ -137,6 +148,9 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 			}
 			out[top].close = index
 			open = open[:len(open)-1]
+			for len(angles) > 0 && angles[len(angles)-1].depth > len(open) {
+				angles = angles[:len(angles)-1]
+			}
 			switch text {
 			case ")":
 				lastClosedParen = top
@@ -161,6 +175,44 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 type openDelimiter struct {
 	index            int
 	scope, statement bool
+}
+
+// An openAngle is a < which may yet open type arguments. After an operand it
+// can; in expression position it opens a type assertion, whose operand follows.
+type openAngle struct {
+	depth                  int
+	arguments, conditional bool
+}
+
+// compared drops the angle brackets at this depth that the newest token shows
+// to be comparisons: no type holds an assignment, a semicolon, &&, || or ??,
+// and only a conditional type, which has an extends, holds a question mark.
+func compared(angles []openAngle, tokens []token, depth int) []openAngle {
+	top := len(angles) - 1
+	if top < 0 || angles[top].depth != depth {
+		return angles
+	}
+	text := tokens[len(tokens)-1].text
+	switch text {
+	case "extends":
+		angles[top].conditional = true
+		return angles
+	case "?":
+		if angles[top].conditional {
+			return angles
+		}
+	case "&", "|":
+		if tokens[len(tokens)-2].text != text {
+			return angles
+		}
+	case "=", ";":
+	default:
+		return angles
+	}
+	for top >= 0 && angles[top].depth == depth {
+		top--
+	}
+	return angles[:top+1]
 }
 
 func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, previousAllowsExpression, embedded bool) (scope, statement bool) {
