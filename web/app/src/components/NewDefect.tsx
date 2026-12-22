@@ -24,6 +24,7 @@ import { changesDefect, draftOfDefect, editDefectOp, emptyNewDefect, newDefectOp
 import type { NewDefectDraft } from "../model/defects.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { defectDraftKey, draftOf, keepDraft } from "../drafts.ts";
+import { beginWrite, isWriting } from "../in-flight.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -120,7 +121,9 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
   const preview = usePreview(op, app.files.value, app.reads.value, projectPaths);
   const missingRequired = draft.class === "" || draft.severity === "";
   const ready = preview !== null && !("error" in preview) && !missingRequired;
-  const canSave = retained ? !saving : ready && !saving && mode !== "none";
+  // A save may outlive the dialog it began in: one opened again meanwhile must not file the same defect twice.
+  const isBeingWritten = !saving && isWriting(draftKey);
+  const canSave = retained ? !saving : ready && !saving && !isBeingWritten && mode !== "none";
 
   useEffect(() => {
     const d = dialog.current;
@@ -147,6 +150,11 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
     else if (outcome === "pending") shut(`Queued ${filed} for download: ${DOWNLOAD_HINT}`);
     else if (outcome === "discarded") shut(`Another project was opened, so the ${defect ? "change" : "defect"} was dropped.`);
     else if (outcome === "failed") {
+      // Closed meanwhile: the write is kept, and Save again in the notice makes it. The draft would file it a second time.
+      if (!dialog.current) {
+        keepDraft(draftKey, undefined);
+        return;
+      }
       hold(id);
       setStatus(retainedStatus(`Retry save writes ${filed} again; it ${defect ? "changes nothing twice" : "files nothing new"}.`));
     } else {
@@ -158,6 +166,7 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
   async function save(e: Event) {
     e.preventDefault();
     if (!canSave) return;
+    const endWrite = beginWrite(draftKey, draft);
     setSaving(true);
     setStatus(null);
     try {
@@ -169,6 +178,7 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
     } catch (err) {
       setStatus(`Not saved: ${message(err)}`);
     } finally {
+      endWrite();
       setSaving(false);
     }
   }
@@ -182,7 +192,8 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
       onCancel={() => {
         const kept = draftOf(draftKey) !== undefined ? `What you typed is kept: ${defect ? `edit ${defect.id}` : "open the form"} again to go on.` : null;
         if (retained) keepDraft(draftKey, undefined);
-        result.current = { said: held() ?? kept, filed: null };
+        const running = saving ? `${defect ? defect.id : "The defect"} is still being saved.` : null;
+        result.current = { said: held() ?? running ?? kept, filed: null };
       }}
       onClose={() => onDone(result.current.said, result.current.filed)}
     >
@@ -191,9 +202,9 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
           <h2 id={id("h")}>{defect ? `Edit ${defect.id}` : "New defect"}</h2>
         </div>
         <p class="defect-form__status" role="status">
-          {status}
+          {isBeingWritten ? "This defect is still being saved." : status}
         </p>
-        <fieldset class="form-fields" disabled={retained !== null}>
+        <fieldset class="form-fields" disabled={retained !== null || isBeingWritten}>
           <div class="defect-form__field">
             <label for={id("title")}>Title</label>
             <input id={id("title")} type="text" autofocus value={draft.title} onInput={(e) => set("title", e.currentTarget.value)} />

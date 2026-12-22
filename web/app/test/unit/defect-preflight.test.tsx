@@ -7,14 +7,16 @@ import { h, render } from "preact";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { NewDefect } from "../../src/components/NewDefect.tsx";
+import { defectDraftKey, draftOf, keepDraft } from "../../src/drafts.ts";
 
 const fixture = vi.hoisted(() => ({
   host: { value: { kind: "vscode", canWrite: true, paths: ["gantry.yaml"] } },
   edit: vi.fn(),
   lint: vi.fn(),
+  save: vi.fn(),
 }));
 vi.mock("../../src/store.ts", () => ({
-  app: { host: fixture.host, files: { value: { "gantry.yaml": "version: 1" } }, reads: { value: 1 } },
+  app: { host: fixture.host, files: { value: { "gantry.yaml": "version: 1" } }, reads: { value: 1 }, edit: fixture.save },
 }));
 vi.mock("../../src/core.ts", () => ({
   getCore: () => ({ edit: fixture.edit, lint: fixture.lint }),
@@ -68,4 +70,27 @@ it("lints the prospective whole project in the desktop app", async () => {
     { "gantry.yaml": "version: 1", [file]: "title: Look at @ruling:unknown" },
     { paths: ["gantry.yaml", file] },
   );
+});
+
+it.each([["saved"], ["failed"]])("files a defect once when its dialog is closed and opened again while it saves (%s)", async (outcome) => {
+  const key = defectDraftKey(undefined, draft);
+  keepDraft(key, { ...draft, body: "", rulings: [], platforms: [], apps: [], frames: [] });
+  let finish: (result: unknown) => void = () => {};
+  fixture.save.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  const submit = () => document.querySelector<HTMLButtonElement>('button[type="submit"]');
+  await openDefect("tauri");
+  await vi.waitFor(() => expect(submit()?.disabled).toBe(false));
+  submit()?.click();
+  await vi.waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+
+  render(null, document.body);
+  await openDefect("tauri");
+  expect(document.body.textContent).toContain("This defect is still being saved.");
+  expect(submit()?.disabled).toBe(true);
+
+  finish({ outcome, created: ["D-043"] });
+  // Written, or kept for the notice's Save again: either way the draft must not file it a second time.
+  await vi.waitFor(() => expect(draftOf(key)).toBeUndefined());
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain("still being saved"));
+  expect(fixture.save).toHaveBeenCalledTimes(1);
 });
