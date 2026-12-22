@@ -32,6 +32,7 @@ const EMPTY_MODEL: Model = {
     owners: [],
     requiredRulingFields: [],
     defectPrefix: "D-",
+    gates: {},
     testGlobs: {},
   },
   rulings: [],
@@ -41,6 +42,7 @@ const EMPTY_MODEL: Model = {
   frames: [],
   citedBy: {},
   loadErrors: 0,
+  references: {},
 };
 
 const RULES: RuleInfo[] = [
@@ -57,6 +59,7 @@ function fakeCore(log: string[] = []): StateCore {
       log.push("edit");
       const changed: Record<string, string> = {};
       for (const op of ops) {
+        if (op.op === "generate") continue;
         const key = op.ruling ?? "";
         changed[key] = op.change !== undefined ? (changed[key] ?? files[key] ?? "") + op.change : (op.summary ?? "");
       }

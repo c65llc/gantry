@@ -146,7 +146,7 @@ function checkVersion(dist) {
 }
 
 // docs/brand/ files published at the site root, byte for byte.
-const BRAND_AT_ROOT = ['favicon.svg', 'gantry-icon-180.png', 'gantry-logo.svg', 'gantry-diagram.svg'];
+const BRAND_AT_ROOT = ['favicon.svg', 'gantry-icon.svg', 'gantry-icon-180.png', 'gantry-logo.svg', 'gantry-diagram.svg'];
 const FONTS = ['inter', 'jetbrains-mono'];
 
 function checkBrand(dist) {

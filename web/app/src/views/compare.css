@@ -232,6 +232,8 @@
 .compare__pick select {
   min-width: 0;
   max-width: min(16rem, 31vw);
+  height: var(--control-h);
+  font: inherit;
 }
 
 .compare__pick > span {
@@ -425,4 +427,28 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+.compare__modes label:has(input:disabled) {
+  color: var(--label-secondary);
+  cursor: not-allowed;
+}
+
+.compare__why {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.compare__pick {
+  flex-direction: row;
+  align-items: end;
+}
+
+.compare__pick label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }

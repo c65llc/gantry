@@ -31,6 +31,7 @@ import {
   EDIT,
   FIX,
   FRAME,
+  FIGMA_PROVENANCE,
   GENERATE,
   keysMatch,
   LINT,
@@ -445,6 +446,20 @@ describe("gantry.wasm", () => {
     for (const f of model.frames) expect(keysMatch(f, FRAME)).toEqual(none);
   });
 
+  it("exposes pinned Figma provenance through the shared worker without capture-only fields", async () => {
+    const fixture = { ...readAll(join(examples, "minimal")), "docs/design/evidence/manifest.yaml": `frames:\n  - {id: designed, sha256: "${"a".repeat(64)}", bytes: 1, mime: image/png, source: figma, figma: {file: ExampleKey, node: "1:2", version: "123", scale: 2}}\n` };
+    const model = await core.model(fixture);
+    expect(model.loadErrors).toBe(0);
+    const frame = model.frames[0];
+    if (!frame?.figma) throw new Error("Figma frame provenance is missing");
+    expect(keysMatch(frame, FRAME)).toEqual({ unknown: [], missing: [] });
+    expect(keysMatch(frame.figma, FIGMA_PROVENANCE)).toEqual({ unknown: [], missing: [] });
+    expect(frame.source).toBe("figma");
+    expect(frame.figma).toEqual({ file: "ExampleKey", node: "1:2", version: "123", scale: 2 });
+    expect(frame.platform).toBe("");
+    expect(frame.device).toBe("");
+  });
+
   it("evidence matches the CLI when the content directory is not docs/design (two-step scope)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "gantry-kb-"));
     try {
@@ -588,15 +603,16 @@ describe("a crashed worker", () => {
 });
 
 describe("size budget", () => {
-  // Go's js/wasm output for the core is about 10.7 MB raw since it carries
+  // Go's js/wasm output for the core is about 10.94 MB raw since it carries
   // the MCP tools for the Agent panel, the fidelity scorer's image decoders
   // and the motion rules (trace and easing parsing, screen states, on:
-  // interactions), so the raw limit is 10.85 MB; brotli, the size users
-  // download (about 2.1 MB), is the gate that matters.
-  it("gantry.wasm is at most 10.85 MB raw and 2.15 MB with brotli", () => {
+  // interactions) and the reference cards (what each reference reads as in
+  // Airframe or Starboard), so the raw limit is 11 MB; brotli, the size
+  // users download (about 2.17 MB), is the gate that matters.
+  it("gantry.wasm is at most 11 MB raw and 2.2 MB with brotli", () => {
     const bytes = readFileSync(wasm);
-    expect(bytes.length).toBeLessThanOrEqual(10_850_000);
-    expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_150_000);
+    expect(bytes.length).toBeLessThanOrEqual(11_000_000);
+    expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_200_000);
   }, 120_000);
 });
 

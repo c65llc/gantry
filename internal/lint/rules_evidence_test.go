@@ -419,3 +419,12 @@ func TestEvidenceUnreferencedConfigurable(t *testing.T) {
 	assert.Empty(t, only(res, "evidence-unreferenced"))
 	assert.Equal(t, "off in lint.rules", row(t, res, "evidence-unreferenced").Skipped)
 }
+
+func TestFigmaEvidenceCanBeCitedWithoutCaptureDevice(t *testing.T) {
+	files := evFS(lfsLine, pulled(t, "f-design"))
+	files[manifestFile] = bytes.Replace(files[manifestFile], []byte("mime: image/png}"), []byte("mime: image/png, source: figma, figma: {file: ExampleKey, node: '1:2', version: '123', scale: 2}}"), 1)
+	res := lintFS(t, files)
+	assert.Empty(t, only(res, "schema-invalid"))
+	assert.Empty(t, only(res, "frame-unresolved"))
+	assert.Empty(t, only(res, "evidence-unreferenced"))
+}

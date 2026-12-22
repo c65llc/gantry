@@ -26,6 +26,7 @@ mod badge;
 mod cli;
 mod cli_run;
 mod confine;
+mod figma_link;
 mod fsops;
 mod git;
 mod git_access;
@@ -1226,6 +1227,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             open_dialog,
+            figma_link::open_figma_node,
             initialize_project,
             studio::studio_branch,
             git_access::git_access_state,

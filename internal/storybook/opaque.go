@@ -127,11 +127,7 @@ func lookaheadPair(source string, start int, opening, closing byte) int {
 			}
 			cursor += end + 3
 		case strings.HasPrefix(source[cursor:], "//"):
-			end := strings.IndexByte(source[cursor+2:], '\n')
-			if end < 0 {
-				return -1
-			}
-			cursor += end + 2
+			cursor = lineEnd(source, cursor)
 		case source[cursor] == opening:
 			depth++
 		case source[cursor] == closing:
@@ -204,7 +200,7 @@ func jsxEnd(source string, start, depth int) (int, error) {
 			}
 			cursor, err = jsxEnd(source, cursor, depth+1)
 		case source[cursor] == '{':
-			_, cursor, err = lexCode(source, cursor+1, depth+1, true)
+			_, cursor, err = lexCode(source, cursor+1, depth+1, true, true)
 		default:
 			cursor++
 		}
@@ -229,7 +225,7 @@ func jsxAttributes(source string, cursor, depth int) (int, bool, error) {
 			}
 			cursor += end + 2
 		case source[cursor] == '{':
-			_, end, err := lexCode(source, cursor+1, depth+1, true)
+			_, end, err := lexCode(source, cursor+1, depth+1, true, true)
 			if err != nil {
 				return 0, false, err
 			}

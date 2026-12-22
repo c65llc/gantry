@@ -169,6 +169,7 @@ have is an error that lists the ones it has.
 | `ruling` | The ruling ID, such as `mobile-tab-bar`. Required. |
 | `platform` | A platform `gantry.yaml` lists, such as `ios`. Required. |
 | `app` | An app `gantry.yaml` lists. Default: none. |
+| `includeInputs` | Include versioned read-input provenance. Boolean; default `false`. |
 
 What a ruling says for one platform and what has gone wrong with it there, in
 one call. Call it before you change that UI. It returns:
@@ -189,6 +190,50 @@ A ruling whose `base` is set is a base ruling, read from the base
 `source` is its file in the vendored copy, and `exempt`, when present, gives
 the platforms the project does not follow it on (every one when empty) and
 why.
+
+With `includeInputs: true`, the response also has `readInputs`:
+
+- `version: 1` and `context: {ruling, platform, app}` identify this exact read;
+  `app` is an empty string for the default cell context.
+- `sources` lists portable source roles, sorted by `id`. `project` is the app
+  filesystem. A base role `extends/<name>` records the actual provider, relative
+  `root`, configured pin as `configuredCommit`, and `repositoryDigest` rather
+  than echoing repository URLs or credentials. For a vendored alias,
+  `projectRoot` maps its logical paths into the project's observations.
+- Each source's sorted `observations` records actual loader operations: `file`
+  (path, byte count and SHA-256 digest), `prefix` (bytes from offset zero,
+  requested `limit`, consumed byte count and digest), `directory` (sorted
+  entries with portable name/kind/type), `missing`, or `stat` (portable metadata
+  fields with explicit `*Used` flags). A prefix never claims to hash a whole
+  blob. Unused metadata, timestamps, opaque native values and host paths are
+  not part of the record.
+
+These are conservative dependencies: unrelated records and both platform
+primers can be observed even when their contents do not change the selected
+answer. The metadata is revalidated against the same providers before it is
+returned; changed files, discovery or absence, failed cleanup, unsupported
+providers and incomplete base loads refuse the read. This is optimistic stable
+read validation, not a filesystem transaction. Supply immutable owned source
+snapshots when a transaction is required.
+
+Read limits apply to each observed filesystem: 8 MiB per full file, 64 MiB
+retained bytes, 4096 observations, 16384 directory entries in total and
+1024-byte relative paths. The current loader has a project and at most one
+base. The standalone encoded `readInputs` JSON record is limited to 8 MiB;
+framing, fenced text and the answer are separate. Limits refuse the request;
+they never truncate a successful record. The configured Git provider uses its
+actual cached pin, same-repository tree/fallback or explicit local override.
+It does not fetch or initialize a cache for provenance. Prepare an unavailable
+base before retrying. An additional provider must implement
+`project.BaseReader`, with authoritative FS operations and a read-only selection
+check. Consumers provide the owned filesystem for each role; this metadata is
+not a capability to reopen another host's paths.
+
+Omitting `includeInputs` or passing `false` preserves the existing payload.
+`recordVersion` remains only the ruling file's edit precondition; it is not a
+fingerprint of the answer's dependencies. Errors expose server-written recovery
+categories; the local audit retains original provider causes and quoted base
+diagnostics, rather than placing source text in an unfenced error.
 
 ### `gantry_lint`
 

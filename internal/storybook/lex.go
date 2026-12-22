@@ -7,6 +7,7 @@ package storybook
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 	"unicode"
@@ -23,18 +24,34 @@ type token struct {
 const maxSourceBytes = 2 << 20
 const maxNesting = 128
 
-func lex(source string) ([]token, error) {
+// lineTerminators are the characters that end a JavaScript line, and so a
+// line comment.
+const lineTerminators = "\n\r\u2028\u2029"
+
+// lineEnd is where the line holding cursor ends: at its terminator, or at the
+// end of the source.
+func lineEnd(source string, cursor int) int {
+	if end := strings.IndexAny(source[cursor:], lineTerminators); end >= 0 {
+		return cursor + end
+	}
+	return len(source)
+}
+
+// lex scans the CSF source named file. TypeScript's plain .ts has no JSX, so
+// there an angle bracket in an expression opens a type assertion or a generic
+// arrow; every other supported extension can hold markup.
+func lex(file, source string) ([]token, error) {
 	if len(source) > maxSourceBytes || !utf8.ValidString(source) {
 		return nil, fmt.Errorf("CSF must be valid UTF-8 and at most 2 MiB")
 	}
-	tokens, _, err := lexCode(source, 0, 0, false)
+	tokens, _, err := lexCode(source, 0, 0, path.Ext(file) != ".ts", false)
 	return tokens, err
 }
 
 // lexCode scans ordinary code or a brace-delimited embedded expression. The
 // same lexical context is used in templates and JSX, so body punctuation never
 // escapes into the top-level CSF metadata scanner.
-func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, error) {
+func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int, error) {
 	if depth > maxNesting {
 		return nil, 0, fmt.Errorf("CSF delimiter nesting exceeds %d", maxNesting)
 	}
@@ -52,11 +69,7 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 		case unicode.IsSpace(r):
 			continue
 		case strings.HasPrefix(source[start:], "//"):
-			if end := strings.IndexByte(source[cursor:], '\n'); end >= 0 {
-				cursor += end
-			} else {
-				cursor = len(source)
-			}
+			cursor = lineEnd(source, cursor)
 			continue
 		case strings.HasPrefix(source[start:], "/*"):
 			end := strings.Index(source[start+2:], "*/")
@@ -66,10 +79,10 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 			cursor = start + 2 + end + 2
 			continue
 		case r == '\'' || r == '"' || r == '`':
-			cursor, err = quotedEndAt(source, start, depth+len(open))
+			cursor, err = quotedEndAt(source, start, depth+len(open), jsx)
 		case r == '/' && allowExpression:
 			cursor, err = regexEnd(source, start)
-		case r == '<' && allowExpression && isJSXStart(source, start):
+		case r == '<' && jsx && allowExpression && isJSXStart(source, start):
 			cursor, err = jsxEnd(source, start, depth+len(open)+1)
 		case identifierRune(r):
 			for cursor < len(source) {
@@ -95,7 +108,7 @@ func lexCode(source string, cursor, depth int, embedded bool) ([]token, int, err
 			return out, cursor, nil
 		}
 		index := len(out)
-		out = append(out, token{text: text, lineBreakBefore: strings.ContainsAny(source[previousEnd:start], "\r\n"), close: -1})
+		out = append(out, token{text: text, lineBreakBefore: strings.ContainsAny(source[previousEnd:start], lineTerminators), close: -1})
 		previousEnd = cursor
 		previousAllowsExpression := allowExpression
 		allowExpression = expressionFollows(text)
@@ -222,7 +235,7 @@ func identifierRune(r rune) bool {
 
 // quotedEndAt keeps interpolations within their enclosing template, including
 // nested templates. The lexical depth limit also bounds recursive quoting.
-func quotedEndAt(source string, start, depth int) (int, error) {
+func quotedEndAt(source string, start, depth int, jsx bool) (int, error) {
 	quote := source[start]
 	for cursor := start + 1; cursor < len(source); cursor++ {
 		switch source[cursor] {
@@ -235,7 +248,7 @@ func quotedEndAt(source string, start, depth int) (int, error) {
 			return cursor + 1, nil
 		case '$':
 			if quote == '`' && cursor+1 < len(source) && source[cursor+1] == '{' {
-				_, end, err := lexCode(source, cursor+2, depth+1, true)
+				_, end, err := lexCode(source, cursor+2, depth+1, jsx, true)
 				if err != nil {
 					return 0, err
 				}

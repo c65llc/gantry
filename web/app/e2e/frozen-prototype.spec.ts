@@ -28,7 +28,7 @@ test("the app runs with Object.prototype frozen, as the desktop app's window has
     ["#/defects", "Defects"],
     ["#/pass/037-editor-iphone", "Pass 037-editor-iphone"],
     ["#/compare", "Compare"],
-    ["#/lint", "Lint"],
+    ["#/lint", "Problems"],
   ] as const) {
     await page.evaluate((h) => {
       location.hash = h;

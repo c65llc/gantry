@@ -29,6 +29,21 @@ export function demoName(search: string): string | null {
   return name && NAME.test(name) ? name : null;
 }
 
+// The demo each project opened from one holds. By project, not by the address:
+// ?demo= stays there after the demo is closed and another project is opened.
+const demoOf = new WeakMap<object, string>();
+
+/** holdsDemo records that host holds the demo name, and returns host. */
+export function holdsDemo<H extends object>(host: H, name: string): H {
+  demoOf.set(host, name);
+  return host;
+}
+
+/** demoIn is the demo host holds, or null when it holds a project of another kind. */
+export function demoIn(host: object | null): string | null {
+  return (host && demoOf.get(host)) ?? null;
+}
+
 /** fetchDemo reads the demo's document from uijig.com and checks its shape. Its errors say what to do next. */
 export async function fetchDemo(name: string, get: typeof fetch = fetch, origin: string = DEMO_ORIGIN): Promise<Demo> {
   if (!NAME.test(name)) throw new Error(`"${name}" is not a demo name. Check the link's ?demo= part.`);

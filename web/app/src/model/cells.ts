@@ -9,10 +9,14 @@
 
 import type { Defect, Model, Ruling } from "@c65llc/gantry-core";
 
+import { isMissing } from "./assertions.ts";
+import type { KnownTests } from "./assertions.ts";
+
 export type CellState =
   | { kind: "ruled"; value: string }
   | { kind: "na" }
   | { kind: "missing-assertion" }
+  | { kind: "test-not-found"; refs: string[] }
   | { kind: "open-defect"; defects: string[] };
 
 /** isActive reports whether a ruling still governs: it is neither superseded nor retired. */
@@ -68,9 +72,11 @@ function openDefects(m: Model, rulingID: string, platform: string): string[] {
 /**
  * cellState is the state of ruling rulingID on platform. An open defect
  * wins over everything else. A ruling this model does not hold has no
- * answer on any platform: n/a.
+ * answer on any platform: n/a. With tests, the tests lint found, a cell
+ * none of whose assertions names one that exists is test-not-found: nothing
+ * holds it, whatever the ruling says.
  */
-export function cellState(m: Model, rulingID: string, platform: string): CellState {
+export function cellState(m: Model, rulingID: string, platform: string, tests?: KnownTests): CellState {
   const ruling = indexFor(m).rulings.get(rulingID);
   if (!ruling) return { kind: "na" };
   const defects = openDefects(m, rulingID, platform);
@@ -79,7 +85,11 @@ export function cellState(m: Model, rulingID: string, platform: string): CellSta
   const value = cell?.default ?? "";
   if (value === "") return isActive(ruling) ? { kind: "missing-assertion" } : { kind: "na" };
   if (isNA(value)) return { kind: "na" };
-  if (isActive(ruling) && !ruling.assertions.some((a) => a.platform === platform)) return { kind: "missing-assertion" };
+  if (!isActive(ruling)) return { kind: "ruled", value };
+  // An amendment's assertions hold the ruling too, as lint reads them.
+  const assertions = [ruling, ...ruling.amendments].flatMap((r) => r.assertions).filter((a) => a.platform === platform);
+  if (assertions.length === 0) return { kind: "missing-assertion" };
+  if (assertions.every((a) => isMissing(m.config, tests, a))) return { kind: "test-not-found", refs: assertions.map((a) => a.ref) };
   return { kind: "ruled", value };
 }
 
@@ -87,4 +97,24 @@ export function cellState(m: Model, rulingID: string, platform: string): CellSta
 export function overrideCount(m: Model, rulingID: string, platform: string): number {
   const cell = indexFor(m).rulings.get(rulingID)?.cells[platform];
   return Object.keys(cell?.apps ?? {}).length;
+}
+
+/**
+ * applicablePlatforms is the project's platforms, in its order, on which at
+ * least one of rulings is not n/a or has an app overriding it: a platform
+ * every one of them leaves n/a with no override says nothing in the ledger's
+ * matrix, so it is hidden there until asked for.
+ */
+export function applicablePlatforms(m: Model, rulings: readonly Ruling[]): string[] {
+  return m.config.platforms.filter((platform) =>
+    rulings.some((r) => cellState(m, r.id, platform).kind !== "na" || overrideCount(m, r.id, platform) > 0),
+  );
+}
+
+/** naPlatforms is the platforms on which ruling r's rule is n/a with no app overriding it, in the project's order. */
+export function naPlatforms(m: Model, r: Ruling): string[] {
+  return m.config.platforms.filter((platform) => {
+    const cell = r.cells[platform];
+    return isNA(cell?.default ?? "") && Object.keys(cell?.apps ?? {}).length === 0;
+  });
 }

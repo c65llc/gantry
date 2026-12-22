@@ -30,7 +30,7 @@ import { appCommands, followNativeMenu, projectMenuEntries } from "../menu-comma
 import { hrefFor, navigate, route } from "../router.ts";
 import { shellHost } from "../shell-adapter.ts";
 import type { ShellMenuEntry, ShellRecent } from "../shell-host.ts";
-import { aboutOpen, closeProject, inspectorSlot, isNarrowWindow, NARROW_WINDOW, openPane, paneShows, resetStudioPaneChoices, setSidebarVisibility, sidebarOpen, sidebarShows, sidebarSlot, studioPaneLayout, togglePane, toggleSidebar } from "../shell.ts";
+import { aboutOpen, closeProject, inspectorHasContent, inspectorSlot, isNarrowWindow, NARROW_WINDOW, openPane, paneShows, resetStudioPaneChoices, setSidebarVisibility, sidebarOpen, sidebarShows, sidebarSlot, studioPaneLayout, togglePane, toggleSidebar } from "../shell.ts";
 import { app, openInPlace, openRecent } from "../store.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { Icon } from "./icons.tsx";
@@ -72,24 +72,38 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
         .then((rs: RecentEntry[]) => shown(rs.map((r) => ({ label: r.name, run: () => void openRecent(r), current: r.name === name }))))
         .catch(() => undefined);
     }
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const outside = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => {
-      live = false;
-      document.removeEventListener("pointerdown", outside);
-    };
+    return () => { live = false; };
   }, [open, name]);
 
   const close = (refocus: boolean) => {
     setOpen(false);
     if (refocus) setTimeout(() => button.current?.focus(), 0);
   };
-  const cli = shellHost.cliSetup();
+  useLayoutEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    };
+    // WebKit does not focus a button on every pointer click. Install the
+    // dismissal handler and focus the menu before its first visible paint.
+    document.addEventListener("keydown", escape, true);
+    document.addEventListener("pointerdown", outside);
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener("keydown", escape, true);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [open, name]);
   const commands = appCommands();
-  const fileCommands = projectMenuEntries(commands, "file", desktop);
+  // The desktop app's native menu bar holds the app's own commands (New Project…,
+  // Install Command Line Tools…); this menu keeps to the open project's.
+  const fileCommands = projectMenuEntries(desktop ? commands.filter((c) => c.id !== "new-project") : commands, "file", desktop);
   const projectCommands = projectMenuEntries(commands, "project", desktop);
   const entries: MenuEntry[] = [
     ...(fileCommands.length > 0 ? [...fileCommands, "separator" as const] : []),
@@ -104,7 +118,6 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
     },
     ...(recent.length > 0 ? [{ heading: "Recent" }, ...recent.map((r) => ({ label: r.label, run: r.run, checked: r.current }))] : []),
     ...(projectCommands.length > 0 ? ["separator" as const, ...projectCommands] : []),
-    ...(desktop && cli ? (["separator", { label: "Install Command Line Tools…", run: () => void cli.install().catch(() => undefined) }] as MenuEntry[]) : []),
     ...(desktop
       ? []
       : ([
@@ -120,10 +133,7 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
   const onKeyDown = (e: KeyboardEvent) => {
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape") {
-      e.preventDefault();
-      close(true);
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const by = e.key === "ArrowDown" ? 1 : -1;
       items[(at + by + items.length) % items.length]?.focus();
@@ -391,14 +401,25 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
   const mainRef = useRef<HTMLDivElement>(null);
   const slot = inspectorSlot.value;
   useEffect(() => {
-    if (!studio || !slot) return;
-    const update = () => setInspectorContent(slot.childElementCount > 0);
+    if (!slot) return;
+    const update = () => {
+      const filled = slot.childElementCount > 0;
+      setInspectorContent(filled);
+      inspectorHasContent.value = filled;
+    };
     const observer = new MutationObserver(update);
     observer.observe(slot, { childList: true });
     update();
     return () => observer.disconnect();
-  }, [studio, slot]);
+  }, [slot]);
   const agentOffered = agentAvailable(host?.kind);
+  // The window's title names the open project, so the Window menu, the Dock
+  // and the browser's tabs tell two projects apart (window-chrome.ts copies
+  // it to the desktop app's native window).
+  const windowTitle = inProject && host ? `${host.name} — ${shellHost.name}` : shellHost.name;
+  useEffect(() => {
+    document.title = windowTitle;
+  }, [windowTitle]);
   const wideStage = studio?.wideStage(r) ?? false;
   useLayoutEffect(() => () => { studioPaneLayout.value = null; }, []);
   useLayoutEffect(resetStudioPaneChoices, [current, host]);
@@ -551,44 +572,24 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
       </header>
       <div class="window-main" ref={mainRef} tabIndex={-1}>{children}</div>
       {inProject ? (
-        <div class="pane" hidden={shows === null}>
-          <div class={`pane__head${agentOffered && !studio ? "" : " pane__head--dismiss-only"}`}>
-            {agentOffered && !studio ? (
-              <div class="segmented segmented--small" role="tablist" aria-label="Right pane">
-                {(["inspector", "agent"] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="tab"
-                    id={`pane-tab-${t}`}
-                    aria-selected={tab === t}
-                    aria-controls={`pane-${t}`}
-                    tabIndex={tab === t ? 0 : -1}
-                    onClick={() => {
-                      openPane(t);
-                    }}
-                  >
-                    {t === "agent" ? "Agent" : "Inspector"}
-                  </button>
-                ))}
-              </div>
-            ) : null}
+        <section class="pane" aria-label="Side panel" hidden={shows === null}>
+          <div class="pane__head pane__head--dismiss-only">
             <button type="button" class="tb-btn pane__close" aria-label="Close panel" title="Close panel" onClick={() => {
               if (paneShows() !== tab) return;
               togglePane(tab);
               mainRef.current?.focus();
             }}><Icon name="close" /></button>
           </div>
-          <div class="pane__body" id="pane-inspector" role={agentOffered && !studio ? "tabpanel" : undefined} aria-labelledby={agentOffered && !studio ? "pane-tab-inspector" : undefined} aria-label={studio ? "Inspector" : undefined} hidden={tab !== "inspector"}>
+          <div class="pane__body" id="pane-inspector" role="region" aria-label="Inspector" hidden={tab !== "inspector"}>
             <div class="pane__slot" ref={inspectorRef} />
             <p class="pane__empty">No selection</p>
           </div>
           {agentOffered ? (
-            <div class="pane__body pane__body--agent" id="pane-agent" role={studio ? "region" : "tabpanel"} aria-labelledby={studio ? undefined : "pane-tab-agent"} aria-label={studio ? "Agent" : undefined} hidden={tab !== "agent"}>
+            <div class="pane__body pane__body--agent" id="pane-agent" hidden={tab !== "agent"}>
               <AgentPanel />
             </div>
           ) : null}
-        </div>
+        </section>
       ) : null}
       {studio && searching ? (
         <StudioPalette workspaceApp={studio.app} close={() => setSearching(false)} entries={[

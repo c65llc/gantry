@@ -12,10 +12,14 @@ import { useId } from "preact/hooks";
 import type { Amendment, Model, Replaces, Ruling } from "@c65llc/gantry-core";
 
 import { AmendForm } from "../components/AmendForm.tsx";
+import { AnswerForm } from "../components/AnswerForm.tsx";
 import { EvidenceStrip } from "../components/EvidenceStrip.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { RefText } from "../components/RefText.tsx";
+import { InSidebar } from "../components/Slots.tsx";
+import { RulingList } from "./Ledger.tsx";
+import { isMissing } from "../model/assertions.ts";
 import { refHref } from "../refs.ts";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
@@ -92,7 +96,7 @@ function Cells({ model, ruling }: { model: Model; ruling: Ruling }) {
   );
 }
 
-function Assertions({ ruling }: { ruling: Ruling }) {
+function Assertions({ ruling, model }: { ruling: Ruling; model: Model }) {
   return (
     <Section title="Assertions">
       {ruling.assertions.length === 0 ? (
@@ -102,6 +106,7 @@ function Assertions({ ruling }: { ruling: Ruling }) {
           {ruling.assertions.map((a, i) => (
             <li key={i}>
               <span class="ruling__tag">{a.kind}</span> <span class="ruling__tag">{a.platform}</span> <code>{a.ref}</code>
+              {isMissing(model.config, app.lint.value?.tests, a) ? <> <span class="assertion-missing">Test not found</span></> : null}
             </li>
           ))}
         </ul>
@@ -236,27 +241,31 @@ export function RulingPanel({ model, ruling }: { model: Model; ruling: Ruling })
           {ruling.exempt.reason}
         </p>
       ) : null}
-      <Section title="Current answer" class="ruling__answer">
-        {ruling.body.trim() === "" ? <p class="view__note">The ruling has no body.</p> : <Markdown text={ruling.body} model={model} />}
-      </Section>
+      {ruling.base ? (
+        <p class="view__note">
+          This ruling is base {ruling.base}'s, read from the vendored copy: amend it in the base's repository, then move the
+          pin with <code>gantry extends update</code>.
+        </p>
+      ) : ruling.status === "proposed" ? (
+        <AnswerForm key={`answer-${ruling.id}`} model={model} ruling={ruling} />
+      ) : (
+        <AmendForm key={`amend-${ruling.id}`} model={model} ruling={ruling} />
+      )}
+      {ruling.body.trim() === "" && ruling.status === "proposed" && !ruling.base ? null : (
+        <Section title="Current answer" class="ruling__answer">
+          {ruling.body.trim() === "" ? <p class="view__note">The ruling has no body.</p> : <Markdown text={ruling.body} model={model} />}
+        </Section>
+      )}
       {design.length > 0 ? (
         <Section title="Design references">
           <ul>{design.map((citation) => <li key={citation}><RefText text={citation} model={model} /></li>)}</ul>
         </Section>
       ) : null}
       <Cells model={model} ruling={ruling} />
-      <Assertions ruling={ruling} />
-      <EvidenceStrip key={ruling.id} model={model} ruling={ruling} />
+      <Assertions ruling={ruling} model={model} />
+      <EvidenceStrip key={`evidence-${ruling.id}`} model={model} ruling={ruling} />
       <Timeline model={model} ruling={ruling} />
       <Defects model={model} ruling={ruling} />
-      {ruling.base ? (
-        <p class="view__note">
-          This ruling is base {ruling.base}'s, read from the vendored copy: amend it in the base's repository, then move the
-          pin with <code>gantry extends update</code>.
-        </p>
-      ) : (
-        <AmendForm key={ruling.id} model={model} ruling={ruling} />
-      )}
     </>
   );
 }
@@ -268,6 +277,11 @@ export function RulingView({ route: r }: { route: Route }) {
   const ruling = model?.rulings.find((x) => x.id === id);
   return (
     <main id="main" tabIndex={-1} class="view ruling">
+      {model ? (
+        <InSidebar>
+          <RulingList model={model} current={id} />
+        </InSidebar>
+      ) : null}
       <h1>
         {ruling ? (
           <>

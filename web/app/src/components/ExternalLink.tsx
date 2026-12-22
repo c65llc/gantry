@@ -4,8 +4,8 @@
 // A link out of the app: the docs, the source, a rule's page. In a browser
 // or VS Code it opens in a new tab. The desktop app's window may show only
 // the app's own pages (web/desktop/src-tauri/src/navigate.rs refuses the
-// rest), and it has no way to hand a URL to the browser, so there the link
-// is text that names its URL, which can be selected and copied.
+// rest), so general links there are text naming a selectable URL. Validated
+// Figma citations have their own narrow browser command.
 
 import type { ComponentChildren } from "preact";
 

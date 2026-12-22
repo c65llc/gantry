@@ -16,3 +16,44 @@ Focused record, format and core tests pass; Go vet and configured lint pass with
 zero issues. This layer adds no network client, stores no author information and
 writes no Figma data. Duplicate-source selection, ruling matching, offline plan,
 native transport, reply, pinned frames and MCP remain subsequent layers.
+
+## Tagged thread selection
+
+The second layer's failing-first tests exercise a recorded Figma comments
+response. Selection uses unresolved top-level comments, a standalone configured
+tag (default `#gantry`), an inclusive date and optional literal root-text
+filter. All replies are retained in timestamp and ID order once their root is
+selected. Canonical node-relative pins produce Figma citations, and absolute or
+unsupported pins carry a review reason.
+
+Malformed envelopes, conflicting file/identity data, orphan replies, and
+response, comment-count and text-size limits refuse the whole selection before
+any project write. The selected result contains display names and message text.
+Profile URL fields are ignored; known author emails are removed even when
+present in message text. The tests also preserve unrelated contact text.
+
+The package's race tests have 100% statement coverage, and vet and
+golangci-lint pass. Ruling matching, idempotent local allocation and writes,
+evidence, MCP, real API transport and clean project lint remain subsequent
+layers.
+
+The review regression also verifies Markdown-emphasized and punctuation-prefixed
+known author emails in titles and replies, including an address whose local
+part starts with an underscore. Unrelated embedded contact addresses remain
+unchanged. The focused race tests retain 100% statement coverage, vet and lint
+pass.
+
+## Import planning
+
+The failing-first planner tests use selected threads from the recorded response
+and existing defects in multiple lifecycle states. The dry-run plan keeps the
+existing IDs, reserves numbers from unreadable defect files, matches exact
+canonical file and node pairs against ruled local and inherited design citations,
+and allocates distinct proposed ruling IDs for unmatched threads. A reviewer
+will classify matched defects after import; the planner assigns `unruled` only
+when it allocates a proposed ruling. Duplicate source markers, repeated input,
+invalid pins and exhausted defect numbers are refused before any write.
+
+The focused package race tests, 100% statement coverage, vet and lint pass.
+Rendering and applying the planned files, real provider transport, evidence and
+MCP remain subsequent layers.

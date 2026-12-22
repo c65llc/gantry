@@ -50,7 +50,7 @@ func TestStorybookPlainRootAutoTitle(t *testing.T) {
 }
 
 func TestCSFLexPreservesStaticStringsAndBalancedObjectStructure(t *testing.T) {
-	tokens, err := lex("/* ignore { */\nexport default {title:'Don\\'s button', play: () => `text ${x}`}; // EOF")
+	tokens, err := lex("Button.stories.tsx", "/* ignore { */\nexport default {title:'Don\\'s button', play: () => `text ${x}`}; // EOF")
 	require.NoError(t, err)
 	require.Greater(t, len(tokens), 8)
 	assert.Equal(t, "export", tokens[0].text)
@@ -66,9 +66,9 @@ func TestCSFLexPreservesStaticStringsAndBalancedObjectStructure(t *testing.T) {
 	value, valid = literal("'\\q'")
 	assert.True(t, valid)
 	assert.Equal(t, "q", value)
-	_, err = lex("// end\n[1, (2)]")
+	_, err = lex("Button.stories.tsx", "// end\n[1, (2)]")
 	require.NoError(t, err)
-	_, err = lex("`multi\nline` ...rest")
+	_, err = lex("Button.stories.tsx", "`multi\nline` ...rest")
 	require.NoError(t, err)
 }
 
@@ -84,7 +84,7 @@ func TestCSFLexRefusesInvalidSource(t *testing.T) {
 		{"'bad\n'", "unterminated"},
 		{"'bad", "unterminated"},
 	} {
-		_, err := lex(tc.source)
+		_, err := lex("Button.stories.tsx", tc.source)
 		assert.ErrorContains(t, err, tc.reason)
 	}
 }
@@ -96,13 +96,13 @@ func TestCSFLexKeepsNestedTemplateInterpolationsTogether(t *testing.T) {
 		"`outer ${/* } ` */ {a: 1}.a} tail`",
 		"`outer ${// } `\n 1} tail`",
 	} {
-		tokens, err := lex("const body = " + template + "; export const Primary = {};")
+		tokens, err := lex("Button.stories.tsx", "const body = "+template+"; export const Primary = {};")
 		require.NoError(t, err, template)
 		require.Equal(t, template, tokens[3].text)
 		require.Equal(t, ";", tokens[4].text)
 	}
 	for _, source := range []string{"`outer ${unfinished", "`outer ${/* missing", "`outer ${'`", "`outer ${// unfinished", strings.Repeat("`x ${", maxNesting+1) + "0" + strings.Repeat("}`", maxNesting+1), "`x ${" + strings.Repeat("{", maxNesting+1) + "0" + strings.Repeat("}", maxNesting+1) + "}`"} {
-		_, err := lex(source)
+		_, err := lex("Button.stories.tsx", source)
 		require.Error(t, err)
 	}
 }
@@ -128,14 +128,14 @@ func TestCSFStaticLiteralUsesJavaScriptStringEscapes(t *testing.T) {
 		_, ok := literal(input)
 		assert.False(t, ok, input)
 	}
-	_, err := lex("'first\\\r\nsecond'")
+	_, err := lex("Button.stories.tsx", "'first\\\r\nsecond'")
 	require.NoError(t, err)
 }
 
 func TestCSFLexTreatsRegexLiteralsAsOpaqueExpressions(t *testing.T) {
 	for _, pattern := range []string{`/[}]/`, `/[\]/{}]+/gi`, `/a\/b[\]]/`, `/['"` + "`" + `]/`} {
 		source := `export const Primary = { play: () => { const pattern = ` + pattern + `; const ratio = 12 / 3; } };`
-		tokens, err := lex(source)
+		tokens, err := lex("Button.stories.tsx", source)
 		require.NoError(t, err, pattern)
 		found := false
 		for _, item := range tokens {
@@ -150,11 +150,11 @@ func TestCSFLexTreatsRegexLiteralsAsOpaqueExpressions(t *testing.T) {
 		"const text = `outer ${/[}]/.test('}')} tail`; export const Primary = {};",
 		`const ratio = (20 + 4) / 3; const counter = 2; counter++ / 3;`,
 	} {
-		_, err := lex(source)
+		_, err := lex("Button.stories.tsx", source)
 		require.NoError(t, err, source)
 	}
 	for _, source := range []string{"const pattern = /unfinished", "const pattern = /[unfinished/", "const pattern = /one\ntwo/", "const pattern = /one\\\ntwo/", "const pattern = /one\\"} {
-		_, err := lex(source)
+		_, err := lex("Button.stories.tsx", source)
 		require.ErrorContains(t, err, "regular-expression")
 	}
 }
@@ -166,7 +166,7 @@ func TestCSFLexTreatsJSXTextAndNestedExpressionsAsOpaque(t *testing.T) {
 		`<UI.Button {...props} aria-label="a > b" />`,
 		`<div>{/* Don't misread */ ` + "`x ${/[}]/.test('}')}`" + `}</div>`,
 	} {
-		tokens, err := lex(`export const Primary = { render: () => ` + jsx + ` }; export const Secondary = {};`)
+		tokens, err := lex("Button.stories.tsx", `export const Primary = { render: () => `+jsx+` }; export const Secondary = {};`)
 		require.NoError(t, err, jsx)
 		found := false
 		for _, item := range tokens {
@@ -176,10 +176,10 @@ func TestCSFLexTreatsJSXTextAndNestedExpressionsAsOpaque(t *testing.T) {
 		}
 		require.True(t, found, "JSX must be one token: %s", jsx)
 	}
-	_, err := lex(`const less = 2 < 3; const identity = <T,>(x: T) => x;`)
+	_, err := lex("Button.stories.tsx", `const less = 2 < 3; const identity = <T,>(x: T) => x;`)
 	require.NoError(t, err)
 	for _, source := range []string{`const node = <button>Don't click`, `const node = <div><span></div>`, `const node = <div title="unfinished>`, `const node = <div>{(bad]}</div>`, `const node = <div attr={(bad]}/>`, `const node = <div attr=<span>`, `const node = <div attr`, `const node = <div>< 3</div>`, strings.Repeat("<div>", maxNesting+1) + strings.Repeat("</div>", maxNesting+1)} {
-		_, err := lex(source)
+		_, err := lex("Button.stories.tsx", source)
 		require.Error(t, err, source)
 	}
 }
@@ -200,7 +200,7 @@ func TestCSFLexAcceptsConstrainedGenericArrowsWithoutMisreadingMarkup(t *testing
 		`const view = <T extends active>(ordinary JSX text)</T>;`,
 		`const view = <T extends={true} />;`,
 	} {
-		_, err := lex(source)
+		_, err := lex("Button.stories.tsx", source)
 		require.NoError(t, err, source)
 	}
 	for _, expression := range []string{`<T extends {}>(x: T) => x`, `<T extends Record<string, unknown>>(x: T) => x`, `<T = string>(x: T) => x`} {
@@ -228,7 +228,7 @@ func TestCSFLexRestoresRegexContextOnlyAfterStatementBlocks(t *testing.T) {
 		`class Example { method() {} }`,
 		`export const Primary = {play: () => { if (true) { function nested() {} /[}]/.test("}"); } }};`,
 	} {
-		_, err := lex(source)
+		_, err := lex("Button.stories.tsx", source)
 		require.NoError(t, err, source)
 	}
 }
@@ -242,7 +242,7 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends Array<{value: string}>>(x: T): T => x`,
 	} {
 		require.True(t, genericArrow(expression, 0), expression)
-		_, err := lex("const identity = " + expression + ";")
+		_, err := lex("Button.stories.tsx", "const identity = "+expression+";")
 		require.NoError(t, err, expression)
 	}
 	for _, expression := range []string{
@@ -267,11 +267,11 @@ func TestCSFLexKeepsGenericJSXComponentTypeArgumentsOpaque(t *testing.T) {
 		`<Table<(row: Row) => string> rows={[]} />`,
 		`<Grid<"a>b", /* > */ Row> data={[]} />`,
 	} {
-		tokens, err := lex(`export const Primary = {render: () => ` + markup + `};`)
+		tokens, err := lex("Button.stories.tsx", `export const Primary = {render: () => `+markup+`};`)
 		require.NoError(t, err, markup)
 		assert.Contains(t, tokens, token{text: markup, close: -1})
 	}
-	_, err := lex(`export const Primary = {render: () => <Table<Row`)
+	_, err := lex("Button.stories.tsx", `export const Primary = {render: () => <Table<Row`)
 	require.ErrorContains(t, err, "type arguments")
 }
 
@@ -283,7 +283,7 @@ func TestCSFLexPreservesPostfixNonNullAssertionAndPrefixNegationContexts(t *test
 		`const value = !/[}]/.test("}"); export const Primary = {};`,
 		`const value = count !== /[}]/.test("}"); export const Primary = {};`,
 	} {
-		_, err := lex(source)
+		_, err := lex("Button.stories.tsx", source)
 		require.NoError(t, err, source)
 	}
 }
@@ -291,12 +291,12 @@ func TestCSFLexPreservesPostfixNonNullAssertionAndPrefixNegationContexts(t *test
 func TestCSFLexRecognizesUnconstrainedTypeScriptGenericArrows(t *testing.T) {
 	for _, expression := range []string{`<T>(x: T) => x`, `<Result>(x: Result): Result => x`, `<T>(x: T = value) => x`} {
 		assert.False(t, isJSXStart(expression, 0), expression)
-		_, err := lex(`const identity = ` + expression + `; export default {title: "Fixture/Button"}; export const Primary = {};`)
+		_, err := lex("Button.stories.tsx", `const identity = `+expression+`; export default {title: "Fixture/Button"}; export const Primary = {};`)
 		require.NoError(t, err, expression)
 	}
 	for _, markup := range []string{`<T>(ordinary JSX text)</T>`, `<T>(text without an arrow)</T>`, `<T>Label</T>`} {
 		assert.True(t, isJSXStart(markup, 0), markup)
-		_, err := lex(`const view = ` + markup + `;`)
+		_, err := lex("Button.stories.tsx", `const view = `+markup+`;`)
 		require.NoError(t, err, markup)
 	}
 }
@@ -311,4 +311,39 @@ func TestStorybookIdentityMatchesJavaScriptUnicodeLowercasing(t *testing.T) {
 	} {
 		assert.Equal(t, item.want, sanitize(item.input), item.input)
 	}
+}
+
+func TestCSFLexEndsLineCommentsAtEveryJavaScriptLineTerminator(t *testing.T) {
+	for _, terminator := range []string{"\n", "\r", "\r\n", "\u2028", "\u2029"} {
+		tokens, err := lex("Button.stories.ts", "// comment"+terminator+"export default {title: 'UI/Button'}; export const Primary = {};")
+		require.NoError(t, err)
+		require.Len(t, tokens, 15, "%q", terminator)
+		assert.Equal(t, "export", tokens[0].text)
+		assert.True(t, tokens[0].lineBreakBefore, "%q", terminator)
+		assert.True(t, genericArrow("<T extends // a > comment"+terminator+" {}>(x: T) => x", 0), "%q", terminator)
+	}
+}
+
+func TestCSFLexReadsAngleBracketsBySourceLanguage(t *testing.T) {
+	const story = `; export default {title: "UI/Button"}; export const Primary = {};`
+	for _, expression := range []string{
+		`<number>count / 2`,
+		`<const>"it's"`,
+		"`half ${<number>count / 2}`",
+		`<Array<{size: number}>>rows`,
+		`<T>(x: T) => x`,
+		`<T extends {}>(x: T): T => x`,
+	} {
+		tokens, err := lex("Button.stories.ts", "const helper = "+expression+story)
+		require.NoError(t, err, expression)
+		assert.Equal(t, "Primary", tokens[len(tokens)-5].text, expression)
+	}
+	const markup = `<b>Don't</b>`
+	for _, file := range []string{"Button.stories.tsx", "Button.stories.jsx", "Button.stories.js", "Button.stories.mjs"} {
+		tokens, err := lex(file, "const view = "+markup+story)
+		require.NoError(t, err, file)
+		assert.Equal(t, markup, tokens[3].text, file)
+	}
+	_, err := lex("Button.stories.ts", "const view = "+markup+story)
+	require.Error(t, err, "plain TypeScript has no markup")
 }

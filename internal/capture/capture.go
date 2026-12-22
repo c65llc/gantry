@@ -97,6 +97,7 @@ const (
 	UnknownKind                       // Options.Kind is not frame, clip or trace
 	NotAClip                          // a clip's file is not WebM, MP4 or GIF
 	NotATrace                         // a trace's file is not a valid trace
+	InvalidFigma                      // design evidence is incomplete or invalid
 )
 
 // Problem is one reason Add wrote nothing. Value is the option or label it
@@ -136,11 +137,12 @@ type staged struct {
 	manifest string
 	added    []records.Frame
 	blobs    map[string][]byte
+	taken    map[string]bool
+	addedIDs map[string]bool
 }
 
-// plan loads the project and builds the frames, checking everything
-// before anything is written.
-func plan(fsys fs.FS, inputs []Input, o Options) (staged, []Problem, error) {
+// loadStage loads the manifest and the labels already in use.
+func loadStage(fsys fs.FS) (staged, []Problem, error) {
 	p, ds, err := project.Load(fsys)
 	switch {
 	case err != nil:
@@ -149,7 +151,13 @@ func plan(fsys fs.FS, inputs []Input, o Options) (staged, []Problem, error) {
 		return staged{}, nil, ErrNotLoaded
 	}
 	content := path.Clean(p.Config.Content)
-	st := staged{p: p, manifest: path.Join(content, "evidence", "manifest.yaml"), blobs: map[string][]byte{}}
+	st := staged{
+		p: p, manifest: path.Join(content, "evidence", "manifest.yaml"),
+		blobs: map[string][]byte{}, taken: map[string]bool{}, addedIDs: map[string]bool{},
+	}
+	for _, f := range p.Manifest.Frames {
+		st.taken[f.ID] = true
+	}
 	var bad []Problem
 	for _, d := range ds {
 		if d.File == st.manifest {
@@ -157,37 +165,47 @@ func plan(fsys fs.FS, inputs []Input, o Options) (staged, []Problem, error) {
 			break
 		}
 	}
-	bad = append(bad, checkContext(p, o)...)
+	return st, bad, nil
+}
+
+// plan loads the project and builds the frames, checking everything
+// before anything is written.
+func plan(fsys fs.FS, inputs []Input, o Options) (staged, []Problem, error) {
+	st, bad, err := loadStage(fsys)
+	if err != nil {
+		return staged{}, nil, err
+	}
+	bad = append(bad, checkContext(st.p, o)...)
 	if o.Kind != "" && !slices.Contains(evidence.Kinds, o.Kind) {
 		bad = append(bad, Problem{UnknownKind, o.Kind, fmt.Sprintf("kind %s is not one of %s", o.Kind, strings.Join(evidence.Kinds, ", "))})
 	}
 
-	taken := map[string]bool{}
-	for _, f := range p.Manifest.Frames {
-		taken[f.ID] = true
-	}
-	fromThisCall := map[string]bool{}
 	for _, in := range inputs {
 		f := describe(in, o)
 		if why := checkKind(in, f); why != nil {
 			bad = append(bad, *why)
 		}
-		switch {
-		case !kebabLabel.MatchString(f.ID):
-			bad = append(bad, Problem{LabelNotKebab, f.ID, fmt.Sprintf("label %q is not kebab-case (lower-case words joined by -)", f.ID)})
-			continue
-		case fromThisCall[f.ID]:
-			bad = append(bad, Problem{LabelRepeated, f.ID, fmt.Sprintf("label %s is used by more than one file", f.ID)})
-			continue
-		case taken[f.ID]:
-			bad = append(bad, Problem{LabelTaken, f.ID, fmt.Sprintf("label %s is already a frame", f.ID)})
-			continue
+		if why := st.addFrame(f, in.Data); why != nil {
+			bad = append(bad, *why)
 		}
-		fromThisCall[f.ID] = true
-		st.added = append(st.added, f)
-		st.blobs[evidence.BlobPath(content, f)] = in.Data
 	}
 	return st, bad, nil
+}
+
+// addFrame stages a frame and its content-addressed bytes once per hash.
+func (st *staged) addFrame(f records.Frame, data []byte) *Problem {
+	switch {
+	case !kebabLabel.MatchString(f.ID):
+		return &Problem{LabelNotKebab, f.ID, fmt.Sprintf("label %q is not kebab-case (lower-case words joined by -)", f.ID)}
+	case st.addedIDs[f.ID]:
+		return &Problem{LabelRepeated, f.ID, fmt.Sprintf("label %s is used by more than one file", f.ID)}
+	case st.taken[f.ID]:
+		return &Problem{LabelTaken, f.ID, fmt.Sprintf("label %s is already a frame", f.ID)}
+	}
+	st.addedIDs[f.ID] = true
+	st.added = append(st.added, f)
+	st.blobs[evidence.BlobPath(path.Clean(st.p.Config.Content), f)] = data
+	return nil
 }
 
 // Add records each input as a frame: its blob goes under the content
@@ -207,7 +225,7 @@ func Add(w project.WriteFS, head HeadFunc, inputs []Input, o Options) (Result, e
 	if len(bad) > 0 {
 		return Result{}, &InvalidError{bad}
 	}
-	res := Result{Manifest: st.manifest, Frames: []records.Frame{}, Warnings: []string{}, Written: []string{}}
+	res := newResult(st)
 	sha, dirty, err := head()
 	switch {
 	case errors.Is(err, evidence.ErrNotWorkTree):
@@ -226,6 +244,14 @@ func Add(w project.WriteFS, head HeadFunc, inputs []Input, o Options) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
+	return writeStaged(w, st, res, data)
+}
+
+func newResult(st staged) Result {
+	return Result{Manifest: st.manifest, Frames: []records.Frame{}, Warnings: []string{}, Written: []string{}}
+}
+
+func writeStaged(w project.WriteFS, st staged, res Result, data []byte) (Result, error) {
 	names := slices.Sorted(maps.Keys(st.blobs))
 	for _, name := range names {
 		if _, err := fs.Stat(w, name); err == nil {
@@ -357,23 +383,26 @@ func defaultLabel(o Options, name string) string {
 }
 
 // manifestFrame is a frame as the manifest writes it. The commit and the
-// dirty flag are always there, so that a frame outside a work tree says so.
+// dirty flag are present for captures even outside a work tree; design
+// renders carry their pinned Figma revision instead.
 type manifestFrame struct {
-	ID         string `yaml:"id"`
-	SHA256     string `yaml:"sha256"`
-	Bytes      int64  `yaml:"bytes"`
-	MIME       string `yaml:"mime"`
-	Kind       string `yaml:"kind,omitempty"`
-	Width      int    `yaml:"width"`
-	Height     int    `yaml:"height"`
-	Platform   string `yaml:"platform,omitempty"`
-	Device     string `yaml:"device,omitempty"`
-	Appearance string `yaml:"appearance,omitempty"`
-	App        string `yaml:"app,omitempty"`
-	Pass       string `yaml:"pass,omitempty"`
-	Commit     string `yaml:"commit"`
-	Dirty      bool   `yaml:"dirty"`
-	Note       string `yaml:"note,omitempty"`
+	ID         string                   `yaml:"id"`
+	SHA256     string                   `yaml:"sha256"`
+	Bytes      int64                    `yaml:"bytes"`
+	MIME       string                   `yaml:"mime"`
+	Kind       string                   `yaml:"kind,omitempty"`
+	Width      int                      `yaml:"width"`
+	Height     int                      `yaml:"height"`
+	Platform   string                   `yaml:"platform,omitempty"`
+	Device     string                   `yaml:"device,omitempty"`
+	Appearance string                   `yaml:"appearance,omitempty"`
+	App        string                   `yaml:"app,omitempty"`
+	Pass       string                   `yaml:"pass,omitempty"`
+	Commit     *string                  `yaml:"commit,omitempty"`
+	Dirty      *bool                    `yaml:"dirty,omitempty"`
+	Source     string                   `yaml:"source,omitempty"`
+	Figma      *records.FigmaProvenance `yaml:"figma,omitempty"`
+	Note       string                   `yaml:"note,omitempty"`
 }
 
 // appendFrames is the manifest src with frames added to its frames
@@ -401,11 +430,15 @@ func appendFrames(file string, src []byte, frames []records.Frame, cfg *config.C
 	}
 	for _, f := range frames {
 		var n yaml.Node
-		if err := n.Encode(manifestFrame{
+		entry := manifestFrame{
 			ID: f.ID, SHA256: f.SHA256, Bytes: f.Bytes, MIME: f.MIME, Kind: f.Kind, Width: f.Width, Height: f.Height,
 			Platform: f.Platform, Device: f.Device, Appearance: f.Appearance, App: f.App, Pass: f.Pass,
-			Commit: f.Commit, Dirty: f.Dirty, Note: f.Note,
-		}); err != nil {
+			Source: f.Source, Figma: f.Figma, Note: f.Note,
+		}
+		if f.Source != "figma" {
+			entry.Commit, entry.Dirty = &f.Commit, &f.Dirty
+		}
+		if err := n.Encode(entry); err != nil {
 			return nil, err
 		}
 		seq.Content = append(seq.Content, &n)

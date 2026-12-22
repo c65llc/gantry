@@ -10,7 +10,7 @@ import { effect, signal } from "@preact/signals";
 import type { Files } from "@c65llc/gantry-core";
 
 import { getCore } from "./core.ts";
-import { fetchDemo } from "./demo.ts";
+import { fetchDemo, holdsDemo } from "./demo.ts";
 import { canOpenInPlace, createProjectFolder, FsAccessHost, openFolder, reconnect, summaryRecorder } from "./host/fsaccess.ts";
 import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Host, ScopeFn } from "./host/host.ts";
@@ -74,7 +74,7 @@ export async function openDemo(name: string): Promise<void> {
   const hash = location.hash;
   await openWith(async () => {
     const demo = await fetchDemo(name);
-    return createMemoryHost(demo.files, { name: demo.name, scope, blobs: new Map(Object.entries(demo.blobs)) });
+    return holdsDemo(createMemoryHost(demo.files, { name: demo.name, scope, blobs: new Map(Object.entries(demo.blobs)) }), name);
   });
   if (app.host.value && hash.length > 2) location.hash = hash;
 }
@@ -215,6 +215,19 @@ export async function createProject(profile: string, bridge?: Bridge): Promise<v
   }
 }
 
+/** Open a Figma node in the desktop user's system browser after activation. */
+export async function openFigmaNode(id: string): Promise<void> {
+  try {
+    const native = await tauriHost();
+    const host = app.host.value;
+    const bridge = host?.kind === "tauri" && "bridge" in host ? (host as TauriHost).bridge : native.tauriBridge();
+    await native.call(bridge, "open_figma_node", { id });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "The browser command failed.";
+    app.notices.value = `Gantry could not open the Figma node. ${detail} Try again or open the citation in your browser manually.`;
+  }
+}
+
 /** Whether the current native project has a capture watcher that started successfully. */
 export const watchFolderName = signal<string | null>(null);
 let watchRequest = 0;
@@ -260,6 +273,7 @@ export async function chooseWatchFolder(): Promise<void> {
 export const CLI_RUN_LABELS: Record<CliAction, string> = {
   sweep: "Run Sweep",
   doctor: "Run Doctor",
+  "lint-base": "Lint Against main",
   "evidence-pull": "Pull Evidence",
   "evidence-verify": "Verify Evidence",
   "extends-status": "Base Status",
@@ -276,7 +290,7 @@ export const cliRun = signal<{ label: string; ran: CliRan | null } | null>(null)
 let cliRunRequest = 0;
 
 /**
- * runCli is Project → Run Sweep, Run Doctor, Pull Evidence, Verify Evidence
+ * runCli is Project → Run Sweep, Run Doctor, Lint Against main, Pull Evidence, Verify Evidence
  * and the base runs (Base Status, Check Base for Updates, Vendor Base, Update
  * Base) in the desktop app: Rust asks first, then runs the CLI the app
  * carries in the open project, and the output shows in a dialog. A run the

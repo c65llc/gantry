@@ -146,6 +146,24 @@ describe("refs in a Markdown record", () => {
     assert.equal(loc?.range.start.line, 0);
   });
 
+  it("links valid Figma citations at their exact editor ranges", async () => {
+    const doc = await open(ruling);
+    const editor = await vscode.window.showTextDocument(doc);
+    const end = doc.lineAt(doc.lineCount - 1).range.end;
+    assert.ok(await editor.edit((edit) => edit.insert(end, "\n**@figma:DesignKey/01:002** @figma:bad-key/1:2 `@figma:Code/1:2`\n")));
+    try {
+      const links = await vscode.commands.executeCommand<vscode.DocumentLink[]>("vscode.executeLinkProvider", doc.uri);
+      const figma = links.filter((link) => link.target?.authority === "www.figma.com");
+      assert.equal(figma.length, 1);
+      const [link] = figma;
+      assert.ok(link);
+      assert.equal(doc.getText(link.range), "@figma:DesignKey/01:002");
+      assert.equal(link.target?.toString(true), "https://www.figma.com/design/DesignKey?node-id=01-002");
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+    }
+  });
+
   it("completes in a record's body, from its unsaved buffer", async () => {
     const doc = await open(ruling);
     const editor = await vscode.window.showTextDocument(doc);

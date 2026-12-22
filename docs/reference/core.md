@@ -246,13 +246,21 @@ The read view of the project, as far as it loaded.
     "primers": [Primer],
     "frames": [Frame],
     "citedBy": {"ruling:safe-area": ["defect:D-0001", "primer:ios"]},
-    "loadErrors": 0
+    "loadErrors": 0,
+    "references": {"@token:button-bg": {"broken": "", "nearest": "", "title": "", "facts": [{"label": "Value", "value": "#276749"}]}}
   }
   ```
 
   `citedBy` is keyed by the rulings, defects and passes that are cited, as
   `ruling:<id>`, `defect:<id>` or `pass:<id>`. Each value lists the records
   citing it, as `<kind>:<id>`, where the kind may also be `primer` or `frame`.
+  `references` maps each reference the records make, as written, to what it
+  leads to: every one that does not resolve, and every one to a Starboard or
+  Airframe record. `broken` says why it leads nowhere and `nearest` is the
+  reference with the closest name; both are empty for one that resolves.
+  `title` is what the sibling calls the record, and `facts` what it says of
+  it, such as a token's value or a screen's status. A reference to a sibling
+  whose files could not be read is absent.
   `loadErrors` counts the load findings of error severity, so a UI can say
   "fix lint first". A record that does not parse is absent. Each frame has a
   `state`: `pulled` (the blob is the real file), `pointer` (a Git LFS pointer
@@ -287,12 +295,34 @@ comes back.
   | `op` | Fields |
   | --- | --- |
   | `new-ruling` | `id`, `noun` |
-  | `new-defect` | `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames` |
+  | `answer` | `ruling`, `owner`, `body`, `cells`, `fields`, `assertions`, `status`, `by`, `date` |
+  | `new-defect` | `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames`, `body` |
+  | `edit-defect` | `defect`, `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames`, `body`, `status` |
   | `new-pass` | `slug`, `title`, `date` |
+  | `edit-pass` | `pass`, `title`, `date`, `status`, `apps`, `platforms`, `appearances`, `rulings`, `defects`, `body` |
   | `amend` | `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `date`, `assertions` |
   | `close` | `defect`, `owes` |
   | `new-primer-line` | `platform`, `id`, `wrong`, `right`, `defect`, `reference`, `why` |
   | `rename-primer-line` | `platform`, `id`, `newId` |
+  | `generate` | none |
+
+  `answer` drafts a proposed ruling's answer: its owner, its Markdown `body`
+  and its platform rules (`cells`, as `amend` takes them). `fields` sets the
+  project's own ruling fields, the ones `rulings.required` lists, by name: each
+  value is text, a number, or a YAML list or mapping on one line, such as
+  `[rest, pressed]`. `assertions` adds to the ruling's own. With `status`
+  `ruled` it also settles the ruling, adding an amendment dated `date`, and
+  fails, listing what is missing, while the ruling lacks an answer, a rule
+  for a platform, a field the project requires or an assertion. A ruling that is not
+  proposed changes by `amend`.
+
+  `edit-defect` and `edit-pass` write the whole of a record that exists: a
+  list left out is cleared, while `status` and `body` (and a pass's `date`)
+  stay when they are left out. A defect's `status` is `open` or `fixed`, since
+  only `close` closes one; a pass's is `open` or `landed`.
+
+  `generate`, last in a list, writes the generated pages the ops before it
+  made stale. It writes nothing while the project has load errors.
 
   `new-primer-line` is `gantry new primer-line`; `rename-primer-line` is
   `gantry rename-id primer:<platform>:<id> <new-id> --apply`, which also
@@ -300,7 +330,7 @@ comes back.
   generated pages, so it can change several files.
 
   Core reads no clock, so the host always passes `date`, as `YYYY-MM-DD`:
-  `new-pass` and `amend` fail with `date is required` without one and
+  `new-pass`, `amend` and a settling `answer` fail with `date is required` without one and
   `date must be YYYY-MM-DD` for any other form. An op whose file would land
   outside the project (a `content` directory of `../out` or `/abs`) fails
   with the invalid-path error, naming the file.
@@ -458,7 +488,7 @@ make web-test     # lint, build and test web/ (needs Node 24 and corepack)
 
 The tests run the real `gantry.wasm` in a worker thread and compare it with
 `bin/gantry` on the example projects. They also hold the size budget:
-`gantry.wasm` is at most 10.85 MB raw and 2.15 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel, then the fidelity scorer and the motion rules).
+`gantry.wasm` is at most 11 MB raw and 2.2 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel, then the fidelity scorer, the motion rules and the reference cards).
 
 
 ### Updating an existing answer with its amendment

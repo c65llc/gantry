@@ -8,7 +8,7 @@ import type { Files, GantryCore, Model } from "@c65llc/gantry-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { exampleFiles } from "../../src/example.ts";
-import { cellState, overrideCount } from "../../src/model/cells.ts";
+import { applicablePlatforms, cellState, naPlatforms, overrideCount } from "../../src/model/cells.ts";
 import { realCore } from "./real-core.ts";
 
 const RULINGS = "docs/design/rulings/";
@@ -48,6 +48,22 @@ describe("cellState", () => {
     );
     expect(cellState(m, "editability", "macos")).toEqual({ kind: "missing-assertion" });
     expect(cellState(m, "editability", "ios").kind).toBe("ruled");
+  });
+
+  it("is test-not-found when no assertion on that platform names a test that exists", async () => {
+    const file = `${RULINGS}editability.md`;
+    const m = await model({ ...exampleFiles });
+    const ref = m.rulings.find((r) => r.id === "editability")?.assertions.find((a) => a.platform === "ios")?.ref ?? "";
+    const files = edited({ [file]: (t) => t.replaceAll(ref, "EditTests.testThatIsNotThere") });
+    const wrong = await model(files);
+    const { tests } = await core.lint(files);
+    expect(cellState(wrong, "editability", "ios", tests)).toEqual({ kind: "test-not-found", refs: ["EditTests.testThatIsNotThere"] });
+    // Before lint has listed the tests nothing is known to be missing, and a test that exists holds its cell.
+    expect(cellState(wrong, "editability", "ios").kind).toBe("ruled");
+    expect(cellState(m, "editability", "ios", tests).kind).toBe("ruled");
+    // An amendment's test that exists holds the cell its ruling's own no longer does.
+    const amended = wrong.rulings.map((r) => (r.id === "editability" ? { ...r, amendments: [{ assertions: [{ kind: "ui-test", platform: "ios", ref }] }] } : r)) as typeof wrong.rulings;
+    expect(cellState({ ...wrong, rulings: amended }, "editability", "ios", tests).kind).toBe("ruled");
   });
 
   it("is missing-assertion for an empty cell of an active ruling, na of a superseded one", async () => {
@@ -123,5 +139,31 @@ describe("cellState", () => {
     );
     expect(cellState(m, "editability", "web")).toEqual({ kind: "missing-assertion" });
     expect(overrideCount(m, "editability", "web")).toBe(1);
+  });
+});
+
+describe("applicablePlatforms", () => {
+  const overriddenWeb = edited({
+    [`${RULINGS}editability.md`]: (t) =>
+      t.replace(/ {2}web: ".*"\n/, '  web: {default: "n/a: not on the web", apps: {tasks: "Tap it."}}\n'),
+  });
+  const naWeb = edited({
+    [`${RULINGS}editability.md`]: (t) => t.replace(/ {2}web: ".*"\n/, '  web: "n/a: not on the web"\n'),
+  });
+
+  it("keeps a platform whose only rule there is an app override on an n/a default", async () => {
+    const m = await model(overriddenWeb);
+    const ruling = m.rulings.find((r) => r.id === "editability");
+    if (!ruling) throw new Error("example has no editability ruling");
+    expect(applicablePlatforms(m, [ruling])).toContain("web");
+    expect(naPlatforms(m, ruling)).not.toContain("web");
+  });
+
+  it("hides a platform every ruling leaves n/a with no override", async () => {
+    const m = await model(naWeb);
+    const ruling = m.rulings.find((r) => r.id === "editability");
+    if (!ruling) throw new Error("example has no editability ruling");
+    expect(applicablePlatforms(m, [ruling])).not.toContain("web");
+    expect(naPlatforms(m, ruling)).toContain("web");
   });
 });

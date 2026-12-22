@@ -16,6 +16,7 @@ import { blobPath, formatBytes, pullHint } from "../model/evidence.ts";
 import { hrefFor } from "../router.ts";
 import { app } from "../store.ts";
 import { RefText } from "./RefText.tsx";
+import { TraceTimings } from "./TraceTimings.tsx";
 
 interface Props {
   frame: FrameRecord;
@@ -98,7 +99,7 @@ const STATE: Record<Exclude<Shown, { url: string }>["reason"], string> = {
   unreadable: "Could not read the file from the folder",
   "not-image": "Pulled, but not an image type the browser shows here",
   "bad-sha": "The manifest's sha256 is not a SHA-256 hash, so Gantry does not look for the file",
-  trace: "A motion trace: animation timings that gantry motion holds to their tokens",
+  trace: "A motion trace. Open it to see each measured timing beside its token",
 };
 
 export function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown, { url: string }> }) {
@@ -183,7 +184,7 @@ function FullSize({ f, model, shown, onClose }: { f: FrameRecord; model: Model; 
         </button>
       </div>
       <div class="frame-dialog__media">
-        <Media f={f} shown={shown} full />
+        {"reason" in shown && shown.reason === "trace" ? <TraceTimings frame={f} model={model} /> : <Media f={f} shown={shown} full />}
       </div>
       <dl class="frame-dialog__facts">
         <dt>Platform / appearance</dt>
