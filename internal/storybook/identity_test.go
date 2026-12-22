@@ -327,6 +327,7 @@ func TestCSFLexRestoresRegexContextOnlyAfterStatementBlocks(t *testing.T) {
 		"start()\nclass Helper {} /[}]/.test(text); export const Primary = {};",
 		"start()\nfunction helper() {} /[}]/.test(text); export const Primary = {};",
 		`const ratio = class {} / 2; const other = class extends class {} {} / 2; export const Primary = {};`,
+		`type Names = {class}; if (true) {} /[}]/.test(text);`,
 		`const names = {class: 1, run() { if (true) {} /[}]/.test(text); }, other: props.class}; if (true) {} /[}]/.test(text);`,
 		`function helper(): void {} /[}]/.test(text); export const Primary = {};`,
 		`function helper(): Promise<{a: 1}> { if (true) {} /[}]/.test(text); } /[}]/.test(text);`,
