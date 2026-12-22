@@ -68,6 +68,7 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   defectPrefix: true,
   gates: true,
   testGlobs: true,
+  penpotBaseUrl: false,
   extends: false,
 };
 

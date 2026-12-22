@@ -163,8 +163,8 @@ func defectLine(p *project.Project, d *records.Defect, from string) string {
 			rs = append(rs, id)
 		}
 	}
-	line := "- " + defectLink(d, from) + " · " + oneLine(rebaseWithFigma(d.Title, d.File, from)) + " · " + listOrDash(d.Platforms) + " · " + listOrDash(rs)
-	if links := figmaLinks(string(d.Body)); len(links) > 0 {
+	line := "- " + defectLink(d, from) + " · " + oneLine(rebaseWithDesign(p, d.Title, d.File, from)) + " · " + listOrDash(d.Platforms) + " · " + listOrDash(rs)
+	if links := designLinks(p, string(d.Body)); len(links) > 0 {
 		line += " · Design: " + strings.Join(links, ", ")
 	}
 	if d.Status == "fixed" {
@@ -173,29 +173,29 @@ func defectLine(p *project.Project, d *records.Defect, from string) string {
 	return line + "\n"
 }
 
-func rebaseWithFigma(text, from, to string) string {
-	return mdlinks.LinkFigma(mdlinks.Rebase(text, from, to))
+func rebaseWithDesign(p *project.Project, text, from, to string) string {
+	return mdlinks.LinkDesign(mdlinks.Rebase(text, from, to), p.Config.PenpotBaseURL)
 }
 
-// figmaLinks brings citations from source fields that are not copied onto a
+// designLinks brings citations from source fields that are not copied onto a
 // generated page into its design list, keeping each canonical node once.
-func figmaLinks(texts ...string) []string {
+func designLinks(p *project.Project, texts ...string) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(text string) {
-		if a, err := refs.ParseFigmaAddress(text); err == nil && !seen[a.Ref()] {
-			seen[a.Ref()] = true
-			out = append(out, "["+a.Ref()+"]("+a.URL()+")")
+		if a, err := refs.ParseDesignAddress(text, p.Config.PenpotBaseURL); err == nil && !seen[a.Citation] {
+			seen[a.Citation] = true
+			out = append(out, "["+a.Citation+"]("+a.Link+")")
 		}
 	}
 	for _, text := range texts {
-		if refs.IsFigmaURL(text) {
+		if refs.IsFigmaURL(text) || refs.IsPenpotURL(text) {
 			add(text)
 			continue
 		}
 		for _, ref := range refs.Find([]byte(text), "") {
-			if ref.Kind == "figma" {
-				add("@figma:" + ref.ID)
+			if ref.Kind == "figma" || ref.Kind == "penpot" {
+				add("@" + ref.Kind + ":" + ref.ID)
 			}
 		}
 	}
@@ -205,7 +205,7 @@ func figmaLinks(texts ...string) []string {
 func rulingDesignLinks(p *project.Project, r *records.Ruling, from string) []string {
 	texts := append(slices.Clone(r.Design), r.Refs...)
 	texts = append(texts, string(r.Body))
-	out := figmaLinks(texts...)
+	out := designLinks(p, texts...)
 	for _, citation := range r.Design {
 		if id, ok := strings.CutPrefix(citation, "@screen:"); ok && p.Siblings.ScreensFile != "" {
 			if _, exists := p.Siblings.Comps[id]; exists {

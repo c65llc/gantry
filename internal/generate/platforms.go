@@ -23,7 +23,7 @@ func platform(p *project.Project, pf, file string) string {
 			continue
 		}
 		found = true
-		b.WriteString("\n### " + rulingHeading(p, r, oneLine(rebaseWithFigma(r.Noun, project.SourceFile(r), file)), file) + "\n\n")
+		b.WriteString("\n### " + rulingHeading(p, r, oneLine(rebaseWithDesign(p, r.Noun, project.SourceFile(r), file)), file) + "\n\n")
 		if r.Status != "ruled" {
 			b.WriteString("Status: " + r.Status + ".\n\n")
 		}
@@ -31,7 +31,7 @@ func platform(p *project.Project, pf, file string) string {
 			b.WriteString("Not followed here (extends.exempt): " + oneLine(p.Extends.Exempt[r.ID].Reason) + "\n\n")
 		}
 		if c.Default != "" {
-			b.WriteString(strings.ReplaceAll(rebaseWithFigma(c.Default, project.SourceFile(r), file), "\r\n", "\n") + "\n")
+			b.WriteString(strings.ReplaceAll(rebaseWithDesign(p, c.Default, project.SourceFile(r), file), "\r\n", "\n") + "\n")
 		}
 		if links := rulingDesignLinks(p, r, file); len(links) > 0 {
 			b.WriteString("\nDesign: " + strings.Join(links, ", ") + "\n")
@@ -41,7 +41,7 @@ func platform(p *project.Project, pf, file string) string {
 				b.WriteString("\n")
 			}
 			for _, app := range sortedKeys(c.Apps) {
-				b.WriteString(bullet("", app+": "+rebaseWithFigma(c.Apps[app], project.SourceFile(r), file)))
+				b.WriteString(bullet("", app+": "+rebaseWithDesign(p, c.Apps[app], project.SourceFile(r), file)))
 			}
 		}
 	}
@@ -52,15 +52,15 @@ func platform(p *project.Project, pf, file string) string {
 	b.WriteString("\n## Primer\n\n")
 	pr := p.Primers[pf]
 	if pr != nil {
-		b.WriteString(primerProse(pr, pf, file))
+		b.WriteString(primerProse(p, pr, pf, file))
 	}
 	if pr != nil && len(pr.Lines) > 0 {
 		for _, l := range pr.Lines {
 			// Both IDs are schema-validated lowercase slugs.
 			anchor := `<a id="primer-` + pf + "-" + l.ID + `"></a>`
-			wrong := rebaseWithFigma(l.Wrong, pr.File, file)
-			right := rebaseWithFigma(l.Right, pr.File, file)
-			b.WriteString(bullet("", anchor+"**"+oneLine(l.ID)+"**\n- ❌ "+wrong+"\n- ✅ "+right+referenceWhy(l, pr.File, file)))
+			wrong := rebaseWithDesign(p, l.Wrong, pr.File, file)
+			right := rebaseWithDesign(p, l.Right, pr.File, file)
+			b.WriteString(bullet("", anchor+"**"+oneLine(l.ID)+"**\n- ❌ "+wrong+"\n- ✅ "+right+referenceWhy(p, l, pr.File, file)))
 		}
 	} else {
 		b.WriteString("No primer lines.\n")
@@ -78,7 +78,7 @@ func platform(p *project.Project, pf, file string) string {
 }
 
 // primerProse includes a primer body when it declares linkable sections.
-func primerProse(pr *records.Primer, platform, file string) string {
+func primerProse(p *project.Project, pr *records.Primer, platform, file string) string {
 	body := string(pr.Body)
 	sections := records.PrimerSections(body)
 	if len(sections) == 0 {
@@ -92,18 +92,18 @@ func primerProse(pr *records.Primer, platform, file string) string {
 		previous = section.End
 	}
 	b.WriteString(body[previous:])
-	return strings.Trim(rebaseWithFigma(b.String(), pr.File, file), "\r\n") + "\n\n"
+	return strings.Trim(rebaseWithDesign(p, b.String(), pr.File, file), "\r\n") + "\n\n"
 }
 
 // referenceWhy is a primer line's Reference and Why items, each on its own
 // line, when set.
-func referenceWhy(l records.PrimerLine, from, to string) string {
+func referenceWhy(p *project.Project, l records.PrimerLine, from, to string) string {
 	var s string
 	if l.Reference != "" {
-		s += "\n- Reference: " + oneLine(rebaseWithFigma(l.Reference, from, to))
+		s += "\n- Reference: " + oneLine(rebaseWithDesign(p, l.Reference, from, to))
 	}
 	if l.Why != "" {
-		s += "\n- Why: " + oneLine(rebaseWithFigma(l.Why, from, to))
+		s += "\n- Why: " + oneLine(rebaseWithDesign(p, l.Why, from, to))
 	}
 	return s
 }

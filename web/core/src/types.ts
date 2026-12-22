@@ -192,6 +192,8 @@ export interface ModelConfig {
   testGlobs: Record<string, string[]>;
   /** The pinned base the project follows; absent without one. */
   extends?: Extends;
+  /** Configured Penpot instance origin, absent when the hosted default applies. */
+  penpotBaseUrl?: string;
 }
 
 /**
@@ -630,7 +632,7 @@ export interface Ref {
 }
 
 /** The record kinds a reference can name. */
-export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "widget" | "component" | "token" | "figma";
+export type RefKind = "ruling" | "defect" | "pass" | "evidence" | "screen" | "widget" | "component" | "token" | "figma" | "penpot";
 
 /**
  * core.Symbol: one test declared in a test file. name is the symbol an

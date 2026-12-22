@@ -23,10 +23,14 @@ var refsRules = []Rule{
 	correctness(diag.RungRefs, primerSectionDuplicate, "Two headings in one primer declare the same section ID.", rulePrimerSectionDuplicate),
 	correctness(diag.RungRefs, linkUnresolved, "A relative Markdown link in a record or generated page points at a path that does not exist.", ruleLinkUnresolved),
 	correctness(diag.RungRefs, primerLineDrift, "A legacy ❌/✅ bullet in a primer body disagrees with a structured line whose wrong text matches.", rulePrimerLineDrift),
-	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list. A malformed Figma node address or a design entry without a Figma node or a Starboard screen comp is also a finding.", ruleRefUnresolved),
+	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list. A malformed design provider node address or a design entry without a Figma or Penpot node or a Starboard screen comp is also a finding.", ruleRefUnresolved),
 	{
 		ID: "figma-file-unknown", Rung: diag.RungRefs, Default: diag.Info, Run: ruleFigmaFileUnknown,
 		Summary: "A Figma reference names a file key not listed in gantry.yaml's figma.files.",
+	},
+	{
+		ID: "penpot-file-unknown", Rung: diag.RungRefs, Default: diag.Info, Run: rulePenpotFileUnknown,
+		Summary: "A Penpot reference names a file UUID not listed in gantry.yaml's penpot.files.",
 	},
 	correctness(diag.RungRefs, "frame-unresolved", "A defect's frames or an amendment's evidence names a frame that is not in the evidence manifest.", ruleFrameUnresolved),
 	correctness(diag.RungRefs, "defect-ruling-missing", "A defect cites no ruling, and its class is not unruled.", ruleDefectRulingMissing),
@@ -70,10 +74,14 @@ type cite struct {
 // text is the reference as written.
 func (c cite) text() string {
 	if c.invalid != "" && c.ID == "" {
-		if c.Kind == "figma" {
+		switch c.Kind {
+		case "figma":
 			return "Figma URL"
+		case "penpot":
+			return "Penpot citation"
+		default:
+			return "design citation"
 		}
-		return "design citation"
 	}
 	s := "@" + c.Kind + ":" + c.ID
 	if c.State != "" {
@@ -92,22 +100,31 @@ func (c cite) text() string {
 func citations(p *project.Project) []cite {
 	var out []cite
 	prefix := p.Config.DefectID.Prefix
+	// Validate and redact malformed Penpot citations even in free prose.
+	normalize := func(r refs.Ref) (refs.Ref, string) {
+		if r.Kind == "penpot" {
+			return penpotCite("@penpot:"+r.ID, p.Config.PenpotBaseURL)
+		}
+		return r, ""
+	}
 	body := func(file string, text []byte, bodyLine int, live bool) {
 		for _, r := range refs.Find(text, prefix) {
 			line := bodyLine + bytes.Count(text[:r.Offset], []byte("\n"))
-			out = append(out, cite{Ref: r, file: file, line: line, live: live})
+			r, invalid := normalize(r)
+			out = append(out, cite{Ref: r, file: file, line: line, live: live, invalid: invalid})
 		}
 	}
 	// prose collects the references in one front-matter string value, at its
 	// own YAML path and line.
 	prose := func(file, at, text string, lines map[string]int, live bool) {
-		if refs.IsFigmaURL(text) {
-			r, invalid := figmaCite(text)
+		if refs.IsFigmaURL(text) || refs.IsPenpotURL(text) {
+			r, invalid := designCite(text, p.Config.PenpotBaseURL)
 			out = append(out, cite{Ref: r, file: file, path: at, line: lines[at], live: live, invalid: invalid})
 			return
 		}
 		for _, r := range refs.Find([]byte(text), prefix) {
-			out = append(out, cite{Ref: r, file: file, path: at, line: lines[at], live: live})
+			r, invalid := normalize(r)
+			out = append(out, cite{Ref: r, file: file, path: at, line: lines[at], live: live, invalid: invalid})
 		}
 	}
 	list := func(kind, file string, ids []string, key string, lines map[string]int, live bool) {
@@ -124,7 +141,7 @@ func citations(p *project.Project) []cite {
 		}
 		for i, value := range r.Design {
 			at := fmt.Sprintf("design[%d]", i)
-			ref, invalid := designCite(value)
+			ref, invalid := designCite(value, p.Config.PenpotBaseURL)
 			out = append(out, cite{Ref: ref, file: r.File, path: at, line: r.Lines[at], live: live, design: true, invalid: invalid})
 		}
 		list("token", r.File, r.Motion, "motion", r.Lines, live)
@@ -191,16 +208,27 @@ func figmaCite(value string) (refs.Ref, string) {
 	return refs.Ref{Kind: "figma", ID: a.FileKey + "/" + a.NodeID}, ""
 }
 
-func designCite(value string) (refs.Ref, string) {
+func penpotCite(value, base string) (refs.Ref, string) {
+	a, err := refs.ParseDesignAddress(value, base)
+	if err != nil {
+		return refs.Ref{Kind: "penpot"}, err.Error()
+	}
+	return refs.Ref{Kind: "penpot", ID: strings.TrimPrefix(a.Citation, "@penpot:")}, ""
+}
+
+func designCite(value, penpotBase string) (refs.Ref, string) {
 	if strings.HasPrefix(value, "@figma:") || refs.IsFigmaURL(value) {
 		return figmaCite(value)
+	}
+	if strings.HasPrefix(value, "@penpot:") || refs.IsPenpotURL(value) {
+		return penpotCite(value, penpotBase)
 	}
 	for _, r := range refs.Find([]byte(value), "") {
 		if r.Kind == "screen" && value == "@screen:"+r.ID && r.State == "" && r.Fragment == "" {
 			return r, ""
 		}
 	}
-	return refs.Ref{Kind: "design"}, "a design citation must name a Figma node or a Starboard screen comp"
+	return refs.Ref{Kind: "design"}, "a design citation must name a Figma or Penpot node or a Starboard screen comp"
 }
 
 // walkStrings calls fn with the YAML path and value of every string in v, a
@@ -288,8 +316,8 @@ func missing(p *project.Project, c cite) string {
 		if _, ok := p.Passes[c.ID]; !ok {
 			return "there is no pass " + c.ID
 		}
-	case "figma":
-		if _, err := refs.ParseFigmaAddress(c.text()); err != nil {
+	case "figma", "penpot":
+		if _, err := refs.ParseDesignAddress(c.text(), p.Config.PenpotBaseURL); err != nil {
 			return err.Error()
 		}
 	case "evidence":
@@ -383,23 +411,33 @@ func ruleRefUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int) 
 }
 
 func ruleFigmaFileUnknown(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
-	if len(p.Config.FigmaFiles) == 0 {
+	return ruleDesignFileUnknown(p, "figma", "Figma file", "file key", p.Config.FigmaFiles)
+}
+
+func rulePenpotFileUnknown(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+	return ruleDesignFileUnknown(p, "penpot", "Penpot file", "file UUID", p.Config.PenpotFiles)
+}
+
+func ruleDesignFileUnknown(p *project.Project, provider, label, identity string, files []string) ([]diag.Diagnostic, int) {
+	if len(files) == 0 {
 		return nil, 0
 	}
 	var out []diag.Diagnostic
 	examined := 0
 	for _, c := range citations(p) {
-		if c.Kind != "figma" || c.invalid != "" {
+		if c.Kind != provider || c.invalid != "" {
 			continue
 		}
-		a, err := refs.ParseFigmaAddress(c.text())
+		a, err := refs.ParseDesignAddress(c.text(), p.Config.PenpotBaseURL)
 		if err != nil {
 			continue // ref-unresolved reports malformed addresses.
 		}
 		examined++
-		if !slices.Contains(p.Config.FigmaFiles, a.FileKey) {
-			d := finding("figma-file-unknown", c.file, c.path, c.line, "Figma file "+a.FileKey+" is not listed in gantry.yaml's figma.files; check the citation or add the file key")
-			d.Subject = a.Ref()
+		if !slices.Contains(files, a.File) {
+			rule := provider + "-file-unknown"
+			message := fmt.Sprintf("%s %s is not listed in gantry.yaml's %s.files; check the citation or add the %s", label, a.File, provider, identity)
+			d := finding(rule, c.file, c.path, c.line, message)
+			d.Subject = a.Citation
 			out = append(out, d)
 		}
 	}

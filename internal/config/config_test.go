@@ -287,3 +287,24 @@ func TestFigmaFilesConfig(t *testing.T) {
 		assert.Equal(t, "config-invalid", ds[0].Rule)
 	}
 }
+
+func TestPenpotInstanceAndKnownFilesConfig(t *testing.T) {
+	config, findings := Load([]byte(minimalYAML + "penpot:\n  baseUrl: https://DESIGN.example.test:443/\n  files: [12345678-1234-1234-1234-123456789ABC]\n"))
+	require.Empty(t, findings)
+	assert.Equal(t, "https://design.example.test", config.PenpotBaseURL)
+	assert.Equal(t, []string{"12345678-1234-1234-1234-123456789abc"}, config.PenpotFiles)
+	for _, fragment := range []string{
+		"baseUrl: https://user:fixture-private@design.example.test",
+		"baseUrl: http://design.example.test",
+		"files: [bad]",
+		"files: [12345678-1234-1234-1234-123456789ABC, 12345678-1234-1234-1234-123456789abc]",
+		"token: fixture-private",
+	} {
+		_, findings := Load([]byte(minimalYAML + "penpot:\n  " + fragment + "\n"))
+		require.NotEmpty(t, findings, fragment)
+		for _, finding := range findings {
+			assert.Equal(t, "config-invalid", finding.Rule)
+			assert.NotContains(t, finding.Message, "fixture-private")
+		}
+	}
+}

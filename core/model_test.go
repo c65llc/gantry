@@ -327,6 +327,26 @@ func TestModelExposesFigmaCommentSource(t *testing.T) {
 	assert.Equal(t, "figma-comment:12345", m.Defects[0].Source)
 }
 
+func TestModelExposesPenpotOriginAndCanonicalDesignCitations(t *testing.T) {
+	f := referenceSlice(t)
+	const file = "12345678-1234-1234-1234-123456789abc"
+	const page = "23456789-1234-1234-1234-123456789abc"
+	const shape = "3456789a-1234-1234-1234-123456789abc"
+	const base = "https://design.example.test:8443"
+	f["gantry.yaml"] += "\npenpot:\n  baseUrl: " + base + "\n"
+	path := "docs/design/rulings/mobile-tab-bar.md"
+	f[path] = strings.Replace(f[path], "assertions:", "design: [\""+base+"/?screen=workspace&file-id="+file+"&page-id="+page+"&board-id="+shape+"\"]\nassertions:", 1)
+	m, err := Model(f)
+	require.NoError(t, err)
+	require.Zero(t, m.LoadErrors)
+	assert.Equal(t, base, m.Config.PenpotBaseURL)
+	for _, r := range m.Rulings {
+		if r.ID == "mobile-tab-bar" {
+			assert.Equal(t, []string{"@penpot:" + file + "/" + shape + "#" + page}, r.Design)
+		}
+	}
+}
+
 func TestModelPreservesFigmaFrameIdentityWithoutDeviceFields(t *testing.T) {
 	f := referenceSlice(t)
 	f["docs/design/evidence/manifest.yaml"] = "frames:\n  - {id: f1, sha256: " + strings.Repeat("ab", 32) + ", bytes: 3, mime: image/png, source: figma, figma: {file: ExampleKey, node: '1:2', version: '123', scale: 2}}\n"

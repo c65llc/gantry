@@ -16,6 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/c65llc/gantry/internal/diag"
+	"github.com/c65llc/gantry/internal/refs"
 	"github.com/c65llc/gantry/internal/schema"
 	"github.com/c65llc/gantry/internal/yamlschema"
 )
@@ -102,6 +103,10 @@ type Config struct {
 	Airframe []string
 	// FigmaFiles lists the known design file keys; an empty list makes no claim.
 	FigmaFiles []string
+	// PenpotBaseURL is the validated instance origin; an empty value uses
+	// the default hosted instance. PenpotFiles contains known file UUIDs.
+	PenpotBaseURL string
+	PenpotFiles   []string
 	// Extends names the pinned base project whose rulings this one
 	// follows; nil when gantry.yaml has no extends block.
 	Extends *Extends
@@ -179,8 +184,12 @@ type raw struct {
 	Appearances []string
 	Airframe    []string
 	Figma       struct{ Files []string }
-	Base        bool
-	Extends     *struct {
+	Penpot      struct {
+		BaseURL string `yaml:"baseUrl"`
+		Files   []string
+	}
+	Base    bool
+	Extends *struct {
 		Name, Repo, Commit, Path string
 		Overrides                []struct{ Ruling, Reason string }
 		Exempt                   []struct {
@@ -237,6 +246,7 @@ func Load(data []byte) (*Config, []diag.Diagnostic) {
 	}
 	ds = append(validate(root, generic), reservedCore(root)...)
 	ds = append(ds, airframeRoots(root)...)
+	ds = append(ds, penpotShape(root)...)
 	ds = append(ds, extendsShape(root)...)
 	for i := range ds {
 		// The extends block reports under one rule, with the problems
@@ -387,6 +397,31 @@ func airframeRoots(root *yaml.Node) []diag.Diagnostic {
 	return ds
 }
 
+// penpotShape validates instance semantics beyond the structural schema.
+func penpotShape(root *yaml.Node) []diag.Diagnostic {
+	penpot := yamlschema.Child(root, "penpot")
+	if penpot == nil || penpot.Kind != yaml.MappingNode {
+		return nil
+	}
+	var findings []diag.Diagnostic
+	if base := yamlschema.Child(penpot, "baseUrl"); base != nil && base.ShortTag() == "!!str" {
+		if _, err := refs.ParsePenpotOrigin(base.Value); err != nil {
+			findings = append(findings, problem("config-invalid", base.Line, "penpot.baseUrl", err.Error()))
+		}
+	}
+	if files := yamlschema.Child(penpot, "files"); files != nil && files.Kind == yaml.SequenceNode {
+		seen := map[string]bool{}
+		for index, file := range files.Content {
+			id := strings.ToLower(file.Value)
+			if seen[id] {
+				findings = append(findings, problem("config-invalid", file.Line, fmt.Sprintf("penpot.files[%d]", index), "Penpot file IDs must be unique ignoring UUID case"))
+			}
+			seen[id] = true
+		}
+	}
+	return findings
+}
+
 // or returns v, or def when v is empty.
 func or[T comparable](v, def T) T {
 	var zero T
@@ -428,6 +463,12 @@ func build(root *yaml.Node, r *raw) *Config {
 		RetiredPaths:         r.Lint.RetiredPaths,
 		Base:                 r.Base,
 		FigmaFiles:           r.Figma.Files,
+	}
+	if r.Penpot.BaseURL != "" {
+		c.PenpotBaseURL, _ = refs.ParsePenpotOrigin(r.Penpot.BaseURL)
+	}
+	for _, id := range r.Penpot.Files {
+		c.PenpotFiles = append(c.PenpotFiles, strings.ToLower(id))
 	}
 	for _, dir := range r.Airframe {
 		c.Airframe = append(c.Airframe, path.Clean(dir))
