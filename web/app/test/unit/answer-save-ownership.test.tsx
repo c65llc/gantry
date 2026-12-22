@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026 C65 LLC
+// @vitest-environment jsdom
+import { h, render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, expect, it, vi } from "vitest";
+import type { EditOp, Model, Ruling } from "@c65llc/gantry-core";
+
+const core = vi.hoisted(() => ({ edit: vi.fn() }));
+vi.mock("../../src/core.ts", () => ({ getCore: () => core }));
+
+import { AnswerForm } from "../../src/components/AnswerForm.tsx";
+import { draftOf, keepDraft, rulingDraftKey } from "../../src/drafts.ts";
+import { MemoryHost } from "../../src/host/memory.ts";
+import type { AnswerDraft } from "../../src/model/answer.ts";
+import { app } from "../../src/store.ts";
+
+const ruling = { id: "tab-bar", noun: "Tab bar", owner: "system", status: "proposed", body: "", cells: {}, amendments: [], fields: {}, assertions: [], refs: [] } as unknown as Ruling;
+const model = { config: { platforms: ["web"], apps: [], owners: ["system", "app"], requiredRulingFields: ["owner"] }, rulings: [ruling], passes: [], frames: [] } as unknown as Model;
+const key = rulingDraftKey("answer", ruling.id);
+const original = { host: app.host.value, files: app.files.value };
+let root: HTMLElement;
+
+afterEach(async () => {
+  await act(async () => render(null, root));
+  root.remove();
+  keepDraft(key, undefined);
+  app.host.value = original.host;
+  app.files.value = original.files;
+  vi.restoreAllMocks();
+});
+
+async function open(): Promise<void> {
+  core.edit.mockResolvedValue({ files: { "ruling.md": "First" }, diagnostics: [] });
+  app.host.value = new MemoryHost({}, { name: "Corten" });
+  app.files.value = { "ruling.md": "Original" };
+  root = document.body.appendChild(document.createElement("div"));
+  await act(async () => render(h(AnswerForm, { model, ruling }), root));
+}
+
+const button = (name: string): HTMLButtonElement => {
+  const found = [...root.querySelectorAll("button")].find((b) => b.textContent === name);
+  if (!found) throw new Error(`Missing button ${name}`);
+  return found;
+};
+const press = (name: string) => act(async () => button(name).click());
+const type = (draft: AnswerDraft) => act(async () => keepDraft(key, draft));
+const sent = (apply: { mock: { calls: [EditOp[], ...unknown[]][] } }, at: number) => apply.mock.calls[at]?.[0][0];
+
+it("saves an assertion once when the answer is edited while its draft saves", async () => {
+  let finish!: (outcome: "saved") => void;
+  const apply = vi.spyOn(app, "apply").mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue("saved");
+  await open();
+  await type({ body: "At the bottom.", assertions: ["ui-test:web:T.a"] });
+  await vi.waitFor(() => expect(button("Save draft").disabled).toBe(false));
+  await press("Save draft");
+  await type({ body: "At the top.", assertions: ["ui-test:web:T.a"] });
+  await act(async () => finish("saved"));
+  expect(draftOf(key)).toEqual({ body: "At the top.", assertions: [] });
+  await press("Save draft");
+  expect(sent(apply, 0)).toMatchObject({ assertions: ["ui-test:web:T.a"] });
+  expect(sent(apply, 1)).not.toHaveProperty("assertions");
+});
+
+it("keeps what was typed after a failed save once the retry lands", async () => {
+  let finish!: (outcome: "failed") => void;
+  vi.spyOn(app, "apply").mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  vi.spyOn(app, "retrySave").mockResolvedValue("saved");
+  await open();
+  await type({ body: "At the bottom.", assertions: ["ui-test:web:T.a"] });
+  await press("Save draft");
+  await type({ body: "At the top.", assertions: ["ui-test:web:T.a"] });
+  await act(async () => finish("failed"));
+  await press("Retry save");
+  expect(draftOf(key)).toEqual({ body: "At the top.", assertions: [] });
+});
+
+it("offers no way to clear an owner, which an answer cannot save", async () => {
+  await open();
+  const owners = [...root.querySelectorAll("select")].find((s) => s.value === "system");
+  expect([...(owners?.options ?? [])].map((o) => o.value)).toEqual(["system", "app"]);
+});

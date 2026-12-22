@@ -14,7 +14,7 @@ import type { Model, Ruling } from "@c65llc/gantry-core";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
 import { localDate, saveMode } from "../model/amend.ts";
-import { answerFields, answerOp, changesAnswer, fieldText, missingAnswer } from "../model/answer.ts";
+import { answerFields, answerOp, changesAnswer, fieldText, missingAnswer, unsavedAnswer } from "../model/answer.ts";
 import type { AnswerDraft } from "../model/answer.ts";
 import { FIELD_MEANINGS, meaningOf, OWNER_MEANINGS } from "../model/labels.ts";
 import { refusal } from "../model/refusal.ts";
@@ -67,11 +67,12 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
 
   /** settle acts on a save's outcome; submitted is the draft it wrote, and isRuling whether it marked the ruling as ruled. */
   function settle(outcome: EditOutcome, submitted: AnswerDraft, isRuling: boolean) {
-    const isUnchanged = draftOf(key) === undefined || draftOf(key) === submitted;
+    const current = draftOf<AnswerDraft>(key);
+    const isUnchanged = current === undefined || current === submitted;
     if (outcome === "saved" || outcome === "pending") {
       release();
       setWritten(null);
-      if (isUnchanged) keepDraft(key, undefined);
+      keepDraft(key, isUnchanged ? undefined : unsavedAnswer(current, submitted));
       const what = isRuling ? `${ruling.noun || ruling.id} is ruled.` : "Draft saved. The ruling is still proposed.";
       const said = outcome === "pending" ? `${isRuling ? "The ruling" : "The draft"} is queued for download: ${DOWNLOAD_HINT}` : what;
       if (isRuling) {
@@ -95,7 +96,8 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
     setSaving(true);
     setSettling(isRuling);
     setStatus(null);
-    const submitted = draft;
+    // Retry writes the answer that failed, not what was typed after it.
+    const submitted = retained ? (written?.draft ?? draft) : draft;
     const settling = retained ? written?.settles === true : isRuling;
     try {
       const outcome = retained
@@ -178,7 +180,8 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
                 const value = e.currentTarget.value;
                 change((current) => ({ ...current, owner: value }));
               }}>
-                <option value="">Choose an owner</option>
+                {/* An owner is changed, never cleared: an answer keeps the one it has. */}
+                {ruling.owner === "" ? <option value="">Choose an owner</option> : null}
                 {[...new Set([...owners, ...(ruling.owner ? [ruling.owner] : [])])].map((o) => (
                   <option key={o} value={o}>{o}</option>
                 ))}

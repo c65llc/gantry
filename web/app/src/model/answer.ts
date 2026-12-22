@@ -65,6 +65,17 @@ function content(draft: AnswerDraft): Pick<AmendDraft, "body" | "cells"> {
   };
 }
 
+/**
+ * unsavedAnswer is what current still has to write once submitted is saved.
+ * Every field but the assertions says what the ruling should hold, so writing
+ * it again changes nothing; assertions are added, so those saved are dropped.
+ */
+export function unsavedAnswer(current: AnswerDraft, submitted: AnswerDraft): AnswerDraft {
+  if (current.assertions === undefined) return current;
+  const saved = new Set(submitted.assertions);
+  return { ...current, assertions: current.assertions.filter((line) => !saved.has(line)) };
+}
+
 /** changesAnswer reports whether saving draft would write anything. */
 export function changesAnswer(ruling: Ruling, draft: AnswerDraft): boolean {
   const op = answerOp(ruling, draft, "", false);

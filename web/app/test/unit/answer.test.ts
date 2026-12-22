@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { Ruling } from "@c65llc/gantry-core";
 
-import { answerOp, changesAnswer, missingAnswer } from "../../src/model/answer.ts";
+import { answerOp, changesAnswer, missingAnswer, unsavedAnswer } from "../../src/model/answer.ts";
 
 const ruling = { id: "tab-bar", noun: "Tab bar", owner: "", body: "", cells: { web: { default: "", apps: {} } }, fields: {}, assertions: [] } as unknown as Ruling;
 const config = { platforms: ["web", "ios"], requiredRulingFields: ["noun", "owner", "states"] };
@@ -38,5 +38,12 @@ describe("answering a proposed ruling", () => {
     });
     expect(changesAnswer(ruling, { by: "Sam", body: "" })).toBe(false);
     expect(changesAnswer(ruling, draft)).toBe(true);
+  });
+
+  it("adds only the assertions a save did not already write", () => {
+    const submitted = { body: "At the bottom.", assertions: ["ui-test:ios:T.a"] };
+    const current = { body: "At the top.", assertions: ["ui-test:ios:T.a", "ui-test:ios:T.b"] };
+    expect(unsavedAnswer(current, submitted)).toEqual({ body: "At the top.", assertions: ["ui-test:ios:T.b"] });
+    expect(unsavedAnswer({ body: "At the top." }, submitted)).toEqual({ body: "At the top." });
   });
 });
