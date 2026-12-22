@@ -65,6 +65,22 @@ test.describe("Compare", () => {
     expect(csp).toEqual([]);
   });
 
+  test("comes back to the frames last compared, until one is cleared", async ({ page }) => {
+    const main = await open(page, "#/compare?a=037-ios-light-home&b=038-ios-light-home");
+    await expect(main.getByRole("img", { name: "Frame 038-ios-light-home" })).toBeVisible();
+    const views = page.getByRole("navigation", { name: "Project" });
+    await views.getByRole("link", { name: "Defects" }).click();
+    await views.getByRole("link", { name: "Compare" }).click();
+    await expect(page).toHaveURL(/a=037-ios-light-home&b=038-ios-light-home$/);
+    await expect(main.getByRole("img", { name: "Frame 038-ios-light-home" })).toBeVisible();
+
+    await main.getByRole("combobox", { name: "Frame B" }).selectOption("");
+    await expect(main).toContainText("Choose the other frame");
+    await views.getByRole("link", { name: "Defects" }).click();
+    await views.getByRole("link", { name: "Compare" }).click();
+    await expect(main).toContainText("Choose two frames to compare.");
+  });
+
   test("a wrapped caption keeps the desktop image canvases aligned and mobile canvases stacked", async ({ page }) => {
     const csp = cspViolations(page);
     const longID = "038-ios-light-home-long-capture-label-that-must-wrap-across-several-lines";
@@ -262,7 +278,7 @@ test.describe("Compare", () => {
   test("a ruling's evidence strip compares a frame with the previous pass", async ({ page }) => {
     await open(page, "#/ruling/mobile-tab-bar");
     const strip = page.getByRole("region", { name: "Evidence" });
-    await strip.getByRole("link", { name: /Compare 038-ios-light-home with the previous pass/ }).click();
+    await strip.getByRole("link", { name: /Compare with the previous pass \(038-ios-light-home\)/ }).click();
     await expect(page).toHaveURL(/#\/compare\?a=037-ios-light-home&b=038-ios-light-home/);
     await expect(page.getByRole("img", { name: "Frame 037-ios-light-home" })).toBeVisible();
     // The frame with no match in the previous pass offers nothing to compare with.

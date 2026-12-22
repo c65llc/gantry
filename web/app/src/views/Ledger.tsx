@@ -385,12 +385,18 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
             Show n/a platforms{allPlatforms ? "" : ` (${hiddenPlatforms.length})`}
           </label>
         ) : null}
+        <button type="button" class="button button--small button--primary" onClick={(event) => {
+          event.currentTarget.focus();
+          newRecord.value = "ruling";
+        }}>
+          New ruling
+        </button>
       </div>
       <h2 id="ledger-heading" class="visually-hidden">
         Rulings by platform
       </h2>
       {model.rulings.length === 0 ? (
-        <p class="view__note ledger__note">This project has no rulings yet.</p>
+        <p class="view__note ledger__note">This project has no rulings yet. A ruling is one design question and its answer: start the first with New ruling.</p>
       ) : (
         <div class="ledger__scroll" role="region" aria-labelledby="ledger-heading" tabIndex={0}>
           <table class="ledger__table">
@@ -414,7 +420,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
                       <code>{r.id}</code>
                     </a>
                     <span class="ledger__noun">{r.noun}</span>
-                    <span class="visually-hidden">{r.status}</span>
+                    {r.status === "ruled" ? <span class="visually-hidden">ruled</span> : <span class="ledger__status" data-status={r.status}>{title(r.status)}</span>}
                     {hasRulingDraft(r.id) ? <span class="ledger__unsaved">Not saved</span> : null}
                   </th>
                   <td title={meaningOf(OWNER_MEANINGS, r.owner)}>{r.owner}</td>

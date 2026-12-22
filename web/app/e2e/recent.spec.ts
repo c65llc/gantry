@@ -14,6 +14,13 @@ import { expect, test } from "./test.ts";
 
 test.skip(({ browserName }) => browserName !== "chromium", "Recent needs the File System Access API");
 
+test("a link followed here says on the start screen what it opens, and that its project is needed", async ({ page }) => {
+  await page.goto("./#/ruling/mobile-tab-bar");
+  await expect(page.getByRole("note")).toHaveText("This link opens the ruling mobile-tab-bar. Open the project it is in, and it shows here.");
+  await page.goto("./#/ledger");
+  await expect(page.getByRole("note")).toHaveCount(0);
+});
+
 type Permission = "granted" | "prompt" | "denied";
 
 async function withRecent(page: Page, query: Permission, request: Permission): Promise<void> {

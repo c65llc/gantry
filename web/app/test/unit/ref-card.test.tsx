@@ -57,6 +57,17 @@ describe("a reference's card", () => {
     expect(card.textContent).toContain("where you open this project’s folder");
   });
 
+  it("paints a colour's value, and leaves one the browser cannot paint to its words", async () => {
+    vi.stubGlobal("CSS", { supports: (_: string, value: string) => value !== "odd(1)" });
+    const facts = [{ label: "Value", value: "oklch(from ink l c h)", color: "oklch(from #111 l c h)" }, { label: "Value in dark", value: "odd(1)", color: "odd(1)" }, { label: "Status", value: "ios" }];
+    const swatched = { ...model, references: { "@token:wash": resolved("", facts) } } as unknown as Model;
+    await act(() => render(h(Fragment, null, h(RefText, { text: "On @token:wash.", model: swatched }), h(RefCard, null)), document.body));
+    await act(() => document.querySelector<HTMLButtonElement>("button")?.click());
+    const swatches = [...document.querySelectorAll<HTMLElement>(".ref-card__swatch")];
+    expect(swatches.map((el) => el.style.getPropertyValue("--swatch"))).toEqual(["oklch(from #111 l c h)"]);
+    vi.unstubAllGlobals();
+  });
+
   it("leads to the same demo", async () => {
     app.host.value = holdsDemo(createMemoryHost({}, { name: "calendar" }), "calendar");
     const card = await open("On @screen:cart.main~empty#list.");

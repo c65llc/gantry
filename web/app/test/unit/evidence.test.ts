@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import type { Frame, Model, Pass, Ruling } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
-import { blobPath, evidencePasses, formatBytes, framesIn, pullHint } from "../../src/model/evidence.ts";
+import { blobPath, citesFrame, evidencePasses, formatBytes, framesIn, pullHint } from "../../src/model/evidence.ts";
 
 interface Case {
   content: string;
@@ -98,5 +98,16 @@ describe("pullHint and formatBytes", () => {
     expect(formatBytes(1)).toBe("1 byte");
     expect(formatBytes(3000)).toBe("2.9 KB");
     expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
+  });
+});
+
+describe("citesFrame", () => {
+  const shot = (id: string) => ({ id, pass: "001", platform: "ios", appearance: "light" }) as Frame;
+  const ruling = { amendments: [{ evidence: ["cited"] }], refs: ["@screen:cart.main"], body: "Opens @screen:pay.review#total." } as unknown as Ruling;
+
+  it("finds what an amendment cites and the screens the ruling names, and nothing else", () => {
+    const cites = citesFrame(ruling);
+    const ids = ["cited", "001-ios-light-cart-main", "001-ios-light-pay-review-error", "001-ios-light-cart-mainframe", "001-ios-light-home"];
+    expect(ids.filter((id) => cites(shot(id)))).toEqual(ids.slice(0, 3));
   });
 });

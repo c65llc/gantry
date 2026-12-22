@@ -69,25 +69,29 @@ The project menu includes **Close Project** and **About Gantry**.
   whether the ruling applies, has a supporting assertion, or has an open
   defect. **Test not found** marks a rule whose assertions name no test that
   exists, so it does not count as covered. Select a row to see its answer, platform rules, assertions, and
-  evidence in the Inspector. Choose **Amend ruling** to review the proposed
+  evidence in the Inspector. **New ruling** starts one; its row says
+  **Proposed** until it is answered. Choose **Amend ruling** to review the proposed
   Markdown change side by side before saving. Back and Forward restore the
   Ledger's filters and selected ruling.
 - **Ruling** shows a single ruling, its amendment history, and the evidence
   grid by platform and appearance. Choose a pass to review earlier frames.
 - **Defects** groups findings by status. Choose **List** or **Board** and
   filter by platform, class, or severity. **New defect** previews the record
-  and its validation findings. Select a defect to read its whole account and
+  and its validation findings. Escape keeps what you typed for the next time
+  the form opens; **Cancel** drops it. Select a defect to read its whole account and
   see its frames in the Inspector, where you can edit it, mark it as fixed or
   open it again. **Close** offers a checklist for supplying an
   assertion, a primer guideline, a gate check, or a ruling amendment.
-- **Passes** lists review passes and starts a new one. A pass shows its
+- **Passes** lists review passes and starts a new one. **Edit pass** fills in
+  its account, what it looked at and what it found, and marks it as landed. A pass shows its
   frames by platform, appearance, and app. Pick a frame and choose
   **Disagrees with…** to start a defect with that frame attached. See [importing captures in the desktop app](desktop.md#add-captures).
 - **Compare** opens an edge-to-edge canvas for two frames. Pick **Side by
   side** for synchronized pan and zoom, **Split wipe** to drag a divider,
   **Onion skin** to adjust opacity, or **Pixel diff** to inspect changes
   between matching frames. Compare reports differences in platform,
-  appearance, or dimensions. **Flag Discrepancy → Defect** opens a defect
+  appearance, or dimensions, and comes back to the last two frames when you
+  return to it. **Flag Discrepancy → Defect** opens a defect
   prefilled with both frames and their review details. Under a capture of a
   Starboard screen that has a comp, Compare shows its drift from the comp and
   whether it is within the threshold, as `gantry fidelity` scores it (0.15, or

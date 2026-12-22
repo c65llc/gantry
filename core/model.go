@@ -53,10 +53,12 @@ type Reference struct {
 	Facts   []Fact `json:"facts"`
 }
 
-// Fact is one thing a sibling says of its record.
+// Fact is one thing a sibling says of its record. Color is Value as CSS
+// paints it, for a colour, and "" for anything else.
 type Fact struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
+	Color string `json:"color,omitempty"`
 }
 
 // ModelConfig is the part of gantry.yaml a UI needs. Platforms are in the

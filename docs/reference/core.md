@@ -297,7 +297,9 @@ comes back.
   | `new-ruling` | `id`, `noun` |
   | `answer` | `ruling`, `owner`, `body`, `cells`, `fields`, `assertions`, `status`, `by`, `date` |
   | `new-defect` | `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames`, `body` |
+  | `edit-defect` | `defect`, `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames`, `body`, `status` |
   | `new-pass` | `slug`, `title`, `date` |
+  | `edit-pass` | `pass`, `title`, `date`, `status`, `apps`, `platforms`, `appearances`, `rulings`, `defects`, `body` |
   | `amend` | `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `date`, `assertions` |
   | `close` | `defect`, `owes` |
   | `new-primer-line` | `platform`, `id`, `wrong`, `right`, `defect`, `reference`, `why` |
@@ -313,6 +315,11 @@ comes back.
   fails, listing what is missing, while the ruling lacks an answer, a rule
   for a platform, a field the project requires or an assertion. A ruling that is not
   proposed changes by `amend`.
+
+  `edit-defect` and `edit-pass` write the whole of a record that exists: a
+  list left out is cleared, while `status` and `body` (and a pass's `date`)
+  stay when they are left out. A defect's `status` is `open` or `fixed`, since
+  only `close` closes one; a pass's is `open` or `landed`.
 
   `generate`, last in a list, writes the generated pages the ops before it
   made stale. It writes nothing while the project has load errors.

@@ -191,6 +191,32 @@ func TestEditDefect(t *testing.T) {
 	assert.ErrorContains(t, err, "no defect D-99")
 }
 
+func TestEditPass(t *testing.T) {
+	const file = "docs/design/passes/001-first/pass.md"
+	src := "---\nid: \"001\"\ntitle: First\ndate: 2026-11-27\nstatus: open # for now\nplatforms: [ios, web] # both\nrulings: [tab-bar]\n---\n\nOld words.\n"
+	p := load(t, project.MemFS{"gantry.yaml": []byte(cfgWidth3), file: []byte(src)})
+	body := " What we saw.\n"
+	got, data, err := EditPass(p, "001", PassChange{
+		Title: "Tab bar", Date: "2026-11-28", Status: "landed", Apps: []string{"slides"}, Platforms: []string{"ios", "web"},
+		Appearances: []string{"light"}, Defects: []string{"D-1"}, Body: &body,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, file, got)
+	assert.Equal(t, "---\nid: \"001\"\ntitle: Tab bar\ndate: \"2026-11-28\"\nstatus: landed # for now\napps: [slides]\nplatforms: [ios, web] # both\nappearances: [light]\ndefects: [D-1]\n---\n\nWhat we saw.\n", string(data))
+
+	// What is left out of the scalars, and the account, stays.
+	_, data, err = EditPass(p, "001", PassChange{Title: "First", Platforms: []string{"ios", "web"}, Rulings: []string{"tab-bar"}})
+	require.NoError(t, err)
+	assert.Equal(t, src, string(data))
+
+	_, _, err = EditPass(p, "001", PassChange{Title: " "})
+	assert.ErrorContains(t, err, "a pass needs a title")
+	_, _, err = EditPass(p, "001", PassChange{Title: "T", Status: "closed"})
+	assert.ErrorContains(t, err, "status must be open or landed, not closed")
+	_, _, err = EditPass(p, "009", PassChange{Title: "T"})
+	assert.ErrorContains(t, err, "no pass 009")
+}
+
 func TestClose(t *testing.T) {
 	p := load(t, defectFS(cfgWidth3, "D-10"))
 	owes := []records.Owe{

@@ -275,10 +275,11 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                 </div>
                 <div class="defect-form__field">
                   <label for={id("check")}>Check</label>
-                  <select id={id("check")} value={pick.check} disabled={pick.gate === ""} onChange={(e) => setPick({ ...pick, check: e.currentTarget.value })}>
+                  <select id={id("check")} aria-describedby={id("check-hint")} value={pick.check} disabled={pick.gate === ""} onChange={(e) => setPick({ ...pick, check: e.currentTarget.value })}>
                     <option value="">{pick.gate === "" ? "Choose a gate first" : checks.length === 0 ? "This gate lists no checks" : "Choose a check…"}</option>
                     {checks.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
+                  <span id={id("check-hint")} class="defect-form__hint">Gantry does not run checks, so it cannot say whether this one passes. Run it first.</span>
                 </div>
               </>
             ) : null}

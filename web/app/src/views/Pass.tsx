@@ -12,6 +12,8 @@ import { useId, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { Model, Pass } from "@c65llc/gantry-core";
 
+import { draftOf, passDraftKey } from "../drafts.ts";
+import { EditPass } from "../components/EditPass.tsx";
 import { FrameGrid } from "../components/FrameGrid.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefText } from "../components/RefText.tsx";
@@ -125,10 +127,37 @@ function PassIntake({ pass }: { pass: Pass }) {
   );
 }
 
+/** Edit opens the pass's form; what it did is said beside the button. */
+function Edit({ model, pass }: { model: Model; pass: Pass }) {
+  const [isOpen, setOpen] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const isEmpty = pass.body.trim() === "" && pass.rulings.length === 0 && pass.defects.length === 0;
+  return (
+    <div class="pass__edit">
+      <button ref={button} type="button" class={isEmpty ? "button button--primary" : "button"} onClick={() => {
+        setSaid(null);
+        setOpen(true);
+      }}>
+        {isEmpty ? "Fill in this pass" : "Edit pass"}{draftOf(passDraftKey(pass.id)) === undefined ? "" : " · not saved"}
+      </button>
+      <span role="status">{said}</span>
+      {isOpen ? (
+        <EditPass model={model} pass={pass} onDone={(status) => {
+          setOpen(false);
+          setSaid(status);
+          requestAnimationFrame(() => button.current?.focus());
+        }} />
+      ) : null}
+    </div>
+  );
+}
+
 export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
   const frames = framesIn(model, pass.id);
   return (
     <>
+      <Edit key={pass.id} model={model} pass={pass} />
       <dl class="pass__facts">
         <dt>Status</dt>
         <dd>

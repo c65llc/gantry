@@ -9,7 +9,7 @@ import { render } from "preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { keepDraft } from "../../src/drafts.ts";
-import { hrefFor } from "../../src/router.ts";
+import { hrefFor, route } from "../../src/router.ts";
 import { shellHost, subtitleFor } from "../../src/shell-adapter.ts";
 import { app, createProject, dropNotice, newProjectBlocker, newProjectOpen, newRecord } from "../../src/store.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
@@ -17,6 +17,21 @@ import { createMemoryHost } from "../../src/host/memory.ts";
 afterEach(() => {
   dropNotice.value = null;
   render(null, document.body);
+});
+
+it("says what a link followed here opens, for the start screen", () => {
+  const at = route.value;
+  for (const [to, words] of [
+    [{ name: "ruling", id: "tab-bar" }, "the ruling tab-bar"],
+    [{ name: "pass", id: "001" }, "the pass 001"],
+    [{ name: "defects", query: { focus: "D-1" } }, "the defect D-1"],
+    [{ name: "defects" }, null],
+    [{ name: "ledger" }, null],
+  ] as const) {
+    route.value = to;
+    expect(shellHost.linkedTo()).toBe(words);
+  }
+  route.value = at;
 });
 
 describe("Gantry's shell host", () => {

@@ -39,7 +39,7 @@ widgets:
 
 func TestReferencesSayWhatASiblingHolds(t *testing.T) {
 	got := References(siblings(t, "@token:ink @component:button @component:list-row @screen:cart.main @screen:cart.review~x @screen:cart.main~empty#list @widget:price-card @ruling:tab-bar"))
-	assert.Equal(t, Reference{Facts: []project.Fact{{Label: "Value", Value: "#111"}}}, got["@token:ink"])
+	assert.Equal(t, Reference{Facts: []project.Fact{{Label: "Value", Value: "#111", Color: "#111"}}}, got["@token:ink"])
 	assert.Equal(t, Reference{Title: "Button", Facts: []project.Fact{{Label: "Description", Value: "The one action."}}}, got["@component:button"])
 	assert.Equal(t, Reference{}, got["@component:list-row"])
 	assert.Equal(t, Reference{Title: "Your cart", Facts: []project.Fact{{Label: "Status", Value: "ios proposed, web shipped"}}}, got["@screen:cart.main"])

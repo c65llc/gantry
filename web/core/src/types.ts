@@ -160,6 +160,8 @@ export interface Reference {
 export interface Fact {
   label: string;
   value: string;
+  /** The value as CSS paints it, when it is a colour: a derived one with the tokens it comes from worked in. */
+  color?: string;
 }
 
 /**
@@ -396,7 +398,7 @@ export type FrameState = "pulled" | "pointer" | "missing";
 export type QueryRecord = Record<string, unknown>;
 
 /** The operations core.EditOp knows. */
-export type EditOpName = "new-ruling" | "answer" | "new-defect" | "edit-defect" | "new-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line" | "generate";
+export type EditOpName = "new-ruling" | "answer" | "new-defect" | "edit-defect" | "new-pass" | "edit-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line" | "generate";
 
 /**
  * core.EditOp: one edit, in the CLI's grammar. The fields each op takes:
@@ -407,6 +409,8 @@ export type EditOpName = "new-ruling" | "answer" | "new-defect" | "edit-defect" 
  *   edit-defect: defect, title, class, severity, rulings, platforms, apps, frames, body, status
  *                (all of a defect's fields: one left out is cleared, except body and status)
  *   new-pass:   slug, title, date
+ *   edit-pass:  pass, title, date, status, apps, platforms, appearances, rulings, defects, body
+ *               (all of a pass: a list left out is cleared; date, status and body stay)
  *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence, body, cells
  *   close:      defect, owes
  *   new-primer-line:    platform, id, wrong, right, defect, reference, why
@@ -427,6 +431,9 @@ export interface EditOp {
   apps?: string[];
   frames?: string[];
   slug?: string;
+  /** edit-pass: what the pass looked at, and what it found. */
+  appearances?: string[];
+  defects?: string[];
   date?: string;
   ruling?: string;
   summary?: string;
@@ -458,8 +465,8 @@ export interface EditOp {
   fields?: Record<string, string>;
   /** answer: who owns the ruling; omission keeps the current owner. */
   owner?: string;
-  /** answer: "ruled" settles the ruling; omission keeps it proposed. edit-defect: "open" or "fixed"; omission keeps the status. */
-  status?: "ruled" | "open" | "fixed";
+  /** answer: "ruled" settles the ruling; omission keeps it proposed. edit-defect: "open" or "fixed"; omission keeps the status. edit-pass: "open" or "landed". */
+  status?: "ruled" | "open" | "fixed" | "landed";
 }
 
 /**

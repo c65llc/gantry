@@ -20,7 +20,7 @@ import { Dimensions, SideImage, sizeText } from "../components/Side.tsx";
 import type { Sizes } from "../components/Side.tsx";
 import { groupByScreen, pixelDiffBlocked, resolveCompare, screenOf } from "../model/compare.ts";
 import { navigate, replaceRoute } from "../router.ts";
-import type { Route } from "../router.ts";
+import type { Query, Route } from "../router.ts";
 import { paneOpen, sidebarOpen } from "../shell.ts";
 import { shellHost } from "../shell-adapter.ts";
 import { app } from "../store.ts";
@@ -34,6 +34,9 @@ const MODES = [
   ["onion", "Onion skin", "o"],
   ["pixel", "Pixel diff", "x"],
 ] as const;
+
+/** The frames last compared in the open project, which the Compare view comes back to. */
+let lastPair: { host: unknown; query: Query } | null = null;
 
 const BACKDROPS = ["Dark", "Mid-gray", "Light"] as const;
 
@@ -74,6 +77,7 @@ function Picker({ model, pair }: { model: Model; pair: Pair }) {
   const frames = [...model.frames].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   const pick = (which: "a" | "b", id: string) => {
     const next = { a: pair.a?.id ?? "", b: pair.b?.id ?? "", [which]: id };
+    if (id === "") lastPair = null; // clearing one is asking for another pair
     replaceRoute({ name: "compare", query: next });
   };
   // The other side's screen comes first: a comparison is usually of one screen.
@@ -176,6 +180,17 @@ export function CompareView({ route }: { route: Route }) {
   // Frames that stop matching under Pixel diff (a new pick) fall back to side by side.
   const drawn: Mode = mode === "pixel" && blocked !== null ? "side" : mode;
   useStudioLayout();
+  const query = route.name === "compare" ? route.query : undefined;
+  useLayoutEffect(() => {
+    if (!model || (a && b)) {
+      if (a && b) lastPair = { host: app.host.peek(), query: { a: a.id, b: b.id } };
+      return;
+    }
+    // Arriving with no frames named, as the view switcher does, picks up where the comparison was left.
+    const last = lastPair;
+    if (query && Object.values(query).some(Boolean)) return;
+    if (last?.host === app.host.peek() && [last.query["a"], last.query["b"]].every((id) => model.frames.some((f) => f.id === id))) replaceRoute({ name: "compare", query: last.query });
+  }, [model, query, a, b]);
   useEffect(() => {
     stage.current?.style.setProperty("--compare-zoom", String(zoom / 100));
   }, [zoom]);

@@ -18,6 +18,7 @@ import { DefectCard } from "../components/DefectCard.tsx";
 import { DefectRecord } from "../components/DefectRecord.tsx";
 import { NewDefect } from "../components/NewDefect.tsx";
 import { InInspector, InSidebar } from "../components/Slots.tsx";
+import { hasDefectDraft } from "../drafts.ts";
 import { columns, filterDefects, filterOfQuery, queryOfFilter, statusLabel } from "../model/defects.ts";
 import type { DefectFilter } from "../model/defects.ts";
 import { replaceRoute } from "../router.ts";
@@ -139,7 +140,7 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
           <button type="button" aria-pressed={layout === "board"} onClick={() => setLayout("board")}>Board</button>
         </div>
         <button ref={newButton} type="button" class="button button--small button--primary" onClick={(e) => show({ kind: "new" }, e.currentTarget)}>
-          New defect
+          New defect{hasDefectDraft() ? " · not saved" : ""}
         </button>
       </div>
       <p class="defects__status" role="status">

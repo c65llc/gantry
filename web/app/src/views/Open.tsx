@@ -184,6 +184,17 @@ function DesktopRecentRow({ entry, onOpen }: { entry: ShellRecent; onOpen: (path
   );
 }
 
+/** Linked says what the link that led here opens, which only the project it is in can show. */
+function Linked() {
+  const what = shellHost.linkedTo();
+  if (!what) return null;
+  return (
+    <p class="start__linked" role="note">
+      This link opens {what}. Open the project it is in, and it shows here.
+    </p>
+  );
+}
+
 /** Status is the start screen's Opening…, the app's notice (what a drop did, say), and what went wrong opening. */
 function Status() {
   const error = openError.value;
@@ -249,6 +260,7 @@ function DesktopOpen({ opener }: { opener: ShellRecents }) {
           <p class="start__lede">
             Choose the folder that holds <code>{shellHost.projectFile}</code>. {shellHost.name} reads and writes the files in place; nothing leaves this device.
           </p>
+          <Linked />
           <div class="start__actions">
             <button type="button" class="button button--primary" onClick={pick} disabled={busy}>
               <FolderIcon />
@@ -345,6 +357,7 @@ function BrowserOpen({ externalLinks }: { externalLinks: boolean }) {
               ? `${shellHost.name} reads and writes the files in place; nothing leaves this device.`
               : `This browser opens projects view only: ${shellHost.name} reads the files in place, and your edits download as files to copy into the project. Nothing leaves this device.`}
           </p>
+          <Linked />
           <div class="start__actions">
             {inPlace ? (
               <button type="button" class="button button--primary" onClick={() => void openInPlace()} disabled={busy}>

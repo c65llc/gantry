@@ -69,3 +69,17 @@ button.ref-link--broken {
 .ref-card__broken strong {
   color: var(--status-error);
 }
+
+/* A colour over a checkerboard, so that a see-through one shows as one. */
+.ref-card__swatch {
+  display: inline-block;
+  width: 1.75em;
+  height: 1.25em;
+  margin-right: var(--space-2);
+  vertical-align: text-bottom;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(var(--swatch), var(--swatch)),
+    repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 10px 10px;
+}

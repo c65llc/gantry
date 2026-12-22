@@ -27,13 +27,46 @@ func TestTokenFactsFollowAliasesInEachTheme(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assert.Empty(t, ds)
-	assert.Equal(t, []Fact{{"Value", "oklch(0.98 0.006 85)"}, {"Value in dark", "#111"}}, p.Siblings.TokenFacts("card"),
+	assert.Equal(t, []Fact{{Label: "Value", Value: "oklch(0.98 0.006 85)", Color: "oklch(0.98 0.006 85)"}, {Label: "Value in dark", Value: "#111", Color: "#111"}}, p.Siblings.TokenFacts("card"),
 		"the dark value reaches a token whose alias the theme changes")
-	assert.Equal(t, []Fact{{"Value", "16px"}}, p.Siblings.TokenFacts("gap"), "the first file wins, and a theme that agrees adds nothing")
-	assert.Equal(t, []Fact{{"Value", "#111"}, {"Value in dark", "oklch(0.98 0.006 85)"}}, p.Siblings.TokenFacts("ink"), "a mode of the token's own")
+	assert.Equal(t, []Fact{{Label: "Value", Value: "16px"}}, p.Siblings.TokenFacts("gap"), "the first file wins, and a theme that agrees adds nothing")
+	assert.Equal(t, []Fact{{Label: "Value", Value: "#111", Color: "#111"}, {Label: "Value in dark", Value: "oklch(0.98 0.006 85)", Color: "oklch(0.98 0.006 85)"}}, p.Siblings.TokenFacts("ink"), "a mode of the token's own")
 	assert.Empty(t, p.Siblings.TokenFacts("loop"))
 	assert.Empty(t, p.Siblings.TokenFacts("lost"))
 	assert.Empty(t, p.Siblings.TokenFacts("unknown"))
+}
+
+func TestAColourFactIsOneCSSCanPaint(t *testing.T) {
+	p, _, err := Load(airframeProject("version: 1\n", MemFS{
+		"design-system/tokens/a.tokens.json": []byte(`{
+  "ink": {"$value": "#111"},
+  "p3": {"$value": {"colorSpace": "display-p3", "components": [1, 0, 0.5]}},
+  "wash": {"$value": {"colorSpace": "oklch", "from": "{ink}", "components": ["l", "calc(c * 2)", "h"], "alpha": 0.1}},
+  "tint": {"$value": {"colorSpace": "srgb", "from": "{wash}", "components": ["r", "g", "b"], "alpha": 0.5}},
+  "named": {"$value": {"colorSpace": "oklch", "from": "red", "components": ["l", "c", "h"]}},
+  "stray": {"$value": {"colorSpace": "oklch", "from": "{gap}", "components": ["l", "c", "h"]}},
+  "self": {"$value": {"colorSpace": "oklch", "from": "{self}", "components": ["l", "c", "h"]}},
+  "gap": {"$value": {"value": 4, "unit": "px"}}
+}`),
+		"design-system/themes/dark.tokens.json": []byte(`{"ink": {"$value": "#eee"}}`),
+	}))
+	require.NoError(t, err)
+	colors := func(name string) []string {
+		var out []string
+		for _, f := range p.Siblings.TokenFacts(name) {
+			out = append(out, f.Color)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"#111", "#eee"}, colors("ink"))
+	assert.Equal(t, []string{"color(display-p3 1 0 0.5)"}, colors("p3"))
+	assert.Equal(t, []string{"oklch(from #111 l calc(c * 2) h / 0.1)", "oklch(from #eee l calc(c * 2) h / 0.1)"}, colors("wash"),
+		"what it is derived from has another value in dark")
+	assert.Equal(t, "color(from oklch(from #111 l calc(c * 2) h / 0.1) srgb r g b / 0.5)", colors("tint")[0])
+	assert.Equal(t, []string{"oklch(from red l c h)"}, colors("named"))
+	for _, name := range []string{"stray", "self", "gap"} {
+		assert.Equal(t, []string{""}, colors(name), name)
+	}
 }
 
 func TestShowValue(t *testing.T) {
@@ -62,8 +95,8 @@ func TestTokenFactsReadAFilesOwnMode(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assert.Empty(t, ds)
-	assert.Equal(t, []Fact{{"Value", "300ms"}, {"Value in reduced", "0ms"}}, p.Siblings.TokenFacts("fade"),
+	assert.Equal(t, []Fact{{Label: "Value", Value: "300ms"}, {Label: "Value in reduced", Value: "0ms"}}, p.Siblings.TokenFacts("fade"),
 		"the mode's file is read first, and still gives no default")
 	assert.Empty(t, p.Siblings.TokenFacts("blink"), "a file for two modes at once says neither one's value")
-	assert.Equal(t, []Fact{{"Value", "5ms"}}, p.Siblings.TokenFacts("still"), "an extension of another shape names no mode")
+	assert.Equal(t, []Fact{{Label: "Value", Value: "5ms"}}, p.Siblings.TokenFacts("still"), "an extension of another shape names no mode")
 }
