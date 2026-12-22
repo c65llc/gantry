@@ -53,6 +53,25 @@ func TestRedactorRemovesKnownAddressesAfterDelimiters(t *testing.T) {
 	}
 }
 
+func TestRedactorMeasuresKnownAddressesWhoseLowerCaseHasAnotherLength(t *testing.T) {
+	// The Kelvin sign is three bytes and its lower case, k, is one.
+	redactor := NewRedactor([]Profile{{DisplayName: "Kim", Email: "kim@example.invalid"}})
+	require.Equal(t, "\u212a=[email removed]", redactor.Text("\u212a=kim@example.invalid"))
+	require.Equal(t, "\u212a=other@example.invalid", redactor.Text("\u212a=other@example.invalid"))
+}
+
+func TestRedactorReadsALongRunOfDelimitersOnce(t *testing.T) {
+	redactor := NewRedactor([]Profile{{DisplayName: "First", Email: "first@example.invalid"}})
+	for _, delimiter := range []string{"=", "*", "%3D"} {
+		run := strings.Repeat(delimiter, 1<<20)
+		started := time.Now()
+		require.Equal(t, run+"other@example.invalid", redactor.Text(run+"other@example.invalid"))
+		require.Equal(t, run+"[email removed]", redactor.Text(run+"first@example.invalid"))
+		// Rescanning each suffix takes minutes at this length.
+		require.Less(t, time.Since(started), 20*time.Second, delimiter)
+	}
+}
+
 func TestReviewTagTitleAndChronologicalOrder(t *testing.T) {
 	selector, err := Tag("")
 	require.NoError(t, err)

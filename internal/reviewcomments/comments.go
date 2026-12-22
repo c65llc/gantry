@@ -8,9 +8,10 @@ package reviewcomments
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Comment retains the display identity, redacted message and ordering data.
@@ -34,18 +35,21 @@ const emailPrefixPunctuation = "._*'`~"
 const emailDelimiters = "=&?/#|{}!$^*'`"
 
 // percentEscape is a URL-encoded delimiter before an address, such as %3D.
-var percentEscape = regexp.MustCompile(`(?i)%[0-9a-f]{2}`)
+var percentEscape = regexp.MustCompile(`(?i)^%[0-9a-f]{2}$`)
 
 var tagPattern = regexp.MustCompile(`^#[A-Za-z0-9_-]{1,64}$`)
 
 // Redactor holds known author email suffixes only while reading a response.
-type Redactor struct{ emails map[string]int }
+type Redactor struct {
+	emails  map[string]int
+	lengths map[int]bool // of the keys of emails
+}
 
 // NewRedactor indexes known addresses so provider author emails do not enter
 // message text. Unrelated addresses that were part of the original discussion
 // are retained.
 func NewRedactor(profiles []Profile) Redactor {
-	r := Redactor{emails: make(map[string]int)}
+	r := Redactor{emails: make(map[string]int), lengths: make(map[int]bool)}
 	for _, profile := range profiles {
 		if email := strings.TrimSpace(profile.Email); email != "" {
 			r.remember(email)
@@ -64,6 +68,7 @@ func (r Redactor) remember(email string) {
 	key := strings.TrimLeft(lower, emailPrefixPunctuation)
 	if length, exists := r.emails[key]; !exists || len(lower) < length {
 		r.emails[key] = len(lower)
+		r.lengths[len(key)] = true
 	}
 }
 
@@ -80,33 +85,49 @@ func (r Redactor) Name(displayName, fallback string) string {
 // Text redacts known author email addresses from a discussion message.
 func (r Redactor) Text(message string) string {
 	return emailPattern.ReplaceAllStringFunc(message, func(email string) string {
-		for _, start := range addressStarts(email) {
-			address := email[start:]
-			key := strings.TrimLeft(strings.ToLower(address), emailPrefixPunctuation)
-			if length := r.emails[key]; length > 0 && length <= len(address) {
-				return email[:len(email)-length] + "[email removed]"
-			}
+		if length := r.knownSuffix(email); length > 0 {
+			return email[:len(email)-length] + "[email removed]"
 		}
 		return email
 	})
 }
 
-// addressStarts is every offset in a matched address where the address itself
-// may start: the whole match first, so one that really holds a delimiter is
-// known by its full spelling, then after each delimiter in the local part.
-func addressStarts(email string) []int {
-	local := email[:strings.LastIndexByte(email, '@')]
-	starts := []int{0}
-	for i := range len(local) {
-		if strings.IndexByte(emailDelimiters, local[i]) >= 0 {
-			starts = append(starts, i+1)
+// knownSuffix is the length of the known address a match ends with, or 0. The
+// longest suffix an address may start at wins, so one that really holds a
+// delimiter is known by its full spelling.
+//
+// It walks the match once from its end, because a comment may hold a very long
+// run of delimiters. A suffix is looked up only when a known address has its
+// length, so the lookups cost no more than the known addresses do.
+func (r Redactor) knownSuffix(email string) int {
+	lower := strings.ToLower(email)
+	at := strings.LastIndexByte(email, '@')
+	known := 0
+	// position is where the suffix starts in lower, whose bytes can differ in
+	// number from email's; key is where it starts without leading punctuation.
+	position, key := len(lower), len(lower)
+	for start := len(email); start > 0; {
+		char, size := utf8.DecodeLastRuneInString(email[:start])
+		start -= size
+		position -= utf8.RuneLen(unicode.ToLower(char))
+		if !strings.ContainsRune(emailPrefixPunctuation, char) {
+			key = position
+		}
+		if start > at || !startsAddress(email, start) || !r.lengths[len(lower)-key] {
+			continue
+		}
+		if length := r.emails[lower[key:]]; length > 0 && length <= len(email)-start {
+			known = length
 		}
 	}
-	for _, escape := range percentEscape.FindAllStringIndex(local, -1) {
-		starts = append(starts, escape[1])
-	}
-	slices.Sort(starts)
-	return starts
+	return known
+}
+
+// startsAddress reports whether the address itself may start at an offset of
+// a match: at the match's own start, or after a delimiter in the local part.
+func startsAddress(email string, start int) bool {
+	return start == 0 || strings.IndexByte(emailDelimiters, email[start-1]) >= 0 ||
+		start >= 3 && percentEscape.MatchString(email[start-3:start])
 }
 
 // Tag compiles a literal, case-insensitive whole-tag selector. An empty tag
