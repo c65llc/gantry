@@ -111,7 +111,7 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 		out = append(out, token{text: text, lineBreakBefore: strings.ContainsAny(source[previousEnd:start], lineTerminators), close: -1})
 		previousEnd = cursor
 		previousAllowsExpression := allowExpression
-		allowExpression = expressionFollows(text)
+		allowExpression = expressionFollows(text) && (!identifierRune(r) || !isProperty(out, index))
 		switch text {
 		case "!":
 			// TypeScript's postfix non-null assertion preserves the preceding
@@ -140,7 +140,7 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 			switch text {
 			case ")":
 				lastClosedParen = top
-				allowExpression = top > 0 && controlCondition(out[top-1].text)
+				allowExpression = top > 0 && controlCondition(out[top-1].text) && !isProperty(out, top-1)
 			case "}":
 				allowExpression = delimiter.statement
 			}
@@ -218,6 +218,12 @@ func expressionFollows(text string) bool {
 	default:
 		return false
 	}
+}
+
+// isProperty reports whether a word names a member, as in args.in or
+// loading?.catch. A reserved word there is not the keyword.
+func isProperty(tokens []token, index int) bool {
+	return index > 0 && tokens[index-1].text == "."
 }
 
 func controlCondition(text string) bool {

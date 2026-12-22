@@ -184,6 +184,35 @@ func TestCSFLexTreatsJSXTextAndNestedExpressionsAsOpaque(t *testing.T) {
 	}
 }
 
+func TestCSFLexSkipsCommentsWithinJSXTags(t *testing.T) {
+	for _, source := range []string{
+		`export const Primary = {render: () => <Button /* Don't change this */ />};`,
+		`export const Primary = {render: () => <Button /* a > b */ title="x" /* "{< */>text</Button /* > */>};`,
+		"export const Primary = {render: () => <Button // isn't > this\n title='// kept' />};",
+		`export const Primary = {render: () => <List /* items */ <string> />};`,
+		`const identity = <T /* any */, >(x: T) => x;`,
+	} {
+		_, err := lex("Button.stories.tsx", source)
+		require.NoError(t, err, source)
+	}
+	_, err := lex("Button.stories.tsx", `const node = <Button /* unfinished />`)
+	require.Error(t, err)
+}
+
+func TestCSFLexReadsReservedWordsAsPropertyNames(t *testing.T) {
+	for _, source := range []string{
+		`const half = args.in / 2; export default {title:'UI/Button'};`,
+		`const half = args?.of / 2; export default {title:'UI/Button'};`,
+		`const half = args.if(true) / 2; export default {title:'UI/Button'};`,
+		`const half = task.catch(stop) / 2; export default {title:'UI/Button'};`,
+		`const found = 'x' in /[}']/; if (found) /[}']/.test('x');`,
+		`const all = [...await /[}']/];`,
+	} {
+		_, err := lex("Button.stories.tsx", source)
+		require.NoError(t, err, source)
+	}
+}
+
 func TestJSXStartShouldDistinguishNonMarkupTokens(t *testing.T) {
 	require.False(t, isJSXStart("<", 0))
 	require.False(t, isJSXStart("<123>value", 0))

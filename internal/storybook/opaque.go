@@ -133,8 +133,8 @@ func arrowAfterType(source string, cursor int) bool {
 // opaqueEnd is the offset after the quotation or comment at cursor, or cursor
 // itself when neither starts there. An unterminated one ends the source.
 func opaqueEnd(source string, cursor int) int {
-	switch {
-	case source[cursor] == '\'' || source[cursor] == '"' || source[cursor] == '`':
+	switch source[cursor] {
+	case '\'', '"', '`':
 		for end := cursor + 1; end < len(source); end++ {
 			switch source[end] {
 			case '\\':
@@ -144,6 +144,14 @@ func opaqueEnd(source string, cursor int) int {
 			}
 		}
 		return len(source)
+	default:
+		return commentEnd(source, cursor)
+	}
+}
+
+// commentEnd is opaqueEnd for comments alone.
+func commentEnd(source string, cursor int) int {
+	switch {
 	case strings.HasPrefix(source[cursor:], "/*"):
 		end := strings.Index(source[cursor+2:], "*/")
 		if end < 0 {
@@ -194,8 +202,13 @@ func jsxName(source string, start int) (string, int) {
 	return source[start:cursor], cursor
 }
 
+// skipJSXSpace skips the space and comments between the parts of a tag.
 func skipJSXSpace(source string, cursor int) int {
 	for cursor < len(source) {
+		if end := commentEnd(source, cursor); end > cursor {
+			cursor = end
+			continue
+		}
 		r, size := utf8.DecodeRuneInString(source[cursor:])
 		if !unicode.IsSpace(r) {
 			break
@@ -252,6 +265,10 @@ func jsxEnd(source string, start, depth int) (int, error) {
 
 func jsxAttributes(source string, cursor, depth int) (int, bool, error) {
 	for cursor < len(source) {
+		if end := commentEnd(source, cursor); end > cursor {
+			cursor = end
+			continue
+		}
 		switch {
 		case strings.HasPrefix(source[cursor:], "/>"):
 			return cursor + 2, true, nil
