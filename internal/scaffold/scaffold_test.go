@@ -370,3 +370,21 @@ func TestBaseRulingIsReadOnly(t *testing.T) {
 	_, _, err = NewRuling(p, "tab-bar", "Tab bar")
 	assert.ErrorContains(t, err, "extends.overrides")
 }
+
+func TestNewDefectWithIDRendersReservedIdentityWithoutAllocatingAgain(t *testing.T) {
+	fsys := defectFS(cfgWidth4, "D-0004")
+	fsys["docs/design/defects/D-0007.md"] = []byte("---\nid: [\n---\n")
+	p := load(t, fsys)
+	quotation := "Quotation\n"
+	file, data, err := NewDefectWithID(p, "D-0009", DefectOpts{Title: "Imported", Source: "figma-comment:test", Body: &quotation})
+	require.NoError(t, err)
+	assert.Equal(t, "docs/design/defects/D-0009.md", file)
+	assert.Contains(t, string(data), "source: figma-comment:test\n")
+	assert.Contains(t, string(data), "Quotation\n")
+	for _, id := range []string{"D-0000", "D-9", "D-0009b", "../D-0009", "D-0004", "D-0007"} {
+		_, _, err := NewDefectWithID(p, id, DefectOpts{Title: "Imported"})
+		assert.Error(t, err, id)
+	}
+	_, _, err = NewDefectWithID(p, "D-0009", DefectOpts{})
+	assert.ErrorContains(t, err, "title")
+}

@@ -57,3 +57,23 @@ invalid pins and exhausted defect numbers are refused before any write.
 The focused package race tests, 100% statement coverage, vet and lint pass.
 Rendering and applying the planned files, real provider transport, evidence and
 MCP remain subsequent layers.
+
+## Canonical record preparation
+
+Failing-first record tests now render the selected source into canonical
+Gantry defects and proposed ruling stubs through the existing scaffold
+formatter. The known ruled node receives its matching ruling, unmatched
+threads receive an `unruled` defect and a proposed stub, and the previously
+imported closed/open source identities are skipped. Reply order and redacted
+author display names survive. A quotation containing Markdown fences, native
+Gantry references and HTML remains literal within a fence longer than the
+quoted backtick runs. The actual reloaded fixture has zero lint errors and a
+second preparation produces no files.
+
+The scaffold renders batch-reserved canonical IDs directly, avoiding repeated
+allocation scans. Existing single-defect scaffolding remains covered by its
+regression tests. Focused race tests passed at 99.1% comment-package and 95.2%
+scaffold statement coverage; vet and configured lint passed. No provider
+credentials or network were required. Durable application, requested frame
+capture, native HTTP selection and explicit replies remain to be wired and
+verified through the CLI and MCP entry points.
