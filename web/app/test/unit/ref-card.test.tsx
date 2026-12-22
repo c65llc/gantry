@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Markdown } from "../../src/components/Markdown.tsx";
 import { RefCard } from "../../src/components/RefCard.tsx";
 import { RefText } from "../../src/components/RefText.tsx";
+import { holdsDemo } from "../../src/demo.ts";
+import { createMemoryHost } from "../../src/host/memory.ts";
 import { refCard } from "../../src/ref-card.ts";
+import { app } from "../../src/store.ts";
 
 const shell = vi.hoisted(() => ({ hasSuiteRecord: vi.fn(), jumpToSuiteRecord: vi.fn() }));
 vi.mock("../../src/shell-adapter.ts", () => shell);
@@ -34,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   render(null, document.body);
   refCard.value = null;
+  app.host.value = null;
   vi.resetAllMocks();
 });
 
@@ -54,11 +58,18 @@ describe("a reference's card", () => {
   });
 
   it("leads to the same demo", async () => {
-    history.replaceState(null, "", "/app/?demo=calendar");
+    app.host.value = holdsDemo(createMemoryHost({}, { name: "calendar" }), "calendar");
     const card = await open("On @screen:cart.main~empty#list.");
     expect(card.textContent).toContain("Your cart");
     expect(card.querySelector("a")?.getAttribute("href")).toBe("https://starboard.uijig.com/app/?demo=calendar#/screens/cart.main");
     expect(card.textContent).not.toContain("folder");
+  });
+
+  it("leaves the demo out once another project is open at the demo's address", async () => {
+    history.replaceState(null, "", "/app/?demo=calendar");
+    app.host.value = createMemoryHost({}, { name: "calendar" });
+    const card = await open("Drawn in @token:ink.");
+    expect(card.querySelector("a")?.getAttribute("href")).toBe("https://airframe.uijig.com/app/#/tokens/ink");
   });
 
   it("jumps to the record in the desktop app beside it", async () => {
