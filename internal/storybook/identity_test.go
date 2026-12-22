@@ -342,6 +342,7 @@ func TestCSFLexRestoresRegexContextOnlyAfterStatementBlocks(t *testing.T) {
 		`const half = keys.break / 2 + keys.debugger / 2;`,
 		"let match\n/[}]/.test(text);",
 		`class Helper { static { {} /[}]/.test(text); } }`,
+		"\uFEFF/[}]/.test(text); export const Primary = <Button\uFEFFlabel=\"}\" />;",
 		`switch (value) { default: outer: { if (ready) {} { break outer; } /[}]/.test(text); } }`,
 		"start()\nouter: { {} /[}]/.test(text); }",
 		`const parts = text.split(of / 2 + '/'.length); for (const name of /[}]/.exec(text)) {}`,

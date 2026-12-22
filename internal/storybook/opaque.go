@@ -243,7 +243,7 @@ func skipJSXSpace(source string, cursor int) int {
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(source[cursor:])
-		if !unicode.IsSpace(r) {
+		if !isSpace(r) {
 			break
 		}
 		cursor += size

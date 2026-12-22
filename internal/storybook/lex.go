@@ -79,7 +79,7 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 		cursor += size
 		var err error
 		switch {
-		case unicode.IsSpace(r):
+		case isSpace(r):
 			continue
 		case strings.HasPrefix(source[start:], "//"):
 			cursor = lineEnd(source, cursor)
@@ -501,6 +501,12 @@ func controlCondition(text string) bool {
 	default:
 		return false
 	}
+}
+
+// isSpace reports whether JavaScript reads r as white space, which unlike in Go
+// includes a byte order mark.
+func isSpace(r rune) bool {
+	return unicode.IsSpace(r) || r == '\uFEFF'
 }
 
 func identifierRune(r rune) bool {
