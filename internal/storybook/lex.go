@@ -106,7 +106,7 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 				cursor += width
 			}
 		default:
-			for _, punctuation := range []string{"...", "=>", "++", "--"} {
+			for _, punctuation := range []string{"...", "=>", "++", "--", "<<"} {
 				if strings.HasPrefix(source[start:], punctuation) {
 					cursor = start + len(punctuation)
 					break
@@ -411,7 +411,7 @@ func beforeTypeParameters(tokens []token, closing int) int {
 
 func expressionFollows(text string) bool {
 	switch text {
-	case "{", "(", "[", ",", ";", ":", "=", "=>", "?", "!", "~", "+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "...",
+	case "{", "(", "[", ",", ";", ":", "=", "=>", "?", "!", "~", "+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "<<", "...",
 		"return", "throw", "case", "yield", "await", "typeof", "void", "delete", "new", "in", "of", "instanceof", "else", "do":
 		return true
 	default:

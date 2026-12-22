@@ -257,6 +257,8 @@ func TestCSFLexDividesAfterTypeArguments(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`const half = count as Readonly<number> / 2;`,
+		`const mask = 1 << width; const wide = bits << /[}]/.exec(text).length; const next = 1 <<count;`,
+		`const mask = 1 <<width; for (let index = 0; index <count; index++) {}`,
 		`const half = count as Pick<Array<number>, 'length' | "size"> / 2;`,
 		`const half = count as Of<A & B, {a: 1; b?: 2}, T extends U ? X : Y> / 2;`,
 		`const half = count satisfies Box<() => void> / 2;`,
