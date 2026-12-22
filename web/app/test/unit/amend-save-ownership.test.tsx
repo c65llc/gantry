@@ -147,3 +147,26 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
     expect(apply.mock.calls[0]?.[0]).toEqual([expect.objectContaining({ body: "First answer" })]);
   } finally { await act(async () => { finish(); await applied.catch(() => undefined); }); }
 });
+
+it("does not offer an amendment again after its write failed while the reader was elsewhere", async () => {
+  core.edit.mockResolvedValue({ files: { "ruling.md": "First" }, diagnostics: [] });
+  app.host.value = new MemoryHost({}, { name: "Corten" }); app.files.value = { "ruling.md": "Original" };
+  let fail!: () => void;
+  const failed = new Promise<"failed">((resolve) => { fail = () => resolve("failed"); });
+  vi.spyOn(app, "apply").mockReturnValue(failed);
+  const element = document.body.appendChild(document.createElement("div")); root = element;
+  await act(async () => render(h(AmendForm, { model, ruling }), element));
+  await act(async () => element.querySelector("button")?.click());
+  const summary = control<HTMLInputElement>(element, "Summary");
+  await act(async () => { summary.value = "First amendment"; summary.dispatchEvent(new Event("input", { bubbles: true })); });
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+  });
+  await act(async () => { element.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  await act(async () => render(null, element));
+  await act(async () => { fail(); await failed; });
+  // The amendment is in the files, for the notice's Save again: a form that offered it too would add it twice.
+  await act(async () => render(h(AmendForm, { model, ruling }), element));
+  expect(element.querySelector("form")).toBeNull();
+});

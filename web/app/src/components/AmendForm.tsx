@@ -232,8 +232,10 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
         return;
       }
       if (!owns()) {
-        // The form may be gone, but its draft is saved: keeping it would offer to amend twice.
-        if (app.host.value === askedContext.host && (outcome === "saved" || outcome === "pending") && isUnchanged()) keepDraft(draftKey, undefined);
+        // The form may be gone, but its amendment is in the files: saved, or kept there for the notice's Save again
+        // after a failed write. Keeping the draft would offer to amend twice.
+        const isApplied = outcome === "saved" || outcome === "pending" || outcome === "failed";
+        if (app.host.value === askedContext.host && isApplied && isUnchanged()) keepDraft(draftKey, undefined);
         return;
       }
       release();

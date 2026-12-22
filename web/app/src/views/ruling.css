@@ -380,7 +380,10 @@
 }
 
 .strip__compare {
-  display: block;
+  display: flex;
+  align-items: center;
+  /* A target of its own under the frame's, so it is as tall as one must be. */
+  min-height: 24px;
   margin-top: var(--space-1);
   font-size: var(--text-sm);
 }
