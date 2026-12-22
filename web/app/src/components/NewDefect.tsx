@@ -121,8 +121,9 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
   const preview = usePreview(op, app.files.value, app.reads.value, projectPaths);
   const missingRequired = draft.class === "" || draft.severity === "";
   const ready = preview !== null && !("error" in preview) && !missingRequired;
-  // A save may outlive the dialog it began in: one opened again meanwhile must not file the same defect twice.
-  const isBeingWritten = !saving && isWriting(draftKey);
+  // A save may outlive the dialog it began in: one opened again meanwhile must not file the same defect twice,
+  // nor may what is typed under a running save be dropped with the draft when it ends.
+  const isBeingWritten = isWriting(draftKey);
   const canSave = retained ? !saving : ready && !saving && !isBeingWritten && mode !== "none";
 
   useEffect(() => {
@@ -202,7 +203,7 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
           <h2 id={id("h")}>{defect ? `Edit ${defect.id}` : "New defect"}</h2>
         </div>
         <p class="defect-form__status" role="status">
-          {isBeingWritten ? "This defect is still being saved." : status}
+          {isBeingWritten && !saving ? "This defect is still being saved." : status}
         </p>
         <fieldset class="form-fields" disabled={retained !== null || isBeingWritten}>
           <div class="defect-form__field">
