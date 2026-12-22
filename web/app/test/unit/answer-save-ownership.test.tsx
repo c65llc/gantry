@@ -75,6 +75,18 @@ it("keeps what was typed after a failed save once the retry lands", async () => 
   expect(draftOf(key)).toEqual({ body: "At the top.", assertions: [] });
 });
 
+it("keeps what was typed after a failed save when the project is read again", async () => {
+  let finish!: (outcome: "failed") => void;
+  vi.spyOn(app, "apply").mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  await open();
+  await type({ body: "At the bottom." });
+  await press("Save draft");
+  await type({ body: "At the top." });
+  await act(async () => finish("failed"));
+  await act(async () => { app.reads.value++; });
+  expect(draftOf(key)).toEqual({ body: "At the top." });
+});
+
 it("offers no way to clear an owner, which an answer cannot save", async () => {
   await open();
   const owners = [...root.querySelectorAll("select")].find((s) => s.value === "system");

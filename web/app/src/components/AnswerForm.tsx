@@ -47,7 +47,8 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
   const [isSettling, setSettling] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => {
-    if (written !== null) keepDraft(key, written.draft);
+    // Anything typed since the save is newer, and stays.
+    if (written !== null && draftOf(key) === undefined) keepDraft(key, written.draft);
     setWritten(null);
     setStatus(RELOADED);
   });
