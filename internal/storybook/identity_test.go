@@ -184,6 +184,22 @@ func TestCSFLexTreatsJSXTextAndNestedExpressionsAsOpaque(t *testing.T) {
 	}
 }
 
+func TestCSFLexSkipsSpaceBeforeJSXElementNames(t *testing.T) {
+	for _, markup := range []string{
+		`< Button>Don't</Button>`,
+		`< /*hi*/ Button>Don't</ /*bye*/ Button>`,
+		"<\n  Button icon=< Icon />>Don't</\n  Button>",
+		`< >Don't</ >`,
+	} {
+		tokens, err := lex("Button.stories.tsx", `export const Primary = {render: () => `+markup+`};`)
+		require.NoError(t, err, markup)
+		assert.Contains(t, tokens, token{text: markup, close: -1})
+	}
+	for _, expression := range []string{`< T,>(x: T) => x`, `< T extends {}>(x: T) => x`, `< const T,>(x: T) => x`} {
+		assert.False(t, isJSXStart(expression, 0), expression)
+	}
+}
+
 func TestCSFLexReadsElementsAsAttributeValues(t *testing.T) {
 	for _, markup := range []string{
 		`<Button icon=<Icon /> />`,

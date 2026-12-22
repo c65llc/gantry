@@ -47,17 +47,18 @@ func regexEnd(source string, start int) (int, error) {
 // isJSXStart identifies markup in an expression position, keeping ordinary
 // comparisons and the unambiguous TypeScript generic-arrow comma form as code.
 func isJSXStart(source string, start int) bool {
-	if start+1 >= len(source) {
+	first := skipJSXSpace(source, start+1)
+	if first >= len(source) {
 		return false
 	}
-	if source[start+1] == '>' {
+	if source[first] == '>' {
 		return true
 	}
-	r, _ := utf8.DecodeRuneInString(source[start+1:])
+	r, _ := utf8.DecodeRuneInString(source[first:])
 	if !unicode.IsLetter(r) && r != '_' && r != '$' {
 		return false
 	}
-	name, end := jsxName(source, start+1)
+	name, end := jsxName(source, first)
 	if name == "const" && genericArrow(source, start) {
 		return false // <const T,>(value: T) => value
 	}
@@ -256,7 +257,7 @@ func jsxEnd(source string, start, depth int) (int, error) {
 	if depth > maxNesting {
 		return 0, fmt.Errorf("CSF JSX nesting exceeds %d", maxNesting)
 	}
-	name, cursor := jsxName(source, start+1)
+	name, cursor := jsxName(source, skipJSXSpace(source, start+1))
 	cursor = skipJSXSpace(source, cursor)
 	if name != "" && cursor < len(source) && source[cursor] == '<' {
 		cursor = lookaheadPair(source, cursor, '<', '>')
@@ -272,7 +273,7 @@ func jsxEnd(source string, start, depth int) (int, error) {
 		var err error
 		switch {
 		case strings.HasPrefix(source[cursor:], "</"):
-			closing, end := jsxName(source, cursor+2)
+			closing, end := jsxName(source, skipJSXSpace(source, cursor+2))
 			end = skipJSXSpace(source, end)
 			if closing != name || end >= len(source) || source[end] != '>' {
 				return 0, fmt.Errorf("mismatched JSX closing element")
