@@ -65,6 +65,7 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   owners: true,
   requiredRulingFields: true,
   defectPrefix: true,
+  gates: true,
   testGlobs: true,
   extends: false,
 };

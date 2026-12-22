@@ -287,12 +287,27 @@ comes back.
   | `op` | Fields |
   | --- | --- |
   | `new-ruling` | `id`, `noun` |
-  | `new-defect` | `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames` |
+  | `answer` | `ruling`, `owner`, `body`, `cells`, `fields`, `assertions`, `status`, `by`, `date` |
+  | `new-defect` | `title`, `class`, `severity`, `rulings`, `platforms`, `apps`, `frames`, `body` |
   | `new-pass` | `slug`, `title`, `date` |
   | `amend` | `ruling`, `summary`, `replaces`, `change`, `by`, `pass`, `date`, `assertions` |
   | `close` | `defect`, `owes` |
   | `new-primer-line` | `platform`, `id`, `wrong`, `right`, `defect`, `reference`, `why` |
   | `rename-primer-line` | `platform`, `id`, `newId` |
+  | `generate` | none |
+
+  `answer` drafts a proposed ruling's answer: its owner, its Markdown `body`
+  and its platform rules (`cells`, as `amend` takes them). `fields` sets the
+  project's own ruling fields, the ones `rulings.required` lists, by name: each
+  value is text, a number, or a YAML list or mapping on one line, such as
+  `[rest, pressed]`. `assertions` adds to the ruling's own. With `status`
+  `ruled` it also settles the ruling, adding an amendment dated `date`, and
+  fails, listing what is missing, while the ruling lacks an answer, a rule
+  for a platform, a field the project requires or an assertion. A ruling that is not
+  proposed changes by `amend`.
+
+  `generate`, last in a list, writes the generated pages the ops before it
+  made stale. It writes nothing while the project has load errors.
 
   `new-primer-line` is `gantry new primer-line`; `rename-primer-line` is
   `gantry rename-id primer:<platform>:<id> <new-id> --apply`, which also
@@ -300,7 +315,7 @@ comes back.
   generated pages, so it can change several files.
 
   Core reads no clock, so the host always passes `date`, as `YYYY-MM-DD`:
-  `new-pass` and `amend` fail with `date is required` without one and
+  `new-pass`, `amend` and a settling `answer` fail with `date is required` without one and
   `date must be YYYY-MM-DD` for any other form. An op whose file would land
   outside the project (a `content` directory of `../out` or `/abs`) fails
   with the invalid-path error, naming the file.
@@ -458,7 +473,7 @@ make web-test     # lint, build and test web/ (needs Node 24 and corepack)
 
 The tests run the real `gantry.wasm` in a worker thread and compare it with
 `bin/gantry` on the example projects. They also hold the size budget:
-`gantry.wasm` is at most 10.85 MB raw and 2.15 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel, then the fidelity scorer and the motion rules).
+`gantry.wasm` is at most 10.9 MB raw and 2.15 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel, then the fidelity scorer and the motion rules).
 
 
 ### Updating an existing answer with its amendment

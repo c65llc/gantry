@@ -121,7 +121,7 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
       <div class="subbar defects__bar">
         <h1>Defects</h1>
         <span class="defects__count" role="status">
-          {shown.length} of {model.defects.length} defects
+          {shown.length} of {model.defects.length} {model.defects.length === 1 ? "defect" : "defects"}
         </span>
         <span class="toolbar__spacer" />
         <div class="segmented" role="group" aria-label="Defect layout">

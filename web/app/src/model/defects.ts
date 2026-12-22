@@ -75,6 +75,8 @@ export function queryOfFilter(f: DefectFilter): Record<string, string> {
 /** What the filing form holds. */
 export interface NewDefectDraft {
   title: string;
+  /** What is wrong, as Markdown. */
+  body: string;
   class: string;
   severity: string;
   rulings: string[];
@@ -84,7 +86,7 @@ export interface NewDefectDraft {
 }
 
 export function emptyNewDefect(): NewDefectDraft {
-  return { title: "", class: "", severity: "", rulings: [], platforms: [], apps: [], frames: [] };
+  return { title: "", body: "", class: "", severity: "", rulings: [], platforms: [], apps: [], frames: [] };
 }
 
 /**
@@ -93,6 +95,7 @@ export function emptyNewDefect(): NewDefectDraft {
  */
 export function newDefectOp(draft: NewDefectDraft): EditOp {
   const op: EditOp = { op: "new-defect", title: draft.title.trim() };
+  if (draft.body.trim() !== "") op.body = draft.body.trim();
   if (draft.class !== "") op.class = draft.class;
   if (draft.severity !== "") op.severity = draft.severity;
   for (const key of ["rulings", "platforms", "apps", "frames"] as const) {

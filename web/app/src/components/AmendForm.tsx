@@ -11,7 +11,9 @@
 // A view-only folder queues the change for download instead; a host that
 // can do neither keeps Save disabled. A save that fails leaves the
 // amendment in memory and its write kept: the form then holds it
-// (retained.ts) and offers Retry save, never a second amendment.
+// (retained.ts) and offers Retry save, never a second amendment. What is
+// typed and not saved is kept as the ruling's draft (drafts.ts), so looking
+// at evidence elsewhere and coming back finds the form as it was left.
 
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Diagnostic, EditOp, Model, Ruling } from "@c65llc/gantry-core";
@@ -24,8 +26,10 @@ import { lineDiff } from "../model/linediff.ts";
 import type { DiffLine } from "../model/linediff.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
+import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
+import { refusal } from "../model/refusal.ts";
 import { app } from "../store.ts";
-import { where } from "./Frame.tsx";
+import { FramePicker } from "./FramePicker.tsx";
 import { RulingContentFields } from "./RulingContentFields.tsx";
 import { retainedStatus, useRetained } from "./retained.ts";
 
@@ -66,6 +70,8 @@ const OUTCOME: Record<EditOutcome, string> = {
   discarded: "Another project was opened, so the amendment was dropped.",
 };
 
+const EMPTY = emptyDraft();
+
 function touched(d: AmendDraft): boolean {
   const { body, cells, ...metadata } = d;
   return body !== undefined || Object.keys(cells ?? {}).length > 0 || Object.values(metadata).some((value) => Array.isArray(value) ? value.length > 0 : value !== "");
@@ -79,10 +85,14 @@ function touched(d: AmendDraft): boolean {
 export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: Model; ruling: Ruling; inDrawer?: boolean; onDone?: () => void }) {
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
-  const [open, setOpen] = useState(inDrawer);
-  const [draft, setDraft] = useState<AmendDraft>(emptyDraft);
-  const draftRevision = useRef(0);
-  const retainedRevision = useRef<number | null>(null);
+  const draftKey = rulingDraftKey("amend", ruling.id);
+  const typed = draftOf<AmendDraft>(draftKey);
+  // A form left with something in it is open when its reader comes back.
+  const [open, setOpen] = useState(inDrawer || typed !== undefined);
+  // The amendment a failed save holds: shown until its write lands, and no
+  // longer a draft, as saving it again would amend the ruling twice.
+  const [written, setWritten] = useState<AmendDraft | null>(null);
+  const draft = typed ?? written ?? EMPTY;
   const [preview, setPreview] = useState<Preview | null>(null);
   const request = useRef(0);
   const mounted = useRef(true);
@@ -101,7 +111,11 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
     return () => { mounted.current = false; request.current++; inFlight.current = null; };
   }, []);
   const [status, setStatus] = useState<string | null>(null);
-  const { retained, hold, release } = useRetained(() => setStatus(OUTCOME.reloaded));
+  const { retained, hold, release } = useRetained(() => {
+    if (written !== null && draftOf(draftKey) === undefined) keepDraft(draftKey, written);
+    setWritten(null);
+    setStatus(OUTCOME.reloaded);
+  });
   const toggle = useRef<HTMLButtonElement>(null);
   /** close shuts the form and gives focus back to its toggle, as the form it held is gone. */
   const close = () => {
@@ -114,11 +128,17 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
     request.current++;
     if (retained) {
       release();
-      setDraft(emptyDraft());
+      setWritten(null);
+      keepDraft(draftKey, undefined);
       setStatus("The amendment is not saved yet: Save again, in the notice, writes it.");
     }
     if (inDrawer && onDone) onDone();
     else close();
+  };
+  /** discard forgets what is typed and shuts the form. */
+  const discard = () => {
+    keepDraft(draftKey, undefined);
+    cancel();
   };
   const files = app.files.value;
   const reads = app.reads.value;
@@ -152,7 +172,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
           });
         },
         (err: unknown) => {
-          if (live) setPreview({ key: askedKey, op: asked, error: message(err) });
+          if (live) setPreview({ key: askedKey, op: asked, error: refusal(err) });
         },
       );
     return () => {
@@ -161,8 +181,8 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   }, [open, key, files]);
 
   const updateDraft = (update: (previous: AmendDraft) => AmendDraft) => {
-    draftRevision.current++;
-    setDraft(update);
+    const next = update(draftOf<AmendDraft>(draftKey) ?? written ?? EMPTY);
+    keepDraft(draftKey, touched(next) ? next : undefined);
   };
   const set = <K extends keyof AmendDraft>(k: K, v: AmendDraft[K]) => updateDraft((d) => ({ ...d, [k]: v }));
   const ready = preview !== null && !("error" in preview) && preview.key === key;
@@ -171,7 +191,12 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   async function save(e: Event) {
     e.preventDefault();
     if (!canSave || inFlight.current === context.current) return;
-    const submittedRevision = retained ? retainedRevision.current ?? draftRevision.current : draftRevision.current;
+    const submitted = retained ? written : typed;
+    // Whether the draft kept now is what this save took, not something typed since.
+    const isUnchanged = () => {
+      const kept = draftOf<AmendDraft>(draftKey);
+      return kept === undefined || kept === submitted;
+    };
     const askedRequest = ++request.current;
     const askedContext = context.current;
     inFlight.current = askedContext;
@@ -192,7 +217,6 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
       // recovery belongs to this record even though that read changed context.
       if (outcome === "reloaded" && ownsRecord()) {
         release();
-        retainedRevision.current = null;
         inFlight.current = null;
         setSaving(null);
         setStatus(OUTCOME.reloaded);
@@ -201,22 +225,23 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
       // A cancelled form must still retain a failed write: applying its op
       // again would append another amendment to the already changed files.
       if (outcome === "failed" && ownsWrite()) {
-        retainedRevision.current = submittedRevision;
+        if (isUnchanged()) keepDraft(draftKey, undefined);
+        setWritten(submitted ?? null);
         hold(null);
         setStatus(retainedStatus("Retry save writes the amendment again; it amends nothing twice."));
         return;
       }
       if (!owns()) {
-        if (ownsWrite() && (outcome === "saved" || outcome === "pending")
-          && draftRevision.current === submittedRevision) setDraft(emptyDraft());
+        // The form may be gone, but its draft is saved: keeping it would offer to amend twice.
+        if (app.host.value === askedContext.host && (outcome === "saved" || outcome === "pending") && isUnchanged()) keepDraft(draftKey, undefined);
         return;
       }
       release();
-      retainedRevision.current = null;
+      setWritten(null);
       setStatus(OUTCOME[outcome]);
       if (outcome === "saved" || outcome === "pending") {
-        if (draftRevision.current === submittedRevision) {
-          setDraft(emptyDraft());
+        if (isUnchanged()) {
+          keepDraft(draftKey, undefined);
           close();
         } else {
           const earlier = outcome === "saved" ? "Earlier amendment saved." : "Earlier amendment queued for download.";
@@ -236,7 +261,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   const passes = [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
   return (
     <section class="ruling__section amend" aria-labelledby={id("h")}>
-      <h2 id={id("h")}>Amend</h2>
+      <h2 id={id("h")} class={open ? undefined : "visually-hidden"}>Amend</h2>
       <p class="amend__status" role="status">
         {status}
       </p>
@@ -331,29 +356,12 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
               />
             </div>
             <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(update) => updateDraft((previous) => ({ ...previous, ...update(previous) }))} />
-            <fieldset class="amend__evidence">
-              <legend>Evidence</legend>
-              {model.frames.length === 0 ? (
-                <p class="amend__hint">This project's manifest has no frames.</p>
-              ) : (
-                model.frames.map((f) => (
-                  <label key={f.id} class="amend__check">
-                    <input
-                      type="checkbox"
-                      checked={draft.evidence.includes(f.id)}
-                      onChange={(e) =>
-                        set(
-                          "evidence",
-                          e.currentTarget.checked ? [...draft.evidence, f.id] : draft.evidence.filter((x) => x !== f.id),
-                        )
-                      }
-                    />{" "}
-                    <code>{f.id}</code> {where(f)}
-                    {f.pass ? `, pass ${f.pass}` : ""}
-                  </label>
-                ))
-              )}
-            </fieldset>
+            <FramePicker
+              legend="Evidence"
+              model={model}
+              picked={draft.evidence}
+              onChange={(evidence) => set("evidence", evidence)}
+            />
           </fieldset>
 
           {retained ? null : <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={touched(draft) && !ready} split={inDrawer} />}
@@ -364,7 +372,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
           <div class={`amend__actions${inDrawer ? " amend__actions--sticky" : ""}`}>
             {inDrawer && touched(draft) ? (
               <>
-                <span role="status">1 pending change</span>
+                <span role="status">Not saved yet</span>
                 <button type="button" class="button" onClick={() => {
                   document.getElementById(id("form"))?.querySelector<HTMLElement>(".amend__preview")?.scrollIntoView({ block: "start" });
                 }}>Preview Diff</button>
@@ -373,8 +381,13 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
             <button type="submit" class="button button--primary" disabled={!canSave}>
               {retained ? "Retry save" : mode === "queue" ? "Queue amendment for download" : "Save amendment"}
             </button>
-            <button type="button" class="button" onClick={cancel}>
-              Cancel
+            {touched(draft) && !retained ? (
+              <button type="button" class="button" onClick={discard}>
+                Discard
+              </button>
+            ) : null}
+            <button type="button" class="button" title={touched(draft) && !retained ? "Close the form and keep what you typed" : undefined} onClick={cancel}>
+              Close
             </button>
           </div>
         </form>
@@ -430,7 +443,7 @@ function PreviewPane({ preview, pendingPreview, split }: { preview: Preview | nu
   if (preview !== null && "error" in preview) {
     return (
       <p class="amend__error" role="alert">
-        Core refused this amendment: {preview.error}
+        {preview.error}
       </p>
     );
   }

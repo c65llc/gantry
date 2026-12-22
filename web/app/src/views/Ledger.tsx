@@ -6,9 +6,11 @@
 // proof and links in the inspector.
 
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Model, Ruling } from "@c65llc/gantry-core";
+import type { Model, Pass, Ruling } from "@c65llc/gantry-core";
 
 import { AmendForm } from "../components/AmendForm.tsx";
+import { AnswerForm } from "../components/AnswerForm.tsx";
+import { hasRulingDraft } from "../drafts.ts";
 import { Icon } from "../components/icons.tsx";
 import type { IconName } from "../components/icons.tsx";
 import { Markdown } from "../components/Markdown.tsx";
@@ -60,6 +62,7 @@ export function filterRulings(
 
 /** The statuses the sidebar always lists, each with its glyph; any other a project uses follows them. */
 const STATUSES: { status: string; label: string; icon: IconName }[] = [
+  { status: "proposed", label: "Proposed", icon: "list" },
   { status: "ruled", label: "Ruled", icon: "ok" },
   { status: "contested", label: "Contested", icon: "warn" },
   { status: "superseded", label: "Superseded", icon: "minus" },
@@ -78,13 +81,18 @@ function FilterRow({ icon, label, count, pressed, onPress }: { icon: IconName; l
   );
 }
 
+/** newestPasses is the model's passes by date, newest first. */
+export function newestPasses(model: Model): Pass[] {
+  return [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
+}
+
 /** Passes lists the design passes, newest first, in the sidebar, and starts a new one; a started pass opens. */
-export function PassList({ model, heading = "Passes", current }: { model: Model; heading?: string; current?: string }) {
-  const passes = [...model.passes].sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
+export function PassList({ model, current }: { model: Model; current?: string }) {
+  const passes = newestPasses(model);
   return (
     <section class="ledger__passes" aria-labelledby="ledger-passes">
       <h2 id="ledger-passes" class="src-head">
-        {heading}
+        Passes
       </h2>
       {passes.length === 0 ? (
         <p class="recent__empty">No design pass yet.</p>
@@ -217,7 +225,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
             if (viewShortcut(event) !== "a") return;
             event.preventDefault();
             onAmend();
-          }}>Amend ruling</button>
+          }}>{ruling.status === "proposed" ? "Write the answer" : "Amend ruling"}</button>
         ) : null}
         <a class="button button--small" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
       </div>
@@ -243,7 +251,7 @@ export function RulingList({ model, current }: { model: Model; current: string }
             <a class="src-row src-row--two" href={hrefFor({ name: "ruling", id: r.id })} aria-current={r.id === current ? "page" : undefined}>
               <span class="src-row__text">
                 <span>{r.noun || r.id}</span>
-                <small class="ledger__pass-date"><code>{r.id}</code> · {r.status}</small>
+                <small class="ledger__pass-date"><code>{r.id}</code> · {r.status}{hasRulingDraft(r.id) ? " · not saved" : ""}</small>
               </span>
             </a>
           </li>
@@ -354,7 +362,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
       <div class="subbar ledger__bar">
         <h1>Ledger</h1>
         <span class="ledger__count" role="status">
-          {rulings.length} of {model.rulings.length} rulings
+          {rulings.length} of {model.rulings.length} {model.rulings.length === 1 ? "ruling" : "rulings"}
         </span>
         <span class="toolbar__spacer" />
         <label class="ledger__check">
@@ -402,6 +410,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
                     </a>
                     <span class="ledger__noun">{r.noun}</span>
                     <span class="visually-hidden">{r.status}</span>
+                    {hasRulingDraft(r.id) ? <span class="ledger__unsaved">Not saved</span> : null}
                   </th>
                   <td title={meaningOf(OWNER_MEANINGS, r.owner)}>{r.owner}</td>
                   {platforms.map((p) => {
@@ -435,9 +444,10 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
         {percent === null ? "No applicable platform rules" : `Obligation coverage · ${percent}% · ${covered} of ${obligations.length} platform rules covered`}
       </div>
       {selected && paneShows() !== "inspector" ? <Detail ruling={selected} model={model} /> : null}
-      <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label="Amend ruling" onClose={() => setAmendingId(null)}>
+      <dialog ref={amendment} class="defect-dialog ledger__amend" aria-label={amending?.status === "proposed" ? "Answer ruling" : "Amend ruling"} onClose={() => setAmendingId(null)}>
         <div class="defect-form">
-          {amending ? <AmendForm key={amending.id} model={model} ruling={amending} inDrawer onDone={() => amendment.current?.close()} /> : null}
+          {amending?.status === "proposed" ? <AnswerForm key={amending.id} model={model} ruling={amending} onDone={() => amendment.current?.close()} />
+            : amending ? <AmendForm key={amending.id} model={model} ruling={amending} inDrawer onDone={() => amendment.current?.close()} /> : null}
         </div>
       </dialog>
     </main>

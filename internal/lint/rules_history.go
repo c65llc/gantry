@@ -213,6 +213,9 @@ func ruleRulingEditedWithoutAmendment(p *project.Project, ctx *Context) ([]diag.
 		if !ok {
 			continue // a new ruling is not an edit
 		}
+		if was.Status == "proposed" && r.Status == "proposed" {
+			continue // a proposal has no settled answer to lose
+		}
 		before, after := answerKeys(from.Sources[was.File]), answerKeys(p.Sources[r.File])
 		examined++
 		var changed []string

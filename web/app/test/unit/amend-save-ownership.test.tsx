@@ -8,6 +8,7 @@ import type { Model, Ruling } from "@c65llc/gantry-core";
 const core = vi.hoisted(() => ({ edit: vi.fn() }));
 vi.mock("../../src/core.ts", () => ({ getCore: () => core }));
 import { AmendForm } from "../../src/components/AmendForm.tsx";
+import { keepDraft } from "../../src/drafts.ts";
 import { app } from "../../src/store.ts";
 import { MemoryHost } from "../../src/host/memory.ts";
 const ruling = { id: "outline-row", body: "Original", cells: { macos: { default: "Original keyboard", apps: { corten: "Original app answer" } }, android: { default: "Original touch", apps: {} } }, amendments: [], fields: {}, assertions: [], refs: [] } as unknown as Ruling;
@@ -18,6 +19,7 @@ const originalReads = app.reads.value;
 let root: HTMLElement | null = null;
 afterEach(async () => {
   if (root) { const element = root; await act(async () => render(null, element)); element.remove(); }
+  keepDraft("ruling:outline-row", undefined);
   root = null; app.host.value = originalHost; app.files.value = originalFiles; app.reads.value = originalReads; vi.restoreAllMocks();
 });
 function control<T extends HTMLInputElement | HTMLTextAreaElement>(root: HTMLElement, name: string): T {
@@ -66,13 +68,12 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
     if (scenario.startsWith("unmounted")) {
       await act(async () => render(null, element));
       await act(async () => render(h(AmendForm, { model, ruling }), element));
-      const replacementToggle = element.querySelector("button");
-      if (!replacementToggle) throw new Error("Missing replacement toggle");
-      await act(async () => replacementToggle.click());
+      // What was typed is kept, so the form comes back open with it.
+      expect(control<HTMLInputElement>(element, "Summary").value).toBe("First amendment");
     } else if (scenario.startsWith("cancel")) {
-      const cancel = [...form.querySelectorAll("button")].find((button) => button.textContent === "Cancel");
-      if (!cancel) throw new Error("Missing Cancel");
-      await act(async () => cancel.click());
+      const closeButton = [...form.querySelectorAll("button")].find((button) => button.textContent === "Close");
+      if (!closeButton) throw new Error("Missing Close");
+      await act(async () => closeButton.click());
       await act(async () => toggle.click());
     } else if (scenario.startsWith("project")) {
       await act(async () => { app.host.value = new MemoryHost({}, { name: "Other project" }); render(h(AmendForm, { model, ruling }), element); });

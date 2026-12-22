@@ -62,6 +62,7 @@ func TestModelReferenceSlice(t *testing.T) {
 	assert.NotEmpty(t, m.Primers[0].Lines)
 	assert.NotEmpty(t, m.Passes)
 	assert.Equal(t, "D-", m.Config.DefectPrefix)
+	assert.NotNil(t, m.Config.Gates)
 }
 
 func TestModelJSONHasNoNulls(t *testing.T) {

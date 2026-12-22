@@ -101,6 +101,7 @@ describe("newDefectOp", () => {
   it("builds the op the Go golden records for the same input", () => {
     const op = newDefectOp({
       title: "  The tab bar's labels truncate at the largest text size ",
+      body: "  ",
       class: "unread",
       severity: "polish",
       rulings: ["mobile-tab-bar", "naming-labels"],

@@ -968,8 +968,9 @@ code {
   flex: 1;
   width: 100%;
   max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-5) var(--space-6);
+  /* Not centred, and inset as the subbar is, so every view's title starts at the same edge. */
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -980,6 +981,13 @@ code {
   margin: 0;
   font-size: var(--text-title);
   font-weight: var(--weight-semibold);
+}
+
+/* Navigation puts focus on the title for a screen reader to start from. It
+   is no control, so it draws no ring; the next Tab moves on to one that does. */
+#main h1[tabindex="-1"]:focus-visible,
+#main:focus-visible {
+  outline: none;
 }
 
 .view__note {
@@ -995,7 +1003,7 @@ code {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
   border-bottom: 1px solid var(--separator);
   background: var(--bg-window);
 }

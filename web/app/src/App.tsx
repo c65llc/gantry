@@ -9,6 +9,7 @@
 import type { ComponentType } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import { hasDrafts } from "./drafts.ts";
 import { AppShell } from "./components/AppShell.tsx";
 import { NewDefect } from "./components/NewDefect.tsx";
 import { CliRun } from "./components/CliRun.tsx";
@@ -152,6 +153,14 @@ export function App() {
     window.addEventListener("keydown", startPass);
     return () => window.removeEventListener("keydown", startPass);
   }, [inProject]);
+  // Closing the window with something typed and not saved asks first.
+  const isUnsaved = hasDrafts();
+  useEffect(() => {
+    if (!isUnsaved) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [isUnsaved]);
   return (
     <>
       <AppShell inProject={View !== undefined} externalLinks={!desktop}>

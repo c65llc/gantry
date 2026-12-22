@@ -34,13 +34,19 @@ type CellUpdate struct {
 // changes use the existing ruling Markdown and cell grammar.
 //
 //	new-ruling: ID, Noun
-//	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames
+//	answer:     Ruling, Owner, Body, Cells, Fields, Assertions, Status, By, Date
+//	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body
 //	new-pass:   Slug, Title, Date
 //	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence, Body, Cells
 //	close:      Defect, Owes
 //	new-primer-line:    Platform, ID, Wrong, Right, Defect, Reference, Why
 //	rename-primer-line: Platform, ID, NewID
+//	generate:
 //
+// answer drafts a proposed ruling's answer; with Status "ruled" it settles
+// it, dated Date, and refuses while anything a ruled ruling needs is missing.
+// generate, last in a list, writes the generated pages the ops before it
+// made stale; it writes nothing while the project has load errors.
 // rename-primer-line is `gantry rename-id primer:<platform>:<id> <new-id>`:
 // it changes the primer, the defects' owes and citations that name the line,
 // and the generated pages, so it may change several files.
@@ -80,6 +86,13 @@ type EditOp struct {
 	Reference string `json:"reference,omitempty"`
 	Why       string `json:"why,omitempty"`
 	NewID     string `json:"newId,omitempty"`
+	// Owner and Status are answer's: who owns the ruling, and "ruled" to
+	// settle it.
+	Owner  string `json:"owner,omitempty"`
+	Status string `json:"status,omitempty"`
+	// Fields is answer's too: the values of the ruling fields
+	// rulings.required lists, by name.
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 // EditResult is what an edit changed: the full new content of every
@@ -139,8 +152,12 @@ func Edit(f Files, ops []EditOp) (EditResult, error) {
 
 // applyAll runs one op on the project in f and returns every file it
 // writes with its content, and the ID of the record it created, if any.
-// rename-primer-line is the one op that may write several files.
+// rename-primer-line and generate are the ops that may write several files.
 func applyAll(f Files, op EditOp) (files map[string][]byte, id string, err error) {
+	if op.Op == "generate" {
+		files, err = stalePages(f)
+		return files, "", err
+	}
 	if op.Op != "rename-primer-line" {
 		file, data, id, err := apply(f, op)
 		if err != nil {
@@ -162,6 +179,37 @@ func applyAll(f Files, op EditOp) (files map[string][]byte, id string, err error
 	return rename.Changes(), "", nil
 }
 
+// stalePages is every generated page of the project in f that is missing or
+// stale. A project with load errors has none: its pages cannot be worked
+// out, which must not stop the edit that may be what mends it.
+func stalePages(f Files) (map[string][]byte, error) {
+	res, err := Generate(f)
+	if errors.Is(err, ErrNotLoaded) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	files := make(map[string][]byte, len(res.Write))
+	for name, text := range res.Write {
+		files[name] = []byte(text)
+	}
+	return files, nil
+}
+
+// cellUpdates is an op's Cells as scaffold takes them.
+func cellUpdates(op EditOp) map[string]*scaffold.CellUpdate {
+	cells := make(map[string]*scaffold.CellUpdate, len(op.Cells))
+	for platform, update := range op.Cells {
+		if update != nil {
+			cells[platform] = &scaffold.CellUpdate{Default: update.Default, Apps: update.Apps}
+		} else {
+			cells[platform] = nil
+		}
+	}
+	return cells
+}
+
 // apply runs one op on the project in f and returns the file it writes, its
 // content, and the ID of the record it created, if any.
 func apply(f Files, op EditOp) (file string, data []byte, id string, err error) {
@@ -179,12 +227,32 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 	case "new-defect":
 		id, file, data, err = scaffold.NewDefect(p, scaffold.DefectOpts{
 			Title: op.Title, Class: op.Class, Severity: op.Severity,
-			Rulings: op.Rulings, Platforms: op.Platforms, Apps: op.Apps, Frames: op.Frames,
+			Rulings: op.Rulings, Platforms: op.Platforms, Apps: op.Apps, Frames: op.Frames, Body: op.Body,
 		})
 	case "new-pass":
 		if err = checkDate(op.Date); err == nil {
 			id, file, data, err = scaffold.NewPass(p, op.Slug, op.Title, op.Date)
 		}
+	case "answer":
+		if _, ok := p.Rulings[op.Ruling]; !ok {
+			return "", nil, "", fmt.Errorf("%w: ruling %s", ErrUnknownRecord, op.Ruling)
+		}
+		if op.Status != "" && op.Status != "ruled" {
+			return "", nil, "", fmt.Errorf("status must be ruled, or left out to keep the ruling proposed, not %s", op.Status)
+		}
+		if op.Status == "ruled" {
+			if err = checkDate(op.Date); err != nil {
+				return "", nil, "", err
+			}
+		}
+		var assertions []records.Assertion
+		if assertions, err = parseAssertions(op.Assertions); err != nil {
+			return "", nil, "", err
+		}
+		file, data, err = scaffold.AnswerRuling(p, op.Ruling, scaffold.Answer{
+			Owner: op.Owner, Body: op.Body, Cells: cellUpdates(op), Fields: op.Fields, Assertions: assertions,
+			Ruled: op.Status == "ruled", By: op.By, Date: op.Date,
+		})
 	case "amend":
 		r, ok := p.Rulings[op.Ruling]
 		if !ok {
@@ -198,15 +266,7 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 		}
 		var a records.Amendment
 		if a, err = amendment(op); err == nil {
-			cells := make(map[string]*scaffold.CellUpdate, len(op.Cells))
-			for platform, update := range op.Cells {
-				if update != nil {
-					cells[platform] = &scaffold.CellUpdate{Default: update.Default, Apps: update.Apps}
-				} else {
-					cells[platform] = nil
-				}
-			}
-			file, data, err = scaffold.AmendContent(p, op.Ruling, a, op.Body, cells)
+			file, data, err = scaffold.AmendContent(p, op.Ruling, a, op.Body, cellUpdates(op))
 		}
 	case "close":
 		if _, ok := p.Defects[op.Defect]; !ok {
@@ -260,12 +320,21 @@ func amendment(op EditOp) (records.Amendment, error) {
 		Date: op.Date, Pass: op.Pass, By: op.By, Summary: op.Summary,
 		Change: op.Change, Replaces: replaces, Evidence: op.Evidence,
 	}
-	for _, s := range op.Assertions {
-		as, err := scaffold.ParseAssertion(s)
-		if err != nil {
-			return records.Amendment{}, fmt.Errorf("assertion %q: %w", s, err)
-		}
-		a.Assertions = append(a.Assertions, as)
+	if a.Assertions, err = parseAssertions(op.Assertions); err != nil {
+		return records.Amendment{}, err
 	}
 	return a, nil
+}
+
+// parseAssertions reads an op's assertions, each <kind>:<platform>:<symbol>.
+func parseAssertions(lines []string) ([]records.Assertion, error) {
+	var assertions []records.Assertion
+	for _, line := range lines {
+		assertion, err := scaffold.ParseAssertion(line)
+		if err != nil {
+			return nil, fmt.Errorf("assertion %q: %w", line, err)
+		}
+		assertions = append(assertions, assertion)
+	}
+	return assertions, nil
 }

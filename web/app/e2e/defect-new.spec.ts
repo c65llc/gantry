@@ -45,7 +45,7 @@ test.describe("New defect", () => {
       ["Apps", op.apps],
       ["Frames", op.frames],
     ] as const) {
-      for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`^${v}\\b`) }).check();
+      for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`) }).check();
     }
 
     const preview = dialog.getByRole("region", { name: "Preview" });
@@ -78,7 +78,7 @@ test.describe("New defect", () => {
     const dialog = await openForm(page);
     const before = await hostFiles(page);
     await dialog.getByLabel("Severity", { exact: true }).selectOption("polish");
-    await expect(dialog.getByRole("alert")).toContainText("a defect needs a title");
+    await expect(dialog.getByRole("alert")).toContainText("A defect needs a title");
     await expect(dialog.getByRole("button", { name: "File defect" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

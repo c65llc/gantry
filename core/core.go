@@ -57,6 +57,11 @@ var (
 	// ErrInvalidRulingChange: an answer/cell update names an invalid target or
 	// would leave a blank platform/app answer. The error names the input to fix.
 	ErrInvalidRulingChange = scaffold.ErrInvalidRulingChange
+	// ErrRulingNotReady: an answer op marks a ruling as ruled that still
+	// lacks an answer, a platform's rule or a required owner; it lists them.
+	ErrRulingNotReady = scaffold.ErrNotReady
+	// ErrRulingSettled: an answer op names a ruling that is not proposed.
+	ErrRulingSettled = scaffold.ErrSettled
 )
 
 // validName reports whether name is a project-relative slash path: no
