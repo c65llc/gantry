@@ -124,6 +124,10 @@ describe("the capture call", () => {
     const of = (picked: ReadonlyMap<string, FileDetails>) => describeFiles(files, form, picked, choices, { ios: "iOS" }).map((f) => `${f.platform} ${f.appearance}`);
     expect(of(new Map())).toEqual(["web light", "web dark", "ios dark", "web dark"]);
     expect(of(new Map([[fileKey(first), { appearance: "dark" }]]))[0]).toBe("web dark");
+    // Two files of one name may be as long as each other: what is picked for one is not of the other.
+    const twins = ["AAAA", "BBBB"].map((base64) => ({ name: "home.png", base64 }));
+    const picked = new Map([["AAAA", "light"], ["BBBB", "dark"]].map(([base64, appearance]) => [fileKey({ name: "home.png", base64: base64 ?? "" }), { appearance: appearance ?? "" }]));
+    expect(describeFiles(twins, form, picked, choices).map((f) => f.appearance)).toEqual(["light", "dark"]);
     const groups = batches(describeFiles(files, form, new Map(), choices));
     expect(groups.map((g) => g.map((f) => f.file.name))).toEqual([["Board light.png"], ["Board dark.png", "light-to-dark.png"], ["iOS-home.png"]]);
   });

@@ -14,6 +14,7 @@ import { newPassOp } from "../model/pass.ts";
 import { slugFromNoun } from "../model/slug.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { draftOf, forgetDraft, keepDraft, NEW_PASS_DRAFT } from "../drafts.ts";
+import { beginWrite, isWriting } from "../in-flight.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -59,7 +60,9 @@ export function NewPass({ onDone }: Props) {
   const op = slug !== "" || title !== "" ? newPassOp(slug, title, localDate(new Date())) : null;
   const preview = usePreview(op, app.files.value, app.reads.value);
   const ready = preview !== null && !("error" in preview);
-  const canSave = retained ? !saving : ready && !saving && mode !== "none";
+  // A save may outlive the dialog it began in: one opened again meanwhile must not start the same pass twice.
+  const isBeingWritten = isWriting(NEW_PASS_DRAFT);
+  const canSave = retained ? !saving : ready && !saving && !isBeingWritten && mode !== "none";
 
   useEffect(() => {
     const d = dialog.current;
@@ -81,6 +84,11 @@ export function NewPass({ onDone }: Props) {
     else if (outcome === "pending") shut(`Queued pass ${made} for download: ${DOWNLOAD_HINT}`);
     else if (outcome === "discarded") shut("Another project was opened, so the pass was dropped.");
     else if (outcome === "failed") {
+      // Closed meanwhile: the write is kept, and Save again in the notice makes it. The draft would start it a second time.
+      if (!dialog.current) {
+        forgetDraft(NEW_PASS_DRAFT, draft);
+        return;
+      }
       hold(id);
       setStatus(retainedStatus(`Retry save writes pass ${made} again; it starts nothing new.`));
     } else {
@@ -92,6 +100,7 @@ export function NewPass({ onDone }: Props) {
   async function save(e: Event) {
     e.preventDefault();
     if (!canSave) return;
+    const endWrite = beginWrite(NEW_PASS_DRAFT, draft);
     setSaving(true);
     setStatus(null);
     try {
@@ -103,6 +112,7 @@ export function NewPass({ onDone }: Props) {
     } catch (err) {
       setStatus(`Not saved: ${message(err)}`);
     } finally {
+      endWrite();
       setSaving(false);
     }
   }
@@ -115,7 +125,8 @@ export function NewPass({ onDone }: Props) {
       onCancel={() => {
         const kept = slug === "" && title === "" ? null : "What you typed is kept: open the form again to go on.";
         if (retained) keepDraft(NEW_PASS_DRAFT, undefined);
-        result.current = { said: held() ?? kept, filed: null };
+        const running = saving ? "The pass is still being saved." : null;
+        result.current = { said: held() ?? running ?? kept, filed: null };
       }}
       onClose={() => onDone(result.current.said, result.current.filed)}
     >
@@ -124,9 +135,9 @@ export function NewPass({ onDone }: Props) {
           <h2 id={`${ids}-h`}>New pass</h2>
         </div>
         <p class="defect-form__status" role="status">
-          {status}
+          {isBeingWritten && !saving ? "This pass is still being saved." : status}
         </p>
-        <fieldset class="form-fields" disabled={retained !== null}>
+        <fieldset class="form-fields" disabled={retained !== null || isBeingWritten}>
           <div class="defect-form__field">
             <label for={`${ids}-title`}>Title</label>
             <input id={`${ids}-title`} type="text" autofocus autocomplete="off" value={title} onInput={(e) => {

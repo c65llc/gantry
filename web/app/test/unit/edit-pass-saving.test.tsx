@@ -7,8 +7,9 @@ import { h, render } from "preact";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { EditPass } from "../../src/components/EditPass.tsx";
+import { NewPass } from "../../src/components/NewPass.tsx";
 import { draftOfPass } from "../../src/model/pass.ts";
-import { draftOf, keepDraft, passDraftKey } from "../../src/drafts.ts";
+import { draftOf, keepDraft, NEW_PASS_DRAFT, passDraftKey } from "../../src/drafts.ts";
 
 const fixture = vi.hoisted(() => ({
   host: { value: { kind: "vscode", canWrite: true, paths: ["gantry.yaml"] } },
@@ -91,4 +92,30 @@ it("leaves what is typed in the project opened while a pass was saving", async (
   expect(draftOf(key)).toBe(other);
   keepDraft(key, undefined);
   fixture.host.value = first;
+});
+
+it.each([["saved"], ["failed"]])("starts no second pass from a form opened again while the first is saved (%s)", async (outcome) => {
+  fixture.edit.mockResolvedValue({ files: { "docs/design/passes/002-second.md": "title: Second" }, created: [], diagnostics: [] });
+  fixture.lint.mockResolvedValue({ diagnostics: [] });
+  let finish: (result: unknown) => void = () => {};
+  fixture.save.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  keepDraft(NEW_PASS_DRAFT, { slug: "second", title: "Second", isSlugEdited: false });
+  const open = () => render(h(NewPass, { onDone: () => {} }), document.body);
+  open();
+  await vi.waitFor(() => expect(submit()?.disabled).toBe(false));
+  submit()?.click();
+  await vi.waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+
+  render(null, document.body);
+  open();
+  expect(document.body.textContent).toContain("This pass is still being saved.");
+  expect(fields()?.disabled).toBe(true);
+  expect(submit()?.disabled).toBe(true);
+
+  finish({ outcome, created: [] });
+  await vi.waitFor(() => expect(fields()?.disabled).toBe(false));
+  // The draft went with the write, so the form is empty, not ready to start the same pass again.
+  expect(draftOf(NEW_PASS_DRAFT)).toBeUndefined();
+  expect(submit()?.disabled).toBe(true);
+  expect(fixture.save).toHaveBeenCalledTimes(1);
 });

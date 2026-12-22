@@ -12,6 +12,7 @@ import type { ClassOwes, Defect, Owe } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
 import {
+  acceptedKinds,
   changesDefect,
   columns,
   draftOfDefect,
@@ -145,6 +146,15 @@ describe("owes", () => {
       { kind: "odd" },
     ];
     expect(owes.map(oweOf)).toEqual(["assertion:ui-test:ios:A.b", "primer:ios:l", "gate:g#c", "amendment:r@2026-01-02", null]);
+  });
+});
+
+describe("acceptedKinds", () => {
+  const owes = (assertionKinds: string[]) => ({ anyOf: [], allOf: [], assertionKinds }) as unknown as ClassOwes;
+  it("offers a gate where a UI test is asked for, as lint takes one for it", () => {
+    expect(acceptedKinds(owes(["ui-test"]))).toEqual(["assertion", "gate"]);
+    expect(acceptedKinds(owes(["unit-test"]))).toEqual(["assertion"]);
+    expect(acceptedKinds(undefined)).toEqual(["assertion", "primer", "gate", "amendment"]);
   });
 });
 

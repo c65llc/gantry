@@ -118,9 +118,9 @@ export interface FileDetails {
   appearance?: string;
 }
 
-/** fileKey tells one held file from another. */
+/** fileKey tells one held file from another: addIntake holds a name and its bytes once, and two of one name may be as long. */
 export function fileKey(f: IncomingFile): string {
-  return `${f.name}:${f.base64.length}`;
+  return `${f.name}:${f.base64}`;
 }
 
 /** namedIn is the one value the words of a file's name say, or undefined for none, or more than one. */

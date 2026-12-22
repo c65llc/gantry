@@ -155,11 +155,12 @@ export type OweKind = (typeof OWE_KINDS)[number];
 /**
  * acceptedKinds is the kinds of proof that count towards closing a defect of
  * a class, those it needs first; every kind for a class that asks for none
- * in particular.
+ * in particular. A gate stands in for a UI test, as lint has it
+ * (satisfiesKinds, internal/lint).
  */
 export function acceptedKinds(classOwes: ClassOwes | undefined): OweKind[] {
   const c = classOwes ?? { anyOf: [], allOf: [], assertionKinds: [] };
-  const named = [...c.allOf, ...c.anyOf, ...(c.assertionKinds.length > 0 ? ["assertion"] : [])];
+  const named = [...c.allOf, ...c.anyOf, ...(c.assertionKinds.length > 0 ? ["assertion"] : []), ...(c.assertionKinds.includes("ui-test") ? ["gate"] : [])];
   const accepted = [...new Set(named)].filter((k): k is OweKind => (OWE_KINDS as readonly string[]).includes(k));
   return accepted.length > 0 ? accepted : [...OWE_KINDS];
 }
