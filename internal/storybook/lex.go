@@ -176,13 +176,16 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 		case "{", "(", "[":
 			delimiter := openDelimiter{index: index}
 			if text == "{" {
-				delimiter.scope, delimiter.statement = braceContext(out[:index], open, lastClosedParen, previousAllowsExpression, embedded)
+				delimiter.scope, delimiter.statement = braceContext(out[:index], open, lastClosedParen, previousAllowsExpression, out[index].lineBreakBefore, embedded)
 				last := len(annotations) - 1
 				// void is an operator in an expression and a whole type here.
 				if !delimiter.scope && last >= 0 && annotations[last].depth == len(open) && (!previousAllowsExpression || out[index-1].text == "void") {
 					delimiter.scope = true
-					delimiter.statement = followsFunctionDeclaration(out[:index], annotations[last].parameters)
+					delimiter.statement, _ = functionBefore(out[:index], annotations[last].parameters)
 					annotations = annotations[:last]
+				}
+				if !delimiter.scope && inStatements(open, embedded) && opensBlock(out[index-1].text) {
+					delimiter.scope, delimiter.statement = true, true
 				}
 				if index > 0 && labelEnd == index-1 {
 					delimiter.scope, delimiter.statement = true, true
@@ -334,7 +337,17 @@ func endsLabel(tokens []token) bool {
 	return identifierRune(name) && (last == 0 || strings.Contains(";{}", tokens[last-1].text))
 }
 
-func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, previousAllowsExpression, embedded bool) (scope, statement bool) {
+// opensBlock reports whether a brace among statements, after this token, opens
+// a block or a declaration's body rather than an object, a pattern or a type.
+func opensBlock(previous string) bool {
+	switch previous {
+	case "default", "const", "let", "var", "using", "as", "satisfies", "extends", "is", "keyof":
+		return false
+	}
+	return !expressionFollows(previous)
+}
+
+func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, previousAllowsExpression, lineBreak, embedded bool) (scope, statement bool) {
 	if len(tokens) == 0 {
 		return !embedded, !embedded
 	}
@@ -343,7 +356,10 @@ func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, pre
 	case "=>":
 		return true, false
 	case ")":
-		return true, previousAllowsExpression || (lastClosedParen > 0 && followsFunctionDeclaration(tokens, lastClosedParen))
+		declaration, function := functionBefore(tokens, lastClosedParen)
+		// On a new line, after a call, a brace opens a block of its own.
+		separate := !function && lineBreak && inStatements(open, embedded)
+		return true, previousAllowsExpression || declaration || separate
 	case "else", "do", "try", "finally", "catch":
 		return true, true
 	case "{", ";":
@@ -353,13 +369,15 @@ func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, pre
 	return false, false
 }
 
-func followsFunctionDeclaration(tokens []token, parameterOpen int) bool {
+// functionBefore reports whether the parameters opening at parameterOpen are
+// those of a function keyword, and whether that function is a declaration.
+func functionBefore(tokens []token, parameterOpen int) (declaration, function bool) {
 	before := parameterOpen - 1
 	if before >= 0 && tokens[before].text == ">" {
 		before = beforeTypeParameters(tokens, before)
 	}
 	if before < 0 {
-		return false
+		return false, false
 	}
 	if tokens[before].text != "function" {
 		before-- // optional name
@@ -368,12 +386,12 @@ func followsFunctionDeclaration(tokens []token, parameterOpen int) bool {
 		before-- // generator marker
 	}
 	if before < 0 || tokens[before].text != "function" {
-		return false
+		return false, false
 	}
 	if before > 0 && tokens[before-1].text == "async" {
 		before--
 	}
-	return startsStatement(tokens, before)
+	return startsStatement(tokens, before), true
 }
 
 // startsStatement reports whether the function or class keyword at index opens
