@@ -189,3 +189,21 @@ func TestParseCSFLexicalBoundaries(t *testing.T) {
 		assert.ErrorContains(t, err, tc.reason)
 	}
 }
+
+func TestParseCSFRejectsExecutableBlocksAndAccessors(t *testing.T) {
+	for _, tc := range []struct{ source, reason string }{
+		{"const meta={title:'Old'}; export default meta; if (true) {meta.title='New';} export const Demo={};", "executable"},
+		{"export default {play:()=>{}}; export const Demo={}; {Demo.play=undefined;}", "executable"},
+		{"export default {}; export const Demo={}; try { Demo.play=()=>{}; } catch (e) {}", "executable"},
+		{"export default {play:()=>{}}; export const Demo={get play(){return undefined;}};", "accessor"},
+		{"export default {get title(){return 'Computed';}}; export const Demo={};", "accessor"},
+		{"export default {}; export const Demo={set ['play'](value){}};", "accessor"},
+	} {
+		result, err := ParseCSF("stories/Button.stories.tsx", "stories", []byte(tc.source))
+		require.ErrorContains(t, err, tc.reason, tc.source)
+		require.Nil(t, result)
+	}
+	stories, err := ParseCSF("stories/Button.stories.tsx", "stories", []byte("import { Marker } from './marker'; export default {title:'Static',get:Marker}; export const Demo={play(){}, get(){}};"))
+	require.NoError(t, err)
+	require.Equal(t, []Story{{ID: "static--demo", Title: "Static", Export: "Demo", HasPlay: true}}, stories)
+}

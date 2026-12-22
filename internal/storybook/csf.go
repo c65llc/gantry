@@ -81,6 +81,15 @@ func readModule(tokens []token) (module, error) {
 				return result, fmt.Errorf("unsupported named export %s", tokens[i].text)
 			}
 		}
+		switch tokens[i].text {
+		case "import", "type", "interface":
+			i = expressionEnd(tokens, i+1)
+			continue
+		case "if", "switch", "for", "while", "do", "try", "with", "class", "{":
+			// A statement body can mutate previously declared meta or
+			// stories. Static resolution cannot prove such side effects.
+			return result, fmt.Errorf("unsupported executable module statement %s", tokens[i].text)
+		}
 		if tokens[i].text == "const" {
 			if i+1 >= len(tokens) {
 				return result, fmt.Errorf("incomplete const declaration")
@@ -153,6 +162,10 @@ func objectFields(tokens []token, object span) (map[string]property, error) {
 		if name == "async" && i+2 < object.end-1 && tokens[i+2].text == "(" {
 			i++
 			name = tokens[i].text
+		}
+		if (name == "get" || name == "set") && i+2 < object.end-1 &&
+			(tokens[i+1].text == "[" || tokens[i+2].text == "(") {
+			return nil, fmt.Errorf("unsupported accessor in CSF object")
 		}
 		if name == "..." {
 			return nil, fmt.Errorf("unsupported spread in CSF object")
