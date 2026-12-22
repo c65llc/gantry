@@ -124,18 +124,25 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 		out = append(out, token{text: text, lineBreakBefore: strings.ContainsAny(source[previousEnd:start], lineTerminators), close: -1})
 		previousEnd = cursor
 		previousAllowsExpression := allowExpression
-		allowExpression = (expressionFollows(text) || completesStatement(out)) && (!identifierRune(r) || !isProperty(out, index))
+		allowExpression = (expressionFollows(text) || completesStatement(out)) && (!identifierRune(r) || !isOperand(out, index))
 		angles = compared(angles, out, len(open))
 		if last := len(classes) - 1; last >= 0 && classes[last].index == index-1 && strings.Contains(":(=?", text) {
 			classes = classes[:last] // a member named class
+		} else if last >= 0 && classes[last].index == index-1 && out[index-1].text == "interface" && !identifierRune(r) {
+			classes = classes[:last] // a variable named interface
 		}
 		switch text {
-		case "class":
+		case "class", "interface":
 			if !isProperty(out, index) {
 				classes = append(classes, classHead{nesting: nesting{len(open)}, index: index})
 			}
 		case "<":
-			angles = append(angles, openAngle{nesting: nesting{len(open)}, arguments: language.types && !previousAllowsExpression})
+			last := len(classes) - 1
+			angles = append(angles, openAngle{
+				nesting:    nesting{len(open)},
+				arguments:  language.types && !previousAllowsExpression,
+				parameters: last >= 0 && classes[last].depth == len(open),
+			})
 		case ">":
 			// Closing the type arguments of an expression's type, as in
 			// count as Readonly<number>, leaves an operand that can be divided.
@@ -160,7 +167,7 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 					labelEnd = index
 					cases = cases[:last]
 				}
-			} else if inStatements(open, embedded) && endsLabel(out[:index]) {
+			} else if inStatements(open, embedded) && endsLabel(out[:index], labelEnd) {
 				labelEnd = index
 			}
 			if index > 0 && out[index-1].text == ")" {
@@ -260,6 +267,7 @@ func within[Construct interface{ startDepth() int }](constructs []Construct, dep
 type openAngle struct {
 	nesting
 	arguments, conditional bool
+	parameters             bool // of a class or interface, which can have defaults
 }
 
 // compared drops the angle brackets at this depth that the newest token shows
@@ -283,7 +291,11 @@ func compared(angles []openAngle, tokens []token, depth int) []openAngle {
 		if tokens[len(tokens)-2].text != text {
 			return angles
 		}
-	case "=", ";":
+	case "=":
+		if angles[top].parameters {
+			return angles
+		}
+	case ";":
 	default:
 		return angles
 	}
@@ -300,7 +312,7 @@ type returnAnnotation struct {
 	parameters int
 }
 
-// A classHead is a class keyword whose body has not opened yet. Its type
+// A classHead is a class or interface keyword whose body has not opened yet. Its type
 // parameters can hold braces of their own, each in an expression position or
 // after extends.
 type classHead struct {
@@ -324,8 +336,8 @@ func inStatements(open []openDelimiter, embedded bool) bool {
 }
 
 // endsLabel reports whether a colon after these tokens, among statements, ends
-// a default label or a named one.
-func endsLabel(tokens []token) bool {
+// a default label or a named one. A name can follow another label, at labelEnd.
+func endsLabel(tokens []token, labelEnd int) bool {
 	last := len(tokens) - 1
 	if last < 0 {
 		return false
@@ -334,7 +346,8 @@ func endsLabel(tokens []token) bool {
 		return true
 	}
 	name, _ := utf8.DecodeRuneInString(tokens[last].text)
-	return identifierRune(name) && (last == 0 || strings.Contains(";{}", tokens[last-1].text))
+	return identifierRune(name) && (last == 0 || last-1 == labelEnd || strings.Contains(";{}", tokens[last-1].text) ||
+		tokens[last].lineBreakBefore && !expressionFollows(tokens[last-1].text))
 }
 
 // opensBlock reports whether a brace among statements, after this token, opens
@@ -360,7 +373,7 @@ func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, pre
 		// On a new line, after a call, a brace opens a block of its own.
 		separate := !function && lineBreak && inStatements(open, embedded)
 		return true, previousAllowsExpression || declaration || separate
-	case "else", "do", "try", "finally", "catch":
+	case "else", "do", "try", "finally", "catch", "static":
 		return true, true
 	case "{", ";":
 		statements := inStatements(open, embedded)
@@ -439,7 +452,7 @@ func expressionFollows(text string) bool {
 
 // completesStatement reports whether the newest token ends a statement that
 // needs no semicolon, so that a slash on the next line opens a regex: debugger,
-// a break or continue with its label, or a variable without a value.
+// a break or continue with its label, a variable without a value, or an import.
 func completesStatement(tokens []token) bool {
 	last := len(tokens) - 1
 	switch tokens[last].text {
@@ -453,6 +466,8 @@ func completesStatement(tokens []token) bool {
 	switch tokens[last-1].text {
 	case "break", "continue", "let", "var":
 		return identifierRune(name)
+	case "from", "import":
+		return name == '"' || name == '\''
 	}
 	return false
 }
@@ -461,6 +476,12 @@ func completesStatement(tokens []token) bool {
 // loading?.catch. A reserved word there is not the keyword.
 func isProperty(tokens []token, index int) bool {
 	return index > 0 && tokens[index-1].text == "."
+}
+
+// isOperand reports whether a word that can be an operator is a name here: a
+// member, or an of where a value is due, as in split(of).
+func isOperand(tokens []token, index int) bool {
+	return isProperty(tokens, index) || tokens[index].text == "of" && index > 0 && expressionFollows(tokens[index-1].text)
 }
 
 // controlHeader reports whether the parenthesis after these tokens holds the
