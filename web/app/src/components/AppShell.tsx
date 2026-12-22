@@ -446,6 +446,11 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     if (!studio) return;
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.repeat || searching) return;
+      // Escape leaves a presentation, as it does a full screen, unless a dialog is there for it to close.
+      if (event.key === "Escape" && presenting && document.querySelector("dialog[open]") === null) {
+        togglePresentation();
+        return;
+      }
       const action = shortcutFor(event, /Mac/.test(navigator.platform));
       if (!action) return;
       switch (action) {
