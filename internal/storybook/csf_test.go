@@ -100,6 +100,17 @@ func TestParseCSFRejectsUnsupportedOrAmbiguousIdentity(t *testing.T) {
 		{"destructured export", "export default {}; export const {Demo} = {};", "unsupported const binding"},
 		{"computed mutation", "const meta = {title:'Name'}; export default meta; meta['title']='New'; export const Demo = {};", "mutation"},
 		{"assign mutation", "const meta = {title:'Name'}; export default meta; Object.assign(meta, {title:'New'}); export const Demo = {};", "mutation"},
+		{"compound mutation", "const meta={title:'Old'}; export default meta; meta.title += 'New'; export const Demo={};", "mutation"},
+		{"delete mutation", "const meta={title:'Old'}; export default meta; delete meta.title; export const Demo={};", "mutation"},
+		{"computed compound mutation", "const meta={title:'Old'}; export default meta; meta['title'] ||= 'New'; export const Demo={};", "mutation"},
+		{"nested mutation", "const meta={title:'Old',includeStories:['Demo']}; export default meta; meta.includeStories[0]='Other'; export const Demo={};", "mutation"},
+		{"initializer mutation", "const meta={title:'Old'}; export default meta; const changed=Object.assign(meta,{title:'New'}); export const Demo={};", "mutation"},
+		{"eager story property mutation", "const meta={title:'Old'}; export default meta; export const Demo={args:{x:(meta.title='New')}};", "mutation"},
+		{"mutating receiver", "const meta={title:'Old',includeStories:['Demo']}; export default meta; meta.includeStories.push('Extra'); export const Demo={};", "mutation"},
+		{"initializer call escape", "const meta={title:'Old'}; export default meta; const changed=update(meta); export const Demo={};", "mutation"},
+		{"right shift mutation", "const meta={title:'Old'}; export default meta; meta.title >>= 1; export const Demo={};", "mutation"},
+		{"prefix mutation", "const meta={title:'Old'}; export default meta; ++meta.title; export const Demo={};", "mutation"},
+		{"increment mutation", "export default {}; export const Demo={}; Demo.name++;", "mutation"},
 		{"missing declaration", "export", "incomplete export"},
 		{"repeat default export", "export default {}; export default {};", "repeated default"},
 		{"incomplete const", "export const", "incomplete const"},
@@ -206,4 +217,11 @@ func TestParseCSFRejectsExecutableBlocksAndAccessors(t *testing.T) {
 	stories, err := ParseCSF("stories/Button.stories.tsx", "stories", []byte("import { Marker } from './marker'; export default {title:'Static',get:Marker}; export const Demo={play(){}, get(){}};"))
 	require.NoError(t, err)
 	require.Equal(t, []Story{{ID: "static--demo", Title: "Static", Export: "Demo", HasPlay: true}}, stories)
+}
+
+func TestParseCSFDoesNotTreatComparisonsAsMutations(t *testing.T) {
+	source := []byte("const meta={title:'Name'}; export default meta; const same=meta.title=='Name'; const fits=meta.title>='A'; export const Demo={};")
+	stories, err := ParseCSF("stories/Example.stories.ts", "stories", source)
+	require.NoError(t, err)
+	require.Equal(t, []Story{{ID: "name--demo", Title: "Name", Export: "Demo"}}, stories)
 }

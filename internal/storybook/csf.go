@@ -32,7 +32,7 @@ type module struct {
 
 var bindingName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 
-var statementStarts = []string{"export", "import", "const", "let", "var", "type", "interface", "class"}
+var statementStarts = []string{"export", "import", "const", "let", "var", "type", "interface", "class", "if", "switch", "for", "while", "do", "try", "with"}
 
 // ParseCSF resolves a story file relative to its plain configured glob root.
 // It accepts the verified CSF object and typed preview factory forms. Dynamic
@@ -71,6 +71,7 @@ func readModule(tokens []token) (module, error) {
 					return result, fmt.Errorf("repeated default meta export")
 				}
 				result.defaultMeta = span{start, end}
+				markMutations(tokens, start, end, result.mutations)
 				i = end
 				continue
 			case "type", "interface":
@@ -109,6 +110,7 @@ func readModule(tokens []token) (module, error) {
 				start := valueStart + 1
 				end := expressionEnd(tokens, start)
 				result.bindings = append(result.bindings, binding{name, span{start, end}, exported})
+				markMutations(tokens, start, end, result.mutations)
 				i = end
 				continue
 			}
@@ -116,27 +118,91 @@ func readModule(tokens []token) (module, error) {
 				return result, fmt.Errorf("export %s has no static initializer", name)
 			}
 		}
-		if i+1 < len(tokens) && tokens[i+1].text == "=" {
-			result.mutations[tokens[i].text] = true
-		}
-		if i+3 < len(tokens) && tokens[i+1].text == "." {
-			if tokens[i+3].text == "=" {
-				result.mutations[tokens[i].text] = true
-			}
-			if tokens[i].text == "Object" && tokens[i+3].text == "(" && i+4 < len(tokens) &&
-				slices.Contains([]string{"assign", "defineProperty", "defineProperties", "setPrototypeOf"}, tokens[i+2].text) {
-				result.mutations[tokens[i+4].text] = true
-			}
-		}
-		if i+1 < len(tokens) && tokens[i+1].text == "[" {
-			after := next(tokens, i+1)
-			if after < len(tokens) && tokens[after].text == "=" {
-				result.mutations[tokens[i].text] = true
-			}
+		end := expressionEnd(tokens, i)
+		if end > i {
+			markMutations(tokens, i, end, result.mutations)
+			i = end
+			continue
 		}
 		i = next(tokens, i)
 	}
 	return result, nil
+}
+
+// Inspect initializers as well as standalone expressions. Even a nested
+// property expression can execute before Storybook reads the module.
+func markMutations(tokens []token, start, end int, mutations map[string]bool) {
+	for i := start; i < end; i++ {
+		name := tokens[i].text
+		if !bindingName.MatchString(name) || (i > start && tokens[i-1].text == ".") {
+			continue
+		}
+		if i > start && slices.Contains([]string{"delete", "++", "--"}, tokens[i-1].text) {
+			mutations[name] = true
+		}
+		after := i + 1
+	operand:
+		for after < end {
+			switch {
+			case tokens[after].text == "." && after+1 < end:
+				after += 2
+			case tokens[after].text == "[":
+				after = next(tokens, after)
+			default:
+				break operand
+			}
+		}
+		if mutatingOperator(tokens, after, end) {
+			mutations[name] = true
+		}
+		// An unproved method call can change its receiver. The typed
+		// preview factory's documented meta.story call is the one exception.
+		if after > i+1 && after < end && tokens[after].text == "(" &&
+			!(after == i+3 && tokens[i+1].text == "." && tokens[i+2].text == "story") {
+			mutations[name] = true
+		}
+		// Passing an object binding to a call can also modify that object.
+		// Mark bare arguments; normal literal object properties and ordinary
+		// comparisons do not escape their receiver.
+		if i > start && after < end && after == i+1 &&
+			slices.Contains([]string{"(", ","}, tokens[i-1].text) &&
+			slices.Contains([]string{")", ","}, tokens[after].text) {
+			mutations[name] = true
+		}
+		// Known Object methods write their first argument. They may be
+		// nested inside another initializer, not just at statement level.
+		if name == "Object" && i+4 < end && tokens[i+1].text == "." && tokens[i+3].text == "(" &&
+			slices.Contains([]string{"assign", "defineProperty", "defineProperties", "setPrototypeOf"}, tokens[i+2].text) {
+			mutations[tokens[i+4].text] = true
+		}
+	}
+}
+
+// The lexer separates multi-character assignment operators except ++/--.
+// Equality and comparison operators do not modify their left operand.
+func mutatingOperator(tokens []token, at, end int) bool {
+	if at >= end {
+		return false
+	}
+	switch tokens[at].text {
+	case "++", "--":
+		return true
+	case "=":
+		return at+1 == end || tokens[at+1].text != "="
+	case ">":
+		return at+2 < end && tokens[at+1].text == ">" &&
+			(tokens[at+2].text == "=" || (tokens[at+2].text == ">" && at+3 < end && tokens[at+3].text == "="))
+	case "+", "-", "*", "/", "%", "&", "|", "^", "?", "<<":
+		for i := at + 1; i < end && i <= at+2; i++ {
+			if tokens[i].text == "=" {
+				return true
+			}
+			if tokens[i].text != tokens[at].text {
+				break
+			}
+		}
+	}
+	return false
 }
 
 func expressionEnd(tokens []token, start int) int {
@@ -404,7 +470,10 @@ func resolve(fallbackTitle string, tokens []token) ([]Story, error) {
 			method = "story"
 		}
 		object, ok := staticObject(tokens, b.value, metaName, method)
-		if !ok || m.mutations[b.name] {
+		if m.mutations[b.name] {
+			return nil, fmt.Errorf("unsupported story mutation for %s", b.name)
+		}
+		if !ok {
 			return nil, fmt.Errorf("export %s must be a static story object", b.name)
 		}
 		properties, err := objectFields(tokens, object)
