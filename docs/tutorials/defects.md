@@ -50,7 +50,7 @@ Select a defect's ID to read its whole account in the Inspector, with its frames
 Choose **Close** on the defect's card, or **Close with proof** in the Inspector. Pick what proves it: a gate and its check, a test, or the amendment that settled it. **Add proof** records it, and **Close defect** is ready when nothing is missing.
 
 <figure class="shot">
-  <a href="/tutorials/defects/close.webp"><img src="/tutorials/defects/close.webp" width="1400" height="880" alt="The Close D-001 dialog: a gate check to pick, and under Missing proof, a gate check or an automated test assertion." loading="lazy" decoding="async"></a>
+  <a href="/tutorials/defects/close.webp"><img src="/tutorials/defects/close.webp" width="1400" height="880" alt="The Close D-001 dialog: a gate and a check to pick, and under Missing proof, the gate check it still needs." loading="lazy" decoding="async"></a>
   <figcaption>What a defect owes depends on its class, set in gantry.yaml.</figcaption>
 </figure>
 
