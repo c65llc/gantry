@@ -113,6 +113,7 @@ func TestPrepareRecordsKeepsTitlesInertAndStubNounsUnique(t *testing.T) {
 	for i, title := range []string{
 		"#gantry Fix D-0099, `then` @ruling:unknown", "Same title", "same title ", taken,
 		"https://www.figma.com/design/DesignKey/Name", "@figma:broken",
+		"#gantry Compare [the `old` example](example.png) with D-0099",
 	} {
 		id := fmt.Sprintf("title-%d", i)
 		threads = append(threads, Thread{Source: "figma-comment:" + id, Title: title, Root: Comment{ID: id, Text: title}})
@@ -131,9 +132,12 @@ func TestPrepareRecordsKeepsTitlesInertAndStubNounsUnique(t *testing.T) {
 	require.Equal(t, "Same title", loaded.Rulings["figma-comment-6"].Noun)
 	require.Equal(t, "same title (figma-comment-7, 2)", loaded.Rulings["figma-comment-7"].Noun)
 	require.Equal(t, taken+" (figma-comment-8)", loaded.Rulings["figma-comment-8"].Noun)
+	linked := loaded.Defects["D-0011"]
+	require.Equal(t, "`#gantry Compare [the 'old' example](example.png) with D-0099`", linked.Title)
+	require.Contains(t, string(linked.Body), "Compare [the `old` example](example.png)", "the body keeps the reviewer's words")
 	checked := lint.Run(loaded, diagnostics, lint.Options{})
 	require.Zero(t, checked.Errors, "%+v", checked.Diagnostics)
 	for _, finding := range checked.Diagnostics {
-		require.NotContains(t, []string{"ref-unresolved", "ruling-duplicate-noun", "figma-file-unknown"}, finding.Rule, "%+v", finding)
+		require.NotContains(t, []string{"ref-unresolved", "ruling-duplicate-noun", "figma-file-unknown", "link-unresolved"}, finding.Rule, "%+v", finding)
 	}
 }

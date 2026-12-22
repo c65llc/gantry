@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/c65llc/gantry/internal/mdlinks"
 	"github.com/c65llc/gantry/internal/project"
 	"github.com/c65llc/gantry/internal/refs"
 	"github.com/c65llc/gantry/internal/scaffold"
@@ -68,8 +69,12 @@ func PrepareRecords(p *project.Project, threads []Thread) (PreparedRecords, erro
 // inertTitle is a comment's title with each word that cites a record, or that
 // is a Figma address, set as code. Lint reads the references in a defect's
 // title, and a reviewer's words are a quotation, not this project's citation;
-// the body keeps them as written.
+// the body keeps them as written. A Markdown link can span words, and lint
+// follows those in titles too, so a title that holds one is code throughout.
 func inertTitle(title, defectPrefix string) string {
+	if len(mdlinks.Find(title)) != 0 {
+		return "`" + strings.ReplaceAll(title, "`", "'") + "`"
+	}
 	if len(refs.Find([]byte(title), defectPrefix)) == 0 && !refs.IsFigmaURL(title) {
 		return title
 	}
