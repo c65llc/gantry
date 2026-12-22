@@ -80,6 +80,10 @@ func AnswerRuling(p *project.Project, rulingID string, a Answer) (file string, d
 		}
 		applyCellUpdates(root, a.Cells)
 		for _, name := range slices.Sorted(maps.Keys(fields)) {
+			if fields[name] == nil {
+				remove(root, name)
+				continue
+			}
 			set(root, name, fields[name])
 		}
 		if err := appendAssertions(root, a.Assertions); err != nil || !a.Ruled {
@@ -154,7 +158,13 @@ func answerFields(p *project.Project) []string {
 	return slices.DeleteFunc(slices.Clone(p.Config.RequiredRulingFields), func(name string) bool { return slices.Contains(fixed, name) })
 }
 
-// fieldNodes reads each field's text as the YAML value it is written as.
+// listFields are the answer fields the ruling schema takes only as a list of
+// strings, even of one.
+var listFields = []string{"design", "motion", "refs"}
+
+// fieldNodes reads each field's text as the YAML value it is written as, nil
+// for a cleared field: its key goes, as an empty value would not fit the
+// type the schema gives it.
 func fieldNodes(p *project.Project, fields map[string]string) (map[string]*yaml.Node, error) {
 	known := answerFields(p)
 	nodes := make(map[string]*yaml.Node, len(fields))
@@ -162,13 +172,21 @@ func fieldNodes(p *project.Project, fields map[string]string) (map[string]*yaml.
 		if !slices.Contains(known, name) {
 			return nil, fmt.Errorf("%w: %s is not a field rulings.required lists in gantry.yaml", ErrInvalidRulingChange, name)
 		}
-		node, err := fieldNode(strings.TrimSpace(text))
+		text = strings.TrimSpace(text)
+		if text == "" {
+			nodes[name] = nil
+			continue
+		}
+		if name == "noun" {
+			nodes[name] = str(text)
+			continue
+		}
+		node, err := fieldNode(text)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s is not a complete list or mapping; close its brackets, as in [rest, pressed]", ErrInvalidRulingChange, name)
 		}
-		if name == "design" && node.Kind == yaml.ScalarNode && node.Value != "" {
-			// A ruling's design is a list, even of one citation.
-			node = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{node}}
+		if node.Kind == yaml.ScalarNode && slices.Contains(listFields, name) {
+			node = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{str(text)}}
 		}
 		nodes[name] = node
 	}
@@ -178,9 +196,6 @@ func fieldNodes(p *project.Project, fields map[string]string) (map[string]*yaml.
 // fieldNode is a field's value: a number, a bracketed list or mapping, or
 // else the text as it is, whatever YAML would make of it.
 func fieldNode(text string) (*yaml.Node, error) {
-	if text == "" {
-		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}, nil
-	}
 	var doc yaml.Node
 	err := yaml.Unmarshal([]byte(text), &doc)
 	if strings.HasPrefix(text, "[") || strings.HasPrefix(text, "{") {

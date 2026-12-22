@@ -428,6 +428,16 @@ func set(m *yaml.Node, key string, v *yaml.Node) {
 	add(m, key, v)
 }
 
+// remove drops key and its value, when m has it.
+func remove(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = slices.Delete(m.Content, i, i+2)
+			return
+		}
+	}
+}
+
 // number is a float scalar, written as short as it reads back exactly.
 func number(v float64) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Value: strconv.FormatFloat(v, 'f', -1, 64)}

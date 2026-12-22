@@ -124,6 +124,20 @@ func TestAnswerRulingAsksForARequiredNounAndDesign(t *testing.T) {
 	assert.Contains(t, string(data), "design: ['@screen:home']\n")
 }
 
+// A cleared field leaves a ruling that still loads: an empty value would not
+// be the list or text the schema asks for, and the ruling would drop out.
+func TestAnswerRulingRemovesAClearedField(t *testing.T) {
+	config := strings.Replace(cfgWidth3, "assertion, box]", "assertion, design]", 1)
+	file := strings.Replace(proposedFile, "noun: Tab bar", "noun: Tab bar\ndesign: ['@screen:home']", 1)
+	p := load(t, project.MemFS{"gantry.yaml": []byte(config), "docs/design/rulings/tab-bar.md": []byte(file)})
+	_, data, err := AnswerRuling(p, "tab-bar", Answer{Fields: map[string]string{"noun": "2048", "design": ""}})
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "design:")
+	assert.Contains(t, string(data), "noun: \"2048\"\n")
+	saved := load(t, project.MemFS{"gantry.yaml": []byte(config), "docs/design/rulings/tab-bar.md": data})
+	assert.NotNil(t, saved.Rulings["tab-bar"])
+}
+
 func TestNewDefectWritesTheAccount(t *testing.T) {
 	account := "  The bar covers the last row.\n"
 	_, _, data, err := NewDefect(load(t, defectFS(cfgWidth3)), DefectOpts{Title: "Bar clips", Body: &account})
