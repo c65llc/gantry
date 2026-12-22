@@ -93,9 +93,10 @@ export function emptyNewDefect(): NewDefectDraft {
  * newDefectOp is the new-defect op for draft. The title is trimmed, and
  * what is empty is left out, as the CLI leaves out a flag not given.
  */
-export function newDefectOp(draft: NewDefectDraft): EditOp {
+export function newDefectOp(draft: Omit<NewDefectDraft, "body"> & { body?: string }): EditOp {
   const op: EditOp = { op: "new-defect", title: draft.title.trim() };
-  if (draft.body.trim() !== "") op.body = draft.body.trim();
+  const body = draft.body?.trim() ?? "";
+  if (body !== "") op.body = body;
   if (draft.class !== "") op.class = draft.class;
   if (draft.severity !== "") op.severity = draft.severity;
   for (const key of ["rulings", "platforms", "apps", "frames"] as const) {

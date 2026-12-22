@@ -38,8 +38,7 @@ export function FrameThumb({ frame: f, model }: { frame: FrameRecord; model: Mod
   );
 }
 
-function Tiles({ model, frames, first, tile, action }: {
-  model: Model;
+function Tiles({ frames, first, tile, action }: {
   frames: readonly FrameRecord[];
   first?: string | undefined;
   tile: (f: FrameRecord) => ComponentChildren;
@@ -112,7 +111,6 @@ export function FramePicker({ legend, model, picked, onChange }: {
         {picked.length > 0 ? ` (${picked.length} picked)` : ""}
       </legend>
       <Tiles
-        model={model}
         frames={model.frames}
         action={(screen, members) => {
           const rest = members.filter((f) => !picked.includes(f.id));
@@ -161,7 +159,6 @@ export function FrameChooser({ title, model, beside, onChoose, onClose }: {
       </div>
       <div class="frame-picker">
         <Tiles
-          model={model}
           frames={model.frames.filter((f) => f.id !== beside?.id)}
           first={beside ? screenOf(beside) : undefined}
           tile={(f) => (
