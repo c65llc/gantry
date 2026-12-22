@@ -30,3 +30,25 @@ export function beginWrite(key: string, draft: unknown): () => void {
   writes.value = [...writes.value, write];
   return () => { writes.value = writes.value.filter((other) => other !== write); };
 }
+
+/** A change whose write failed: it is applied, and only its write is to be made again. */
+export interface FailedWrite<T> {
+  draft: T;
+  /** Whether it marked a ruling as ruled. */
+  settles: boolean;
+  /** The read of the project it was applied to: a later one has dropped it. */
+  reads: number;
+}
+
+const failures = signal<readonly (Write & { failed: FailedWrite<unknown> })[]>([]);
+
+/** failedWrite is the open project's failed write under key, if any. The caller that kept it knows its type. */
+export function failedWrite<T>(key: string): FailedWrite<T> | null {
+  return (failures.value.find((write) => write.key === key && write.host === app.host.value)?.failed as FailedWrite<T> | undefined) ?? null;
+}
+
+/** keepFailedWrite keeps failed under key for the form that comes back to it; null forgets it. */
+export function keepFailedWrite(key: string, failed: FailedWrite<unknown> | null): void {
+  const others = failures.value.filter((write) => write.key !== key && write.host === app.host.value);
+  failures.value = failed ? [...others, { key, host: app.host.value, draft: failed.draft, failed }] : others;
+}

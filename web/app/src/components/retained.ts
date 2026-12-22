@@ -25,14 +25,15 @@ export interface Retained {
 
 /**
  * useRetained is what the form holds, and hold and release to change it.
- * dropped is called when a fresh read drops what it held.
+ * dropped is called when a fresh read drops what it held. held is what a
+ * form left holding a change comes back to.
  */
-export function useRetained(dropped: () => void): {
+export function useRetained(dropped: () => void, held: Retained | null = null): {
   retained: Retained | null;
   hold: (id: string | null) => void;
   release: () => void;
 } {
-  const [retained, setRetained] = useState<Retained | null>(null);
+  const [retained, setRetained] = useState<Retained | null>(held);
   const reads = app.reads.value;
   useEffect(() => {
     if (retained !== null && retained.reads !== reads) {

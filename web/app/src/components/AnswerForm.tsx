@@ -8,12 +8,12 @@
 // (AmendForm). What is typed is kept as the ruling's draft (drafts.ts), and
 // a save that fails is held for Retry save as the other forms hold theirs.
 
-import { useId, useState } from "preact/hooks";
+import { useEffect, useId, useState } from "preact/hooks";
 import type { Model, Ruling } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
-import { beginWrite, isWriting } from "../in-flight.ts";
+import { beginWrite, failedWrite, isWriting, keepFailedWrite } from "../in-flight.ts";
 import { localDate, saveMode } from "../model/amend.ts";
 import { answerFields, answerOp, changesAnswer, fieldText, missingAnswer, unsavedAnswer } from "../model/answer.ts";
 import type { AnswerDraft } from "../model/answer.ts";
@@ -41,8 +41,9 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
   const id = (name: string) => `${ids}-${name}`;
   const key = rulingDraftKey("answer", ruling.id);
   const typed = draftOf<AnswerDraft>(key);
-  // What a failed save holds: shown until its write lands (retained.ts).
-  const [written, setWritten] = useState<{ draft: AnswerDraft; settles: boolean } | null>(null);
+  // What a failed save holds: shown until its write lands (retained.ts), also by a form drawn again meanwhile,
+  // as saving the draft afresh would add its assertions twice.
+  const written = failedWrite<AnswerDraft>(key);
   const draft = typed ?? written?.draft ?? EMPTY;
   const [saving, setSaving] = useState(false);
   const [isSettling, setSettling] = useState(false);
@@ -50,9 +51,9 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
   const { retained, hold, release } = useRetained(() => {
     // Anything typed since the save is newer, and stays.
     if (written !== null && draftOf(key) === undefined) keepDraft(key, written.draft);
-    setWritten(null);
+    keepFailedWrite(key, null);
     setStatus(RELOADED);
-  });
+  }, written && { id: null, reads: written.reads });
   const mode = saveMode(app.host.value);
   const missing = missingAnswer(model.config, ruling, draft);
   const isChanged = changesAnswer(ruling, draft);
@@ -74,7 +75,7 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
     const isUnchanged = current === undefined || current === submitted;
     if (outcome === "saved" || outcome === "pending") {
       release();
-      setWritten(null);
+      keepFailedWrite(key, null);
       keepDraft(key, isUnchanged ? undefined : unsavedAnswer(current, submitted));
       const what = isRuling ? `${ruling.noun || ruling.id} is ruled.` : "Draft saved. The ruling is still proposed.";
       const said = outcome === "pending" ? `${isRuling ? "The ruling" : "The draft"} is queued for download: ${DOWNLOAD_HINT}` : what;
@@ -85,7 +86,7 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
       } else setStatus(said);
     } else if (outcome === "failed") {
       if (isUnchanged) keepDraft(key, undefined);
-      setWritten({ draft: submitted, settles: isRuling });
+      keepFailedWrite(key, { draft: submitted, settles: isRuling, reads: app.reads.value });
       hold(null);
       setStatus(retainedStatus("Retry save writes the answer again; it changes nothing twice."));
     } else if (outcome === "reloaded") {
@@ -93,6 +94,11 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
       setStatus(RELOADED);
     }
   }
+
+  // Save again, in the notice, may have written it while the form was away.
+  useEffect(() => {
+    if (written && written.reads === app.reads.value && app.dirty.value.size === 0) settle("saved", written.draft, written.settles);
+  }, []);
 
   async function run(isRuling: boolean) {
     if (retained ? saving : !canWrite || (isRuling ? !settles : !isChanged)) return;

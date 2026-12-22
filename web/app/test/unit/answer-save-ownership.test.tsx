@@ -103,6 +103,42 @@ it("offers no second save to a form drawn again while the first is still running
   expect(draftOf(key)).toBeUndefined();
 });
 
+it("comes back to a failed save as one to retry, not to make again", async () => {
+  let finish!: (outcome: "failed") => void;
+  const apply = vi.spyOn(app, "apply").mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const retry = vi.spyOn(app, "retrySave").mockResolvedValue("saved");
+  await open();
+  await type({ body: "At the bottom.", assertions: ["ui-test:web:T.a"] });
+  await vi.waitFor(() => expect(button("Save draft").disabled).toBe(false));
+  await press("Save draft");
+  await type({ body: "At the top.", assertions: ["ui-test:web:T.a"] });
+  app.dirty.value = new Set(["ruling.md"]);
+  await act(async () => finish("failed"));
+  const again = async () => {
+    await act(async () => render(null, root));
+    await act(async () => render(h(AnswerForm, { model, ruling }), root));
+  };
+  await again();
+  await press("Retry save");
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(draftOf(key)).toEqual({ body: "At the top.", assertions: [] });
+});
+
+it("comes back to a failed save that the notice wrote meanwhile as saved", async () => {
+  vi.spyOn(app, "apply").mockResolvedValue("failed");
+  await open();
+  await type({ body: "At the bottom." });
+  await vi.waitFor(() => expect(button("Save draft").disabled).toBe(false));
+  app.dirty.value = new Set(["ruling.md"]);
+  await press("Save draft");
+  await act(async () => render(null, root));
+  app.dirty.value = new Set();
+  await act(async () => render(h(AnswerForm, { model, ruling }), root));
+  expect(root.textContent).toContain("Draft saved.");
+  expect(button("Save draft").disabled).toBe(true);
+});
+
 it("offers no way to clear an owner, which an answer cannot save", async () => {
   await open();
   const owners = [...root.querySelectorAll("select")].find((s) => s.value === "system");
