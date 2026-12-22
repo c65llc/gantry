@@ -9,7 +9,7 @@
 
 import { useLayoutEffect, useRef } from "preact/hooks";
 
-import { demoName } from "../demo.ts";
+import { demoIn } from "../demo.ts";
 import { inTauri } from "../host/tauri-messages.ts";
 import { refCard, siblingOf } from "../ref-card.ts";
 import type { OpenRefCard } from "../ref-card.ts";
@@ -35,7 +35,7 @@ function place(card: HTMLElement, opener: HTMLElement): void {
 /** Way is how to reach the record: its page in the app beside this one, on the web, or in words. */
 function Way({ card }: { card: OpenRefCard }) {
   const { ref } = card;
-  const sibling = siblingOf(ref, demoName(location.search));
+  const sibling = siblingOf(ref, demoIn(app.host.value));
   if (!sibling) return null;
   const record = suiteReference(ref.kind, ref.id, ref.fragment);
   if (record && hasSuiteRecord(record.app, record.kind, record.id)) {
@@ -52,7 +52,7 @@ function Way({ card }: { card: OpenRefCard }) {
   return (
     <>
       <ExternalLink class="button" href={sibling.href}>Open in {sibling.name}</ExternalLink>
-      {demoName(location.search) ? null : <p class="ref-card__note">In a new tab, where you open this project’s folder.</p>}
+      {demoIn(app.host.value) ? null : <p class="ref-card__note">In a new tab, where you open this project’s folder.</p>}
     </>
   );
 }
