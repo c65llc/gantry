@@ -198,7 +198,7 @@ done
 
 # Brand assets (docs/brand/README.md).
 mkdir -p "$ASSETS_DIR" "$PUBLIC_DIR/fonts"
-for f in favicon.svg gantry-icon-180.png gantry-logo.svg gantry-diagram.svg; do
+for f in favicon.svg gantry-icon.svg gantry-icon-180.png gantry-logo.svg gantry-diagram.svg; do
 	cp "$REPO_ROOT/docs/brand/$f" "$PUBLIC_DIR/$f"
 done
 # The 1200 x 630 social card, from the shared site kit (ui-jig site-design).
