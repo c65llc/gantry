@@ -10,7 +10,7 @@ import { effect, signal } from "@preact/signals";
 import type { Files } from "@c65llc/gantry-core";
 
 import { getCore } from "./core.ts";
-import { fetchDemo } from "./demo.ts";
+import { fetchDemo, holdsDemo } from "./demo.ts";
 import { canOpenInPlace, createProjectFolder, FsAccessHost, openFolder, reconnect, summaryRecorder } from "./host/fsaccess.ts";
 import type { RecentEntry } from "./host/fsaccess.ts";
 import type { Host, ScopeFn } from "./host/host.ts";
@@ -74,7 +74,7 @@ export async function openDemo(name: string): Promise<void> {
   const hash = location.hash;
   await openWith(async () => {
     const demo = await fetchDemo(name);
-    return createMemoryHost(demo.files, { name: demo.name, scope, blobs: new Map(Object.entries(demo.blobs)) });
+    return holdsDemo(createMemoryHost(demo.files, { name: demo.name, scope, blobs: new Map(Object.entries(demo.blobs)) }), name);
   });
   if (app.host.value && hash.length > 2) location.hash = hash;
 }

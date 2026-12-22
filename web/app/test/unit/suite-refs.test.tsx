@@ -72,7 +72,7 @@ it("links a Figma reference in one-line text without treating it as a suite reco
 it("shows canonical design citations and cell links on a ruling", () => {
   const ruling = { id: "tabs", status: "ruled", apps: [], cells: { ios: { default: "Use @figma:Cell/3:4", apps: {} } },
     design: ["@figma:Design/1:2"], refs: ["@figma:Also/5:6"], body: "", assertions: [], amendments: [], base: "base" } as unknown as Ruling;
-  const model = { config: { platforms: ["ios"], defectPrefix: "D-" }, rulings: [ruling], passes: [], defects: [], frames: [], citedBy: {} } as unknown as Model;
+  const model = { config: { platforms: ["ios"], defectPrefix: "D-" }, rulings: [ruling], passes: [], defects: [], frames: [], citedBy: {}, references: {} } as unknown as Model;
   render(h(RulingPanel, { ruling, model }), document.body);
   expect([...document.querySelectorAll("a[href^='https://www.figma.com']")].map(a => a.getAttribute("href"))).toEqual([
     "https://www.figma.com/design/Design?node-id=1-2", "https://www.figma.com/design/Also?node-id=5-6", "https://www.figma.com/design/Cell?node-id=3-4",

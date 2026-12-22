@@ -9,6 +9,7 @@
 import type { ComponentType } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import { hasDrafts } from "./drafts.ts";
 import { AppShell } from "./components/AppShell.tsx";
 import { NewDefect } from "./components/NewDefect.tsx";
 import { CliRun } from "./components/CliRun.tsx";
@@ -16,6 +17,7 @@ import { NewProject, NewProjectStartAction } from "./components/NewProject.tsx";
 import { NewPass } from "./components/NewPass.tsx";
 import { NewRuling } from "./components/NewRuling.tsx";
 import { NewPrimerLine, RenamePrimerLine } from "./components/PrimerLine.tsx";
+import { RefCard } from "./components/RefCard.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { navigate, route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
@@ -152,6 +154,14 @@ export function App() {
     window.addEventListener("keydown", startPass);
     return () => window.removeEventListener("keydown", startPass);
   }, [inProject]);
+  // Closing the window with something typed and not saved asks first.
+  const isUnsaved = hasDrafts();
+  useEffect(() => {
+    if (!isUnsaved) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [isUnsaved]);
   return (
     <>
       <AppShell inProject={View !== undefined} externalLinks={!desktop}>
@@ -161,6 +171,7 @@ export function App() {
       <NewProject />
       <CliRun />
       <Toasts />
+      <RefCard />
       {View ? <IngestSlot /> : null}
       {View ? <NewRecordSlot /> : null}
     </>

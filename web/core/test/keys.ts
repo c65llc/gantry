@@ -51,6 +51,7 @@ export const MODEL: Fields<Model> = {
   frames: true,
   citedBy: true,
   loadErrors: true,
+  references: true,
 };
 
 export const MODEL_CONFIG: Fields<ModelConfig> = {
@@ -65,6 +66,7 @@ export const MODEL_CONFIG: Fields<ModelConfig> = {
   owners: true,
   requiredRulingFields: true,
   defectPrefix: true,
+  gates: true,
   testGlobs: true,
   extends: false,
 };
@@ -197,6 +199,7 @@ export const LINT: Fields<LintResult> = {
   warnings: true,
   infos: true,
   passed: true,
+  tests: true,
 };
 
 export const DIAGNOSTIC: Fields<Diagnostic> = {

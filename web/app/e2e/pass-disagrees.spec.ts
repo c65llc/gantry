@@ -44,7 +44,7 @@ test.describe("Disagrees with…", () => {
     await expect(form.getByRole("group", { name: "Rulings" }).getByRole("checkbox", { name: /^mobile-tab-bar\b/ })).toBeChecked();
     await expect(form.getByRole("group", { name: "Platforms" }).getByRole("checkbox", { name: "ios" })).toBeChecked();
     await expect(form.getByRole("group", { name: "Apps" }).getByRole("checkbox", { name: "edit" })).toBeChecked();
-    await expect(form.getByRole("group", { name: "Frames" }).getByRole("checkbox", { name: /^f-ios-dark-edit\b/ })).toBeChecked();
+    await expect(form.getByRole("group", { name: "Frames" }).getByRole("checkbox", { name: /f-ios-dark-edit$/ })).toBeChecked();
     await expect(form.getByRole("region", { name: "Preview" })).toContainText("D-043");
     await form.getByLabel("Class", { exact: true }).selectOption("unseen");
     await form.getByLabel("Severity", { exact: true }).selectOption("polish");

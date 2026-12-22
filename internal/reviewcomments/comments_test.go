@@ -28,6 +28,31 @@ func TestRedactorPreservesDisplayNamesAndRemovesKnownAuthorAddresses(t *testing.
 	require.Equal(t, 4, strings.Count(text, "[email removed]"))
 }
 
+func TestRedactorRemovesKnownAddressesAfterDelimiters(t *testing.T) {
+	redactor := NewRedactor([]Profile{
+		{DisplayName: "First", Email: "first@example.invalid"},
+		{DisplayName: "Tagged", Email: "team=tagged@example.invalid"},
+	})
+	for message, want := range map[string]string{
+		"email=first@example.invalid":                             "email=[email removed]",
+		"https://example.test/?a=1&email=FIRST@example.invalid&b": "https://example.test/?a=1&email=[email removed]&b",
+		"https://example.test/users/first@example.invalid":        "https://example.test/users/[email removed]",
+		"?to%3Dfirst@example.invalid":                             "?to%3D[email removed]",
+		"|first@example.invalid|":                                 "|[email removed]|",
+		"to=**first@example.invalid**":                            "to=**[email removed]**",
+		"cc=team=tagged@example.invalid":                          "cc=[email removed]",
+		"team=tagged@example.invalid":                             "[email removed]",
+		// Other people's addresses stay, however like a known one they end.
+		"email=other@example.invalid":    "email=other@example.invalid",
+		"tagged@example.invalid":         "tagged@example.invalid",
+		"not-first@example.invalid":      "not-first@example.invalid",
+		"not+first@example.invalid":      "not+first@example.invalid",
+		"email=notfirst@example.invalid": "email=notfirst@example.invalid",
+	} {
+		require.Equal(t, want, redactor.Text(message), message)
+	}
+}
+
 func TestReviewTagTitleAndChronologicalOrder(t *testing.T) {
 	selector, err := Tag("")
 	require.NoError(t, err)

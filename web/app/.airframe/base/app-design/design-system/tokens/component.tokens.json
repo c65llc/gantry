@@ -203,16 +203,16 @@
     "h-small": {
       "$type": "dimension",
       "$value": {
-        "value": 20,
+        "value": 24,
         "unit": "px"
       },
-      "$description": "A small segment's height (the control is 24px).",
+      "$description": "A small segment's height (the control is 28px).",
       "$extensions": {
         "com.c65llc.airframe": {
           "tier": "component",
           "component": "segmented-control",
           "density": {
-            "standard": 20,
+            "standard": 24,
             "touch": 24
           }
         }

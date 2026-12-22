@@ -75,6 +75,8 @@ export function queryOfFilter(f: DefectFilter): Record<string, string> {
 /** What the filing form holds. */
 export interface NewDefectDraft {
   title: string;
+  /** What is wrong, as Markdown. */
+  body: string;
   class: string;
   severity: string;
   rulings: string[];
@@ -84,21 +86,65 @@ export interface NewDefectDraft {
 }
 
 export function emptyNewDefect(): NewDefectDraft {
-  return { title: "", class: "", severity: "", rulings: [], platforms: [], apps: [], frames: [] };
+  return { title: "", body: "", class: "", severity: "", rulings: [], platforms: [], apps: [], frames: [] };
 }
 
 /**
  * newDefectOp is the new-defect op for draft. The title is trimmed, and
  * what is empty is left out, as the CLI leaves out a flag not given.
  */
-export function newDefectOp(draft: NewDefectDraft): EditOp {
+export function newDefectOp(draft: Omit<NewDefectDraft, "body"> & { body?: string }): EditOp {
   const op: EditOp = { op: "new-defect", title: draft.title.trim() };
+  const body = draft.body?.trim() ?? "";
+  if (body !== "") op.body = body;
   if (draft.class !== "") op.class = draft.class;
   if (draft.severity !== "") op.severity = draft.severity;
   for (const key of ["rulings", "platforms", "apps", "frames"] as const) {
     if (draft[key].length > 0) op[key] = [...draft[key]];
   }
   return op;
+}
+
+/** draftOfDefect is what the form holds for a defect that exists. */
+export function draftOfDefect(d: Defect): NewDefectDraft {
+  return {
+    title: d.title,
+    body: d.body.trim(),
+    class: d.class,
+    severity: d.severity,
+    rulings: [...d.rulings],
+    platforms: [...d.platforms],
+    apps: [...d.apps],
+    frames: [...d.frames],
+  };
+}
+
+/**
+ * editDefectOp is the edit-defect op that makes d what draft holds. The op
+ * replaces every field it names, so each is sent; the account is sent only
+ * when it changed, which leaves the file's own spacing alone.
+ */
+export function editDefectOp(d: Defect, draft: NewDefectDraft & { status?: "open" | "fixed" }): EditOp {
+  const op: EditOp = { ...newDefectOp({ ...draft, body: "" }), op: "edit-defect", defect: d.id };
+  if (draft.body.trim() !== d.body.trim()) op.body = draft.body.trim();
+  if (draft.status !== undefined) op.status = draft.status;
+  return op;
+}
+
+/** changesDefect reports whether draft says anything d does not. */
+export function changesDefect(d: Defect, draft: NewDefectDraft): boolean {
+  const was = draftOfDefect(d);
+  return JSON.stringify({ ...draft, title: draft.title.trim(), body: draft.body.trim() }) !== JSON.stringify(was);
+}
+
+/** statusLabel is a status in words, as the board's columns and the Inspector name it. */
+export function statusLabel(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+/** summaryOf is the first paragraph of a defect's account, for its card, without its code marks; "" when none was written. */
+export function summaryOf(d: Pick<Defect, "body">): string {
+  return (d.body.trim().split(/\n\s*\n/)[0] ?? "").replace(/`/g, "").replace(/\s+/g, " ");
 }
 
 /** The kinds of owe, in `gantry close --owes` grammar. */

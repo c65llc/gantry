@@ -36,3 +36,16 @@ Tests cover duplicate labels, invalid context and provenance, missing/truncated
 PNGs, 32 MiB and 32-megapixel bounds, write failures, and canonical ordering.
 Go vet and package lint also passed. The remote render transport and end-user
 workflow remain to be verified.
+
+## Pinned Figma API transport
+
+The suite's existing Starboard Figma metadata and render request implementation
+was reused with Gantry's canonical citation parser. Failing-first regressions
+exercise version lookup, deduplicated file batches, scale and pinned version,
+missing render refusals, typed 429 waits, canceled or malformed requests, and
+opaque credential-free render references. A Gantry-specific test mixes a design
+URL and canonical citations in the same batch. Race tests have 100% statement
+coverage and vet and lint pass.
+
+The anonymous image downloader and actual CLI evidence command remain
+subsequent layers. No live Figma API credentials or design files were used.

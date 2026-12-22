@@ -8,6 +8,7 @@ package reviewcomments
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -27,6 +28,13 @@ type Profile struct{ DisplayName, Email string }
 var emailPattern = regexp.MustCompile(`(?i)[\p{L}\p{M}\p{N}._%+!#$&'*\/=?^` + "`" + `{|}~-]+@[\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}\p{N}-]+`)
 
 const emailPrefixPunctuation = "._*'`~"
+
+// emailDelimiters may be part of an address, but far more often end what
+// comes before one: an assignment, a URL query or path, a Markdown table.
+const emailDelimiters = "=&?/#|{}!$^*'`"
+
+// percentEscape is a URL-encoded delimiter before an address, such as %3D.
+var percentEscape = regexp.MustCompile(`(?i)%[0-9a-f]{2}`)
 
 var tagPattern = regexp.MustCompile(`^#[A-Za-z0-9_-]{1,64}$`)
 
@@ -72,12 +80,33 @@ func (r Redactor) Name(displayName, fallback string) string {
 // Text redacts known author email addresses from a discussion message.
 func (r Redactor) Text(message string) string {
 	return emailPattern.ReplaceAllStringFunc(message, func(email string) string {
-		key := strings.TrimLeft(strings.ToLower(email), emailPrefixPunctuation)
-		if length := r.emails[key]; length > 0 && length <= len(email) {
-			return email[:len(email)-length] + "[email removed]"
+		for _, start := range addressStarts(email) {
+			address := email[start:]
+			key := strings.TrimLeft(strings.ToLower(address), emailPrefixPunctuation)
+			if length := r.emails[key]; length > 0 && length <= len(address) {
+				return email[:len(email)-length] + "[email removed]"
+			}
 		}
 		return email
 	})
+}
+
+// addressStarts is every offset in a matched address where the address itself
+// may start: the whole match first, so one that really holds a delimiter is
+// known by its full spelling, then after each delimiter in the local part.
+func addressStarts(email string) []int {
+	local := email[:strings.LastIndexByte(email, '@')]
+	starts := []int{0}
+	for i := range len(local) {
+		if strings.IndexByte(emailDelimiters, local[i]) >= 0 {
+			starts = append(starts, i+1)
+		}
+	}
+	for _, escape := range percentEscape.FindAllStringIndex(local, -1) {
+		starts = append(starts, escape[1])
+	}
+	slices.Sort(starts)
+	return starts
 }
 
 // Tag compiles a literal, case-insensitive whole-tag selector. An empty tag

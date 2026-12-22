@@ -26,6 +26,7 @@ afterEach(() => {
 
 const model = {
   config: { defectPrefix: "D-" },
+  references: {},
   rulings: [{ id: "tabs", noun: "Tab bar" }],
   defects: [],
   passes: [],

@@ -157,6 +157,7 @@
 }
 
 .ledger__cell--open-defect .ledger__state,
+.ledger__cell--test-not-found .ledger__state,
 .ledger__cell--missing-assertion .ledger__state {
   color: var(--status-warn-text);
 }
@@ -280,4 +281,13 @@
   display: inline-flex;
   align-items: center;
   min-height: 24px;
+}
+
+.ledger__status,
+.ledger__unsaved {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
 }

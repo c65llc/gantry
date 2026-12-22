@@ -116,6 +116,41 @@ export function newPassOp(slug: string, title: string, date: string): EditOp {
   return { op: "new-pass", slug: slug.trim(), title: title.trim(), date };
 }
 
+/** What the form that fills in a pass holds. */
+export interface PassDraft {
+  title: string;
+  date: string;
+  status: string;
+  body: string;
+  apps: string[];
+  platforms: string[];
+  appearances: string[];
+  rulings: string[];
+  defects: string[];
+}
+
+/** draftOfPass is what the form holds for a pass as it is. */
+export function draftOfPass(p: Pass): PassDraft {
+  return {
+    title: p.title, date: p.date, status: p.status, body: p.body.trim(), apps: [...p.apps], platforms: [...p.platforms],
+    appearances: [...p.appearances], rulings: [...p.rulings], defects: [...p.defects],
+  };
+}
+
+/** changesPass reports whether draft differs from the pass; the order a list was picked in is no change. */
+export function changesPass(p: Pass, draft: PassDraft): boolean {
+  const flat = (d: PassDraft) => JSON.stringify(Object.values(d).map((v: string | string[]) => (Array.isArray(v) ? [...v].sort() : v.trim())));
+  return flat(draftOfPass(p)) !== flat(draft);
+}
+
+/** editPassOp is the edit-pass op for a form's draft; an account left as it was is not sent, so its file keeps it as written. */
+export function editPassOp(p: Pass, draft: PassDraft): EditOp {
+  const { title, date, status, body, ...lists } = draft;
+  const op: EditOp = { op: "edit-pass", pass: p.id, title: title.trim(), date, status: status === "landed" ? "landed" : "open", ...lists };
+  if (body.trim() !== p.body.trim()) op.body = body.trim();
+  return op;
+}
+
 /** newRulingOp is the new-ruling op for an ID and a noun, as `gantry new ruling --noun N <id>` takes them. */
 export function newRulingOp(id: string, noun: string): EditOp {
   const op: EditOp = { op: "new-ruling", id: id.trim() };

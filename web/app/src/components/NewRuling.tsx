@@ -148,7 +148,7 @@ export function NewRuling({ onDone }: Props) {
           </div>
         </fieldset>
 
-        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="ruling" />}
+        {retained ? null : <EditPreview preview={preview} asked={op !== null} />}
 
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         <div class="defect-form__actions">
