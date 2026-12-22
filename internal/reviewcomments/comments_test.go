@@ -58,6 +58,11 @@ func TestRedactorMeasuresKnownAddressesWhoseLowerCaseHasAnotherLength(t *testing
 	redactor := NewRedactor([]Profile{{DisplayName: "Kim", Email: "kim@example.invalid"}})
 	require.Equal(t, "\u212a=[email removed]", redactor.Text("\u212a=kim@example.invalid"))
 	require.Equal(t, "\u212a=other@example.invalid", redactor.Text("\u212a=other@example.invalid"))
+	require.Equal(t, "to=[email removed]", redactor.Text("to=\u212aim@example.invalid"))
+	// Ⱥ is two bytes and its lower case, ⱥ, is three.
+	redactor = NewRedactor([]Profile{{DisplayName: "A", Email: "\u023a@example.invalid"}, {DisplayName: "B", Email: "_\u023ab@example.invalid"}})
+	require.Equal(t, "[email removed] to=[email removed]", redactor.Text("\u023a@example.invalid to=\u2c65@example.invalid"))
+	require.Equal(t, "*[email removed]", redactor.Text("*_\u023ab@example.invalid"))
 }
 
 func TestRedactorReadsALongRunOfDelimitersOnce(t *testing.T) {

@@ -42,8 +42,8 @@ var tagPattern = regexp.MustCompile(`^#[A-Za-z0-9_-]{1,64}$`)
 
 // Redactor holds known author email suffixes only while reading a response.
 type Redactor struct {
-	emails  map[string]int
-	lengths map[int]bool // of the keys of emails
+	emails  map[string]int // leading punctuation, by lowercase address without it
+	lengths map[int]bool   // of the keys of emails
 }
 
 // NewRedactor indexes known addresses so provider author emails do not enter
@@ -75,8 +75,9 @@ func (r Redactor) With(profiles []Profile) Redactor {
 func (r Redactor) remember(email string) {
 	lower := strings.ToLower(email)
 	key := strings.TrimLeft(lower, emailPrefixPunctuation)
-	if length, exists := r.emails[key]; !exists || len(lower) < length {
-		r.emails[key] = len(lower)
+	leading := len(lower) - len(key)
+	if shortest, exists := r.emails[key]; !exists || leading < shortest {
+		r.emails[key] = leading
 		r.lengths[len(key)] = true
 	}
 }
@@ -94,39 +95,41 @@ func (r Redactor) Name(displayName, fallback string) string {
 // Text redacts known author email addresses from a discussion message.
 func (r Redactor) Text(message string) string {
 	return emailPattern.ReplaceAllStringFunc(message, func(email string) string {
-		if length := r.knownSuffix(email); length > 0 {
-			return email[:len(email)-length] + "[email removed]"
+		if start := r.knownStart(email); start >= 0 {
+			return email[:start] + "[email removed]"
 		}
 		return email
 	})
 }
 
-// knownSuffix is the length of the known address a match ends with, or 0. The
-// longest suffix an address may start at wins, so one that really holds a
-// delimiter is known by its full spelling.
+// knownStart is the offset in a match where the known address it ends with
+// starts, or -1. The longest suffix an address may start at wins, so one that
+// really holds a delimiter is known by its full spelling.
 //
 // It walks the match once from its end, because a comment may hold a very long
 // run of delimiters. A suffix is looked up only when a known address has its
 // length, so the lookups cost no more than the known addresses do.
-func (r Redactor) knownSuffix(email string) int {
+func (r Redactor) knownStart(email string) int {
 	lower := strings.ToLower(email)
 	at := strings.LastIndexByte(email, '@')
-	known := 0
-	// position is where the suffix starts in lower, whose bytes can differ in
-	// number from email's; key is where it starts without leading punctuation.
-	position, key := len(lower), len(lower)
+	known := -1
+	// key and lowerKey are where the suffix starts without its leading
+	// punctuation, in email and in lower. A character and its lower case can
+	// differ in bytes, so neither offset stands for the other.
+	key, position, lowerKey := len(email), len(lower), len(lower)
 	for start := len(email); start > 0; {
 		char, size := utf8.DecodeLastRuneInString(email[:start])
 		start -= size
 		position -= utf8.RuneLen(unicode.ToLower(char))
 		if !strings.ContainsRune(emailPrefixPunctuation, char) {
-			key = position
+			key, lowerKey = start, position
 		}
-		if start > at || !startsAddress(email, start) || !r.lengths[len(lower)-key] {
+		if start > at || !startsAddress(email, start) || !r.lengths[len(lower)-lowerKey] {
 			continue
 		}
-		if length := r.emails[lower[key:]]; length > 0 && length <= len(email)-start {
-			known = length
+		// The punctuation before the key is ASCII, one byte each.
+		if leading, exists := r.emails[lower[lowerKey:]]; exists && key-leading >= start {
+			known = key - leading
 		}
 	}
 	return known
