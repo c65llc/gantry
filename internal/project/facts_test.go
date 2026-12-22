@@ -51,3 +51,19 @@ func TestShowValue(t *testing.T) {
 	}
 	assert.Equal(t, strings.Repeat("é", maxFact)+"…", showValue(strings.Repeat("é", maxFact+1)))
 }
+
+func TestTokenFactsReadAFilesOwnMode(t *testing.T) {
+	mode := func(key string) string { return `"$extensions": {"com.c65llc.airframe": {"mode": "` + key + `"}}` }
+	p, ds, err := Load(airframeProject("version: 1\n", MemFS{
+		"design-system/tokens/a.both.tokens.json":         []byte(`{` + mode("motion:reduced+appearance:dark") + `, "fade": {"$value": "1ms"}, "blink": {"$value": "1ms"}}`),
+		"design-system/tokens/motion.reduced.tokens.json": []byte(`{` + mode("motion:reduced") + `, "fade": {"$value": "0ms"}}`),
+		"design-system/tokens/motion.tokens.json":         []byte(`{"$extensions": {"com.c65llc.airframe": {"widget": "card"}}, "fade": {"$value": "300ms"}}`),
+		"design-system/tokens/odd.tokens.json":            []byte(`{"$extensions": "none", "still": {"$value": "5ms"}}`),
+	}))
+	require.NoError(t, err)
+	assert.Empty(t, ds)
+	assert.Equal(t, []Fact{{"Value", "300ms"}, {"Value in reduced", "0ms"}}, p.Siblings.TokenFacts("fade"),
+		"the mode's file is read first, and still gives no default")
+	assert.Empty(t, p.Siblings.TokenFacts("blink"), "a file for two modes at once says neither one's value")
+	assert.Equal(t, []Fact{{"Value", "5ms"}}, p.Siblings.TokenFacts("still"), "an extension of another shape names no mode")
+}

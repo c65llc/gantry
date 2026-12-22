@@ -4,6 +4,7 @@
 package project
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -41,11 +42,35 @@ func modeValues(extensions any) map[string]string {
 	modes, _ := airframe["modes"].(map[string]any)
 	values := map[string]string{}
 	for key, v := range modes {
-		if _, mode, ok := strings.Cut(key, ":"); ok && mode != "" && !strings.Contains(mode, ":") {
+		if mode, ok := singleMode(key); ok {
 			values[mode] = showValue(v)
 		}
 	}
 	return values
+}
+
+// singleMode is the mode the key "appearance:dark" names, "dark"; ok is false
+// for a key that names none, or two at once.
+func singleMode(key string) (mode string, ok bool) {
+	_, mode, ok = strings.Cut(key, ":")
+	return mode, ok && mode != "" && !strings.Contains(mode, ":")
+}
+
+// fileMode is the mode key the root of the token file data gives all its
+// values for ("motion:reduced"), or "" when it gives none.
+func fileMode(data []byte) string {
+	var root struct {
+		Extensions struct {
+			Airframe struct {
+				Mode string `json:"mode"`
+			} `json:"com.c65llc.airframe"`
+		} `json:"$extensions"`
+	}
+	// The file is read already; one whose extension has another shape gives no mode.
+	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF")), &root); err != nil {
+		return ""
+	}
+	return root.Extensions.Airframe.Mode
 }
 
 // themeOf is the theme the token file name sets values for, its stem under
@@ -58,10 +83,18 @@ func themeOf(name string) string {
 }
 
 // setTokenValues records the values the token file name sets, those for a
-// mode as a theme of that name would set them. A value set twice keeps the
-// first, in the walk's order.
-func (s *Siblings) setTokenValues(name string, values map[string]tokenValue) {
+// mode as a theme of that name would set them. mode is the file's own
+// (fileMode), which says more than where the file is; a file for two modes at
+// once sets no value. A value set twice keeps the first, in the walk's order.
+func (s *Siblings) setTokenValues(name, mode string, values map[string]tokenValue) {
 	theme := themeOf(name)
+	if mode != "" {
+		single, ok := singleMode(mode)
+		if !ok {
+			return
+		}
+		theme = single
+	}
 	for token, v := range values {
 		s.setTokenValue(theme, token, v.base)
 		for mode, value := range v.modes {

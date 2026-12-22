@@ -245,7 +245,7 @@ func (p *Project) loadAirframeAt(root string, named bool) (ds []diag.Diagnostic,
 			for n := range values {
 				tokens[n] = true
 			}
-			p.Siblings.setTokenValues(name, values)
+			p.Siblings.setTokenValues(name, fileMode(data), values)
 		} else if why == "" {
 			var doc any
 			if err := yaml.Unmarshal(data, &doc); err != nil {
