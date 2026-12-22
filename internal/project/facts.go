@@ -9,13 +9,15 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 )
 
 // Fact is one thing a sibling says of a record it holds, as a reader is
-// shown it: what it is, and its value.
-type Fact struct{ Label, Value string }
+// shown it: what it is, and its value. Color is the value as CSS paints it,
+// when it is a colour, with every token it is derived from worked in.
+type Fact struct{ Label, Value, Color string }
 
 // ComponentFact is what an Airframe component file says of its component.
 type ComponentFact struct{ Noun, Description string }
@@ -122,14 +124,15 @@ func (s *Siblings) TokenFacts(name string) []Fact {
 	var facts []Fact
 	base := s.tokenValue("", name)
 	if base != "" {
-		facts = append(facts, Fact{"Value", base})
+		facts = append(facts, Fact{Label: "Value", Value: base, Color: s.color("", base)})
 	}
 	for _, theme := range slices.Sorted(maps.Keys(s.tokenValues)) {
 		if theme == "" {
 			continue
 		}
-		if v := s.tokenValue(theme, name); v != "" && v != base {
-			facts = append(facts, Fact{"Value in " + theme, v})
+		// A derived colour written the same in both still differs when what it comes from does.
+		if v := s.tokenValue(theme, name); v != "" && (v != base || s.color(theme, v) != s.color("", base)) {
+			facts = append(facts, Fact{Label: "Value in " + theme, Value: v, Color: s.color(theme, v)})
 		}
 	}
 	return facts
@@ -150,6 +153,52 @@ func (s *Siblings) tokenValue(theme, name string) string {
 		name = alias
 	}
 	return ""
+}
+
+// colorText is a colour as showValue writes it: its space, the colour it is
+// derived from if any, and its components.
+var colorText = regexp.MustCompile(`^([a-z0-9-]+)\((?:from (\S+) )?([^()]*(?:\([^()]*\)[^()]*)*)\)$`)
+
+// cssFunctions are the DTCG colour spaces CSS has a function of their own
+// for; it writes any other as color(<space> ...).
+var cssFunctions = []string{"hsl", "hwb", "lab", "lch", "oklab", "oklch"}
+
+// color is value, a token's in theme as showValue writes it, in CSS, or ""
+// when it is no colour or is derived from a token that has no value here.
+func (s *Siblings) color(theme, value string) string {
+	return s.colorIn(theme, value, maxAliases)
+}
+
+func (s *Siblings) colorIn(theme, value string, depth int) string {
+	if strings.HasPrefix(value, "#") {
+		return value
+	}
+	parts := colorText.FindStringSubmatch(value)
+	if parts == nil || depth == 0 {
+		return ""
+	}
+	from := ""
+	if source := parts[2]; source != "" {
+		// A name no token has is a colour CSS knows, or one it will refuse.
+		css := source
+		if s.hasToken(theme, source) {
+			if css = s.colorIn(theme, s.tokenValue(theme, source), depth-1); css == "" {
+				return ""
+			}
+		}
+		from = "from " + css + " "
+	}
+	if slices.Contains(cssFunctions, parts[1]) {
+		return parts[1] + "(" + from + parts[3] + ")"
+	}
+	return "color(" + from + parts[1] + " " + parts[3] + ")"
+}
+
+// hasToken reports whether a token file gives name a value, in theme or outside any.
+func (s *Siblings) hasToken(theme, name string) bool {
+	_, inTheme := s.tokenValues[theme][name]
+	_, inBase := s.tokenValues[""][name]
+	return inTheme || inBase
 }
 
 // aliasOf is the token the DTCG value v ("{sand.50}") stands for, as Airframe names it.

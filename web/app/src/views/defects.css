@@ -239,6 +239,11 @@
   flex: 1 1 12rem;
 }
 
+/* Groups of checks side by side are one height, whatever each holds. */
+.defect-form__row > fieldset {
+  align-self: stretch;
+}
+
 .defect-form__row > .button {
   flex: 0 0 auto;
   margin-block-start: calc(var(--text-sm) * 1.5 + var(--space-1)); /* beside the fields, not their labels */

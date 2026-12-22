@@ -6,6 +6,7 @@ package core_test
 import (
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -188,6 +189,37 @@ func TestEditDefectShouldReplaceWhatAFilingFormShows(t *testing.T) {
 	assert.Contains(t, got.Body, account)
 
 	op.Defect = "D-9999"
+	_, err = Edit(files, []EditOp{op})
+	assert.ErrorIs(t, err, ErrUnknownRecord)
+}
+
+func TestEditPassShouldFillInAndLandAPass(t *testing.T) {
+	files := minimalFiles(t)
+	res, err := Edit(files, []EditOp{{Op: "new-pass", Slug: "first", Title: "First", Date: "2026-11-27"}})
+	require.NoError(t, err)
+	maps.Copy(files, res.Files)
+	id := res.Created[0]
+	account := "The bar holds."
+	op := EditOp{
+		Op: "edit-pass", Pass: id, Title: "First look", Date: "2026-11-28", Status: "landed", Platforms: []string{"ios"},
+		Appearances: []string{"light"}, Rulings: []string{"safe-area"}, Defects: []string{"D-0001"}, Body: &account,
+	}
+	res, err = Edit(files, []EditOp{op})
+	require.NoError(t, err)
+	assert.Empty(t, res.Created)
+	maps.Copy(files, res.Files)
+	model, err := Model(files)
+	require.NoError(t, err)
+	at := slices.IndexFunc(model.Passes, func(p Pass) bool { return p.ID == id })
+	got := model.Passes[at]
+	assert.Equal(t, []string{"First look", "2026-11-28", "landed"}, []string{got.Title, got.Date, got.Status})
+	assert.Equal(t, [][]string{{"ios"}, {"light"}, {"safe-area"}, {"D-0001"}}, [][]string{got.Platforms, got.Appearances, got.Rulings, got.Defects})
+	assert.Contains(t, got.Body, account)
+
+	op.Date = "tomorrow"
+	_, err = Edit(files, []EditOp{op})
+	assert.ErrorContains(t, err, "date must be YYYY-MM-DD")
+	op.Pass = "999"
 	_, err = Edit(files, []EditOp{op})
 	assert.ErrorIs(t, err, ErrUnknownRecord)
 }

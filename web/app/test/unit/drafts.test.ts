@@ -6,7 +6,7 @@ import { afterEach, expect, it } from "vitest";
 
 import type { Model } from "@c65llc/gantry-core";
 
-import { countDrafts, draftOf, hasDrafts, keepDraft, rulingDraftKey } from "../../src/drafts.ts";
+import { countDrafts, defectDraftKey, draftOf, hasDefectDraft, hasDrafts, keepDraft, passDraftKey, rulingDraftKey } from "../../src/drafts.ts";
 import { MemoryHost } from "../../src/host/memory.ts";
 import { app } from "../../src/store.ts";
 
@@ -39,5 +39,20 @@ it("counts a ruling's draft only while the project has the ruling, or does not l
   expect(countDrafts()).toBe(1);
   app.model.value = { rulings: [] } as unknown as Model;
   expect([countDrafts(), hasDrafts()]).toEqual([0, false]);
+  app.model.value = null;
+});
+
+it("counts a new defect's draft, and a defect's or pass's only while the project has it", () => {
+  app.host.value = new MemoryHost({}, { name: "Three" });
+  app.model.value = { rulings: [], defects: [{ id: "D-1" }], passes: [{ id: "001" }] } as unknown as Model;
+  keepDraft(defectDraftKey(undefined), { title: "New" });
+  keepDraft(defectDraftKey("D-1"), { title: "Kept" });
+  keepDraft(defectDraftKey("D-2"), { title: "Gone" });
+  keepDraft(passDraftKey("001"), { title: "Kept" });
+  keepDraft(passDraftKey("002"), { title: "Gone" });
+  expect(countDrafts()).toBe(3);
+  expect([hasDefectDraft(), hasDefectDraft("D-1"), hasDefectDraft("D-3")]).toEqual([true, true, false]);
+  // A form a frame started keeps words of its own.
+  expect(defectDraftKey(undefined, { frames: ["a"] })).not.toBe(defectDraftKey(undefined));
   app.model.value = null;
 });

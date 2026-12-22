@@ -8,7 +8,8 @@
 // anything is saved. Save goes through app.apply, so the write is checked
 // against the disk like every other; a view-only folder queues the file
 // for download instead, and a host that can do neither keeps Save
-// disabled. Escape or Cancel shuts the dialog, writing nothing. A save
+// disabled. Escape shuts the dialog and keeps what was typed for the next
+// time it opens (drafts.ts); Cancel drops it. Neither writes. A save
 // that fails leaves the defect filed in memory and its write kept: the
 // dialog then holds it (retained.ts) and offers Retry save, never a
 // second filing.
@@ -22,6 +23,8 @@ import { DEFECT_CLASS_MEANINGS, meaningOf } from "../model/labels.ts";
 import { changesDefect, draftOfDefect, editDefectOp, emptyNewDefect, newDefectOp } from "../model/defects.ts";
 import type { NewDefectDraft } from "../model/defects.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
+import { defectDraftKey, draftOf, forgetDraft, keepDraft } from "../drafts.ts";
+import { beginWrite, isWriting } from "../in-flight.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -104,7 +107,8 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
   const id = (name: string) => `${ids}-${name}`;
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<{ said: string | null; filed: string | null }>({ said: null, filed: null });
-  const [draft, setDraft] = useState<NewDefectDraft>(() => ({ ...(defect ? draftOfDefect(defect) : emptyNewDefect()), ...initial }));
+  const draftKey = defectDraftKey(defect?.id, initial);
+  const draft: NewDefectDraft = draftOf<NewDefectDraft>(draftKey) ?? { ...(defect ? draftOfDefect(defect) : emptyNewDefect()), ...initial };
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
@@ -117,20 +121,28 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
   const preview = usePreview(op, app.files.value, app.reads.value, projectPaths);
   const missingRequired = draft.class === "" || draft.severity === "";
   const ready = preview !== null && !("error" in preview) && !missingRequired;
-  const canSave = retained ? !saving : ready && !saving && mode !== "none";
+  // A save may outlive the dialog it began in: one opened again meanwhile must not file the same defect twice,
+  // nor may what is typed under a running save be dropped with the draft when it ends.
+  const isBeingWritten = isWriting(draftKey);
+  const canSave = retained ? !saving : ready && !saving && !isBeingWritten && mode !== "none";
 
   useEffect(() => {
     const d = dialog.current;
     if (d && !d.open) d.showModal();
   }, []);
 
-  const set = <K extends keyof NewDefectDraft>(k: K, v: NewDefectDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const set = <K extends keyof NewDefectDraft>(k: K, v: NewDefectDraft[K]) => {
+    const next = { ...draft, [k]: v };
+    keepDraft(draftKey, (defect ? changesDefect(defect, next) : touched(next)) ? next : undefined);
+  };
   const shut = (said: string | null, filed: string | null = null) => {
+    forgetDraft(draftKey, draft);
     result.current = { said, filed };
     dialog.current?.close();
   };
   // Shut while it holds a change (Cancel, Escape), the dialog says where its write went.
   const held = () => (retained ? `${retained.id ?? "The defect"} is not saved yet: Save again, in the notice, writes it.` : null);
+  const missing = draft.title.trim() === "" ? "Give it a title" : draft.class === "" || draft.severity === "" ? "Choose a class and severity" : null;
 
   /** settle acts on a save's outcome, for the defect id it filed. */
   function settle(outcome: EditOutcome, id: string | null) {
@@ -139,6 +151,11 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
     else if (outcome === "pending") shut(`Queued ${filed} for download: ${DOWNLOAD_HINT}`);
     else if (outcome === "discarded") shut(`Another project was opened, so the ${defect ? "change" : "defect"} was dropped.`);
     else if (outcome === "failed") {
+      // Closed meanwhile: the write is kept, and Save again in the notice makes it. The draft would file it a second time.
+      if (!dialog.current) {
+        forgetDraft(draftKey, draft);
+        return;
+      }
       hold(id);
       setStatus(retainedStatus(`Retry save writes ${filed} again; it ${defect ? "changes nothing twice" : "files nothing new"}.`));
     } else {
@@ -150,6 +167,7 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
   async function save(e: Event) {
     e.preventDefault();
     if (!canSave) return;
+    const endWrite = beginWrite(draftKey, draft);
     setSaving(true);
     setStatus(null);
     try {
@@ -161,6 +179,7 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
     } catch (err) {
       setStatus(`Not saved: ${message(err)}`);
     } finally {
+      endWrite();
       setSaving(false);
     }
   }
@@ -172,7 +191,10 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
       class="defect-dialog"
       aria-labelledby={id("h")}
       onCancel={() => {
-        result.current = { said: held(), filed: null };
+        const kept = draftOf(draftKey) !== undefined ? `What you typed is kept: ${defect ? `edit ${defect.id}` : "open the form"} again to go on.` : null;
+        if (retained) keepDraft(draftKey, undefined);
+        const running = saving ? `${defect ? defect.id : "The defect"} is still being saved.` : null;
+        result.current = { said: held() ?? running ?? kept, filed: null };
       }}
       onClose={() => onDone(result.current.said, result.current.filed)}
     >
@@ -181,9 +203,9 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
           <h2 id={id("h")}>{defect ? `Edit ${defect.id}` : "New defect"}</h2>
         </div>
         <p class="defect-form__status" role="status">
-          {status}
+          {isBeingWritten && !saving ? "This defect is still being saved." : status}
         </p>
-        <fieldset class="form-fields" disabled={retained !== null}>
+        <fieldset class="form-fields" disabled={retained !== null || isBeingWritten}>
           <div class="defect-form__field">
             <label for={id("title")}>Title</label>
             <input id={id("title")} type="text" autofocus value={draft.title} onInput={(e) => set("title", e.currentTarget.value)} />
@@ -255,21 +277,21 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
 
         {retained ? null : <EditPreview preview={preview} asked={op !== null} projectScope={projectScope} />}
 
-        {draft.title.trim() && missingRequired ? (
-          <p class="defect-form__hint">
-            {config.classes.length === 0 || config.severities.length === 0
-              ? `Set defects.classes and defects.severities in gantry.yaml before ${defect ? "saving" : "filing"}.`
-              : `Choose a class and severity before ${defect ? "saving" : "filing"}.`}
-          </p>
-        ) : null}
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         <div class="defect-form__actions">
-          <button type="submit" class="button button--primary" disabled={!canSave}>
+          <button type="submit" class="button button--primary" disabled={!canSave} aria-describedby={missing && !retained ? id("missing") : undefined}>
             {retained ? "Retry save" : mode === "queue" ? "Queue defect for download" : defect ? "Save changes" : "File defect"}
           </button>
           <button type="button" class="button" onClick={() => shut(held())}>
             Cancel
           </button>
+          {missing && !retained ? (
+            <span id={id("missing")} class="defect-form__hint">
+              {config.classes.length === 0 || config.severities.length === 0
+                ? `Set defects.classes and defects.severities in gantry.yaml before ${defect ? "saving" : "filing"}.`
+                : `${missing} before ${defect ? "saving" : "filing"}.`}
+            </span>
+          ) : null}
         </div>
       </form>
     </dialog>

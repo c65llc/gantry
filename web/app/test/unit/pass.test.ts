@@ -11,7 +11,7 @@ import type { Frame, Model, Pass, Ruling } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
 import { newDefectOp } from "../../src/model/defects.ts";
-import { defectTitle, disagreement, evidenceAddCommand, groupFrames, newPassOp, newRulingOp, rulingPicks } from "../../src/model/pass.ts";
+import { changesPass, defectTitle, draftOfPass, editPassOp, disagreement, evidenceAddCommand, groupFrames, newPassOp, newRulingOp, rulingPicks } from "../../src/model/pass.ts";
 
 const golden = JSON.parse(readFileSync(new URL("../fixtures/pass-new-golden.json", import.meta.url), "utf8")) as {
   date: string;
@@ -103,5 +103,25 @@ describe("newRulingOp", () => {
   it("is gantry new ruling's op: the ID trimmed, and a noun only when one is given", () => {
     expect(newRulingOp(" primary-button ", " Primary button ")).toEqual({ op: "new-ruling", id: "primary-button", noun: "Primary button" });
     expect(newRulingOp("tabs", "  ")).toEqual({ op: "new-ruling", id: "tabs" });
+  });
+});
+
+describe("editPassOp", () => {
+  const pass = {
+    id: "001", title: "First", date: "2026-10-01", status: "open", body: "\nSeen.\n", apps: [], platforms: ["ios", "web"], appearances: [], rulings: [], defects: [],
+  } as unknown as Pass;
+
+  it("sends the whole pass, and its account only when that changed", () => {
+    const draft = { ...draftOfPass(pass), status: "landed" };
+    expect(editPassOp(pass, draft)).toEqual({
+      op: "edit-pass", pass: "001", title: "First", date: "2026-10-01", status: "landed", apps: [], platforms: ["ios", "web"], appearances: [], rulings: [], defects: [],
+    });
+    expect(editPassOp(pass, { ...draft, status: "open", body: " New. " })).toMatchObject({ status: "open", body: "New." });
+  });
+
+  it("sees no change in the order of a list or space around the text", () => {
+    const same = draftOfPass(pass);
+    expect(changesPass(pass, { ...same, platforms: ["web", "ios"], title: "First " })).toBe(false);
+    expect(changesPass(pass, { ...same, platforms: ["web"] })).toBe(true);
   });
 });

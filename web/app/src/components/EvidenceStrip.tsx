@@ -11,7 +11,7 @@ import type { ComponentChildren } from "preact";
 import { useId, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model, Pass, Ruling } from "@c65llc/gantry-core";
 
-import { evidencePasses, framesIn } from "../model/evidence.ts";
+import { citesFrame, evidencePasses, framesIn } from "../model/evidence.ts";
 import { compareWith } from "../model/compare.ts";
 import { hrefFor } from "../router.ts";
 import { Frame } from "./Frame.tsx";
@@ -62,6 +62,7 @@ export function EvidenceStrip({ model, ruling }: Props) {
         <PassGrid
           model={model}
           pass={pass}
+          cites={citesFrame(ruling)}
           previous={passes[index - 1]}
           slider={
             passes.length > 1 ? (
@@ -90,8 +91,10 @@ export function EvidenceStrip({ model, ruling }: Props) {
   );
 }
 
-function PassGrid({ model, pass, previous, slider }: { model: Model; pass: Pass; previous: Pass | undefined; slider: ComponentChildren }) {
-  const frames = framesIn(model, pass.id);
+function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass: Pass; cites: (f: FrameRecord) => boolean; previous: Pass | undefined; slider: ComponentChildren }) {
+  // What the ruling is about comes first in each cell, then the rest of the pass.
+  const all = framesIn(model, pass.id);
+  const frames = [...all.filter(cites), ...all.filter((f) => !cites(f))];
   const { platforms, appearances } = axes(model, pass, frames);
   const missing = appearances.filter((a) => !frames.some((f) => f.appearance === a));
   return (
@@ -135,7 +138,7 @@ function PassGrid({ model, pass, previous, slider }: { model: Model; pass: Pass;
                               <Frame frame={f} model={model} />
                               {query ? (
                                 <a class="strip__compare" href={hrefFor({ name: "compare", query })}>
-                                  <span>Compare <span class="visually-hidden">{f.id} </span>with the previous pass</span>
+                                  Compare with the previous pass <span class="visually-hidden">({f.id})</span>
                                 </a>
                               ) : null}
                             </div>

@@ -9,6 +9,8 @@
 
 import type { Frame, Model, Pass, Ruling } from "@c65llc/gantry-core";
 
+import { screenOf } from "./compare.ts";
+
 /** extForMIME is a blob's extension for its MIME type, as internal/evidence.ExtForMIME. */
 export function extForMIME(mime: string): string {
   switch (mime) {
@@ -68,6 +70,21 @@ export function evidencePasses(model: Model, ruling: Ruling): Pass[] {
   const cited = new Set(ruling.amendments.flatMap((a) => a.evidence));
   const framePasses = new Set(model.frames.filter((f) => cited.has(f.id)).map((f) => f.pass));
   return model.passes.filter((p) => p.rulings.includes(ruling.id) || framePasses.has(p.id)).sort(byDate);
+}
+
+/** dashed is a name as a frame's label writes it: "cart.main" as "cart-main". */
+const dashed = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+/**
+ * citesFrame says which frames show what ruling is about: those its
+ * amendments cite as evidence, and those labelled with a screen it names,
+ * as labels write it ("cart.main" is in "ios-light-cart-main").
+ */
+export function citesFrame(ruling: Pick<Ruling, "amendments" | "refs" | "design" | "body">): (f: Frame) => boolean {
+  const evidence = new Set(ruling.amendments.flatMap((a) => a.evidence));
+  const text = [...(ruling.refs ?? []), ...(ruling.design ?? []), ruling.body].join(" ");
+  const screens = [...new Set([...text.matchAll(/@screen:([\w.-]*\w)/g)].map((m) => dashed(m[1] ?? "")))];
+  return (f) => evidence.has(f.id) || screens.some((screen) => `-${dashed(screenOf(f))}-`.includes(`-${screen}-`));
 }
 
 /** framesIn is the frames of pass, in manifest order. */

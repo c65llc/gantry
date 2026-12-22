@@ -114,6 +114,8 @@ export interface ShellHost {
 
   /** recentCounts is a browser recent project's contents, as its row says them ("3 screens · 2 flows"), or null. */
   recentCounts(summary: NonNullable<RecentEntry["summary"]>): string | null;
+  /** What a link followed here opens once a project is, such as "the screen trip.timeline", or null when the address names nothing. Reactive. */
+  linkedTo(): string | null;
   /** A notice the start screen shows under its buttons (what a drop did), or null. Reactive. */
   notice(): string | null;
 

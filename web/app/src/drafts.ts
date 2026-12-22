@@ -40,10 +40,26 @@ export function keepDraft(key: string, value: unknown): void {
   held.value = { owner: app.host.value, entries: next };
 }
 
-/** current counts the drafts of rulings the project still has; while it does not load, they all wait. */
+/**
+ * forgetDraft forgets draft, whose save has ended, if it is what key still
+ * holds. A save can outlive its project: what is typed since under the same
+ * key, in the project opened after it, is not the save's to drop.
+ */
+export function forgetDraft(key: string, draft: unknown): void {
+  if (entries().get(key) === draft) keepDraft(key, undefined);
+}
+
+/** current counts the drafts of records the project still has, and a new defect's; while the project does not load, they all wait. */
 function current(): number {
-  const rulings = app.model.value?.rulings;
-  return [...entries().keys()].filter((key) => !rulings || rulings.some((r) => key.slice(key.indexOf(":") + 1) === r.id)).length;
+  const model = app.model.value;
+  if (!model) return entries().size;
+  return [...entries().keys()].filter((key) => {
+    const at = key.indexOf(":");
+    const [form, id] = [key.slice(0, at), key.slice(at + 1)];
+    if (form === "new-defect") return true;
+    const records = form === "defect" ? model.defects : form === "pass" ? model.passes : model.rulings;
+    return records.some((r) => r.id === id);
+  }).length;
 }
 
 /** countDrafts is how many things typed in the open project are not saved. */
@@ -63,6 +79,25 @@ export function hasDrafts(): boolean {
  */
 export function rulingDraftKey(form: "answer" | "amend", id: string): string {
   return `${form}:${id}`;
+}
+
+/**
+ * defectDraftKey is the key what is typed in a defect's form is kept under:
+ * the defect being changed, or for a new one what its form started with, so
+ * that each frame's "Disagrees with…" opens on its own words.
+ */
+export function defectDraftKey(id: string | undefined, initial?: object): string {
+  return id === undefined ? `new-defect:${initial ? JSON.stringify(initial) : ""}` : `defect:${id}`;
+}
+
+/** passDraftKey is the key what is typed in a pass's form is kept under. */
+export function passDraftKey(id: string): string {
+  return `pass:${id}`;
+}
+
+/** hasDefectDraft reports whether a defect's changes, or without an ID a new defect, are typed and not saved. */
+export function hasDefectDraft(id?: string): boolean {
+  return draftOf(defectDraftKey(id)) !== undefined;
 }
 
 /** hasRulingDraft reports whether a ruling has an answer or an amendment typed and not saved. */

@@ -108,6 +108,57 @@ func NewDefect(p *project.Project, o DefectOpts) (id, file string, data []byte, 
 	return id, file, data, err
 }
 
+// PassChange is what EditPass sets: the whole of a pass's front matter but
+// its ID, and its account when Body is given.
+type PassChange struct {
+	Title, Date, Status                            string
+	Apps, Platforms, Appearances, Rulings, Defects []string
+	Body                                           *string
+}
+
+// EditPass replaces what pass passID's file says of it: a list given empty
+// is dropped, and an empty Date or Status keeps the one there was. Its
+// directory keeps the slug it was made with.
+func EditPass(p *project.Project, passID string, c PassChange) (file string, data []byte, err error) {
+	pass, ok := p.Passes[passID]
+	if !ok {
+		return "", nil, fmt.Errorf("no pass %s", passID)
+	}
+	if strings.TrimSpace(c.Title) == "" {
+		return "", nil, errors.New("a pass needs a title")
+	}
+	if c.Status != "" && c.Status != "open" && c.Status != "landed" {
+		return "", nil, fmt.Errorf("status must be open or landed, not %s", c.Status)
+	}
+	data, err = editWithBody(p, pass.File, account(c.Body), func(root *yaml.Node) error {
+		set(root, "title", str(c.Title))
+		if c.Date != "" && c.Date != pass.Date {
+			set(root, "date", str(c.Date))
+		}
+		set(root, "status", str(cmp.Or(c.Status, pass.Status)))
+		setList(root, "apps", c.Apps)
+		setList(root, "platforms", c.Platforms)
+		setList(root, "appearances", c.Appearances)
+		setList(root, "rulings", c.Rulings)
+		setList(root, "defects", c.Defects)
+		return nil
+	})
+	return pass.File, data, err
+}
+
+// account is a record's body as a form gives it, set off from the front
+// matter by a blank line; nil when the form gives none.
+func account(body *string) *string {
+	if body == nil {
+		return nil
+	}
+	text := strings.TrimSpace(*body)
+	if text != "" {
+		text = "\n" + text + "\n"
+	}
+	return &text
+}
+
 // NewPass writes an open pass dated date (YYYY-MM-DD) under the next
 // number, padded to ids.pass.width, in the directory <id>-<slug>.
 func NewPass(p *project.Project, slug, title, date string) (id, file string, data []byte, err error) {
@@ -264,15 +315,7 @@ func EditDefect(p *project.Project, defectID string, c DefectChange) (file strin
 		return "", nil, fmt.Errorf("status must be open or fixed, not %s; close a defect with its proof instead", c.Status)
 	}
 	file = d.File
-	var body *string
-	if c.Body != nil {
-		text := strings.TrimSpace(*c.Body)
-		if text != "" {
-			text = "\n" + text + "\n"
-		}
-		body = &text
-	}
-	data, err = editWithBody(p, file, body, func(root *yaml.Node) error {
+	data, err = editWithBody(p, file, account(c.Body), func(root *yaml.Node) error {
 		set(root, "title", str(c.Title))
 		setList(root, "platforms", c.Platforms)
 		setList(root, "apps", c.Apps)

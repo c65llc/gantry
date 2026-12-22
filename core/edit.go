@@ -38,6 +38,7 @@ type CellUpdate struct {
 //	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body
 //	edit-defect: Defect, Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body, Status
 //	new-pass:   Slug, Title, Date
+//	edit-pass:  Pass, Title, Date, Status, Apps, Platforms, Appearances, Rulings, Defects, Body
 //	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence, Body, Cells
 //	close:      Defect, Owes
 //	new-primer-line:    Platform, ID, Wrong, Right, Defect, Reference, Why
@@ -48,6 +49,9 @@ type CellUpdate struct {
 // exists: a field left out is cleared, except Body and Status, which stay.
 // Status is "open" or "fixed"; only close closes a defect.
 //
+// edit-pass writes all of a pass that exists the same way: a list left out
+// is cleared; Date, Status ("open" or "landed") and Body stay.
+//
 // answer drafts a proposed ruling's answer; with Status "ruled" it settles
 // it, dated Date, and refuses while anything a ruled ruling needs is missing.
 // generate, last in a list, writes the generated pages the ops before it
@@ -57,26 +61,29 @@ type CellUpdate struct {
 // and the generated pages, so it may change several files.
 // The host always passes Date: core reads no clock.
 type EditOp struct {
-	Op         string   `json:"op"`
-	ID         string   `json:"id,omitempty"`
-	Noun       string   `json:"noun,omitempty"`
-	Title      string   `json:"title,omitempty"`
-	Class      string   `json:"class,omitempty"`
-	Severity   string   `json:"severity,omitempty"`
-	Rulings    []string `json:"rulings,omitempty"`
-	Platforms  []string `json:"platforms,omitempty"`
-	Apps       []string `json:"apps,omitempty"`
-	Frames     []string `json:"frames,omitempty"`
-	Slug       string   `json:"slug,omitempty"`
-	Date       string   `json:"date,omitempty"`
-	Ruling     string   `json:"ruling,omitempty"`
-	Summary    string   `json:"summary,omitempty"`
-	Replaces   string   `json:"replaces,omitempty"`
-	Change     string   `json:"change,omitempty"`
-	By         string   `json:"by,omitempty"`
-	Pass       string   `json:"pass,omitempty"`
-	Assertions []string `json:"assertions,omitempty"`
-	Evidence   []string `json:"evidence,omitempty"`
+	Op        string   `json:"op"`
+	ID        string   `json:"id,omitempty"`
+	Noun      string   `json:"noun,omitempty"`
+	Title     string   `json:"title,omitempty"`
+	Class     string   `json:"class,omitempty"`
+	Severity  string   `json:"severity,omitempty"`
+	Rulings   []string `json:"rulings,omitempty"`
+	Platforms []string `json:"platforms,omitempty"`
+	Apps      []string `json:"apps,omitempty"`
+	Frames    []string `json:"frames,omitempty"`
+	Slug      string   `json:"slug,omitempty"`
+	// Appearances and Defects are edit-pass's: what the pass looked at, and what it found.
+	Appearances []string `json:"appearances,omitempty"`
+	Defects     []string `json:"defects,omitempty"`
+	Date        string   `json:"date,omitempty"`
+	Ruling      string   `json:"ruling,omitempty"`
+	Summary     string   `json:"summary,omitempty"`
+	Replaces    string   `json:"replaces,omitempty"`
+	Change      string   `json:"change,omitempty"`
+	By          string   `json:"by,omitempty"`
+	Pass        string   `json:"pass,omitempty"`
+	Assertions  []string `json:"assertions,omitempty"`
+	Evidence    []string `json:"evidence,omitempty"`
 	// Body replaces the current Markdown answer when present, including empty.
 	Body *string `json:"body,omitempty"`
 	// Cells updates only named platform defaults and app overrides.
@@ -92,7 +99,8 @@ type EditOp struct {
 	Why       string `json:"why,omitempty"`
 	NewID     string `json:"newId,omitempty"`
 	// Owner and Status are answer's: who owns the ruling, and "ruled" to
-	// settle it. edit-defect takes a Status too: "open" or "fixed".
+	// settle it. edit-defect takes a Status too, "open" or "fixed", and so
+	// does edit-pass, "open" or "landed".
 	Owner  string `json:"owner,omitempty"`
 	Status string `json:"status,omitempty"`
 	// Fields is answer's too: the values of the ruling fields
@@ -246,6 +254,19 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 		if err = checkDate(op.Date); err == nil {
 			id, file, data, err = scaffold.NewPass(p, op.Slug, op.Title, op.Date)
 		}
+	case "edit-pass":
+		if _, ok := p.Passes[op.Pass]; !ok {
+			return "", nil, "", fmt.Errorf("%w: pass %s", ErrUnknownRecord, op.Pass)
+		}
+		if op.Date != "" {
+			if err = checkDate(op.Date); err != nil {
+				return "", nil, "", err
+			}
+		}
+		file, data, err = scaffold.EditPass(p, op.Pass, scaffold.PassChange{
+			Title: op.Title, Date: op.Date, Status: op.Status, Apps: op.Apps, Platforms: op.Platforms,
+			Appearances: op.Appearances, Rulings: op.Rulings, Defects: op.Defects, Body: op.Body,
+		})
 	case "answer":
 		if _, ok := p.Rulings[op.Ruling]; !ok {
 			return "", nil, "", fmt.Errorf("%w: ruling %s", ErrUnknownRecord, op.Ruling)

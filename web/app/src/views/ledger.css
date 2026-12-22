@@ -283,6 +283,7 @@
   min-height: 24px;
 }
 
+.ledger__status,
 .ledger__unsaved {
   margin-left: var(--space-2);
   padding: 0 var(--space-2);

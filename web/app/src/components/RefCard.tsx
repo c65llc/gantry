@@ -57,6 +57,12 @@ function Way({ card }: { card: OpenRefCard }) {
   );
 }
 
+/** Swatch paints a colour; one this browser cannot paint is left to its value. */
+function Swatch({ color }: { color: string }) {
+  if (!CSS.supports("color", color)) return null;
+  return <span class="ref-card__swatch" ref={(el) => el?.style.setProperty("--swatch", color)} />;
+}
+
 function Card({ card }: { card: OpenRefCard }) {
   const box = useRef<HTMLDivElement>(null);
   const { ref, reference, opener } = card;
@@ -102,7 +108,7 @@ function Card({ card }: { card: OpenRefCard }) {
         <>
           {reference.facts.length > 0 ? (
             <dl class="ref-card__facts">
-              {reference.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
+              {reference.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.color ? <Swatch color={fact.color} /> : null}{fact.value}</dd></div>)}
             </dl>
           ) : null}
           <Way card={card} />
