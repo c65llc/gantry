@@ -21,6 +21,14 @@ describe("isMissing", () => {
     expect(missing("ui-test", "watch", "opens")).toBe(true);
   });
 
+  it("reads a title built from a template as lint does", () => {
+    const looped = { web: ["rail › reads in ${scheme} (at ${n}px)"] };
+    expect(missing("ui-test", "web", "rail › reads in dark (at 44px)", looped)).toBe(false);
+    expect(missing("ui-test", "web", "rail › reads in ${scheme} (at ${n}px)", looped)).toBe(false);
+    expect(missing("ui-test", "web", "rail › reads in (at 44px)", looped)).toBe(true);
+    expect(missing("ui-test", "web", "rail › reads in dark", looped)).toBe(true);
+  });
+
   it("looks a gate check up among those gantry.yaml declares", () => {
     expect(missing("gate-check", "web", "chrome#row")).toBe(false);
     expect(missing("gate-check", "web", "chrome#none")).toBe(true);

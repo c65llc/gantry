@@ -17,12 +17,28 @@ const SCOPE_SEPARATORS = [" › ", "::", "."] as const;
 /** The most names a field suggests at once: a longer list is one to type into, not to read. */
 const MAX_SUGGESTIONS = 50;
 
-const sets = new WeakMap<readonly string[], ReadonlySet<string>>();
+/** A platform's names as they are looked up: each one, and a pattern for each title built from a template literal. */
+interface NameIndex {
+  names: ReadonlySet<string>;
+  templates: readonly RegExp[];
+}
 
-function setOf(names: readonly string[]): ReadonlySet<string> {
-  let set = sets.get(names);
-  if (!set) sets.set(names, (set = new Set(names)));
-  return set;
+const indexes = new WeakMap<readonly string[], NameIndex>();
+
+/**
+ * templateOf matches the titles a test written in a loop runs under: each
+ * ${…} of its title stands for some text, so `a row in ${scheme}` is also
+ * "a row in dark". internal/symbols' Index.Has reads one the same way.
+ */
+function templateOf(name: string): RegExp | null {
+  const parts = name.split(/\$\{[^}]*\}/);
+  return parts.length < 2 ? null : new RegExp(`^${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`);
+}
+
+function indexOf(names: readonly string[]): NameIndex {
+  let index = indexes.get(names);
+  if (!index) indexes.set(names, (index = { names: new Set(names), templates: names.map(templateOf).filter((t) => t !== null) }));
+  return index;
 }
 
 /** gateChecks is every check a gate declares, as a gate-check assertion names it: <gate>#<check>. */
@@ -41,7 +57,9 @@ export function isMissing(config: Pick<ModelConfig, "gates">, tests: KnownTests,
   if (tests === undefined || Object.keys(tests).length === 0) return false;
   if (a.kind === "gate-check") return !gateChecks(config).includes(a.ref);
   const names = Object.hasOwn(tests, a.platform) ? tests[a.platform] : undefined;
-  return names === undefined || !setOf(names).has(a.ref);
+  if (names === undefined) return true;
+  const index = indexOf(names);
+  return !index.names.has(a.ref) && !index.templates.some((template) => template.test(a.ref));
 }
 
 /** parseAssertion reads one kind:platform:symbol line, whose symbol may hold colons; null for a line that is not one. */
@@ -58,7 +76,7 @@ export function parseAssertion(line: string): Assertion | null {
  */
 export function suggestedTests(tests: KnownTests, platform: string, typed: string): string[] {
   const names = (tests && Object.hasOwn(tests, platform) ? tests[platform] : undefined) ?? [];
-  const all = setOf(names);
+  const all = indexOf(names).names;
   const bare = new Set<string>();
   for (const name of names) {
     for (const separator of SCOPE_SEPARATORS) {
