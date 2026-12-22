@@ -22,7 +22,7 @@ Open Ninefold and choose **Ledger**. Each row is a ruling: its ID and noun, its 
 
 ## Find a ruling
 
-Type in **Search rulings**, or pick **Ruled**, **Contested** or **Superseded** in the sidebar. Select a row to see the ruling in the Inspector.
+Type in **Search rulings**, or pick **Proposed**, **Ruled**, **Contested** or **Superseded** in the sidebar. Select a row to see the ruling in the Inspector.
 
 <figure class="shot">
   <a href="/tutorials/ledger/search.webp"><img src="/tutorials/ledger/search.webp" width="1400" height="880" alt="The ledger filtered to keypad, the keypad ruling selected and shown in the Inspector." loading="lazy" decoding="async"></a>
@@ -36,6 +36,13 @@ Select a ruling's ID, or **Open ruling**, for its page: the current answer, one 
 <figure class="shot">
   <a href="/tutorials/ledger/ruling.webp"><img src="/tutorials/ledger/ruling.webp" width="1400" height="880" alt="The conflict-is-red ruling: answer, cells for iOS, Android and web, unit-test and gate-check assertions, and evidence from pass 001." loading="lazy" decoding="async"></a>
   <figcaption>References such as @token:danger and @screen:play.board#mistakes are checked against Airframe and Starboard.</figcaption>
+</figure>
+
+Select a reference to see what it names without leaving the page: a token's value, a component's description or a screen's title. **Open in Airframe** or **Open in Starboard** goes to the record itself.
+
+<figure class="shot">
+  <a href="/tutorials/ledger/reference.webp"><img src="/tutorials/ledger/reference.webp" width="1400" height="880" alt="The conflict-is-red ruling with a card open under @token:danger: its value, its value in dark, and Open in Airframe." loading="lazy" decoding="async"></a>
+  <figcaption>The card reads the files beside the rulings, so it works before either app is open.</figcaption>
 </figure>
 
 ## From the command line

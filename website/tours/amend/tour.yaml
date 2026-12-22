@@ -1,4 +1,4 @@
-project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+project: {repo: c65llc/ui-jig, commit: ce2cb1a366b5d204710cdc6f3ab196a13bb6cf7c, path: examples/sudoku}
 viewport: {width: 1400, height: 880}
 shots:
   - id: ruling
@@ -24,3 +24,5 @@ shots:
       - *form
       - click: "role=button[name='Save amendment']"
       - wait: 1000
+      - eval: "(() => { const el = [...document.querySelectorAll('main h2, main h3')].find((h) => h.textContent.trim() === 'Amendments'); let p = el?.parentElement; while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement; if (el && p) p.scrollTop += el.getBoundingClientRect().top - p.getBoundingClientRect().top - 16; })()"
+      - wait: 300
