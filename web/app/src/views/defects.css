@@ -129,6 +129,13 @@
   overflow-wrap: anywhere;
 }
 
+/* A ruling above a frame is two targets, one under the other: each as tall as one must be. */
+.defect-card__facts dd a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
 .defect-card__owes {
   margin: 0;
   padding: 0;
