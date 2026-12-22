@@ -191,6 +191,8 @@
 
 .ledger__inspector-actions {
   position: sticky;
+  /* As wide as the pane, so what scrolls under it is covered beside the buttons too. */
+  align-self: stretch;
   bottom: 0;
   display: flex;
   flex-wrap: wrap;

@@ -489,6 +489,10 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
   }, []);
+  // On a narrow window the sidebar covers the content: a project opened from its Recent list is not opened behind it.
+  useEffect(() => {
+    if (inProject && !studio && isNarrowWindow()) sidebarOpen.value = false;
+  }, [inProject]);
   const persistence = studio?.persistence();
   const classes = ["window", inProject ? "window--project" : "window--start", sidebar ? "" : "window--no-sidebar", inProject && shows ? "window--pane" : "",
     studio ? "window--studio" : "", studio && presenting ? "window--presenting" : ""]

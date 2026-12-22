@@ -219,7 +219,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
             onAmend();
           }}>{ruling.status === "proposed" ? "Write the answer" : "Amend ruling"}</button>
         ) : null}
-        <a class="button button--small" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
+        <a class="button" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
       </div>
     </section>
   );

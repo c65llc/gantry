@@ -100,6 +100,13 @@ test.describe("Ledger", () => {
     await expect(inspector.getByRole("heading", { name: "Assertions" })).toBeVisible();
     await expect(page.getByLabel("Obligation coverage")).toContainText("platform rules");
     await expect(inspector.getByRole("button", { name: "Amend ruling" })).toBeVisible();
+    // The actions stuck over the pane's end are as wide as what scrolls under them.
+    const uncovered = await inspector.locator(".ledger__inspector-actions").evaluate((bar) => {
+      const pane = bar.parentElement;
+      if (!pane) return null;
+      return pane.getBoundingClientRect().right - parseFloat(getComputedStyle(pane).paddingRight) - bar.getBoundingClientRect().right;
+    });
+    expect(uncovered).toBeCloseTo(0, 0);
   });
 
   test("restores its filters and selected ruling when returning from Compare", async ({ page }) => {
