@@ -112,9 +112,22 @@ export interface TokenTiming {
   delay: number;
 }
 
+/**
+ * published is the dotted path of the token Airframe publishes as name: it
+ * joins a token's groups with "-", so sheet.enter in a file is sheet-enter
+ * in a trace. A dotted name is taken as it is.
+ */
+function published(values: TokenValues, name: string): string {
+  if (values.base.has(name) || values.reduced.has(name)) return name;
+  for (const tokens of [values.base, values.reduced]) {
+    for (const path of tokens.keys()) if (path.replaceAll(".", "-") === name) return path;
+  }
+  return name;
+}
+
 /** timingOf is what the transition token name asks for, or null when the project's files do not say. */
 export function timingOf(values: TokenValues, name: string, isReduced: boolean): TokenTiming | null {
-  const value = resolve(values, isReduced, lookup(values, isReduced, name));
+  const value = resolve(values, isReduced, lookup(values, isReduced, published(values, name)));
   if (!isRecord(value)) return null;
   const duration = millis(resolve(values, isReduced, value["duration"]));
   const delay = millis(resolve(values, isReduced, value["delay"]));

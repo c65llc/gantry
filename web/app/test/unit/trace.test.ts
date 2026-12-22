@@ -38,4 +38,19 @@ describe("a motion trace beside its tokens", () => {
     expect(timingOf(values, "fade", true)).toEqual({ duration: 120, delay: 0 });
     for (const name of ["loop", "colour", "nope"]) expect(timingOf(values, name, false)).toBeNull();
   });
+
+  it("finds a nested token by the hyphenated name Airframe gives it, as a trace carries it", () => {
+    const token = (ms: number) => ({ $type: "transition", $value: { duration: { value: ms, unit: "ms" }, delay: { value: 0, unit: "ms" }, timingFunction: [0, 0, 1, 1] } });
+    const values = tokenValues({
+      "tokens/motion.tokens.json": JSON.stringify({ sheet: { enter: token(300) } }),
+      "tokens/motion.reduced.tokens.json": JSON.stringify({
+        $extensions: { "com.c65llc.airframe": { mode: "motion:reduced" } },
+        sheet: { enter: token(0) },
+      }),
+    });
+    for (const name of ["sheet-enter", "sheet.enter"]) {
+      expect(timingOf(values, name, false)).toEqual({ duration: 300, delay: 0 });
+      expect(timingOf(values, name, true)).toEqual({ duration: 0, delay: 0 });
+    }
+  });
 });
