@@ -49,3 +49,17 @@ coverage and vet and lint pass.
 
 The anonymous image downloader and actual CLI evidence command remain
 subsequent layers. No live Figma API credentials or design files were used.
+
+## Anonymous PNG download
+
+The suite's existing PNG downloader retains the signed reference only inside
+its opaque transport object. It validates the destination before connecting,
+uses a separate anonymous client without redirects, bounds the response and
+image dimensions, and validates the complete PNG before returning its original
+bytes. Controlled transport tests prove those restrictions, malformed-image
+refusals, exact bytes, and secret-free failure formatting. Race tests retain
+100% statement coverage across the Figma client package, with vet and lint
+passing.
+
+CLI grouping, provider transport integration with the writer, and user-facing
+evidence presentation still require end-to-end verification.

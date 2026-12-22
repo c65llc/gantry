@@ -12,5 +12,6 @@ deduplicated render request per group. The transport returns a typed rate-limit
 delay instead of silently retrying and never follows authenticated redirects.
 Render references are opaque, including under JSON and debug formatting.
 
-The anonymous download and evidence writer consume these references in
-subsequent layers.
+The anonymous downloader consumes these references without the API credential,
+validates public-network destinations and the complete bounded PNG, and returns
+the original bytes for the content-addressed evidence writer.
