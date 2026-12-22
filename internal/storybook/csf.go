@@ -43,7 +43,7 @@ func ParseCSF(file, root string, source []byte) ([]Story, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w; configure the plain story glob root", file, err)
 	}
-	tokens, err := lex(string(source))
+	tokens, err := lex(file, string(source))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w; simplify the CSF source", file, err)
 	}

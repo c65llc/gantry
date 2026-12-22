@@ -166,6 +166,11 @@ func TestParseCSFLexicalBoundaries(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, stories, 1)
 	assert.Equal(t, "don-s-button--default", stories[0].ID)
+	// JavaScript identity escapes are valid string literals.
+	escaped, err := ParseCSF("stories/Button.stories.ts", "stories", []byte("export default { title: '\\q' }; export const Primary = {};"))
+	require.NoError(t, err)
+	require.Len(t, escaped, 1)
+	assert.Equal(t, "q--primary", escaped[0].ID)
 	for _, tc := range []struct {
 		source []byte
 		reason string
@@ -178,7 +183,7 @@ func TestParseCSFLexicalBoundaries(t *testing.T) {
 		{[]byte(strings.Repeat("(", maxNesting+1) + strings.Repeat(")", maxNesting+1)), "nesting"},
 		{[]byte("export default { title: 'bad\n' };"), "unterminated"},
 		{[]byte("export default { title: 'bad"), "unterminated"},
-		{[]byte("export default { title: '\\q' };"), "title"},
+		{[]byte("export default { title: '\\uZZZZ' };"), "title"},
 	} {
 		_, err := ParseCSF("stories/Button.stories.ts", "stories", tc.source)
 		assert.ErrorContains(t, err, tc.reason)
