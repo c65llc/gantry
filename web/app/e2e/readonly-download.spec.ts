@@ -117,7 +117,7 @@ async function fileDefect(page: Page): Promise<void> {
     ["Apps", op.apps],
     ["Frames", op.frames],
   ] as const) {
-    for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`) }).check();
+    for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`, "i") }).check();
   }
   const save = dialog.getByRole("button", { name: "Queue defect for download" });
   await expect(save).toBeEnabled();
