@@ -7,6 +7,7 @@ package reviewcomments
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"time"
@@ -49,7 +50,15 @@ type Redactor struct {
 // message text. Unrelated addresses that were part of the original discussion
 // are retained.
 func NewRedactor(profiles []Profile) Redactor {
-	r := Redactor{emails: make(map[string]int), lengths: make(map[int]bool)}
+	return Redactor{}.With(profiles)
+}
+
+// With is a Redactor that also knows the addresses of more profiles.
+func (r Redactor) With(profiles []Profile) Redactor {
+	r = Redactor{emails: maps.Clone(r.emails), lengths: maps.Clone(r.lengths)}
+	if r.emails == nil {
+		r = Redactor{emails: make(map[string]int), lengths: make(map[int]bool)}
+	}
 	for _, profile := range profiles {
 		if email := strings.TrimSpace(profile.Email); email != "" {
 			r.remember(email)

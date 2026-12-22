@@ -135,6 +135,25 @@ func TestPenpotRepliesRefuseChangedOrIncompleteThread(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestPenpotRepliesRedactAuthorsOfOtherThreads(t *testing.T) {
+	file, records, comments := unresolvedFixture(t)
+	other := fixtureBody(t, "get-comment-threads-resolved")[0]
+	other["id"] = "b7f7e9f1-26a0-81fd-8009-16827d49ff61"
+	other["ownerEmail"] = "peer@example.invalid"
+	const text = "Contact peer@example.invalid, not other@example.invalid #gantry"
+	records[0]["content"], comments[0]["content"] = text, text
+	comments[1]["content"] = "Asked peer@example.invalid"
+	selected, err := SelectThreads(file, encoded(t, append(records, other)), "")
+	require.NoError(t, err)
+	require.Len(t, selected, 1)
+	thread, err := ReadReplies(selected[0], encoded(t, comments))
+	require.NoError(t, err)
+	require.Equal(t, "Contact [email removed], not other@example.invalid #gantry", thread.Root.Text)
+	require.Equal(t, thread.Root.Text, thread.Title)
+	require.Equal(t, "Asked [email removed]", thread.Replies[0].Text)
+	require.Nil(t, thread.redactor, "a selected thread keeps no profile")
+}
+
 func TestPenpotThreadWithoutBoardReportsPinReason(t *testing.T) {
 	file, records, comments := unresolvedFixture(t)
 	records[0]["frameId"] = "00000000-0000-0000-0000-000000000000"

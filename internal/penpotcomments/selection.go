@@ -42,6 +42,9 @@ type Header struct {
 	count     int
 	createdAt time.Time
 	rootHash  [sha256.Size]byte
+	// redactor knows every author of the inventory: a message may give the
+	// address of one who wrote only in another thread. A Thread drops it.
+	redactor *reviewcomments.Redactor
 }
 
 // Thread is the selected canonical source, optional frame citation and complete
@@ -166,7 +169,7 @@ func SelectThreads(fileID string, data []byte, tag string) ([]Header, error) {
 		if *item.IsResolved || !selector.MatchString(redactor.Text(item.Content)) {
 			continue
 		}
-		header := Header{ID: tid, Source: "penpot-comment:" + tid, FileID: fileID, PageID: strings.ToLower(item.PageID), FrameID: strings.ToLower(item.FrameID), count: item.CountComments, createdAt: created.UTC(), rootHash: sha256.Sum256([]byte(item.Content))}
+		header := Header{ID: tid, Source: "penpot-comment:" + tid, FileID: fileID, PageID: strings.ToLower(item.PageID), FrameID: strings.ToLower(item.FrameID), count: item.CountComments, createdAt: created.UTC(), rootHash: sha256.Sum256([]byte(item.Content)), redactor: &redactor}
 		if header.FrameID == "" || header.FrameID == zeroUUID {
 			header.PinReason = "Penpot thread has no board-relative pin"
 			header.FrameID = ""
@@ -199,7 +202,7 @@ func ReadReplies(header Header, data []byte) (Thread, error) {
 	for _, item := range wire {
 		profiles = append(profiles, reviewcomments.Profile{DisplayName: item.OwnerFullname, Email: item.OwnerEmail})
 	}
-	redactor := reviewcomments.NewRedactor(profiles)
+	redactor := header.redactor.With(profiles)
 	type checkedComment struct {
 		comment reviewcomments.Comment
 		hash    [sha256.Size]byte
@@ -226,6 +229,7 @@ func ReadReplies(header Header, data []byte) (Thread, error) {
 	if !initial.comment.CreatedAt.Equal(header.createdAt) || initial.hash != header.rootHash {
 		return Thread{}, invalid("Penpot thread initial comment changed since selection", nil)
 	}
+	header.redactor = nil
 	thread := Thread{Header: header, Title: reviewcomments.Title(initial.comment.Text), Root: initial.comment, Replies: []reviewcomments.Comment{}}
 	for _, reply := range comments[1:] {
 		thread.Replies = append(thread.Replies, reply.comment)
