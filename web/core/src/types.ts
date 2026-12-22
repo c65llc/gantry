@@ -131,6 +131,30 @@ export interface Model {
   frames: Frame[];
   citedBy: Partial<Record<CitedRef, RecordRef[]>>;
   loadErrors: number;
+  /**
+   * What each reference the records make leads to, by reference as written
+   * ("@token:button-bg"): every one that does not resolve, and every one to
+   * a Starboard or Airframe record. One that could not be checked is absent.
+   */
+  references: Record<string, Reference>;
+}
+
+/** core.Reference: what a reference leads to. */
+export interface Reference {
+  /** Why it leads nowhere; "" when it resolves. */
+  broken: string;
+  /** The reference with the closest name, for a broken one; "" when none is close. */
+  nearest: string;
+  /** What the sibling calls the record; "" when it has no name. */
+  title: string;
+  /** What the sibling says of it, such as a token's value. */
+  facts: Fact[];
+}
+
+/** core.Fact: one thing a sibling says of its record. */
+export interface Fact {
+  label: string;
+  value: string;
 }
 
 /**

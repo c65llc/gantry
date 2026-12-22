@@ -603,14 +603,15 @@ describe("a crashed worker", () => {
 });
 
 describe("size budget", () => {
-  // Go's js/wasm output for the core is about 10.88 MB raw since it carries
+  // Go's js/wasm output for the core is about 10.94 MB raw since it carries
   // the MCP tools for the Agent panel, the fidelity scorer's image decoders
   // and the motion rules (trace and easing parsing, screen states, on:
-  // interactions), so the raw limit is 10.9 MB; brotli, the size users
-  // download (about 2.16 MB), is the gate that matters.
-  it("gantry.wasm is at most 10.9 MB raw and 2.2 MB with brotli", () => {
+  // interactions) and the reference cards (what each reference reads as in
+  // Airframe or Starboard), so the raw limit is 11 MB; brotli, the size
+  // users download (about 2.17 MB), is the gate that matters.
+  it("gantry.wasm is at most 11 MB raw and 2.2 MB with brotli", () => {
     const bytes = readFileSync(wasm);
-    expect(bytes.length).toBeLessThanOrEqual(10_900_000);
+    expect(bytes.length).toBeLessThanOrEqual(11_000_000);
     expect(brotliCompressSync(bytes).length).toBeLessThanOrEqual(2_200_000);
   }, 120_000);
 });

@@ -42,6 +42,7 @@ const EMPTY_MODEL: Model = {
   frames: [],
   citedBy: {},
   loadErrors: 0,
+  references: {},
 };
 
 const RULES: RuleInfo[] = [

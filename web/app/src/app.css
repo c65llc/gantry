@@ -1342,6 +1342,7 @@ code {
   color: var(--label-secondary);
 }
 
+.ref-link--card,
 .ref-link--suite,
 .ref-link--external {
   font: inherit;
@@ -1349,6 +1350,7 @@ code {
   cursor: pointer;
 }
 
+button.ref-link--card,
 button.ref-link--suite:not(.ref-chip__link),
 button.ref-link--external {
   background: transparent;

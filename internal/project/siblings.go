@@ -49,10 +49,17 @@ type Siblings struct {
 	// Interactions is, for each screen shipped on some platform, its
 	// shipped regions that list on: interactions, in layout order.
 	Interactions map[string][]Interaction
+	// Titles is each titled screen and widget's title, by "screen:<id>" or "widget:<id>".
+	Titles map[string]string
 
 	Airframe   bool
 	Tokens     map[string]bool
 	Components map[string]bool
+	// ComponentFacts is what each component file read says of its component.
+	ComponentFacts map[string]ComponentFact
+	// tokenValues is each token's $value on one line, by theme ("" outside
+	// any), as TokenFacts reads it.
+	tokenValues map[string]map[string]string
 	// AirframeDirs are the content directories of the Airframe projects
 	// whose airframe.yaml was read, in gantry.yaml's order, and AirframeDir
 	// says them in a sentence ("design-system", or "design-system or
@@ -133,7 +140,7 @@ func (p *Project) loadStarboard() ([]diag.Diagnostic, error) {
 	}
 	p.Siblings.Screens, p.Siblings.Widgets, p.Siblings.ScreensFile = sc.regions, sc.widgets, name
 	p.Siblings.Comps, p.Siblings.Statuses, p.Siblings.Files = sc.comps, sc.statuses, sc.files
-	p.Siblings.States, p.Siblings.Interactions = sc.states, sc.interactions
+	p.Siblings.States, p.Siblings.Interactions, p.Siblings.Titles = sc.states, sc.interactions, sc.titles
 	return nil, nil
 }
 
@@ -233,17 +240,28 @@ func (p *Project) loadAirframeAt(root string, named bool) (ds []diag.Diagnostic,
 		}
 		data, why := readAirframeFile(p.FS, name)
 		if why == "" && isTokens {
-			var names []string
-			names, why = tokenNames(data)
-			for _, n := range names {
+			var values map[string]tokenValue
+			values, why = tokenValues(data)
+			for n := range values {
 				tokens[n] = true
 			}
+			p.Siblings.setTokenValues(name, values)
 		} else if why == "" {
 			var doc any
 			if err := yaml.Unmarshal(data, &doc); err != nil {
 				why = err.Error()
 			} else {
-				components[strings.TrimSuffix(path.Base(name), ".yaml")] = true
+				id := strings.TrimSuffix(path.Base(name), ".yaml")
+				components[id] = true
+				if _, ok := p.Siblings.ComponentFacts[id]; !ok {
+					if p.Siblings.ComponentFacts == nil {
+						p.Siblings.ComponentFacts = map[string]ComponentFact{}
+					}
+					fields, _ := doc.(map[string]any)
+					noun, _ := fields["noun"].(string)
+					description, _ := fields["description"].(string)
+					p.Siblings.ComponentFacts[id] = ComponentFact{Noun: noun, Description: description}
+				}
 			}
 		}
 		if why != "" {
@@ -371,113 +389,137 @@ func airframeKind(content, name string) (tokens, component bool) {
 	return tokens, component
 }
 
-// tokenNames is the name of every token in the DTCG tokens file data: the
+// tokenValues is every token in the DTCG tokens file data, by name, with its
+// value and those its modes give it (showValue). A name is the
 // path of group keys down to each object with a $value, joined with "-" as
 // Airframe names it (gray.50 in a file is the token gray-50). It does not
 // enforce Airframe's name pattern: a name Airframe would reject is kept. Keys that
 // start with $ are properties, not path segments, and a token's own contents
-// are not searched. why is set, and names nil, when data is not a JSON
+// are not searched. why is set, and values nil, when data is not a JSON
 // object or nests deeper than maxTokenDepth.
-func tokenNames(data []byte) (names []string, why string) {
+func tokenValues(data []byte) (values map[string]tokenValue, why string) {
 	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))))
 	if t, err := dec.Token(); err != nil {
 		return nil, err.Error()
 	} else if t != json.Delim('{') {
 		return nil, "a tokens file must be a JSON object"
 	}
-	if err := readGroup(dec, nil, 1, &names); err != nil {
+	values = map[string]tokenValue{}
+	if _, err := readGroup(dec, nil, 1, values); err != nil {
 		return nil, err.Error()
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, "unexpected data after the JSON object"
 	}
-	return names, ""
+	return values, ""
 }
 
 // errTooDeep is a token file nested past maxTokenDepth.
 var errTooDeep = fmt.Errorf("nested deeper than %d levels", maxTokenDepth)
 
 // readGroup reads the members of the object at depth whose { is consumed,
-// appending to names the tokens under it; at is the object's own names.
-func readGroup(dec *json.Decoder, at []string, depth int, names *[]string) error {
-	mark := len(*names)
-	token := false
+// adding to values the tokens under it; at is the object's own names. held is
+// what it added: a token takes the place of any inside it.
+func readGroup(dec *json.Decoder, at []string, depth int, values map[string]tokenValue) (held []string, err error) {
+	token, value := false, tokenValue{}
 	for dec.More() {
 		t, err := dec.Token()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		key, _ := t.(string)
 		if strings.HasPrefix(key, "$") {
-			token = token || key == "$value"
-			if err := skipValue(dec, depth); err != nil {
-				return err
+			v, err := readValue(dec, depth)
+			if err != nil {
+				return nil, err
+			}
+			switch key {
+			case "$value":
+				token, value.base = true, showValue(v)
+			case "$extensions":
+				value.modes = modeValues(v)
 			}
 			continue
 		}
 		next, err := dec.Token()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		switch next {
 		case json.Delim('{'):
 			if depth+1 > maxTokenDepth {
-				return errTooDeep
+				return nil, errTooDeep
 			}
-			if err := readGroup(dec, append(at[:len(at):len(at)], key), depth+1, names); err != nil {
-				return err
+			inner, err := readGroup(dec, append(at[:len(at):len(at)], key), depth+1, values)
+			if err != nil {
+				return nil, err
 			}
+			held = append(held, inner...)
 		case json.Delim('['):
-			if err := skipOpened(dec, depth+1); err != nil {
-				return err
+			if _, err := readOpened(dec, json.Delim('['), depth+1); err != nil {
+				return nil, err
 			}
 		}
 	}
 	if _, err := dec.Token(); err != nil { // the closing }
-		return err
+		return nil, err
 	}
 	if token && len(at) > 0 {
-		*names = append((*names)[:mark], strings.Join(at, "-"))
+		for _, name := range held {
+			delete(values, name)
+		}
+		name := strings.Join(at, "-")
+		values[name] = value
+		held = []string{name}
 	}
-	return nil
+	return held, nil
 }
 
-// skipValue consumes the next value, which sits inside a container at depth.
-func skipValue(dec *json.Decoder, depth int) error {
+// readValue reads the next value, which sits inside a container at depth.
+func readValue(dec *json.Decoder, depth int) (any, error) {
 	t, err := dec.Token()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if d, ok := t.(json.Delim); ok && (d == '{' || d == '[') {
-		return skipOpened(dec, depth+1)
+	if d, ok := t.(json.Delim); ok {
+		return readOpened(dec, d, depth+1)
 	}
-	return nil
+	return t, nil
 }
 
-// skipOpened consumes the rest of a container, whose opening delimiter is
+// readOpened reads the rest of a container, whose opening delimiter is
 // consumed and sits at depth.
-func skipOpened(dec *json.Decoder, depth int) error {
+func readOpened(dec *json.Decoder, opened json.Delim, depth int) (any, error) {
 	if depth > maxTokenDepth {
-		return errTooDeep
+		return nil, errTooDeep
 	}
-	open := 1
-	for open > 0 {
-		t, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		if d, ok := t.(json.Delim); ok {
-			if d == '{' || d == '[' {
-				open++
-				if depth+open-1 > maxTokenDepth {
-					return errTooDeep
-				}
-			} else {
-				open--
+	object, list := map[string]any{}, []any{}
+	for dec.More() {
+		var key string
+		if opened == '{' {
+			t, err := dec.Token()
+			if err != nil {
+				return nil, err
 			}
+			key, _ = t.(string)
+		}
+		v, err := readValue(dec, depth)
+		if err != nil {
+			return nil, err
+		}
+		if opened == '{' {
+			object[key] = v
+		} else {
+			list = append(list, v)
 		}
 	}
-	return nil
+	if _, err := dec.Token(); err != nil { // the closing delimiter
+		return nil, err
+	}
+	if opened == '{' {
+		return object, nil
+	}
+	return list, nil
 }
 
 // StarboardRegistry is the path of the screens.yaml the starboard.yaml cfg
@@ -637,6 +679,7 @@ func (s *statusField) UnmarshalYAML(n *yaml.Node) error {
 func parseScreens(data []byte) (starboardScreens, error) {
 	var doc struct {
 		Screens map[string]struct {
+			Title    string
 			Area     string
 			Status   *statusField
 			Comp     *compField
@@ -647,6 +690,7 @@ func parseScreens(data []byte) (starboardScreens, error) {
 			States   yaml.Node
 		}
 		Widgets map[string]struct {
+			Title  string
 			Layout []region
 		}
 	}
@@ -659,8 +703,12 @@ func parseScreens(data []byte) (starboardScreens, error) {
 	files := map[string]map[string][]string{}
 	states := map[string][]string{}
 	interactions := map[string][]Interaction{}
+	titles := map[string]string{}
 	for id, s := range doc.Screens {
 		states[id] = stateNames(&s.States)
+		if s.Title != "" {
+			titles["screen:"+id] = s.Title
+		}
 		if s.Status == nil || s.Status.Shipped {
 			var found []Interaction
 			for _, l := range append([][]region{s.Layout}, sortedLayouts(s.Layouts)...) {
@@ -693,8 +741,11 @@ func parseScreens(data []byte) (starboardScreens, error) {
 		names := map[string]bool{}
 		collect(names, w.Layout)
 		widgets[id] = names
+		if w.Title != "" {
+			titles["widget:"+id] = w.Title
+		}
 	}
-	return starboardScreens{out, widgets, comps, statuses, files, states, interactions}, nil
+	return starboardScreens{out, widgets, comps, statuses, files, states, interactions, titles}, nil
 }
 
 // stateNames is the names a screen's states list holds, in order: its
@@ -723,6 +774,7 @@ type starboardScreens struct {
 	states   map[string][]string
 	// interactions is each shipped screen's interactive regions.
 	interactions map[string][]Interaction
+	titles       map[string]string
 }
 
 // sortedLayouts is a screen's layouts overrides, by form factor.

@@ -15,6 +15,7 @@ afterEach(() => render(null, document.body));
 
 const model = {
   config: { defectPrefix: "D-" },
+  references: {},
   rulings: [{ id: "tabs", noun: "Tab bar" }],
   defects: [{ id: "D-042" }],
   passes: [],
