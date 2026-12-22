@@ -296,12 +296,22 @@ func jsxEnd(source string, start, depth int) (int, error) {
 }
 
 func jsxAttributes(source string, cursor, depth int) (int, bool, error) {
+	awaitsValue := false
 	for cursor < len(source) {
 		if end := commentEnd(source, cursor); end > cursor {
 			cursor = end
 			continue
 		}
+		isValue := awaitsValue
+		awaitsValue = source[cursor] == '=' || (isValue && strings.IndexByte(" \t\r\n", source[cursor]) >= 0)
 		switch {
+		case isValue && source[cursor] == '<' && isJSXStart(source, cursor):
+			// An element can be a value without braces: icon=<Icon />.
+			end, err := jsxEnd(source, cursor, depth+1)
+			if err != nil {
+				return 0, false, err
+			}
+			cursor = end
 		case strings.HasPrefix(source[cursor:], "/>"):
 			return cursor + 2, true, nil
 		case source[cursor] == '>':

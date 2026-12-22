@@ -184,6 +184,27 @@ func TestCSFLexTreatsJSXTextAndNestedExpressionsAsOpaque(t *testing.T) {
 	}
 }
 
+func TestCSFLexReadsElementsAsAttributeValues(t *testing.T) {
+	for _, markup := range []string{
+		`<Button icon=<Icon /> />`,
+		`<Button icon= /* > */ <Icon>)}</Icon> size="large">Label</Button>`,
+		`<Button icon=<Icon badge=<></> /> />`,
+	} {
+		tokens, err := lex("Button.stories.tsx", `export const Primary = {render: () => `+markup+`};`)
+		require.NoError(t, err, markup)
+		assert.Contains(t, tokens, token{text: markup, close: -1})
+	}
+	for source, message := range map[string]string{
+		`<Button big <Icon /> />`:    "unsupported JSX attribute syntax",
+		`<Button icon=<1 /> />`:      "unsupported JSX attribute syntax",
+		`<Button icon=<Icon></B> />`: "mismatched JSX closing element",
+		strings.Repeat(`<A b=`, 200): "nesting exceeds",
+	} {
+		_, err := lex("Button.stories.tsx", `const view = `+source)
+		require.ErrorContains(t, err, message, source)
+	}
+}
+
 func TestCSFLexSkipsCommentsWithinJSXTags(t *testing.T) {
 	for _, source := range []string{
 		`export const Primary = {render: () => <Button /* Don't change this */ />};`,
