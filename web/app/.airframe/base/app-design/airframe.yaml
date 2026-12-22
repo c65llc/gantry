@@ -4,6 +4,7 @@ modes:
   appearance: {values: [light, dark], binding: runtime, web: {light: ":root", dark: ["@media (prefers-color-scheme: dark) :root:not([data-theme='light'])", ":root[data-theme='dark']"]}}
   density: {values: [standard, touch], base: standard, binding: runtime, web: {attr: data-density, also: {touch: "@media (pointer: coarse)"}}}
   titlebar: {values: [standard, mac-overlay], base: standard, binding: runtime, web: {attr: data-chrome}}
+  motion: {values: [standard, reduced], base: standard, binding: runtime, web: {attr: data-motion, also: {reduced: "@media (prefers-reduced-motion: reduce)"}}}
 platforms:
   web:
     emit: [css, json]

@@ -54,8 +54,8 @@
   hue: 0
   tolerance: 180
   only: [status-error, status-warn, status-error-text, status-warn-text, red-*, orange-*, amber-*, suite-status-*, suite-glyph-*, focus-canvas, pass-*, warning-*, failure-*, starboard-*, gantry-*, airframe-*, canvas-focus]
-# No control is shorter than the spec's 22px small control, in any density.
-- {id: control-target-floor, kind: min-dimension, match: "*-h", min: 22, densities: all}
+# No control is shorter than 24px, the smallest target WCAG 2.2 (2.5.8) accepts, in any density.
+- {id: control-target-floor, kind: min-dimension, match: "*-h", min: 24, densities: all}
 # Desktop labels retain their contrast on the darkest stage and the lightest selected surface.
 - {id: suite-primary-on-panel, kind: contrast, fg: suite-text-primary, bg: suite-surface-panel, min: 4.5}
 - {id: suite-secondary-on-active, kind: contrast, fg: suite-text-secondary, bg: suite-surface-active, min: 4.5}
