@@ -11,6 +11,13 @@ const config = { platforms: ["web", "ios"], requiredRulingFields: ["noun", "owne
 
 const HOLDS = "an assertion: the test, gate check or function that holds it";
 
+it("asks for a required noun and design citations only while the ruling lacks them", () => {
+  const required = { platforms: [], requiredRulingFields: ["noun", "design"] };
+  const bare = { ...ruling, body: "x", noun: "", assertions: [{}] } as unknown as Ruling;
+  expect(missingAnswer(required, bare, {})).toEqual(["a value for noun", "a value for design"]);
+  expect(missingAnswer(required, { ...bare, noun: "Bar", design: ["@screen:home"] }, {})).toEqual([]);
+});
+
 describe("answering a proposed ruling", () => {
   it("lists everything missing, then nothing once it is all there", () => {
     expect(missingAnswer(config, ruling, {})).toEqual(["an answer", "a rule for web", "a rule for ios", "an owner", "a value for states", HOLDS]);

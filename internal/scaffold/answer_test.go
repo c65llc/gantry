@@ -112,6 +112,18 @@ func TestAnswerRulingRefusesFieldsItCannotWrite(t *testing.T) {
 	require.ErrorContains(t, appendAssertions(mapping("assertions", str("none")), make([]records.Assertion, 1)), "assertions is not a list")
 }
 
+func TestAnswerRulingAsksForARequiredNounAndDesign(t *testing.T) {
+	config := strings.Replace(cfgWidth3, "assertion, box]", "assertion, design]", 1)
+	file := strings.Replace(proposedFile, "noun: Tab bar", "noun: \"\"", 1)
+	p := load(t, project.MemFS{"gantry.yaml": []byte(config), "docs/design/rulings/tab-bar.md": []byte(file)})
+	_, _, err := AnswerRuling(p, "tab-bar", Answer{Ruled: true, Date: "2026-12-22"})
+	require.ErrorContains(t, err, "a value for noun, a value for design")
+	_, data, err := AnswerRuling(p, "tab-bar", Answer{Fields: map[string]string{"noun": "Tab bar", "design": "@screen:home"}})
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "noun: Tab bar\n")
+	assert.Contains(t, string(data), "design: ['@screen:home']\n")
+}
+
 func TestNewDefectWritesTheAccount(t *testing.T) {
 	account := "  The bar covers the last row.\n"
 	_, _, data, err := NewDefect(load(t, defectFS(cfgWidth3)), DefectOpts{Title: "Bar clips", Body: &account})

@@ -44,6 +44,7 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
   const [written, setWritten] = useState<{ draft: AnswerDraft; settles: boolean } | null>(null);
   const draft = typed ?? written?.draft ?? EMPTY;
   const [saving, setSaving] = useState(false);
+  const [isSettling, setSettling] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => {
     if (written !== null) keepDraft(key, written.draft);
@@ -92,6 +93,7 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
   async function run(isRuling: boolean) {
     if (retained ? saving : !canWrite || (isRuling ? !settles : !isChanged)) return;
     setSaving(true);
+    setSettling(isRuling);
     setStatus(null);
     const submitted = draft;
     const settling = retained ? written?.settles === true : isRuling;
@@ -104,11 +106,12 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
       setStatus(`Not saved: ${refusal(err)}`);
     } finally {
       setSaving(false);
+      setSettling(false);
     }
   }
 
   const { owners } = model.config;
-  const fields = answerFields(model.config);
+  const fields = answerFields(model.config, ruling);
   const added = draft.assertions ?? [];
   const owner = draft.owner ?? ruling.owner;
   const meaning = meaningOf(OWNER_MEANINGS, owner);
@@ -128,7 +131,8 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
           void run(false);
         }
       }}>
-        <fieldset class="form-fields" disabled={retained !== null}>
+        {/* Marking as ruled replaces this form, so nothing is typed into it meanwhile. */}
+        <fieldset class="form-fields" disabled={retained !== null || isSettling}>
           <RulingContentFields
             config={model.config}
             ruling={ruling}

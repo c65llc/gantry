@@ -121,10 +121,7 @@ func missingAnswer(p *project.Project, r *records.Ruling, a Answer) []string {
 	for _, name := range answerFields(p) {
 		text, ok := a.Fields[name]
 		if !ok {
-			text = fmt.Sprint(r.Fields[name])
-			if r.Fields[name] == nil {
-				text = ""
-			}
+			text = currentField(r, name)
 		}
 		if strings.TrimSpace(text) == "" {
 			missing = append(missing, "a value for "+name)
@@ -136,10 +133,24 @@ func missingAnswer(p *project.Project, r *records.Ruling, a Answer) []string {
 	return missing
 }
 
-// answerFields are the ruling fields the project requires that hold a value
-// of its own: the ones Answer.Fields sets.
+// currentField is what r has for field name, "" for nothing.
+func currentField(r *records.Ruling, name string) string {
+	switch name {
+	case "noun":
+		return r.Noun
+	case "design":
+		return strings.Join(r.Design, ", ")
+	}
+	if r.Fields[name] == nil {
+		return ""
+	}
+	return fmt.Sprint(r.Fields[name])
+}
+
+// answerFields are the ruling fields the project requires that Answer.Fields
+// sets: all but the ones Answer has a field of its own for.
 func answerFields(p *project.Project) []string {
-	fixed := []string{"noun", "owner", "cells", "assertion", "assertions", "design"}
+	fixed := []string{"owner", "cells", "assertion", "assertions"}
 	return slices.DeleteFunc(slices.Clone(p.Config.RequiredRulingFields), func(name string) bool { return slices.Contains(fixed, name) })
 }
 
@@ -154,6 +165,10 @@ func fieldNodes(p *project.Project, fields map[string]string) (map[string]*yaml.
 		node, err := fieldNode(strings.TrimSpace(text))
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s is not a complete list or mapping; close its brackets, as in [rest, pressed]", ErrInvalidRulingChange, name)
+		}
+		if name == "design" && node.Kind == yaml.ScalarNode && node.Value != "" {
+			// A ruling's design is a list, even of one citation.
+			node = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{node}}
 		}
 		nodes[name] = node
 	}

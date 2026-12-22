@@ -21,16 +21,18 @@ export interface AnswerDraft extends Pick<AmendDraft, "body" | "cells"> {
   assertions?: readonly string[];
 }
 
-/** The required fields that have controls of their own, or none here. */
-const FIXED_FIELDS: ReadonlySet<string> = new Set(["noun", "owner", "cells", "assertion", "assertions", "design"]);
+/** The required fields that have controls of their own. */
+const FIXED_FIELDS: ReadonlySet<string> = new Set(["owner", "cells", "assertion", "assertions"]);
 
-/** answerFields are the ruling fields gantry.yaml requires beyond the fixed ones: the ones the form asks for by name. */
-export function answerFields(config: Pick<ModelConfig, "requiredRulingFields">): string[] {
-  return config.requiredRulingFields.filter((name) => !FIXED_FIELDS.has(name));
+/** answerFields are the ruling fields gantry.yaml requires that the form asks for by name; the noun only of a ruling without one. */
+export function answerFields(config: Pick<ModelConfig, "requiredRulingFields">, ruling: Pick<Ruling, "noun">): string[] {
+  return config.requiredRulingFields.filter((name) => !FIXED_FIELDS.has(name) && (name !== "noun" || ruling.noun.trim() === ""));
 }
 
 /** fieldText is the value a ruling has for a field, as the form shows and core reads it: one-line YAML. */
 export function fieldText(ruling: Ruling, name: string): string {
+  if (name === "noun") return ruling.noun;
+  if (name === "design") return ruling.design?.length ? JSON.stringify(ruling.design) : "";
   const value = Object.hasOwn(ruling.fields, name) ? ruling.fields[name] : undefined;
   if (value === undefined || value === null) return "";
   return typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -83,7 +85,7 @@ export function missingAnswer(
     if ((update?.default ?? current?.default ?? "").trim() === "") missing.push(`a rule for ${platform}`);
   }
   if (config.requiredRulingFields.includes("owner") && (draft.owner ?? ruling.owner).trim() === "") missing.push("an owner");
-  for (const name of answerFields(config)) {
+  for (const name of answerFields(config, ruling)) {
     if ((draft.fields?.[name] ?? fieldText(ruling, name)).trim() === "") missing.push(`a value for ${name}`);
   }
   if (ruling.assertions.length + (draft.assertions?.length ?? 0) === 0) missing.push("an assertion: the test, gate check or function that holds it");
