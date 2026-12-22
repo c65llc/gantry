@@ -124,7 +124,7 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 		out = append(out, token{text: text, lineBreakBefore: strings.ContainsAny(source[previousEnd:start], lineTerminators), close: -1})
 		previousEnd = cursor
 		previousAllowsExpression := allowExpression
-		allowExpression = expressionFollows(text) && (!identifierRune(r) || !isProperty(out, index))
+		allowExpression = (expressionFollows(text) || completesStatement(out)) && (!identifierRune(r) || !isProperty(out, index))
 		angles = compared(angles, out, len(open))
 		if last := len(classes) - 1; last >= 0 && classes[last].index == index-1 && strings.Contains(":(=?", text) {
 			classes = classes[:last] // a member named class
@@ -354,7 +354,7 @@ func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, pre
 	previous := tokens[len(tokens)-1].text
 	switch previous {
 	case "=>":
-		return true, false
+		return true, true // an arrow function with a body cannot be divided
 	case ")":
 		declaration, function := functionBefore(tokens, lastClosedParen)
 		// On a new line, after a call, a brace opens a block of its own.
@@ -435,6 +435,26 @@ func expressionFollows(text string) bool {
 	default:
 		return false
 	}
+}
+
+// completesStatement reports whether the newest token ends a statement that
+// needs no semicolon, so that a slash on the next line opens a regex: debugger,
+// a break or continue with its label, or a variable without a value.
+func completesStatement(tokens []token) bool {
+	last := len(tokens) - 1
+	switch tokens[last].text {
+	case "debugger", "break", "continue":
+		return true
+	}
+	if last == 0 || tokens[last].lineBreakBefore || isProperty(tokens, last-1) {
+		return false
+	}
+	name, _ := utf8.DecodeRuneInString(tokens[last].text)
+	switch tokens[last-1].text {
+	case "break", "continue", "let", "var":
+		return identifierRune(name)
+	}
+	return false
 }
 
 // isProperty reports whether a word names a member, as in args.in or
