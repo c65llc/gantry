@@ -445,18 +445,19 @@ export function AssertionPicker({ config, onAdd }: { config: Model["config"]; on
       <select id={`${ids}-platform`} value={platform} onChange={(e) => setPlatform(e.currentTarget.value)}>
         {platforms.map((p) => <option key={p} value={p}>{p}</option>)}
       </select>
-      {isGate ? (
+      {isGate && checks.length > 0 ? (
         <>
           <label class="visually-hidden" for={`${ids}-check`}>Gate check</label>
           <select id={`${ids}-check`} value={symbol} onChange={(e) => setSymbol(e.currentTarget.value)}>
-            <option value="">{checks.length === 0 ? "gantry.yaml declares no gate checks" : "Choose a check…"}</option>
+            <option value="">Choose a check…</option>
             {checks.map((check) => <option key={check} value={check}>{check}</option>)}
           </select>
         </>
       ) : (
         <>
-          <label class="visually-hidden" for={`${ids}-symbol`}>Test symbol</label>
-          <input id={`${ids}-symbol`} type="text" list={`${ids}-tests`} autocomplete="off" placeholder="Test symbol, such as TabBarTests.testOrder" value={symbol}
+          {/* A base project declares no gates (the apps that extend it do), so its checks are typed. */}
+          <label class="visually-hidden" for={`${ids}-symbol`}>{isGate ? "Gate check" : "Test symbol"}</label>
+          <input id={`${ids}-symbol`} type="text" list={`${ids}-tests`} autocomplete="off" placeholder={isGate ? "Gate and check, such as chrome#grey" : "Test symbol, such as TabBarTests.testOrder"} value={symbol}
             aria-describedby={isUnknown ? `${ids}-unknown` : undefined}
             onInput={(e) => setSymbol(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -465,7 +466,7 @@ export function AssertionPicker({ config, onAdd }: { config: Model["config"]; on
               add();
             }} />
           <datalist id={`${ids}-tests`}>
-            {suggestedTests(tests, platform, symbol).map((name) => <option key={name} value={name} />)}
+            {(isGate ? [] : suggestedTests(tests, platform, symbol)).map((name) => <option key={name} value={name} />)}
           </datalist>
         </>
       )}

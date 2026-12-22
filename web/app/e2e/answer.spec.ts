@@ -5,7 +5,7 @@
 // back with the draft intact, mark it as ruled, and end with no findings, as
 // the generated pages are written with it.
 
-import { expectNoAxeViolations, hostFiles, lintPill, openExample } from "./helpers.ts";
+import { expectNoAxeViolations, hostFiles, lintPill, openExample, openFiles } from "./helpers.ts";
 import { expect, test } from "./test.ts";
 
 test("a proposed ruling is answered and marked as ruled in the app", async ({ page }) => {
@@ -65,4 +65,24 @@ test("an assertion naming no test is called out in the form", async ({ page }) =
   await expect(picker.getByRole("status")).toBeEmpty();
   await picker.getByLabel("Assertion kind").selectOption("gate-check");
   await expect(picker.getByLabel("Gate check")).toBeVisible();
+});
+
+test("a base project, which declares no gates, takes a gate check typed in", async ({ page }) => {
+  await openExample(page);
+  const files = await hostFiles(page);
+  const config = "gantry.yaml";
+  // A base has no tests, gates or defects of its own: only its platforms and rulings.
+  await openFiles(page, {
+    ...Object.fromEntries(Object.entries(files).filter(([path]) => path.includes("/rulings/"))),
+    [config]: `version: 1\nbase: true\n${/^content:.*$/m.exec(files[config] ?? "")?.[0] ?? ""}\nplatforms:\n  web: {label: Web}\n  macos: {label: macOS}\n  ios: {label: iOS}\n  android: {label: Android}\nrulings: {required: [box, states, touch, dark-edge, tokens]}\n`,
+  });
+  await page.getByRole("link", { name: "editability" }).first().click();
+  await page.getByRole("button", { name: "Amend this ruling" }).click();
+  const picker = page.getByRole("group", { name: "Add an assertion" });
+  await picker.getByLabel("Assertion kind").selectOption("gate-check");
+  await picker.getByLabel("Gate check").fill("chrome#grey");
+  await expect(picker.getByRole("status")).toBeEmpty();
+  await picker.getByLabel("Assertion platform").selectOption("web");
+  await picker.getByRole("button", { name: "Add assertion" }).click();
+  await expect(page.getByRole("textbox", { name: "Assertions" })).toHaveValue("gate-check:web:chrome#grey");
 });
