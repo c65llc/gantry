@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Model, Pass } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
-import { draftOf, keepDraft, passDraftKey } from "../drafts.ts";
+import { draftOf, forgetDraft, keepDraft, passDraftKey } from "../drafts.ts";
 import { beginWrite, isWriting } from "../in-flight.ts";
 import { saveMode } from "../model/amend.ts";
 import { changesPass, draftOfPass, editPassOp } from "../model/pass.ts";
@@ -64,7 +64,7 @@ export function EditPass({ model, pass, onDone }: Props) {
     keepDraft(key, changesPass(pass, next) ? next : undefined);
   };
   const shut = (said: string | null) => {
-    keepDraft(key, undefined);
+    forgetDraft(key, draft);
     result.current = said;
     dialog.current?.close();
   };
@@ -78,7 +78,7 @@ export function EditPass({ model, pass, onDone }: Props) {
     else if (outcome === "failed") {
       // Closed meanwhile: the write is kept, and Save again in the notice makes it.
       if (!dialog.current) {
-        keepDraft(key, undefined);
+        forgetDraft(key, draft);
         return;
       }
       hold(pass.id);

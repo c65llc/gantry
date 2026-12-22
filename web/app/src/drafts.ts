@@ -40,6 +40,15 @@ export function keepDraft(key: string, value: unknown): void {
   held.value = { owner: app.host.value, entries: next };
 }
 
+/**
+ * forgetDraft forgets draft, whose save has ended, if it is what key still
+ * holds. A save can outlive its project: what is typed since under the same
+ * key, in the project opened after it, is not the save's to drop.
+ */
+export function forgetDraft(key: string, draft: unknown): void {
+  if (entries().get(key) === draft) keepDraft(key, undefined);
+}
+
 /** current counts the drafts of records the project still has, and a new defect's; while the project does not load, they all wait. */
 function current(): number {
   const model = app.model.value;

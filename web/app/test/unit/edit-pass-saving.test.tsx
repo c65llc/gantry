@@ -69,3 +69,26 @@ it.each([["saved"], ["failed"]])("lets nothing be typed over a pass whose save o
   expect(draftOf(key)).toBeUndefined();
   expect(fixture.save).toHaveBeenCalledTimes(1);
 });
+
+it("leaves what is typed in the project opened while a pass was saving", async () => {
+  const first = fixture.host.value;
+  fixture.edit.mockResolvedValue({ files: { "docs/design/passes/001-first.md": "title: Second" }, created: [], diagnostics: [] });
+  fixture.lint.mockResolvedValue({ diagnostics: [] });
+  let finish: (result: unknown) => void = () => {};
+  fixture.save.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  keepDraft(key, { ...draftOfPass(pass), title: "Second" });
+  render(h(EditPass, { model, pass, onDone: () => {} }), document.body);
+  await vi.waitFor(() => expect(submit()?.disabled).toBe(false));
+  submit()?.click();
+  await vi.waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+  render(null, document.body);
+
+  fixture.host.value = { ...first };
+  const other = { ...draftOfPass(pass), title: "Typed in the other project" };
+  keepDraft(key, other);
+  finish({ outcome: "discarded", created: [] });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(draftOf(key)).toBe(other);
+  keepDraft(key, undefined);
+  fixture.host.value = first;
+});

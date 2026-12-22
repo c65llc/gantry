@@ -23,7 +23,7 @@ import { DEFECT_CLASS_MEANINGS, meaningOf } from "../model/labels.ts";
 import { changesDefect, draftOfDefect, editDefectOp, emptyNewDefect, newDefectOp } from "../model/defects.ts";
 import type { NewDefectDraft } from "../model/defects.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
-import { defectDraftKey, draftOf, keepDraft } from "../drafts.ts";
+import { defectDraftKey, draftOf, forgetDraft, keepDraft } from "../drafts.ts";
 import { beginWrite, isWriting } from "../in-flight.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
@@ -136,7 +136,7 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
     keepDraft(draftKey, (defect ? changesDefect(defect, next) : touched(next)) ? next : undefined);
   };
   const shut = (said: string | null, filed: string | null = null) => {
-    keepDraft(draftKey, undefined);
+    forgetDraft(draftKey, draft);
     result.current = { said, filed };
     dialog.current?.close();
   };
@@ -153,7 +153,7 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
     else if (outcome === "failed") {
       // Closed meanwhile: the write is kept, and Save again in the notice makes it. The draft would file it a second time.
       if (!dialog.current) {
-        keepDraft(draftKey, undefined);
+        forgetDraft(draftKey, draft);
         return;
       }
       hold(id);
