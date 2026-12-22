@@ -71,6 +71,7 @@ describe("disagreement", () => {
     const r = ruling("mobile-tab-bar");
     expect(disagreement(f, r)).toEqual({
       title: "mobile-tab-bar noun on ios (dark)",
+      body: "",
       class: "",
       severity: "",
       rulings: ["mobile-tab-bar"],

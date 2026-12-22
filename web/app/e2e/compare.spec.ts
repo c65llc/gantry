@@ -142,10 +142,15 @@ test.describe("Compare", () => {
     await toolbarLink.press("w");
     await expect(defaultMode).toBeChecked();
 
-    for (const [key, mode] of [["w", "Split wipe"], ["o", "Onion skin"], ["x", "Pixel diff"], ["s", "Side by side"]] as const) {
+    for (const [key, mode] of [["w", "Split wipe"], ["o", "Onion skin"], ["s", "Side by side"]] as const) {
       await main.press(key);
       await expect(main.getByRole("radio", { name: mode })).toBeChecked();
     }
+    // These two differ in size, so Pixel diff says why it cannot run, and its key does nothing.
+    await expect(main.getByRole("radio", { name: "Pixel diff" })).toBeDisabled();
+    await expect(main.getByText(/Pixel diff needs one size/)).toBeVisible();
+    await main.press("x");
+    await expect(defaultMode).toBeChecked();
     await main.press("b");
     await expect(main.getByRole("button", { name: "Mid-gray" })).toHaveAttribute("aria-pressed", "true");
     await main.press("d");

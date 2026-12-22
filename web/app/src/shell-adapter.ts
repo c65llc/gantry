@@ -9,6 +9,7 @@
 import { effect, signal } from "@preact/signals";
 import { h } from "preact";
 
+import { countDrafts, hasDrafts } from "./drafts.ts";
 import { ReadonlyHost } from "./host/readonly.ts";
 import { navigate } from "./router.ts";
 import type { Route } from "./router.ts";
@@ -39,6 +40,7 @@ export function subtitleFor(r: Route, readonly: boolean): string {
   } else if (r.name === "lint") {
     what = "Problems";
   }
+  if (hasDrafts()) what = what ? `Unsaved changes · ${what}` : "Unsaved changes";
   return readonly ? (what ? `View only · ${what}` : "View only") : what;
 }
 
@@ -267,8 +269,8 @@ export const shellHost: ShellHost = {
 
   pendingChanges: () => {
     const host = app.host.value;
-    if (!(host instanceof ReadonlyHost)) return 0;
+    if (!(host instanceof ReadonlyHost)) return countDrafts();
     const { changed, deleted } = host.downloadSummary();
-    return changed.length + deleted.length;
+    return countDrafts() + changed.length + deleted.length;
   },
 };

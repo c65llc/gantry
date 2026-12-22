@@ -37,7 +37,10 @@ async function openForm(page: Page) {
 test.describe("New pass", () => {
   test("writes what gantry new pass writes, then opens the pass", async ({ page }) => {
     const dialog = await openForm(page);
-    await expect(dialog.getByLabel("Slug", { exact: true })).toBeFocused();
+    await expect(dialog.getByLabel("Title", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Title", { exact: true }).fill("Tab bar, again");
+    await expect(dialog.getByLabel("Slug", { exact: true })).toHaveValue("tab-bar-again");
+    // A slug someone typed stays theirs when the title changes.
     await dialog.getByLabel("Slug", { exact: true }).fill(golden.op.slug);
     await dialog.getByLabel("Title", { exact: true }).fill(golden.op.title);
     const preview = dialog.getByRole("region", { name: "Preview" });
@@ -57,10 +60,10 @@ test.describe("New pass", () => {
     await expect(heading).toBeFocused();
     await heading.press("n");
     const dialog = page.getByRole("dialog", { name: "New pass" });
-    const slug = dialog.getByLabel("Slug", { exact: true });
-    await expect(slug).toBeFocused();
-    await slug.press("n");
-    await expect(slug).toHaveValue("n");
+    const title = dialog.getByLabel("Title", { exact: true });
+    await expect(title).toBeFocused();
+    await title.press("n");
+    await expect(title).toHaveValue("n");
     await expect(dialog).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(heading).toBeFocused();

@@ -198,7 +198,7 @@ function fakeCore(log: string[] = []) {
     edit(files: Files, ops: EditOp[]): Promise<EditResult> {
       log.push(`edit:${Object.keys(files).length}`);
       const out: Record<string, string> = {};
-      for (const op of ops) out[op.ruling ?? ""] = `${op.summary ?? ""} (from ${files[op.ruling ?? ""] === undefined ? "nothing" : "a read"})`;
+      for (const op of ops) if (op.op !== "generate") out[op.ruling ?? ""] = `${op.summary ?? ""} (from ${files[op.ruling ?? ""] === undefined ? "nothing" : "a read"})`;
       return Promise.resolve({ files: out, created: [], diagnostics: [] });
     },
     capture(files: Files, inputs: CaptureInput[], options: CaptureOptions, head: Head): Promise<CaptureResult> {
@@ -568,6 +568,7 @@ function appendingCore() {
     edit(files: Files, ops: EditOp[]): Promise<EditResult> {
       const out: Record<string, string> = {};
       for (const op of ops) {
+        if (op.op === "generate") continue;
         const path = op.ruling ?? "";
         out[path] = `${out[path] ?? files[path] ?? ""}${op.summary ?? ""}\n`;
       }

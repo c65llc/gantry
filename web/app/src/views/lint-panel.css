@@ -109,3 +109,21 @@ a.finding__row:hover {
   margin: var(--space-2) var(--space-6) var(--space-4);
   color: var(--color-accent);
 }
+
+.lint-panel__fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-lg);
+}
+
+.lint-panel__fix .lint-panel__note {
+  padding: 0;
+}
+
+.lint-panel > .lint-panel__note:empty {
+  display: none;
+}

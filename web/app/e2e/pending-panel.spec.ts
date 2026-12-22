@@ -28,7 +28,7 @@ test("read-only changes remain downloadable below a narrow toolbar", async ({ pa
     await dialog.getByLabel("Class", { exact: true }).selectOption(golden.op.class);
     await dialog.getByLabel("Severity", { exact: true }).selectOption(golden.op.severity);
     for (const [group, values] of [["Rulings", golden.op.rulings], ["Platforms", golden.op.platforms], ["Apps", golden.op.apps], ["Frames", golden.op.frames]] as const) {
-      for (const value of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`^${value}\\b`) }).check();
+      for (const value of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${value}\\b`) }).check();
     }
     const save = dialog.getByRole("button", { name: "Queue defect for download" });
     await expect(save).toBeEnabled(); await save.click(); await expect(dialog).toBeHidden();
@@ -39,7 +39,8 @@ test("read-only changes remain downloadable below a narrow toolbar", async ({ pa
       await page.setViewportSize({ width, height: 844 });
       await pending.click();
       const panel = page.getByRole("region", { name: "Changes not saved to disk", exact: true });
-      const download = panel.getByRole("button", { name: "Download 1 changed file", exact: true });
+      // The defect, and the generated pages it changes.
+      const download = panel.getByRole("button", { name: /^Download \d+ changed files$/ });
       await expect(download).toBeInViewport({ ratio: 1 });
       await testInfo.attach(`pending-${width}`, { body: await page.screenshot(), contentType: "image/png" });
       if (width === 900) {

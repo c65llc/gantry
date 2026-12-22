@@ -129,6 +129,13 @@
   overflow-wrap: anywhere;
 }
 
+/* A ruling above a frame is two targets, one under the other: each as tall as one must be. */
+.defect-card__facts dd a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
 .defect-card__owes {
   margin: 0;
   padding: 0;
@@ -204,6 +211,15 @@
   flex-direction: column;
   gap: var(--space-1);
   font-size: var(--text-sm);
+}
+
+.defect-form__field textarea {
+  padding: var(--space-2);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
 }
 
 /* Native fields at the control height (@ruling:chrome-select). */

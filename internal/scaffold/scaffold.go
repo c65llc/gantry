@@ -75,6 +75,8 @@ func NewRuling(p *project.Project, id, noun string) (file string, data []byte, e
 type DefectOpts struct {
 	Title, Class, Severity           string
 	Rulings, Platforms, Apps, Frames []string
+	// Body is the account of what is wrong, as Markdown; nil writes none.
+	Body *string
 }
 
 // NewDefect writes an open defect under the next ID: one more than the
@@ -97,7 +99,11 @@ func NewDefect(p *project.Project, o DefectOpts) (id, file string, data []byte, 
 	addIf(front, "class", o.Class)
 	add(front, "status", str("open"))
 	addList(front, "frames", o.Frames)
-	data, err = render(p, file, front, nil)
+	var body []byte
+	if o.Body != nil && strings.TrimSpace(*o.Body) != "" {
+		body = []byte("\n" + strings.TrimSpace(*o.Body) + "\n")
+	}
+	data, err = render(p, file, front, body)
 	return id, file, data, err
 }
 
@@ -205,17 +211,7 @@ func AmendContent(p *project.Project, rulingID string, a records.Amendment, body
 	}
 	data, err = editWithBody(p, file, body, func(root *yaml.Node) error {
 		applyCellUpdates(root, cells)
-		cur := value(root, "amendments")
-		switch {
-		case cur == nil:
-			add(root, "amendments", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{node}})
-		case cur.Kind == yaml.SequenceNode:
-			cur.Style &^= yaml.FlowStyle
-			cur.Content = append(cur.Content, node)
-		default:
-			return errors.New("amendments is not a list")
-		}
-		return nil
+		return appendAmendment(root, node)
 	})
 	return file, data, err
 }
@@ -430,6 +426,16 @@ func set(m *yaml.Node, key string, v *yaml.Node) {
 		return
 	}
 	add(m, key, v)
+}
+
+// remove drops key and its value, when m has it.
+func remove(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = slices.Delete(m.Content, i, i+2)
+			return
+		}
+	}
 }
 
 // number is a float scalar, written as short as it reads back exactly.

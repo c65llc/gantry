@@ -151,6 +151,8 @@ export interface ModelConfig {
   owners: string[];
   requiredRulingFields: string[];
   defectPrefix: string;
+  /** Each gate gantry.yaml declares, and the IDs of its checks. */
+  gates: Record<string, string[]>;
   /**
    * Each platform's test-file globs (and "core"'s, when the project has a
    * core platform), project-relative, with doublestar's syntax: `**`, `*`,
@@ -365,18 +367,20 @@ export type FrameState = "pulled" | "pointer" | "missing";
 export type QueryRecord = Record<string, unknown>;
 
 /** The operations core.EditOp knows. */
-export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line";
+export type EditOpName = "new-ruling" | "answer" | "new-defect" | "new-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line" | "generate";
 
 /**
  * core.EditOp: one edit, in the CLI's grammar. The fields each op takes:
  *
  *   new-ruling: id, noun
- *   new-defect: title, class, severity, rulings, platforms, apps, frames
+ *   answer:     ruling, owner, body, cells, status, by, date (a proposed ruling's answer; status "ruled" settles it)
+ *   new-defect: title, class, severity, rulings, platforms, apps, frames, body
  *   new-pass:   slug, title, date
  *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence, body, cells
  *   close:      defect, owes
  *   new-primer-line:    platform, id, wrong, right, defect, reference, why
  *   rename-primer-line: platform, id, newId (may change several files)
+ *   generate:   none (last in a list: writes the generated pages the others made stale)
  *
  * The host always passes date: core reads no clock.
  */
@@ -401,7 +405,11 @@ export interface EditOp {
   pass?: string;
   assertions?: string[];
   evidence?: string[];
-  /** Replace the current Markdown answer, including an explicit empty string. Omission preserves it. */
+  /**
+   * amend and answer: replace the current Markdown answer, including an
+   * explicit empty string; omission preserves it. new-defect: the account
+   * of what is wrong.
+   */
   body?: string;
   /** Patch named defaults/overrides only; unknown targets and blank cell answers refuse the whole edit. */
   cells?: Record<string, CellUpdate>;
@@ -415,6 +423,12 @@ export interface EditOp {
   why?: string;
   /** rename-primer-line: the line's new ID (id is its current one). */
   newId?: string;
+  /** answer: the values of the fields rulings.required lists, by name: text, a number, or a one-line YAML list or mapping. */
+  fields?: Record<string, string>;
+  /** answer: who owns the ruling; omission keeps the current owner. */
+  owner?: string;
+  /** answer: "ruled" settles the ruling; omission keeps it proposed. */
+  status?: "ruled";
 }
 
 /**

@@ -70,7 +70,7 @@ test.describe("Amend", () => {
     const before = (await hostFiles(page))[golden.file];
     await form.getByLabel("Replaces", { exact: true }).selectOption("none");
     // No summary yet: core says it is required.
-    await expect(form.getByRole("alert")).toContainText("summary and replaces are required");
+    await expect(form.getByRole("alert")).toContainText("Summary and replaces are required");
     await expect(form.getByRole("button", { name: "Save amendment" })).toBeDisabled();
     await form.getByLabel("Assertions", { exact: true }).fill("not an assertion");
     await form.getByLabel("Summary", { exact: true }).fill("s");

@@ -208,6 +208,18 @@ func TestRulingChangesThatAreNotEdits(t *testing.T) {
 	assert.Empty(t, only(lintAgainst(t, head, base), "ruling-edited-without-amendment"))
 }
 
+func TestDraftingAProposedRulingIsNotAnEdit(t *testing.T) {
+	proposed := strings.Replace(cleanRuling, "status: ruled", "status: proposed", 1)
+	base := clean()
+	base["docs/design/rulings/tab-bar.md"] = []byte(proposed)
+	head := clean()
+	head["docs/design/rulings/tab-bar.md"] = []byte(strings.Replace(proposed, "owner: split", "owner: web", 1))
+	assert.Empty(t, only(lintAgainst(t, head, base), "ruling-edited-without-amendment"))
+
+	// Settling it is: the amendment records when it was ruled.
+	assert.Len(t, only(lintAgainst(t, clean(), base), "ruling-edited-without-amendment"), 1)
+}
+
 func TestRulingEditedNamesEveryChangedKey(t *testing.T) {
 	head := clean()
 	edited := strings.Replace(editedCell(), "owner: split", "owner: web", 1)

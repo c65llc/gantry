@@ -541,7 +541,8 @@ export function createState(core: StateCore) {
    * edit runs ops through core.edit on the files as they stand once any
    * save in progress is done, checks that none of the files it changes
    * moved on disk since it was read (a file that did is reloaded, never
-   * overwritten), writes them, and lints and models the result. It gives
+   * overwritten), writes them with the generated pages they make stale, and
+   * lints and models the result. It gives
    * the outcome and the IDs of the records core created, which a re-read
    * (see change) can make other than a preview's. Given expected (path to
    * text, null for absent), the edit runs only on files that still hold
@@ -560,7 +561,10 @@ export function createState(core: StateCore) {
     let created: string[] = [];
     // A host that writes only what core made for it (Host.edit) runs the edit itself.
     const h = host.value;
-    const run = (f: Files) => (h?.edit ? h.edit(f, ops) : core.edit(f, ops));
+    // The generated pages an edit makes stale are written with it, so a save
+    // never leaves lint errors the person did not cause.
+    const withPages: EditOp[] = [...ops, { op: "generate" }];
+    const run = (f: Files) => (h?.edit ? h.edit(f, withPages) : core.edit(f, withPages));
     const outcome = await change(async (f) => {
       if (expected && Object.entries(expected).some(([p, text]) => (Object.hasOwn(f, p) ? f[p] : null) !== text)) {
         throw new StaleEditError();

@@ -53,6 +53,8 @@ type ModelConfig struct {
 	Owners               []string             `json:"owners"`
 	RequiredRulingFields []string             `json:"requiredRulingFields"`
 	DefectPrefix         string               `json:"defectPrefix"`
+	// Gates maps each gate gantry.yaml declares to the IDs of its checks.
+	Gates map[string][]string `json:"gates"`
 	// TestGlobs maps each platform, and "core" when the project has one, to
 	// the globs of its test files, project-relative, as doublestar reads
 	// them. A platform with no globs maps to an empty list.
@@ -384,6 +386,10 @@ func modelConfig(c *config.Config) ModelConfig {
 	if c.Core != nil {
 		globs["core"] = nonNil(c.Core.Tests)
 	}
+	gates := make(map[string][]string, len(c.Gates))
+	for name, gate := range c.Gates {
+		gates[name] = nonNil(gate.Checks)
+	}
 	return ModelConfig{
 		Content:              c.Content,
 		Platforms:            nonNil(c.PlatformOrder),
@@ -396,6 +402,7 @@ func modelConfig(c *config.Config) ModelConfig {
 		Owners:               nonNil(c.Owners),
 		RequiredRulingFields: nonNil(c.RequiredRulingFields),
 		DefectPrefix:         c.DefectID.Prefix,
+		Gates:                gates,
 		TestGlobs:            globs,
 		Extends:              extendsOf(c.Extends),
 	}

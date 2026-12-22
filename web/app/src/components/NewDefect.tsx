@@ -18,13 +18,14 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Model } from "@c65llc/gantry-core";
 
 import { saveMode } from "../model/amend.ts";
+import { DEFECT_CLASS_MEANINGS, meaningOf } from "../model/labels.ts";
 import { emptyNewDefect, newDefectOp } from "../model/defects.ts";
 import type { NewDefectDraft } from "../model/defects.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
-import { where } from "./Frame.tsx";
+import { FramePicker } from "./FramePicker.tsx";
 import { retainedStatus, useRetained } from "./retained.ts";
 
 interface Props {
@@ -185,17 +186,25 @@ export function NewDefect({ model, initial, onDone }: Props) {
             <label for={id("title")}>Title</label>
             <input id={id("title")} type="text" autofocus value={draft.title} onInput={(e) => set("title", e.currentTarget.value)} />
           </div>
+          <div class="defect-form__field">
+            <label for={id("body")}>What is wrong</label>
+            <textarea id={id("body")} rows={4} aria-describedby={id("body-hint")} value={draft.body} onInput={(e) => set("body", e.currentTarget.value)} />
+            <span id={id("body-hint")} class="defect-form__hint">What you saw, and what the ruling asks for. Markdown, optional.</span>
+          </div>
           <div class="defect-form__row">
             <div class="defect-form__field">
               <label for={id("class")}>Class</label>
-              <select id={id("class")} value={draft.class} required aria-invalid={draft.title.trim() && draft.class === "" ? true : undefined} onChange={(e) => set("class", e.currentTarget.value)}>
+              <select id={id("class")} value={draft.class} required aria-describedby={id("class-hint")} aria-invalid={draft.title.trim() && draft.class === "" ? true : undefined} onChange={(e) => set("class", e.currentTarget.value)}>
                 <option value="">Choose a class</option>
                 {config.classes.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {meaningOf(DEFECT_CLASS_MEANINGS, c) ? `${c}: ${meaningOf(DEFECT_CLASS_MEANINGS, c)}` : c}
                   </option>
                 ))}
               </select>
+              <span id={id("class-hint")} class="defect-form__hint">
+                Why it happened. It decides the proof that closes the defect.
+              </span>
             </div>
             <div class="defect-form__field">
               <label for={id("severity")}>Severity</label>
@@ -239,24 +248,10 @@ export function NewDefect({ model, initial, onDone }: Props) {
               options={config.apps.map((a) => ({ value: a, label: a }))}
             />
           </div>
-          <Checks
-            legend="Frames"
-            empty="This project's manifest has no frames."
-            picked={draft.frames}
-            onChange={(v) => set("frames", v)}
-            options={model.frames.map((f) => ({
-              value: f.id,
-              label: (
-                <>
-                  <code>{f.id}</code> {where(f)}
-                  {f.pass ? `, pass ${f.pass}` : ""}
-                </>
-              ),
-            }))}
-          />
+          <FramePicker legend="Frames" model={model} picked={draft.frames} onChange={(v) => set("frames", v)} />
         </fieldset>
 
-        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="defect" projectScope={projectScope} />}
+        {retained ? null : <EditPreview preview={preview} asked={op !== null} projectScope={projectScope} />}
 
         {draft.title.trim() && missingRequired ? (
           <p class="defect-form__hint">

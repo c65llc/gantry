@@ -62,14 +62,26 @@ export function DefectCard({ defect: d, model, onClose }: Props) {
             })}
           </Fact>
         ) : null}
-        {d.frames.length > 0 ? <Fact term="Frames">{d.frames.join(", ")}</Fact> : null}
+        {d.frames.length > 0 ? (
+          <Fact term="Frames">
+            {d.frames.map((f, i) => {
+              const href = refHref("frame", f, model);
+              return (
+                <span key={f}>
+                  {i > 0 ? ", " : null}
+                  {href === null ? <code class="ref-unknown">{f}</code> : <a href={href} title="Open in Compare">{f}</a>}
+                </span>
+              );
+            })}
+          </Fact>
+        ) : null}
         {d.status === "wontfix" && d.wontfixReason ? (
           <Fact term="Why not">
             <RefText text={d.wontfixReason} model={model} />
           </Fact>
         ) : null}
         {owes.length > 0 ? (
-          <Fact term="Owes">
+          <Fact term={DONE.has(d.status) ? "Closed with" : "Proof so far"}>
             <ul class="defect-card__owes">
               {owes.map((o, i) => (
                 <li key={i}>

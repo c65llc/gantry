@@ -12,6 +12,7 @@ import { h, render } from "preact";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { blobPath, kbProject, PNG, PULLED_SHA } from "../../e2e/fixtures/kb-project.ts";
+import { MemoryHost } from "../../src/host/memory.ts";
 import type { Bridge } from "../../src/host/tauri.ts";
 import { TauriHost } from "../../src/host/tauri.ts";
 import { app, closeCliRun } from "../../src/store.ts";
@@ -47,6 +48,25 @@ function section(name: RegExp): HTMLElement {
 }
 
 describe("LintPanel", () => {
+  it("offers to regenerate old pages where the app writes them, and not in an editor's panel", () => {
+    const lint = { diagnostics: [{ rule: "generated-stale", severity: "error", path: "docs/rulings.md", line: 1, message: "old", docs: "https://example.com/" }] } as unknown as LintResult;
+    const offered = (host: MemoryHost): boolean => {
+      app.host.value = host;
+      render(null, document.body);
+      render(h(LintPanel, { lint, model: null, rules: null }), document.body);
+      return [...document.querySelectorAll("button")].some((button) => button.textContent === "Regenerate pages");
+    };
+    const before = app.host.value;
+    try {
+      expect(offered(new MemoryHost({}, { name: "One" }))).toBe(true);
+      const panel = new MemoryHost({}, { name: "One" });
+      Object.defineProperty(panel, "kind", { value: "vscode" });
+      expect(offered(panel)).toBe(false);
+    } finally {
+      app.host.value = before;
+    }
+  });
+
   it("lists the history rules as skipped, by name, with their docs", async () => {
     const history = historyRules(rules).map((r) => r.id);
     // Not vacuous: these are the rules `gantry lint` skips without --base.

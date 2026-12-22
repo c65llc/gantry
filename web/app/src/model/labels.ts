@@ -25,6 +25,15 @@ export const OWNER_MEANINGS: Readonly<Record<string, string>> = {
   split: "Split between the operating system and the design system",
 };
 
+/** FIELD_MEANINGS is the reference profile's ruling fields in plain words; a project may name others. */
+export const FIELD_MEANINGS: Readonly<Record<string, string>> = {
+  box: "Its height in each density, in points",
+  states: "The states it has",
+  touch: "The smallest touch target, in points",
+  "dark-edge": "How its edge stays visible in dark mode",
+  tokens: "The design tokens it uses",
+};
+
 /** meaningOf gives the plain words for a term, or undefined for a term a project made up itself. */
 export function meaningOf(meanings: Readonly<Record<string, string>>, term: string): string | undefined {
   return Object.hasOwn(meanings, term) ? meanings[term] : undefined;

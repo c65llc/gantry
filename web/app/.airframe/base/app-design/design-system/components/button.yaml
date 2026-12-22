@@ -29,7 +29,7 @@ variants:
     description: Borderless, the label in label-secondary.
     tokens: [button-plain-label, button-plain-bg-hover]
   - id: small
-    description: 22px tall, 12px text and a 5px radius; combines with the others.
+    description: 24px tall, 12px text and a 5px radius; combines with the others.
     tokens: [button-h-small, button-padding-x-small, button-radius-small]
 # Apps that extend this base read this component as a default. An app adds
 # its owners and implementations in its own components/<id>.yaml when it

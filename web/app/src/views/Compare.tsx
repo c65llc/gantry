@@ -12,12 +12,13 @@ import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
 
 import { CompScore } from "../components/CompScore.tsx";
 import { Placeholder, useShown, where } from "../components/Frame.tsx";
+import { FrameChooser } from "../components/FramePicker.tsx";
 import { PixelDiff, SplitWipe } from "../components/CompareLayers.tsx";
 import { NewDefect } from "../components/NewDefect.tsx";
 import { Onion } from "../components/Onion.tsx";
 import { Dimensions, SideImage, sizeText } from "../components/Side.tsx";
 import type { Sizes } from "../components/Side.tsx";
-import { resolveCompare } from "../model/compare.ts";
+import { groupByScreen, pixelDiffBlocked, resolveCompare, screenOf } from "../model/compare.ts";
 import { navigate, replaceRoute } from "../router.ts";
 import type { Route } from "../router.ts";
 import { paneOpen, sidebarOpen } from "../shell.ts";
@@ -69,27 +70,38 @@ interface Pair {
 }
 
 function Picker({ model, pair }: { model: Model; pair: Pair }) {
+  const [choosing, setChoosing] = useState<"a" | "b" | null>(null);
   const frames = [...model.frames].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   const pick = (which: "a" | "b", id: string) => {
     const next = { a: pair.a?.id ?? "", b: pair.b?.id ?? "", [which]: id };
     replaceRoute({ name: "compare", query: next });
   };
-  const select = (which: "a" | "b", label: string, current: FrameRecord | null) => (
-    <label class="compare__pick">
-      <span>{label}</span>
-      <select value={current?.id ?? ""} onChange={(e) => pick(which, e.currentTarget.value)}>
-        <option value="">Choose a frame</option>
-        {frames.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.id}
-          </option>
-        ))}
-      </select>
-    </label>
+  // The other side's screen comes first: a comparison is usually of one screen.
+  const select = (which: "a" | "b", label: string, current: FrameRecord | null, other: FrameRecord | null) => (
+    <div class="compare__pick">
+      <label>
+        <span>{label}</span>
+        <select value={current?.id ?? ""} onChange={(e) => pick(which, e.currentTarget.value)}>
+          <option value="">Choose a frame</option>
+          {groupByScreen(frames, other ? screenOf(other) : undefined).map((g) => (
+            <optgroup key={g.screen} label={other && g.screen === screenOf(other) ? `${g.screen} (same screen)` : g.screen}>
+              {g.frames.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {where(f)}{f.pass ? `, pass ${f.pass}` : ""} · {f.id}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <button type="button" class="button" disabled={frames.length === 0} onClick={() => setChoosing(which)}>
+        Browse…<span class="visually-hidden"> for {label}</span>
+      </button>
+    </div>
   );
   return (
     <div class="compare__picks">
-      {select("a", "Frame A", pair.a)}
+      {select("a", "Frame A", pair.a, pair.b)}
       <button
         type="button"
         class="button"
@@ -100,7 +112,16 @@ function Picker({ model, pair }: { model: Model; pair: Pair }) {
           if (pair.a && pair.b) replaceRoute({ name: "compare", query: { a: pair.b.id, b: pair.a.id } });
         }}
       >⇄</button>
-      {select("b", "Frame B", pair.b)}
+      {select("b", "Frame B", pair.b, pair.a)}
+      {choosing ? (
+        <FrameChooser
+          title={choosing === "a" ? "Choose frame A" : "Choose frame B"}
+          model={model}
+          beside={choosing === "a" ? pair.b : pair.a}
+          onChoose={(id) => pick(choosing, id)}
+          onClose={() => setChoosing(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -147,6 +168,13 @@ export function CompareView({ route }: { route: Route }) {
   const a = resolved?.a;
   const b = resolved?.b;
   const match = a && b ? compatibility(a, b, sizes) : null;
+  const known = (f: FrameRecord) => {
+    const size = sizeText(f, sizes);
+    return size === "size unknown" ? null : size;
+  };
+  const blocked = a && b ? pixelDiffBlocked(a, b, { a: known(a), b: known(b) }) : null;
+  // Frames that stop matching under Pixel diff (a new pick) fall back to side by side.
+  const drawn: Mode = mode === "pixel" && blocked !== null ? "side" : mode;
   useStudioLayout();
   useEffect(() => {
     stage.current?.style.setProperty("--compare-zoom", String(zoom / 100));
@@ -157,6 +185,7 @@ export function CompareView({ route }: { route: Route }) {
       const selection = MODES.find((choice) => choice[2] === key);
       if (selection && a && b) {
         event.preventDefault();
+        if (selection[0] === "pixel" && blocked !== null) return;
         setMode(selection[0]);
       } else if (key === "b") {
         event.preventDefault();
@@ -168,7 +197,7 @@ export function CompareView({ route }: { route: Route }) {
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [a, b]);
+  }, [a, b, blocked]);
   if (!model || !resolved) return null;
 
   const sync = (source: HTMLElement) => {
@@ -194,13 +223,16 @@ export function CompareView({ route }: { route: Route }) {
           <fieldset class="compare__modes">
             <legend class="visually-hidden">Comparison mode</legend>
             {MODES.map(([id, label, key]) => (
-              <label key={id}>
-                <input type="radio" name={modeName} aria-keyshortcuts={key.toUpperCase()} checked={mode === id} onChange={() => setMode(id)} />
+              <label key={id} title={id === "pixel" && blocked !== null ? blocked : undefined}>
+                <input type="radio" name={modeName} aria-keyshortcuts={key.toUpperCase()} checked={drawn === id}
+                  disabled={id === "pixel" && blocked !== null} aria-describedby={id === "pixel" && blocked !== null ? `${modeName}-why` : undefined}
+                  onChange={() => setMode(id)} />
                 <span>{label}</span>
               </label>
             ))}
           </fieldset>
         ) : null}
+        {blocked !== null ? <p id={`${modeName}-why`} class="compare__why">{blocked}</p> : null}
         <div class="compare__swatches" role="group" aria-label="Backdrop" aria-keyshortcuts="B">
           <span>Backdrop</span>
           {BACKDROPS.map((name) => (
@@ -216,7 +248,7 @@ export function CompareView({ route }: { route: Route }) {
             />
           ))}
         </div>
-        {mode === "side" && (a || b) ? (
+        {drawn === "side" && (a || b) ? (
           <label class="compare__zoom">
             <span class="visually-hidden">Zoom</span>
             <select value={zoom} onChange={(event) => setZoom(Number(event.currentTarget.value))}>
@@ -234,13 +266,10 @@ export function CompareView({ route }: { route: Route }) {
       {resolved.error !== null ? <p class="compare__error" role="alert">{resolved.error}</p> : null}
       {resolved.notes.map((note) => <p key={note} class="view__note compare__ruled">{note}</p>)}
       <div class="compare__stage" ref={stage} data-backdrop={backdrop}>
-        {a && b && mode === "wipe" ? <SplitWipe a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
-        {a && b && mode === "onion" ? <Onion a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
-        {a && b && mode === "pixel" ? (
-          match?.state === "mismatch" ? <p class="compare__message">Choose frames with matching dimensions, platform and appearance for Pixel diff.</p>
-            : <PixelDiff a={a} b={b} model={model} />
-        ) : null}
-        {resolved.error === null && (mode === "side" || !a || !b) ? (
+        {a && b && drawn === "wipe" ? <SplitWipe a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
+        {a && b && drawn === "onion" ? <Onion a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
+        {a && b && drawn === "pixel" ? <PixelDiff a={a} b={b} model={model} /> : null}
+        {resolved.error === null && (drawn === "side" || !a || !b) ? (
           <>
             {!a || !b ? (
               <p class="compare__message">

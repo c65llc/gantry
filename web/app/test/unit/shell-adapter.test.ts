@@ -8,6 +8,7 @@
 import { render } from "preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { keepDraft } from "../../src/drafts.ts";
 import { hrefFor } from "../../src/router.ts";
 import { shellHost, subtitleFor } from "../../src/shell-adapter.ts";
 import { app, createProject, dropNotice, newProjectBlocker, newProjectOpen, newRecord } from "../../src/store.ts";
@@ -88,6 +89,10 @@ describe("Gantry's shell host", () => {
     expect(shellHost.desktop()).toBeNull();
     expect(shellHost.cliSetup()).toBeNull();
     expect(shellHost.pendingChanges()).toBe(0);
+    // What is typed and not saved is lost with the project too, so closing it asks.
+    keepDraft("a form", "typed");
+    expect(shellHost.pendingChanges()).toBe(1);
+    keepDraft("a form", undefined);
     expect(shellHost.notice()).toBeNull();
     dropNotice.value = "Dropped 2 files.";
     expect(shellHost.notice()).toBe("Dropped 2 files.");

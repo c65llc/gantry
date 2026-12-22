@@ -17,6 +17,8 @@ import { useState } from "preact/hooks";
 import type { Diagnostic, LintResult, Model, RuleInfo, Severity } from "@c65llc/gantry-core";
 
 import { ExternalLink } from "../components/ExternalLink.tsx";
+import { DOWNLOAD_HINT } from "../copy.ts";
+import { saveMode } from "../model/amend.ts";
 import { hrefFor } from "../router.ts";
 import { app, runCli } from "../store.ts";
 import "./lint-panel.css";
@@ -116,8 +118,29 @@ export function LintPanel({ lint, model, rules }: Props) {
   const skipped = historyRules(rules ?? []);
   // The desktop app carries the CLI and can run these itself (src-tauri/src/cli_run.rs).
   const canRunLintBase = app.host.value?.kind === "tauri";
+  const stale = diagnostics.filter((d) => d.rule === "generated-stale").length;
+  // An editor's panel writes only through its extension, which generates no pages.
+  const canRegenerate = saveMode(app.host.value) !== "none" && app.host.value?.kind !== "vscode";
+  const [isWriting, setWriting] = useState(false);
+  const [regenerated, setRegenerated] = useState("");
+  const regenerate = () => {
+    setWriting(true);
+    app.tidy("generate").then(
+      (outcome) => setRegenerated(outcome === "saved" ? "Pages regenerated." : outcome === "pending" ? `Pages queued for download: ${DOWNLOAD_HINT}` : ""),
+      (err: unknown) => setRegenerated(`The pages were not regenerated: ${err instanceof Error ? err.message : String(err)}`),
+    ).finally(() => setWriting(false));
+  };
   return (
     <div class="lint-panel">
+      {stale > 0 && canRegenerate ? (
+        <div class="lint-panel__fix">
+          <p class="lint-panel__note">
+            {stale === 1 ? "A generated page is" : `${stale} generated pages are`} out of date with the records they are written from.
+          </p>
+          <button type="button" class="button button--small" disabled={isWriting} onClick={regenerate}>Regenerate pages</button>
+        </div>
+      ) : null}
+      <p role="status" class="lint-panel__note">{regenerated}</p>
       {!lint ? (
         <p class="lint-panel__note">Linting…</p>
       ) : diagnostics.length === 0 ? (
