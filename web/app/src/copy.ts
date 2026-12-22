@@ -4,6 +4,11 @@
 // Words that name a control the user must find: held once, so a form's
 // advice cannot drift from the header's label.
 
+/** listed joins words as "a", "a and b" or "a, b and c". */
+export function listed(words: readonly string[]): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
 /** The toolbar's pending-changes button, without its count: "Not saved to disk (3)". */
 export const PENDING_LABEL = "Not saved to disk";
 

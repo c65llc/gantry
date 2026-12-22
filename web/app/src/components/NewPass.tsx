@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// Start a pass, in a modal dialog: a slug and a title, as `gantry new pass`
+// Start a pass, in a modal dialog: a title and the slug it gives, as `gantry new pass`
 // takes them, dated from the browser's clock. Like NewDefect it shows what
 // core.edit would write before anything is saved, and saves through
 // app.edit, and a failed save holds the pass for Retry save as NewDefect
@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 
 import { localDate, saveMode } from "../model/amend.ts";
 import { newPassOp } from "../model/pass.ts";
+import { slugFromNoun } from "../model/slug.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
@@ -36,6 +37,8 @@ export function NewPass({ onDone }: Props) {
   const result = useRef<{ said: string | null; filed: string | null }>({ said: null, filed: null });
   const [slug, setSlug] = useState("");
   const [title, setTitle] = useState("");
+  // The slug follows the title until someone types their own.
+  const [isSlugEdited, setSlugEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
@@ -109,27 +112,33 @@ export function NewPass({ onDone }: Props) {
         </p>
         <fieldset class="form-fields" disabled={retained !== null}>
           <div class="defect-form__field">
+            <label for={`${ids}-title`}>Title</label>
+            <input id={`${ids}-title`} type="text" autofocus autocomplete="off" value={title} onInput={(e) => {
+              setTitle(e.currentTarget.value);
+              if (!isSlugEdited) setSlug(slugFromNoun(e.currentTarget.value));
+            }} />
+          </div>
+          <div class="defect-form__field">
             <label for={`${ids}-slug`}>Slug</label>
             <input
               id={`${ids}-slug`}
               type="text"
-              autofocus
               autocomplete="off"
               aria-describedby={`${ids}-slug-hint`}
               value={slug}
-              onInput={(e) => setSlug(e.currentTarget.value)}
+              onInput={(e) => {
+                // Emptying the slug hands it back to the title.
+                setSlugEdited(e.currentTarget.value !== "");
+                setSlug(e.currentTarget.value);
+              }}
             />
             <span id={`${ids}-slug-hint`} class="defect-form__hint">
-              Lower-case words joined by hyphens; it names the pass's folder.
+              Names the pass's folder. It follows the title; change it here if you want another.
             </span>
-          </div>
-          <div class="defect-form__field">
-            <label for={`${ids}-title`}>Title</label>
-            <input id={`${ids}-title`} type="text" value={title} onInput={(e) => setTitle(e.currentTarget.value)} />
           </div>
         </fieldset>
 
-        {retained ? null : <EditPreview preview={preview} asked={op !== null} what="pass" />}
+        {retained ? null : <EditPreview preview={preview} asked={op !== null} />}
 
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         <div class="defect-form__actions">

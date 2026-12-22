@@ -13,6 +13,7 @@ afterEach(() => render(null, document.body));
 
 const model = {
   config: { defectPrefix: "D-" },
+  references: {},
   rulings: [{ id: "tabs", noun: "Tab bar" }],
   defects: [{ id: "D-042", title: "Labels clip" }],
   passes: [{ id: "037-editor-iphone", title: "Editor on iPhone" }],

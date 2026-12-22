@@ -23,6 +23,63 @@ export function stemOf(f: Pick<Frame, "id" | "pass">): string {
   return prefix !== "-" && f.id.startsWith(prefix) && f.id.length > prefix.length ? f.id.slice(prefix.length) : f.id;
 }
 
+/**
+ * screenOf is what a frame shows: its label without the platform and
+ * appearance the default label starts with ("ios-light-home" on ios in
+ * light is "home"), so that one screen's captures group together.
+ */
+export function screenOf(f: Pick<Frame, "id" | "pass" | "platform" | "appearance">): string {
+  let rest = stemOf(f);
+  for (const part of [f.platform, f.appearance]) {
+    if (part !== "" && rest.startsWith(`${part}-`) && rest.length > part.length + 1) rest = rest.slice(part.length + 1);
+  }
+  return rest;
+}
+
+/** One screen's frames, in the order the manifest lists them. */
+export interface ScreenGroup {
+  screen: string;
+  frames: Frame[];
+}
+
+/** groupByScreen groups frames by the screen they show, first seen first; first, if given, is the group put at the top. */
+export function groupByScreen(frames: readonly Frame[], first?: string): ScreenGroup[] {
+  const groups = new Map<string, Frame[]>();
+  for (const f of frames) {
+    const screen = screenOf(f);
+    const group = groups.get(screen);
+    if (group) group.push(f);
+    else groups.set(screen, [f]);
+  }
+  const out = [...groups].map(([screen, members]) => ({ screen, frames: members }));
+  return first === undefined ? out : [...out.filter((g) => g.screen === first), ...out.filter((g) => g.screen !== first)];
+}
+
+/** matchFrames is the frames whose ID, platform, appearance, app, pass or note holds every word of search. */
+export function matchFrames(frames: readonly Frame[], search: string): Frame[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  return frames.filter((f) => {
+    const text = [f.id, f.platform, f.appearance, f.app, f.pass, f.note].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
+/**
+ * pixelDiffBlocked is why a and b cannot be compared pixel by pixel, or null
+ * when they can: a diff of two platforms, appearances or sizes marks
+ * everything. sizes are the frames' pixel sizes in words, null when unknown.
+ */
+export function pixelDiffBlocked(
+  a: Pick<Frame, "platform" | "appearance">,
+  b: Pick<Frame, "platform" | "appearance">,
+  sizes: { a: string | null; b: string | null },
+): string | null {
+  if (a.platform !== b.platform) return `Pixel diff needs one platform; these are ${a.platform} and ${b.platform}.`;
+  if (a.appearance !== b.appearance) return `Pixel diff needs one appearance; these are ${a.appearance || "none"} and ${b.appearance || "none"}.`;
+  if (sizes.a !== null && sizes.b !== null && sizes.a !== sizes.b) return `Pixel diff needs one size; these are ${sizes.a} and ${sizes.b}.`;
+  return null;
+}
+
 /** sameSlot is true when a and b are the same capture in different passes: platform, appearance, app and stem agree. */
 function sameSlot(a: Frame, b: Frame): boolean {
   return a.platform === b.platform && a.appearance === b.appearance && a.app === b.app && stemOf(a) === stemOf(b);

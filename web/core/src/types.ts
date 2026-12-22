@@ -89,6 +89,11 @@ export interface LintResult {
   warnings: number;
   infos: number;
   passed: boolean;
+  /**
+   * The names an assertion on each platform (and core) resolves to, sorted:
+   * scoped and bare. Core always sends it; a lint read from the CLI does not.
+   */
+  tests?: Record<string, string[]>;
 }
 
 /** core.GenerateResult: the generated files to write, and the orphans under the generated directory to remove. */
@@ -131,6 +136,32 @@ export interface Model {
   frames: Frame[];
   citedBy: Partial<Record<CitedRef, RecordRef[]>>;
   loadErrors: number;
+  /**
+   * What each reference the records make leads to, by reference as written
+   * ("@token:button-bg"): every one that does not resolve, and every one to
+   * a Starboard or Airframe record. One that could not be checked is absent.
+   */
+  references: Record<string, Reference>;
+}
+
+/** core.Reference: what a reference leads to. */
+export interface Reference {
+  /** Why it leads nowhere; "" when it resolves. */
+  broken: string;
+  /** The reference with the closest name, for a broken one; "" when none is close. */
+  nearest: string;
+  /** What the sibling calls the record; "" when it has no name. */
+  title: string;
+  /** What the sibling says of it, such as a token's value. */
+  facts: Fact[];
+}
+
+/** core.Fact: one thing a sibling says of its record. */
+export interface Fact {
+  label: string;
+  value: string;
+  /** The value as CSS paints it, when it is a colour: a derived one with the tokens it comes from worked in. */
+  color?: string;
 }
 
 /**
@@ -151,6 +182,8 @@ export interface ModelConfig {
   owners: string[];
   requiredRulingFields: string[];
   defectPrefix: string;
+  /** Each gate gantry.yaml declares, and the IDs of its checks. */
+  gates: Record<string, string[]>;
   /**
    * Each platform's test-file globs (and "core"'s, when the project has a
    * core platform), project-relative, with doublestar's syntax: `**`, `*`,
@@ -365,18 +398,24 @@ export type FrameState = "pulled" | "pointer" | "missing";
 export type QueryRecord = Record<string, unknown>;
 
 /** The operations core.EditOp knows. */
-export type EditOpName = "new-ruling" | "new-defect" | "new-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line";
+export type EditOpName = "new-ruling" | "answer" | "new-defect" | "edit-defect" | "new-pass" | "edit-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line" | "generate";
 
 /**
  * core.EditOp: one edit, in the CLI's grammar. The fields each op takes:
  *
  *   new-ruling: id, noun
- *   new-defect: title, class, severity, rulings, platforms, apps, frames
+ *   answer:     ruling, owner, body, cells, status, by, date (a proposed ruling's answer; status "ruled" settles it)
+ *   new-defect: title, class, severity, rulings, platforms, apps, frames, body
+ *   edit-defect: defect, title, class, severity, rulings, platforms, apps, frames, body, status
+ *                (all of a defect's fields: one left out is cleared, except body and status)
  *   new-pass:   slug, title, date
+ *   edit-pass:  pass, title, date, status, apps, platforms, appearances, rulings, defects, body
+ *               (all of a pass: a list left out is cleared; date, status and body stay)
  *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence, body, cells
  *   close:      defect, owes
  *   new-primer-line:    platform, id, wrong, right, defect, reference, why
  *   rename-primer-line: platform, id, newId (may change several files)
+ *   generate:   none (last in a list: writes the generated pages the others made stale)
  *
  * The host always passes date: core reads no clock.
  */
@@ -392,6 +431,9 @@ export interface EditOp {
   apps?: string[];
   frames?: string[];
   slug?: string;
+  /** edit-pass: what the pass looked at, and what it found. */
+  appearances?: string[];
+  defects?: string[];
   date?: string;
   ruling?: string;
   summary?: string;
@@ -401,7 +443,11 @@ export interface EditOp {
   pass?: string;
   assertions?: string[];
   evidence?: string[];
-  /** Replace the current Markdown answer, including an explicit empty string. Omission preserves it. */
+  /**
+   * amend and answer: replace the current Markdown answer, including an
+   * explicit empty string; omission preserves it. new-defect: the account
+   * of what is wrong.
+   */
   body?: string;
   /** Patch named defaults/overrides only; unknown targets and blank cell answers refuse the whole edit. */
   cells?: Record<string, CellUpdate>;
@@ -415,6 +461,12 @@ export interface EditOp {
   why?: string;
   /** rename-primer-line: the line's new ID (id is its current one). */
   newId?: string;
+  /** answer: the values of the fields rulings.required lists, by name: text, a number, or a one-line YAML list or mapping. */
+  fields?: Record<string, string>;
+  /** answer: who owns the ruling; omission keeps the current owner. */
+  owner?: string;
+  /** answer: "ruled" settles the ruling; omission keeps it proposed. edit-defect: "open" or "fixed"; omission keeps the status. edit-pass: "open" or "landed". */
+  status?: "ruled" | "open" | "fixed" | "landed";
 }
 
 /**

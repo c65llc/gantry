@@ -35,6 +35,30 @@ type ModelResult struct {
 	Frames     []Frame             `json:"frames"`
 	CitedBy    map[string][]string `json:"citedBy"`
 	LoadErrors int                 `json:"loadErrors"`
+	// References maps each reference the records make, as written
+	// ("@token:button-bg"), to what it leads to: every one that does not
+	// resolve, and every one to a Starboard or Airframe record. One to a
+	// sibling that could not be checked is absent.
+	References map[string]Reference `json:"references"`
+}
+
+// Reference is what a reference leads to. Broken is why it leads nowhere,
+// and Nearest the reference with the closest name; both are "" for one that
+// resolves. Title is what the sibling calls the record, if anything, and
+// Facts what it says of it (a token's value, a screen's status), never nil.
+type Reference struct {
+	Broken  string `json:"broken"`
+	Nearest string `json:"nearest"`
+	Title   string `json:"title"`
+	Facts   []Fact `json:"facts"`
+}
+
+// Fact is one thing a sibling says of its record. Color is Value as CSS
+// paints it, for a colour, and "" for anything else.
+type Fact struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Color string `json:"color,omitempty"`
 }
 
 // ModelConfig is the part of gantry.yaml a UI needs. Platforms are in the
@@ -53,6 +77,8 @@ type ModelConfig struct {
 	Owners               []string             `json:"owners"`
 	RequiredRulingFields []string             `json:"requiredRulingFields"`
 	DefectPrefix         string               `json:"defectPrefix"`
+	// Gates maps each gate gantry.yaml declares to the IDs of its checks.
+	Gates map[string][]string `json:"gates"`
 	// TestGlobs maps each platform, and "core" when the project has one, to
 	// the globs of its test files, project-relative, as doublestar reads
 	// them. A platform with no globs maps to an empty list.
@@ -292,7 +318,7 @@ func projectModel(fsys project.MemFS, p *project.Project, ds []diag.Diagnostic) 
 	m := ModelResult{
 		Config:  ModelConfig{},
 		Rulings: []Ruling{}, Defects: []Defect{}, Passes: []Pass{}, Primers: []Primer{}, Frames: []Frame{},
-		CitedBy: map[string][]string{},
+		CitedBy: map[string][]string{}, References: map[string]Reference{},
 	}
 	m.Config = modelConfig(nil)
 	for _, d := range ds {
@@ -309,6 +335,13 @@ func projectModel(fsys project.MemFS, p *project.Project, ds []diag.Diagnostic) 
 		if x, ok := p.Extends.Exempted(r); ok {
 			m.Rulings[len(m.Rulings)-1].Exempt = &Exemption{Platforms: nonNil(x.Platforms), Reason: x.Reason}
 		}
+	}
+	for text, r := range lint.References(p) {
+		facts := []Fact{}
+		for _, f := range r.Facts {
+			facts = append(facts, Fact(f))
+		}
+		m.References[text] = Reference{Broken: r.Broken, Nearest: r.Nearest, Title: r.Title, Facts: facts}
 	}
 	slices.SortFunc(m.Rulings, func(a, b Ruling) int {
 		return cmp.Or(cmp.Compare(a.Noun, b.Noun), cmp.Compare(a.ID, b.ID))
@@ -384,6 +417,10 @@ func modelConfig(c *config.Config) ModelConfig {
 	if c.Core != nil {
 		globs["core"] = nonNil(c.Core.Tests)
 	}
+	gates := make(map[string][]string, len(c.Gates))
+	for name, gate := range c.Gates {
+		gates[name] = nonNil(gate.Checks)
+	}
 	return ModelConfig{
 		Content:              c.Content,
 		Platforms:            nonNil(c.PlatformOrder),
@@ -396,6 +433,7 @@ func modelConfig(c *config.Config) ModelConfig {
 		Owners:               nonNil(c.Owners),
 		RequiredRulingFields: nonNil(c.RequiredRulingFields),
 		DefectPrefix:         c.DefectID.Prefix,
+		Gates:                gates,
 		TestGlobs:            globs,
 		Extends:              extendsOf(c.Extends),
 	}

@@ -12,6 +12,8 @@ import { useId, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { Model, Pass } from "@c65llc/gantry-core";
 
+import { draftOf, passDraftKey } from "../drafts.ts";
+import { EditPass } from "../components/EditPass.tsx";
 import { FrameGrid } from "../components/FrameGrid.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefText } from "../components/RefText.tsx";
@@ -19,7 +21,7 @@ import { InSidebar } from "../components/Slots.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { evidenceAddCommand } from "../model/pass.ts";
 import { framesIn } from "../model/evidence.ts";
-import { PassList } from "./Ledger.tsx";
+import { newestPasses, PassList } from "./Ledger.tsx";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
 import { app, importCaptures, toggleWatchFolder, watchFolderName } from "../store.ts";
@@ -125,10 +127,37 @@ function PassIntake({ pass }: { pass: Pass }) {
   );
 }
 
+/** Edit opens the pass's form; what it did is said beside the button. */
+function Edit({ model, pass }: { model: Model; pass: Pass }) {
+  const [isOpen, setOpen] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const isEmpty = pass.body.trim() === "" && pass.rulings.length === 0 && pass.defects.length === 0;
+  return (
+    <div class="pass__edit">
+      <button ref={button} type="button" class={isEmpty ? "button button--primary" : "button"} onClick={() => {
+        setSaid(null);
+        setOpen(true);
+      }}>
+        {isEmpty ? "Fill in this pass" : "Edit pass"}{draftOf(passDraftKey(pass.id)) === undefined ? "" : " · not saved"}
+      </button>
+      <span role="status">{said}</span>
+      {isOpen ? (
+        <EditPass model={model} pass={pass} onDone={(status) => {
+          setOpen(false);
+          setSaid(status);
+          requestAnimationFrame(() => button.current?.focus());
+        }} />
+      ) : null}
+    </div>
+  );
+}
+
 export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
   const frames = framesIn(model, pass.id);
   return (
     <>
+      <Edit key={pass.id} model={model} pass={pass} />
       <dl class="pass__facts">
         <dt>Status</dt>
         <dd>
@@ -232,13 +261,62 @@ export function PassView({ route: r }: { route: Route }) {
   );
 }
 
-/** PassesView opens the review-pass list without changing the Ledger selection. */
+/** The passes page: every pass with what it holds, newest first, beside the list the pass pages show. */
 export function PassesView() {
   const model = app.model.value;
+  if (!model) {
+    return (
+      <main id="main" tabIndex={-1} class="view pass-list">
+        <h1>Passes</h1>
+        <p class="view__note">Reading the project…</p>
+      </main>
+    );
+  }
+  const passes = newestPasses(model);
   return (
     <main id="main" tabIndex={-1} class="view pass-list">
+      <InSidebar>
+        <div class="sidebar__scroll">
+          <PassList model={model} />
+        </div>
+      </InSidebar>
       <h1>Passes</h1>
-      {model ? <PassList model={model} heading="Review passes" /> : <p class="view__note">Reading the project…</p>}
+      {passes.length === 0 ? (
+        <p class="view__note">
+          A pass is one design review: the screens you looked at, the frames you took and what they showed. Start the first with
+          New pass, in the sidebar.
+        </p>
+      ) : (
+        <div class="pass-list__scroll" role="region" aria-label="Passes table" tabIndex={0}>
+          <table class="pass-list__table">
+            <caption class="visually-hidden">Review passes, newest first</caption>
+            <thead>
+              <tr>
+                <th scope="col">Pass</th>
+                <th scope="col">Date</th>
+                <th scope="col">Status</th>
+                <th scope="col">Frames</th>
+                <th scope="col">Rulings</th>
+                <th scope="col">Defects</th>
+              </tr>
+            </thead>
+            <tbody>
+              {passes.map((p) => (
+                <tr key={p.id}>
+                  <th scope="row">
+                    <a href={hrefFor({ name: "pass", id: p.id })}>{p.id} {p.title}</a>
+                  </th>
+                  <td>{p.date ? <time dateTime={p.date}>{p.date}</time> : "None"}</td>
+                  <td>{p.status}</td>
+                  <td>{framesIn(model, p.id).length}</td>
+                  <td>{p.rulings.length}</td>
+                  <td>{p.defects.length}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </main>
   );
 }

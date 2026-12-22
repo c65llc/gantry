@@ -4,7 +4,7 @@
 import type { Frame, Model } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
-import { compareWith, counterpart, resolveCompare, stemOf } from "../../src/model/compare.ts";
+import { compareWith, counterpart, groupByScreen, matchFrames, pixelDiffBlocked, resolveCompare, screenOf, stemOf } from "../../src/model/compare.ts";
 
 const frame = (id: string, pass: string, over: Partial<Frame> = {}): Frame =>
   ({ id, pass, platform: "ios", appearance: "light", app: "edit", state: "pulled", ...over }) as Frame;
@@ -90,5 +90,29 @@ describe("resolveCompare", () => {
   });
   it("is empty with no query", () => {
     expect(resolveCompare(model, undefined)).toEqual({ a: null, b: null, notes: [], error: null });
+  });
+});
+
+describe("picking frames by what they show", () => {
+  it("groups one screen's captures, the asked-for screen first", () => {
+    expect(screenOf(frame("001-ios-light-home", "001"))).toBe("home");
+    expect(screenOf(frame("loose", ""))).toBe("loose");
+    const groups = groupByScreen(model.frames, "loose").map((g) => [g.screen, g.frames.length]);
+    expect(groups).toEqual([["loose", 1], ["home", 4], ["home-2", 1]]);
+    expect(groupByScreen(model.frames)[0]?.screen).toBe("home");
+  });
+
+  it("finds frames by every word of a search", () => {
+    expect(matchFrames(model.frames, "HOME dark").map((f) => f.id)).toEqual(["001-ios-dark-home"]);
+    expect(matchFrames(model.frames, " ")).toHaveLength(model.frames.length);
+  });
+
+  it("says why two frames have no pixel diff", () => {
+    const [light] = model.frames as [Frame];
+    const none = { a: null, b: null };
+    expect(pixelDiffBlocked(light, { ...light, platform: "web" }, none)).toContain("ios and web");
+    expect(pixelDiffBlocked(light, { ...light, appearance: "" }, none)).toContain("light and none");
+    expect(pixelDiffBlocked(light, light, { a: "1 × 1 px", b: "2 × 1 px" })).toContain("1 × 1 px and 2 × 1 px");
+    expect(pixelDiffBlocked(light, light, none)).toBeNull();
   });
 });
