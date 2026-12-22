@@ -7,7 +7,7 @@
 
 import type { Page } from "@playwright/test";
 
-import { expectNoAxeViolations, openFiles } from "./helpers.ts";
+import { expectNoAxeViolations, openExample, openFiles } from "./helpers.ts";
 import { withDefects } from "./fixtures/defects.ts";
 import { expect, test } from "./test.ts";
 
@@ -133,4 +133,24 @@ test.describe("Defects board", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Defects" })).toBeVisible();
     await expect(page.locator(".defects__count")).toHaveText("4 of 4 defects");
   });
+});
+
+test("a defect's account is read, changed and marked as fixed in the Inspector", async ({ page }) => {
+  await openExample(page);
+  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Defects" }).click();
+  const inspector = page.getByRole("region", { name: "Inspector" });
+  const card = page.locator("[data-defect='D-042']");
+  await card.getByRole("button", { name: "D-042", exact: true }).click();
+  await expect(inspector.getByRole("heading", { name: "What is wrong" })).toBeVisible();
+  await inspector.getByRole("button", { name: "Edit defect" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit D-042" });
+  await expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await dialog.getByLabel("What is wrong").fill("The bar covers the last row.");
+  await expectNoAxeViolations(page);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved D-042.")).toBeVisible();
+  await expect(inspector.getByText("The bar covers the last row.")).toBeVisible();
+  await expect(card.getByText("The bar covers the last row.")).toBeVisible();
+  await inspector.getByRole("button", { name: /Open again|Mark as fixed/ }).click();
+  await expect(page.getByText(/Marked D-042 as fixed|Opened D-042 again/)).toBeVisible();
 });

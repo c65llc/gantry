@@ -67,7 +67,8 @@ The project menu includes **Close Project** and **About Gantry**.
 
 - **Ledger** shows the current ruling for each platform. The cells report
   whether the ruling applies, has a supporting assertion, or has an open
-  defect. Select a row to see its answer, platform rules, assertions, and
+  defect. **Test not found** marks a rule whose assertions name no test that
+  exists, so it does not count as covered. Select a row to see its answer, platform rules, assertions, and
   evidence in the Inspector. Choose **Amend ruling** to review the proposed
   Markdown change side by side before saving. Back and Forward restore the
   Ledger's filters and selected ruling.
@@ -75,7 +76,9 @@ The project menu includes **Close Project** and **About Gantry**.
   grid by platform and appearance. Choose a pass to review earlier frames.
 - **Defects** groups findings by status. Choose **List** or **Board** and
   filter by platform, class, or severity. **New defect** previews the record
-  and its validation findings. **Close** offers a checklist for supplying an
+  and its validation findings. Select a defect to read its whole account and
+  see its frames in the Inspector, where you can edit it, mark it as fixed or
+  open it again. **Close** offers a checklist for supplying an
   assertion, a primer guideline, a gate check, or a ruling amendment.
 - **Passes** lists review passes and starts a new one. A pass shows its
   frames by platform, appearance, and app. Pick a frame and choose

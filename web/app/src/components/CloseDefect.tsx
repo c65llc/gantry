@@ -17,6 +17,7 @@ import type { Defect, Model } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { saveMode } from "../model/amend.ts";
+import { suggestedTests } from "../model/assertions.ts";
 import { ASSERTION_KINDS, BLOCKING_RULES, OWE_KINDS, oweOf, oweString, stillOwed } from "../model/defects.ts";
 import type { OweKind, OwePick } from "../model/defects.ts";
 import type { EditOutcome } from "../state.ts";
@@ -228,12 +229,17 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                   <input
                     id={id("symbol")}
                     type="text"
+                    list={id("tests")}
+                    autocomplete="off"
                     placeholder="TabBarIOSTests.testOrder"
                     value={pick.symbol}
                     onInput={(e) => setPick({ ...pick, symbol: e.currentTarget.value })}
                     onKeyDown={addOnEnter}
                     aria-describedby={id("symbol-hint")}
                   />
+                  <datalist id={id("tests")}>
+                    {suggestedTests(app.lint.value?.tests, pick.platform, pick.symbol).map((name) => <option key={name} value={name} />)}
+                  </datalist>
                   <span id={id("symbol-hint")} class="defect-form__hint">Referenced in repo. Gantry verifies the symbol exists, and the test runner executes it.</span>
                 </div>
               </>

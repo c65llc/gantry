@@ -135,7 +135,7 @@ function PassGrid({ model, pass, previous, slider }: { model: Model; pass: Pass;
                               <Frame frame={f} model={model} />
                               {query ? (
                                 <a class="strip__compare" href={hrefFor({ name: "compare", query })}>
-                                  Compare <span class="visually-hidden">{f.id} </span>with the previous pass
+                                  <span>Compare <span class="visually-hidden">{f.id} </span>with the previous pass</span>
                                 </a>
                               ) : null}
                             </div>

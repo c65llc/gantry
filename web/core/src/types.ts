@@ -89,6 +89,11 @@ export interface LintResult {
   warnings: number;
   infos: number;
   passed: boolean;
+  /**
+   * The names an assertion on each platform (and core) resolves to, sorted:
+   * scoped and bare. Core always sends it; a lint read from the CLI does not.
+   */
+  tests?: Record<string, string[]>;
 }
 
 /** core.GenerateResult: the generated files to write, and the orphans under the generated directory to remove. */
@@ -391,7 +396,7 @@ export type FrameState = "pulled" | "pointer" | "missing";
 export type QueryRecord = Record<string, unknown>;
 
 /** The operations core.EditOp knows. */
-export type EditOpName = "new-ruling" | "answer" | "new-defect" | "new-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line" | "generate";
+export type EditOpName = "new-ruling" | "answer" | "new-defect" | "edit-defect" | "new-pass" | "amend" | "close" | "new-primer-line" | "rename-primer-line" | "generate";
 
 /**
  * core.EditOp: one edit, in the CLI's grammar. The fields each op takes:
@@ -399,6 +404,8 @@ export type EditOpName = "new-ruling" | "answer" | "new-defect" | "new-pass" | "
  *   new-ruling: id, noun
  *   answer:     ruling, owner, body, cells, status, by, date (a proposed ruling's answer; status "ruled" settles it)
  *   new-defect: title, class, severity, rulings, platforms, apps, frames, body
+ *   edit-defect: defect, title, class, severity, rulings, platforms, apps, frames, body, status
+ *                (all of a defect's fields: one left out is cleared, except body and status)
  *   new-pass:   slug, title, date
  *   amend:      ruling, summary, replaces, change, by, pass, date, assertions, evidence, body, cells
  *   close:      defect, owes
@@ -451,8 +458,8 @@ export interface EditOp {
   fields?: Record<string, string>;
   /** answer: who owns the ruling; omission keeps the current owner. */
   owner?: string;
-  /** answer: "ruled" settles the ruling; omission keeps it proposed. */
-  status?: "ruled";
+  /** answer: "ruled" settles the ruling; omission keeps it proposed. edit-defect: "open" or "fixed"; omission keeps the status. */
+  status?: "ruled" | "open" | "fixed";
 }
 
 /**

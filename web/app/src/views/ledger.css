@@ -157,6 +157,7 @@
 }
 
 .ledger__cell--open-defect .ledger__state,
+.ledger__cell--test-not-found .ledger__state,
 .ledger__cell--missing-assertion .ledger__state {
   color: var(--status-warn-text);
 }

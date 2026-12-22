@@ -8,7 +8,7 @@
 /** What each defect class means, keyed by the class name gantry.yaml lists. */
 export const DEFECT_CLASS_MEANINGS: Readonly<Record<string, string>> = {
   unruled: "No ruling covers the pattern",
-  unread: "A ruling answers it, and the change did not follow it",
+  unread: "It is built differently from the ruling",
   mistranslated: "The ruling is right, and one platform's port got it wrong",
   contested: "The ruling itself is disputed",
   unwired: "The ruling holds, but nothing enforces it",

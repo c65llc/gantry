@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Diagnostic, EditOp, Model, Ruling } from "@c65llc/gantry-core";
 
 import { getCore } from "../core.ts";
+import { gateChecks, isMissing, missingWords, suggestedTests } from "../model/assertions.ts";
 import { evidencePasses } from "../model/evidence.ts";
 import { amendOp, emptyDraft, localDate, replacesOptions, saveMode } from "../model/amend.ts";
 import type { AmendDraft } from "../model/amend.ts";
@@ -419,6 +420,11 @@ export function AssertionPicker({ config, onAdd }: { config: Model["config"]; on
   const [platform, setPlatform] = useState(platforms[0] ?? "");
   const [symbol, setSymbol] = useState("");
   const trimmed = symbol.trim();
+  const tests = app.lint.value?.tests;
+  const isGate = kind === "gate-check";
+  const checks = gateChecks(config);
+  const typed = { kind, platform, ref: trimmed };
+  const isUnknown = trimmed !== "" && isMissing(config, tests, typed);
   const add = () => {
     if (trimmed === "" || platform === "") return;
     onAdd(`${kind}:${platform}:${trimmed}`);
@@ -427,22 +433,45 @@ export function AssertionPicker({ config, onAdd }: { config: Model["config"]; on
   return (
     <div class="amend__assertion-picker" role="group" aria-label="Add an assertion">
       <label class="visually-hidden" for={`${ids}-kind`}>Assertion kind</label>
-      <select id={`${ids}-kind`} value={kind} onChange={(e) => setKind(e.currentTarget.value)}>
+      <select id={`${ids}-kind`} value={kind} onChange={(e) => {
+        const next = e.currentTarget.value;
+        // A gate's check is no name for a test, nor a test for a check.
+        if ((next === "gate-check") !== isGate) setSymbol("");
+        setKind(next);
+      }}>
         {ASSERTION_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
       </select>
       <label class="visually-hidden" for={`${ids}-platform`}>Assertion platform</label>
       <select id={`${ids}-platform`} value={platform} onChange={(e) => setPlatform(e.currentTarget.value)}>
         {platforms.map((p) => <option key={p} value={p}>{p}</option>)}
       </select>
-      <label class="visually-hidden" for={`${ids}-symbol`}>Test symbol</label>
-      <input id={`${ids}-symbol`} type="text" placeholder="Test symbol, such as TabBarTests.testOrder" value={symbol}
-        onInput={(e) => setSymbol(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          add();
-        }} />
+      {isGate && checks.length > 0 ? (
+        <>
+          <label class="visually-hidden" for={`${ids}-check`}>Gate check</label>
+          <select id={`${ids}-check`} value={symbol} onChange={(e) => setSymbol(e.currentTarget.value)}>
+            <option value="">Choose a check…</option>
+            {checks.map((check) => <option key={check} value={check}>{check}</option>)}
+          </select>
+        </>
+      ) : (
+        <>
+          {/* A base project declares no gates (the apps that extend it do), so its checks are typed. */}
+          <label class="visually-hidden" for={`${ids}-symbol`}>{isGate ? "Gate check" : "Test symbol"}</label>
+          <input id={`${ids}-symbol`} type="text" list={`${ids}-tests`} autocomplete="off" placeholder={isGate ? "Gate and check, such as chrome#grey" : "Test symbol, such as TabBarTests.testOrder"} value={symbol}
+            aria-describedby={isUnknown ? `${ids}-unknown` : undefined}
+            onInput={(e) => setSymbol(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              add();
+            }} />
+          <datalist id={`${ids}-tests`}>
+            {(isGate ? [] : suggestedTests(tests, platform, symbol)).map((name) => <option key={name} value={name} />)}
+          </datalist>
+        </>
+      )}
       <button type="button" class="button button--small" disabled={trimmed === "" || platform === ""} onClick={add}>Add assertion</button>
+      <p id={`${ids}-unknown`} class="amend__hint amend__unknown" role="status">{isUnknown ? missingWords(typed) : null}</p>
     </div>
   );
 }

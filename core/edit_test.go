@@ -171,6 +171,38 @@ func TestEditRefusesPathsOutsideTheProject(t *testing.T) {
 	}
 }
 
+func TestEditDefectShouldReplaceWhatAFilingFormShows(t *testing.T) {
+	account := "The bar sits under the home indicator."
+	op := EditOp{Op: "edit-defect", Defect: "D-0001", Title: "Bar hides", Class: "unread", Severity: "polish", Platforms: []string{"ios"}, Status: "fixed", Body: &account}
+	files := minimalFiles(t)
+	res, err := Edit(files, []EditOp{op})
+	require.NoError(t, err)
+	assert.Empty(t, res.Created)
+	require.Equal(t, []string{"docs/design/defects/D-0001.md"}, keys(res.Files))
+	maps.Copy(files, res.Files)
+	model, err := Model(files)
+	require.NoError(t, err)
+	got := model.Defects[0]
+	assert.Equal(t, []string{"Bar hides", "unread", "polish", "fixed"}, []string{got.Title, got.Class, got.Severity, got.Status})
+	assert.Empty(t, got.Rulings, "a list left out is cleared")
+	assert.Contains(t, got.Body, account)
+
+	op.Defect = "D-9999"
+	_, err = Edit(files, []EditOp{op})
+	assert.ErrorIs(t, err, ErrUnknownRecord)
+}
+
+func TestLintShouldListTheTestsAnAssertionResolvesTo(t *testing.T) {
+	res, err := Lint(minimalFiles(t), LintOptions{})
+	require.NoError(t, err)
+	assert.Contains(t, res.Tests["web"], "tabs › shows the selected tab")
+	assert.Contains(t, res.Tests["web"], "shows the selected tab")
+
+	res, err = Lint(Files{"gantry.yaml": "version: ["}, LintOptions{})
+	require.NoError(t, err)
+	assert.NotNil(t, res.Tests)
+}
+
 func TestEditRequiresADate(t *testing.T) {
 	amend := EditOp{Op: "amend", Ruling: "safe-area", Summary: "s", Replaces: "none"}
 	pass := EditOp{Op: "new-pass", Slug: "first", Title: "First"}

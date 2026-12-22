@@ -10,6 +10,7 @@
 package scaffold
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -238,6 +239,56 @@ func Close(p *project.Project, defectID string, owes []records.Owe) (file string
 	return file, data, err
 }
 
+// DefectChange is what EditDefect writes over a defect: every field a filing
+// form shows, so an empty list or string clears that one. Status is "open"
+// or "fixed"; "" keeps the status the defect has.
+type DefectChange struct {
+	DefectOpts
+	Status string
+}
+
+// EditDefect replaces defect defectID's title, class, severity, rulings,
+// platforms, apps, frames and, when c.Body is given, its account. What it
+// owes, its issue and every other field stay as they are, but for the
+// reason a wontfix defect gives, which goes when Status reopens it. It does
+// not close a defect: Close does, with the proof a close needs.
+func EditDefect(p *project.Project, defectID string, c DefectChange) (file string, data []byte, err error) {
+	d, ok := p.Defects[defectID]
+	if !ok {
+		return "", nil, fmt.Errorf("no defect %s", defectID)
+	}
+	if strings.TrimSpace(c.Title) == "" {
+		return "", nil, errors.New("a defect needs a title")
+	}
+	if c.Status != "" && c.Status != "open" && c.Status != "fixed" {
+		return "", nil, fmt.Errorf("status must be open or fixed, not %s; close a defect with its proof instead", c.Status)
+	}
+	file = d.File
+	var body *string
+	if c.Body != nil {
+		text := strings.TrimSpace(*c.Body)
+		if text != "" {
+			text = "\n" + text + "\n"
+		}
+		body = &text
+	}
+	data, err = editWithBody(p, file, body, func(root *yaml.Node) error {
+		set(root, "title", str(c.Title))
+		setList(root, "platforms", c.Platforms)
+		setList(root, "apps", c.Apps)
+		setList(root, "rulings", c.Rulings)
+		setText(root, "severity", c.Severity)
+		setText(root, "class", c.Class)
+		setText(root, "status", cmp.Or(c.Status, d.Status))
+		if c.Status != "" {
+			remove(root, "wontfixReason") // the reason goes with the status it explains
+		}
+		setList(root, "frames", c.Frames)
+		return nil
+	})
+	return file, data, err
+}
+
 // ParseOwe reads one --owes value: assertion:<kind>:<platform>:<symbol>,
 // primer:<platform>:<line-id>, gate:<gate>#<check> or
 // amendment:<ruling>@<date>.
@@ -400,11 +451,43 @@ func addList(m *yaml.Node, key string, l []string) {
 	if len(l) == 0 {
 		return
 	}
+	add(m, key, list(l))
+}
+
+// list is a sequence of string scalars.
+func list(l []string) *yaml.Node {
 	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 	for _, s := range l {
 		seq.Content = append(seq.Content, str(s))
 	}
-	add(m, key, seq)
+	return seq
+}
+
+// setList sets key to l, or drops the key when l is empty. A list that
+// already reads as l is left as it is written, comments and all.
+func setList(m *yaml.Node, key string, l []string) {
+	if len(l) == 0 {
+		remove(m, key)
+		return
+	}
+	seq := list(l)
+	if old := value(m, key); old != nil {
+		var have []string
+		if old.Decode(&have) == nil && slices.Equal(have, l) {
+			return
+		}
+		seq.Style = old.Style // on one line, a comment after the list stays with it
+	}
+	set(m, key, seq)
+}
+
+// setText sets key to s, or drops the key when s is empty.
+func setText(m *yaml.Node, key, s string) {
+	if s == "" {
+		remove(m, key)
+		return
+	}
+	set(m, key, str(s))
 }
 
 // value is the value of key in the mapping m, or nil.

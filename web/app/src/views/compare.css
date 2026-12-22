@@ -232,6 +232,8 @@
 .compare__pick select {
   min-width: 0;
   max-width: min(16rem, 31vw);
+  height: var(--control-h);
+  font: inherit;
 }
 
 .compare__pick > span {

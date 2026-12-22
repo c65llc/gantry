@@ -12,7 +12,10 @@ import type { ClassOwes, Defect, Owe } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
 import {
+  changesDefect,
   columns,
+  draftOfDefect,
+  editDefectOp,
   emptyNewDefect,
   filterDefects,
   filterOfQuery,
@@ -21,7 +24,9 @@ import {
   oweString,
   queryOfFilter,
   STATUSES,
+  statusLabel,
   stillOwed,
+  summaryOf,
 } from "../../src/model/defects.ts";
 
 const golden = JSON.parse(readFileSync(new URL("../fixtures/defect-new-golden.json", import.meta.url), "utf8")) as {
@@ -178,5 +183,28 @@ describe("stillOwed", () => {
   it("a class with no owes, or an unknown one, owes only that something is picked", () => {
     expect(stillOwed(undefined, ["primer:ios:l"], "checklist")).toEqual([]);
     expect(stillOwed({ anyOf: [], allOf: [], assertionKinds: [] }, ["gate:g#c"], "checklist")).toEqual([]);
+  });
+});
+
+describe("editing a defect", () => {
+  const filed = defect({ title: "Clips", class: "unread", severity: "polish", platforms: ["ios"], body: "\nThe bar clips.\n\nMore.\n" });
+
+  it("changes nothing until the form says something else", () => {
+    expect(changesDefect(filed, draftOfDefect(filed))).toBe(false);
+    expect(changesDefect(filed, { ...draftOfDefect(filed), title: " Clips " })).toBe(false);
+    expect(changesDefect(filed, { ...draftOfDefect(filed), severity: "blocking" })).toBe(true);
+  });
+
+  it("sends every field, as the op replaces them all, and the account only when it changed", () => {
+    expect(editDefectOp(filed, draftOfDefect(filed))).toEqual({
+      op: "edit-defect", defect: "D-1", title: "Clips", class: "unread", severity: "polish", platforms: ["ios"],
+    });
+    expect(editDefectOp(filed, { ...draftOfDefect(filed), body: "", status: "fixed" })).toMatchObject({ body: "", status: "fixed" });
+  });
+
+  it("gives a card the first paragraph of the account", () => {
+    expect(summaryOf(filed)).toBe("The bar clips.");
+    expect(summaryOf(defect({}))).toBe("");
+    expect([statusLabel("open"), statusLabel("wontfix")]).toEqual(["Open", "Wontfix"]);
   });
 });

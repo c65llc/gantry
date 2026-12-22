@@ -297,6 +297,8 @@
   min-height: 7rem;
   padding: var(--space-3);
   font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: var(--color-surface);
   border: 2px dashed var(--color-border-strong);
   border-radius: var(--radius-md);
 }
@@ -555,6 +557,15 @@
   margin-block-start: var(--space-2);
 }
 
+.amend__unknown {
+  flex-basis: 100%;
+}
+
+/* Empty it takes no row, but it stays in the page: a live region that comes and goes is not read out. */
+.amend__unknown:empty {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+
 .amend__assertion-picker input {
   flex: 1 1 14rem;
   min-width: 0;
@@ -563,6 +574,13 @@
 /* A rule is read, not scanned: it keeps a book's line length however wide the window is. */
 .ruling__cell {
   max-width: 75ch;
+}
+
+/* An assertion that names no test: it holds nothing, so it reads as a warning wherever it is listed. */
+.assertion-missing {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--status-warn-text);
 }
 
 .answer__missing {

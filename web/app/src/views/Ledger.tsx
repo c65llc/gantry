@@ -16,6 +16,7 @@ import type { IconName } from "../components/icons.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { InInspector, InSidebar } from "../components/Slots.tsx";
+import { isMissing } from "../model/assertions.ts";
 import { applicablePlatforms, cellState, isActive, naPlatforms, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
 import { OWNER_MEANINGS, meaningOf } from "../model/labels.ts";
@@ -37,6 +38,8 @@ function label(s: CellState): string {
       return "n/a";
     case "missing-assertion":
       return "No assertion";
+    case "test-not-found":
+      return "Test not found";
     case "open-defect":
       return `${s.defects.length} ${s.defects.length === 1 ? "Defect" : "Defects"}`;
   }
@@ -205,6 +208,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
                   );
                 }}>{assertion.kind} · {assertion.platform}<span class="visually-hidden"> · Copy {assertion.ref}</span></button>
                 <code>{assertion.ref}</code>
+                {isMissing(model.config, app.lint.value?.tests, assertion) ? <span class="assertion-missing">Test not found</span> : null}
               </li>
             ))}
           </ul>
@@ -282,6 +286,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
   useLayoutEffect(() => {
     if (amendingId !== null) amendment.current?.showModal();
   }, [amendingId]);
+  const tests = app.lint.value?.tests;
   const status = query?.["status"] ?? ALL;
   const appFilter = query?.["app"] ?? ALL;
   const superseded = query?.["superseded"] === "1";
@@ -304,7 +309,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
   const platforms = allPlatforms || applicable.length === 0 ? model.config.platforms : applicable;
   const hiddenPlatforms = model.config.platforms.filter((p) => !platforms.includes(p));
   const selected = rulings.find((r) => r.id === picked) ?? rulings[0];
-  const obligations = model.rulings.filter(isActive).flatMap((ruling) => model.config.platforms.map((platform) => cellState(model, ruling.id, platform))).filter((state) => state.kind !== "na");
+  const obligations = model.rulings.filter(isActive).flatMap((ruling) => model.config.platforms.map((platform) => cellState(model, ruling.id, platform, tests))).filter((state) => state.kind !== "na");
   const covered = obligations.filter((state) => state.kind === "ruled").length;
   const percent = obligations.length > 0 ? Math.round(covered * 100 / obligations.length) : null;
   const amending = model.rulings.find(ruling => ruling.id === amendingId);
@@ -414,11 +419,11 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
                   </th>
                   <td title={meaningOf(OWNER_MEANINGS, r.owner)}>{r.owner}</td>
                   {platforms.map((p) => {
-                    const s = cellState(model, r.id, p);
+                    const s = cellState(model, r.id, p, tests);
                     const extra = overrideCount(model, r.id, p);
                     return (
                       <td key={p} class={`ledger__cell ledger__cell--${s.kind}`} data-state={s.kind}>
-                        <span class="ledger__state" title={s.kind === "na" ? r.cells[p]?.default : s.kind === "open-defect" ? s.defects.join(", ") : undefined}>
+                        <span class="ledger__state" title={s.kind === "na" ? r.cells[p]?.default : s.kind === "open-defect" ? s.defects.join(", ") : s.kind === "test-not-found" ? `No test called ${s.refs.join(", ")}` : undefined}>
                           {s.kind !== "na" ? <Icon name={s.kind === "ruled" ? "ok" : "warn"} /> : null}
                           {label(s)}
                           <span class="visually-hidden">
