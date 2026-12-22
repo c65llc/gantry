@@ -53,6 +53,20 @@ test.describe("New pass", () => {
     expect((await hostFiles(page))[golden.file]).toBe(golden.want);
   });
 
+  test("Escape keeps what was typed, and Cancel drops it", async ({ page }) => {
+    const dialog = await openForm(page);
+    await dialog.getByLabel("Title", { exact: true }).fill("Half a pass");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const open = page.getByRole("button", { name: /^New pass/ }).first();
+    await expect(open).toContainText("not saved");
+    await open.click();
+    await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Half a pass");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await open.click();
+    await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("");
+  });
+
   test("opens the review pass with N while Passes is focused", async ({ page }) => {
     await openExample(page);
     await page.getByRole("link", { name: "Passes", exact: true }).click();

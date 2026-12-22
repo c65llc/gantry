@@ -17,9 +17,10 @@ import type { Defect, Model } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { saveMode } from "../model/amend.ts";
-import { suggestedTests } from "../model/assertions.ts";
-import { ASSERTION_KINDS, BLOCKING_RULES, OWE_KINDS, oweOf, oweString, stillOwed } from "../model/defects.ts";
+import { isMissing, missingWords, parseAssertion, suggestedTests } from "../model/assertions.ts";
+import { acceptedKinds, ASSERTION_KINDS, BLOCKING_RULES, oweOf, oweString, stillOwed } from "../model/defects.ts";
 import type { OweKind, OwePick } from "../model/defects.ts";
+import { platformLabel } from "../platform-label.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -34,6 +35,14 @@ interface Props {
 function message(err: unknown): string {
   return err instanceof Error && err.message ? err.message : String(err);
 }
+
+/** What each kind of proof is called in the picker. */
+const KIND_LABELS: Readonly<Record<OweKind, string>> = {
+  assertion: "Test",
+  primer: "Primer line",
+  gate: "Gate check",
+  amendment: "Ruling amendment",
+};
 
 const STAYS: Partial<Record<EditOutcome, string>> = {
   reloaded: "The defect changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then save again.",
@@ -66,7 +75,7 @@ function primerChoices(model: Model, d: Defect): { value: string; label: string 
   return primers.flatMap((p) =>
     p.lines.map((l) => ({
       value: oweString({ kind: "primer", platform: p.platform, line: l.id }) ?? "",
-      label: `${p.platform}: ${l.id}${l.right ? `: ${l.right}` : ""}`,
+      label: `${platformLabel(p.platform)}: ${l.id}${l.right ? `: ${l.right}` : ""}`,
     })),
   );
 }
@@ -88,9 +97,10 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<string | null>(null);
   const classOwes = model.config.classOwes[d.class];
-  const firstKind = ((classOwes?.anyOf[0] ?? classOwes?.allOf[0] ?? "assertion") as OweKind);
+  const kinds = acceptedKinds(classOwes);
+  const testKinds = ASSERTION_KINDS.filter((k) => !classOwes?.assertionKinds.length || classOwes.assertionKinds.includes(k));
   const [owes, setOwes] = useState<string[]>(() => d.owes.map(oweOf).filter((o): o is string => o !== null));
-  const [pick, setPick] = useState<OwePick>(() => freshPick(OWE_KINDS.includes(firstKind) ? firstKind : "assertion", model, d));
+  const [pick, setPick] = useState<OwePick>(() => freshPick(kinds[0] ?? "assertion", model, d));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const mode = saveMode(app.host.value);
@@ -105,7 +115,14 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
   // still finds the close owing (or an owe naming nothing) for a reason
   // those do not cover, lint's words.
   let owed = stillOwed(classOwes, owes, "checklist");
-  if (owed.length === 0) owed = blocking.map((x) => x.message);
+  const tests = app.lint.value?.tests;
+  const unknown = owes.flatMap((o) => {
+    const named = parseAssertion(o.startsWith("assertion:") ? o.slice("assertion:".length) : "");
+    return named && isMissing(model.config, tests, named) ? [missingWords(named, platformLabel(named.platform))] : [];
+  });
+  if (owed.length === 0) owed = blocking.length > 0 && unknown.length > 0 ? unknown : blocking.map((x) => x.message);
+  const typed = pick.kind === "assertion" ? parseAssertion(`${pick.assertionKind}:${pick.platform}:${pick.symbol}`) : null;
+  const isUnknown = typed !== null && isMissing(model.config, tests, typed);
 
   useEffect(() => {
     const el = dialog.current;
@@ -196,10 +213,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
             <div class="defect-form__field">
               <label for={id("kind")}>Kind</label>
               <select id={id("kind")} value={pick.kind} onChange={(e) => setPick(freshPick(e.currentTarget.value as OweKind, model, d))}>
-                <option value="assertion">Automated Test Assertion</option>
-                <option value="primer">Primer Guideline</option>
-                <option value="gate">Gate Check</option>
-                <option value="amendment">Ruling Amendment</option>
+                {kinds.map((kind) => <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>)}
               </select>
             </div>
             {pick.kind === "assertion" ? (
@@ -207,7 +221,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                 <div class="defect-form__field">
                   <label for={id("akind")}>Test kind</label>
                   <select id={id("akind")} value={pick.assertionKind} onChange={(e) => setPick({ ...pick, assertionKind: e.currentTarget.value })}>
-                    {ASSERTION_KINDS.map((k) => (
+                    {testKinds.map((k) => (
                       <option key={k} value={k}>
                         {k}
                       </option>
@@ -219,13 +233,13 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                   <select id={id("platform")} value={pick.platform} onChange={(e) => setPick({ ...pick, platform: e.currentTarget.value })}>
                     {model.config.platforms.map((p) => (
                       <option key={p} value={p}>
-                        {p}
+                        {platformLabel(p)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div class="defect-form__field">
-                  <label for={id("symbol")}>Symbol</label>
+                  <label for={id("symbol")}>Test</label>
                   <input
                     id={id("symbol")}
                     type="text"
@@ -240,7 +254,9 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                   <datalist id={id("tests")}>
                     {suggestedTests(app.lint.value?.tests, pick.platform, pick.symbol).map((name) => <option key={name} value={name} />)}
                   </datalist>
-                  <span id={id("symbol-hint")} class="defect-form__hint">Referenced in repo. Gantry verifies the symbol exists, and the test runner executes it.</span>
+                  <span id={id("symbol-hint")} class="defect-form__hint" role="status">
+                    {isUnknown ? <span class="assertion-missing">{missingWords(typed, platformLabel(typed.platform))}</span> : "A test in this project, by name. Gantry checks that it exists; your test runner runs it."}
+                  </span>
                 </div>
               </>
             ) : null}

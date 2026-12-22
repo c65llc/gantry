@@ -298,7 +298,7 @@ func TestCaptureValidation(t *testing.T) {
 		{"unknown app", f, one, CaptureOptions{Platform: "web", Appearance: "light", App: "nope"}, []string{"no app nope in gantry.yaml"}},
 		{"label not kebab", f, one, CaptureOptions{Platform: "web", Appearance: "light", Label: "Not Kebab"},
 			[]string{`label "Not Kebab" is not kebab-case (lower-case words joined by -)`}},
-		{"label taken", withTaken, one, CaptureOptions{Platform: "web", Appearance: "light", Label: "taken"}, []string{"label taken is already a frame"}},
+		{"label taken", withTaken, one, CaptureOptions{Platform: "web", Appearance: "light", Label: "taken"}, []string{"label taken is already a frame; give this one another label"}},
 		{"every problem at once", f, one, CaptureOptions{Platform: "beos", Appearance: "sepia", Pass: "999"},
 			[]string{
 				"no platform beos in gantry.yaml",

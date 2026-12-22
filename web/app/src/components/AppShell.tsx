@@ -199,6 +199,8 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
                 tabIndex={-1}
                 onClick={() => {
                   close(false);
+                  // The item is about to go: a dialog it opens gives focus back to what had it, so that is the menu's button.
+                  button.current?.focus();
                   entry.run?.();
                 }}
               >

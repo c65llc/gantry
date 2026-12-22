@@ -29,8 +29,8 @@ async function edit(page: Page) {
   await form.getByLabel("Kind of change", { exact: true }).selectOption("answer");
   await form.getByLabel("Decided by", { exact: true }).fill("e2e");
   await form.getByLabel("Current answer (Markdown)", { exact: true }).fill(ANSWER);
-  await form.getByLabel("android default", { exact: true }).fill(DEFAULT);
-  await form.getByLabel("android / slides: use platform default", { exact: true }).check();
+  await form.getByLabel("Android default", { exact: true }).fill(DEFAULT);
+  await form.getByLabel("Android / slides: use platform default", { exact: true }).check();
   const preview = form.getByRole("region", { name: "Preview" });
   await expect(preview).toContainText("Café 🐟 — العربية");
   await expect(preview).toContainText(DEFAULT);
@@ -56,10 +56,10 @@ test("current answer, platform defaults and app reset preview/save/reopen togeth
   await page.getByRole("button", { name: "Amend this ruling", exact: true }).click();
   const reopened = page.getByRole("form", { name: "Amend mobile-tab-bar" });
   await expect(reopened.getByLabel("Current answer (Markdown)", { exact: true })).toHaveValue(ANSWER);
-  await expect(reopened.getByLabel("android default", { exact: true })).toHaveValue(DEFAULT);
-  await expect(reopened.getByLabel("android / slides: use platform default", { exact: true })).toBeChecked();
-  await expect(reopened.getByLabel("android / slides override", { exact: true })).toHaveValue(DEFAULT);
-  await expect(reopened.getByLabel("android / tasks override", { exact: true })).toHaveValue("Tasks-specific rows");
+  await expect(reopened.getByLabel("Android default", { exact: true })).toHaveValue(DEFAULT);
+  await expect(reopened.getByLabel("Android / slides: use platform default", { exact: true })).toBeChecked();
+  await expect(reopened.getByLabel("Android / slides override", { exact: true })).toHaveValue(DEFAULT);
+  await expect(reopened.getByLabel("Android / tasks override", { exact: true })).toHaveValue("Tasks-specific rows");
 });
 
 test("failed content save retains one combined amendment and retry writes it once", async ({ page }) => {
@@ -69,7 +69,7 @@ test("failed content save retains one combined amendment and retry writes it onc
   await form.getByRole("button", { name: "Save amendment", exact: true }).click();
   await expect(page.locator(".amend__status")).toContainText("The test folder refused the content write.");
   await expect(form.getByLabel("Current answer (Markdown)", { exact: true })).toBeDisabled();
-  await expect(form.getByLabel("android default", { exact: true })).toBeDisabled();
+  await expect(form.getByLabel("Android default", { exact: true })).toBeDisabled();
   expect((await hostFiles(page))[FILE]).toBe(before);
   await form.getByRole("button", { name: "Retry save", exact: true }).click();
   await expect(page.locator(".amend__status")).toHaveText("Amendment saved.");
@@ -96,7 +96,7 @@ test("a newer outside answer is reloaded instead of overwritten by a stale conte
 test("a blank platform answer refuses the combined content change without a write", async ({ page }) => {
   const form = await edit(page);
   const before = (await hostFiles(page))[FILE];
-  await form.getByLabel("android default", { exact: true }).fill("   ");
+  await form.getByLabel("Android default", { exact: true }).fill("   ");
   await expect(form.getByRole("alert")).toContainText("cells.android.default is blank");
   await expect(form.getByRole("button", { name: "Save amendment", exact: true })).toBeDisabled();
   expect((await hostFiles(page))[FILE]).toBe(before);

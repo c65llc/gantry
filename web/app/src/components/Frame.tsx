@@ -13,19 +13,21 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
 
 import { blobPath, formatBytes, pullHint } from "../model/evidence.ts";
+import { platformLabel } from "../platform-label.ts";
 import { hrefFor } from "../router.ts";
 import { app } from "../store.ts";
 import { RefText } from "./RefText.tsx";
-import { TraceTimings } from "./TraceTimings.tsx";
+import { TraceSummary, TraceTimings } from "./TraceTimings.tsx";
 
 interface Props {
   frame: FrameRecord;
   model: Model;
 }
 
-/** where is a frame's platform and appearance, as "ios / light". */
+/** where is a frame's platform, as the project names it, and appearance: "iOS / light". */
 export function where(f: FrameRecord): string {
-  return f.appearance ? `${f.platform} / ${f.appearance}` : f.platform;
+  const platform = platformLabel(f.platform);
+  return f.appearance ? `${platform} / ${f.appearance}` : platform;
 }
 
 /** size is a frame's size in words: bytes, and pixels when known. */
@@ -99,7 +101,7 @@ const STATE: Record<Exclude<Shown, { url: string }>["reason"], string> = {
   unreadable: "Could not read the file from the folder",
   "not-image": "Pulled, but not an image type the browser shows here",
   "bad-sha": "The manifest's sha256 is not a SHA-256 hash, so Gantry does not look for the file",
-  trace: "A motion trace. Open it to see each measured timing beside its token",
+  trace: "Motion trace",
 };
 
 export function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown, { url: string }> }) {
@@ -120,7 +122,7 @@ export function Placeholder({ f, shown }: { f: FrameRecord; shown: Exclude<Shown
   );
 }
 
-function Media({ f, shown, full }: { f: FrameRecord; shown: Shown; full?: boolean }) {
+function Media({ f, model, shown, full }: { f: FrameRecord; model: Model; shown: Shown; full?: boolean }) {
   if ("url" in shown && shown.video) {
     // Full size it plays with controls, never by itself (a reader who asks
     // for reduced motion chooses to play it); the thumbnail is its first
@@ -146,6 +148,13 @@ function Media({ f, shown, full }: { f: FrameRecord; shown: Shown; full?: boolea
         alt={`Frame ${f.id}, ${where(f)}`}
         {...(f.width > 0 && f.height > 0 ? { width: f.width, height: f.height } : {})}
       />
+    );
+  }
+  if (shown.reason === "trace") {
+    return (
+      <div class="frame__placeholder frame__placeholder--trace">
+        <TraceSummary frame={f} model={model} />
+      </div>
     );
   }
   return <Placeholder f={f} shown={shown} />;
@@ -184,7 +193,7 @@ function FullSize({ f, model, shown, onClose }: { f: FrameRecord; model: Model; 
         </button>
       </div>
       <div class="frame-dialog__media">
-        {"reason" in shown && shown.reason === "trace" ? <TraceTimings frame={f} model={model} /> : <Media f={f} shown={shown} full />}
+        {"reason" in shown && shown.reason === "trace" ? <TraceTimings frame={f} model={model} /> : <Media f={f} model={model} shown={shown} full />}
       </div>
       <dl class="frame-dialog__facts">
         <dt>Platform / appearance</dt>
@@ -244,8 +253,8 @@ export function Frame({ frame: f, model }: Props) {
   return (
     <figure class="frame">
       <button ref={button} type="button" class="frame__open" onClick={() => setOpen(true)}>
-        <span class="visually-hidden">Open {f.id} full size: </span>
-        <Media f={f} shown={shown} />
+        <span class="visually-hidden">Open {f.id}{f.kind === "trace" ? "" : " full size"}: </span>
+        <Media f={f} model={model} shown={shown} />
       </button>
       <figcaption class="frame__caption">
         <Caption f={f} model={model} />

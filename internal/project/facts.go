@@ -210,6 +210,15 @@ func aliasOf(v string) (string, bool) {
 	return strings.ReplaceAll(strings.TrimSuffix(inner, "}"), ".", "-"), true
 }
 
+// component is a colour component as CSS takes it: sums on a derived
+// colour's channels ("c * 0.95") go in calc(), which a token file leaves out.
+func component(part string) string {
+	if strings.Contains(part, " ") && !strings.Contains(part, "(") {
+		return "calc(" + part + ")"
+	}
+	return part
+}
+
 // showValue is a token's $value on one line: a dimension or duration as CSS
 // writes it ("44px"), a colour as its space and components, a scalar as it
 // is, and anything else as JSON, cut at maxFact.
@@ -237,7 +246,7 @@ func showValue(v any) string {
 				if i > 0 {
 					text += " "
 				}
-				text += fmt.Sprint(part)
+				text += component(fmt.Sprint(part))
 			}
 			if alpha, ok := v["alpha"]; ok && fmt.Sprint(alpha) != "1" {
 				text += " / " + fmt.Sprint(alpha)

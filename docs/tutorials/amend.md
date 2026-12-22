@@ -22,10 +22,10 @@ Open the **keypad** ruling and choose **Amend this ruling**.
 
 ## Say what changed
 
-Write a **Summary**. Pick what it **Replaces** (an earlier section, or nothing for a new rule), the **Kind of change** (here the rule itself) and **Decided by** (design, engineering, a platform owner). If a **Pass** prompted it, pick that, and add any **Assertions** that now hold it. Then edit the current answer or a platform's rule below. What you type stays if you look at another page, and the sidebar marks the ruling **not saved**.
+Write a **Summary**. **Replaces** starts on the current answer; pick an earlier section instead if that is what changed. Then the the **Kind of change** (here the rule itself) and **Decided by** (design, engineering, a platform owner). If a **Pass** prompted it, pick that, and add any assertion that now holds it: the picker suggests the tests and gate checks the project has. Then edit the current answer or a platform's rule below. What you type stays if you look at another page, and the sidebar marks the ruling **not saved**.
 
 <figure class="shot">
-  <a href="/tutorials/amend/form.webp"><img src="/tutorials/amend/form.webp" width="1400" height="880" alt="The amend form: summary, Replaces nothing, Kind of change answer, Decided by design, and the current answer with a sentence added." loading="lazy" decoding="async"></a>
+  <a href="/tutorials/amend/form.webp"><img src="/tutorials/amend/form.webp" width="1400" height="880" alt="The amend form: summary, Replaces, Kind of change answer, Decided by design, and the current answer with a sentence added." loading="lazy" decoding="async"></a>
   <figcaption>The preview under the form shows the diff and lint's findings before you save.</figcaption>
 </figure>
 

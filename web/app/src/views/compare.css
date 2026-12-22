@@ -231,7 +231,7 @@
 
 .compare__pick select {
   min-width: 0;
-  max-width: min(16rem, 31vw);
+  width: clamp(8rem, 25vw, 24rem);
   height: var(--control-h);
   font: inherit;
 }
@@ -436,6 +436,7 @@
 
 .compare__why {
   flex-basis: 100%;
+  padding-inline: var(--space-2);
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-secondary);
@@ -451,4 +452,22 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+}
+
+/* Timings are read, not looked at against a backdrop. */
+.compare__trace,
+.compare__traces {
+  padding: var(--space-3);
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+@media (max-width: 30rem) {
+  .compare__toolbar h1 {
+    flex-basis: 100%;
+  }
+
+  .compare__pick select {
+    width: 38vw;
+  }
 }

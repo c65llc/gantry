@@ -151,7 +151,7 @@ func TestSkillsInstallErrors(t *testing.T) {
 
 	code, _, errOut := run("--dir", dir, "skills", "install")
 	assert.Equal(t, 2, code)
-	assert.Contains(t, errOut, "gantry: no agents detected: pass --agent\n")
+	assert.Contains(t, errOut, "gantry: nothing installed: no agent detected in this project; pass --agent with one or more of claude-code, ")
 
 	code, _, errOut = run("--dir", dir, "skills", "install", "--agent", "vim")
 	assert.Equal(t, 2, code)

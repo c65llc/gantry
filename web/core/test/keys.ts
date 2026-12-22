@@ -57,6 +57,7 @@ export const MODEL: Fields<Model> = {
 export const MODEL_CONFIG: Fields<ModelConfig> = {
   content: true,
   platforms: true,
+  platformLabels: false,
   core: true,
   apps: true,
   appearances: true,

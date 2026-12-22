@@ -12,14 +12,17 @@ import (
 // PreCommit is the hook name for a git pre-commit hook.
 const PreCommit = "pre-commit"
 
-// HookNames is every name Hooks takes: the agents, then the git hook.
-var HookNames = append(func() []string {
+// AgentNames is every name --agent takes, in order.
+func AgentNames() []string {
 	out := make([]string, len(Agents))
 	for i, a := range Agents {
 		out[i] = string(a)
 	}
 	return out
-}(), PreCommit)
+}
+
+// HookNames is every name Hooks takes: the agents, then the git hook.
+var HookNames = append(AgentNames(), PreCommit)
 
 // HookCommand is the command the Claude Code hook runs.
 const HookCommand = "gantry hook claude-code"

@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 vi.mock("../../src/store.ts", () => ({
-  app: { host: fixture.host, files: { value: { "gantry.yaml": "version: 1" } }, reads: { value: 1 }, edit: fixture.save },
+  app: { host: fixture.host, files: { value: { "gantry.yaml": "version: 1" } }, reads: { value: 1 }, model: { value: null }, edit: fixture.save },
 }));
 vi.mock("../../src/core.ts", () => ({
   getCore: () => ({ edit: fixture.edit, lint: fixture.lint }),

@@ -21,6 +21,7 @@ import { InInspector, InSidebar } from "../components/Slots.tsx";
 import { hasDefectDraft } from "../drafts.ts";
 import { columns, filterDefects, filterOfQuery, queryOfFilter, statusLabel } from "../model/defects.ts";
 import type { DefectFilter } from "../model/defects.ts";
+import { platformLabel } from "../platform-label.ts";
 import { replaceRoute } from "../router.ts";
 import type { Route } from "../router.ts";
 import { app } from "../store.ts";
@@ -40,6 +41,7 @@ function FilterList({
   count,
   onChange,
   describe,
+  name = (v) => v,
 }: {
   text: string;
   value: string;
@@ -49,6 +51,8 @@ function FilterList({
   onChange: (v: string) => void;
   /** Plain words for a value, shown on hover and read with it; undefined for none. */
   describe?: (v: string) => string | undefined;
+  /** What a value is called; itself when not given. */
+  name?: (v: string) => string;
 }) {
   const shown = value === "" || options.includes(value) ? options : [...options, value];
   return (
@@ -61,7 +65,7 @@ function FilterList({
       </button>
       {shown.map((o) => (
         <button key={o} type="button" class="src-row" aria-pressed={value === o} title={describe?.(o)} aria-description={describe?.(o)} onClick={() => onChange(o)}>
-          <span class="src-row__text">{o}</span>
+          <span class="src-row__text">{name(o)}</span>
           <span class="src-row__badge">{count(o)}</span>
         </button>
       ))}
@@ -117,7 +121,7 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
       <InSidebar>
         <div class="sidebar__scroll">
           <div class="sidebar-filters defects__filters" role="group" aria-label="Filter defects">
-            <FilterList text="Platform" all="All platforms" value={filter.platform} options={model.config.platforms} count={(v) => model.defects.filter((d) => d.platforms.includes(v)).length} onChange={(v) => setFilter("platform", v)} />
+            <FilterList text="Platform" all="All platforms" name={platformLabel} value={filter.platform} options={model.config.platforms} count={(v) => model.defects.filter((d) => d.platforms.includes(v)).length} onChange={(v) => setFilter("platform", v)} />
             <FilterList text="Class" all="All classes" value={filter.class} options={model.config.classes} count={(v) => model.defects.filter((d) => d.class === v).length} onChange={(v) => setFilter("class", v)} describe={(v) => meaningOf(DEFECT_CLASS_MEANINGS, v)} />
             <FilterList text="Severity" all="All severities" value={filter.severity} options={model.config.severities} count={(v) => model.defects.filter((d) => d.severity === v).length} onChange={(v) => setFilter("severity", v)} />
           </div>

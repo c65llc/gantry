@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   addIntake,
+  batches,
   dropWithoutProject,
   FOLDER_REASON,
   TOO_MUCH_WAITING,
@@ -21,13 +22,15 @@ import {
   captureInputs,
   captureOptions,
   defaultForm,
+  describe as describeFiles,
+  fileKey,
   formatSize,
   ingestChoices,
   problem,
   recordedText,
   refusalText,
 } from "../../src/model/ingest.ts";
-import type { Intake } from "../../src/model/ingest.ts";
+import type { FileDetails, Intake } from "../../src/model/ingest.ts";
 import { examples, png, readTree, realCore, scopedByHand } from "./real-core.ts";
 
 const b64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString("base64");
@@ -89,7 +92,7 @@ describe("the capture call", () => {
 
   it("offers gantry.yaml's platforms and appearances, and the passes, requiring explicit capture metadata", () => {
     const choices = ingestChoices(model);
-    expect(choices).toEqual({ platforms: ["web", "ios"], appearances: ["light", "dark"], passes: [{ id: "037", title: "Editor on iPhone" }] });
+    expect(choices).toEqual({ platforms: ["web", "ios"], appearances: ["light", "dark"], passes: [{ id: "037", title: "Editor on iPhone" }], openPass: expect.any(String) });
     expect(defaultForm("")).toEqual({ platform: "", appearance: "", pass: "", device: "", app: "", note: "" });
     expect(defaultForm("037").pass).toBe("037");
   });
@@ -104,10 +107,25 @@ describe("the capture call", () => {
   it("will not save without a file, a platform or an appearance", () => {
     const form = { ...defaultForm(""), platform: "ios", appearance: "light" };
     const one: Intake = { files: [{ name: "a.png", base64: b64("A") }], refused: [] };
-    expect(problem(one, form)).toBeNull();
-    expect(problem({ files: [], refused: [FOLDER] }, form)).toMatch(/^Nothing to record/);
-    expect(problem(one, { ...form, platform: "" })).toMatch(/platform/);
-    expect(problem(one, { ...form, appearance: " " })).toMatch(/appearance/);
+    const none = { platforms: [], appearances: [] };
+    const said = (f: typeof form) => problem(describeFiles(one.files, f, new Map(), none));
+    expect(said(form)).toBeNull();
+    expect(problem([])).toMatch(/^Nothing to record/);
+    expect(said({ ...form, platform: "" })).toMatch(/platform/);
+    expect(said({ ...form, appearance: " " })).toMatch(/appearance/);
+  });
+
+  it("takes what a file is of from what was picked for it, then its name, then the form, and records one batch of each", () => {
+    const choices = { platforms: ["web", "ios"], appearances: ["light", "dark"] };
+    const files = ["Board light.png", "Board dark.png", "iOS-home.png", "light-to-dark.png"].map((name) => ({ name, base64: b64(name) }));
+    const [first] = files;
+    if (!first) throw new Error("no file");
+    const form = { ...defaultForm(""), platform: "web", appearance: "dark" };
+    const of = (picked: ReadonlyMap<string, FileDetails>) => describeFiles(files, form, picked, choices, { ios: "iOS" }).map((f) => `${f.platform} ${f.appearance}`);
+    expect(of(new Map())).toEqual(["web light", "web dark", "ios dark", "web dark"]);
+    expect(of(new Map([[fileKey(first), { appearance: "dark" }]]))[0]).toBe("web dark");
+    const groups = batches(describeFiles(files, form, new Map(), choices));
+    expect(groups.map((g) => g.map((f) => f.file.name))).toEqual([["Board light.png"], ["Board dark.png", "light-to-dark.png"], ["iOS-home.png"]]);
   });
 });
 
@@ -143,8 +161,6 @@ describe("through the real core (Review Focus 3)", () => {
   });
 
   it("refuses a capture with only a refused folder before core is asked", () => {
-    expect(problem({ files: [], refused: [FOLDER] }, defaultForm(""))).toBe(
-      "Nothing to record: no file was taken.",
-    );
+    expect(problem([])).toBe("Nothing to record: no file was taken.");
   });
 });

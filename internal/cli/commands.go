@@ -75,6 +75,7 @@ var Commands = []Command{
 			{Name: "class", Arg: "C", Summary: "the class of the defects --file-defects files"},
 			{Name: "severity", Arg: "S", Summary: "the severity of the defects --file-defects files"},
 			{Name: "ruling", Arg: "R", Repeat: true, Summary: "a ruling the defects --file-defects files break (needed unless --class unruled)"},
+			gateJSONFlag,
 		},
 	},
 	{
@@ -88,6 +89,7 @@ var Commands = []Command{
 			{Name: "class", Arg: "C", Summary: "the class of the defects --file-defects files"},
 			{Name: "severity", Arg: "S", Summary: "the severity of the defects --file-defects files"},
 			{Name: "ruling", Arg: "R", Repeat: true, Summary: "a ruling the defects --file-defects files break (needed unless --class unruled)"},
+			gateJSONFlag,
 		},
 	},
 	{

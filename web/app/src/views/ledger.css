@@ -189,23 +189,6 @@
   color: var(--label-secondary);
 }
 
-.ledger__assertions {
-  list-style: none;
-  display: grid;
-  gap: var(--space-2);
-  padding: 0;
-  margin: 0;
-}
-
-.ledger__assertions code {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.ledger__copy-status:empty {
-  display: none;
-}
-
 .ledger__inspector-actions {
   position: sticky;
   bottom: 0;
@@ -214,6 +197,15 @@
   gap: var(--space-2);
   background: var(--bg-window);
   padding-block: var(--space-3);
+}
+
+/* What is focused by Tab scrolls clear of the actions stuck over the pane's end. */
+.pane__body:has(.ledger__inspector-actions) {
+  scroll-padding-block-end: calc(var(--control-h) * 2 + 2 * var(--space-3));
+}
+
+.ledger__cell a {
+  color: inherit;
 }
 
 .ledger__amend {
@@ -257,7 +249,7 @@
 }
 
 .ledger__row--selected > th:first-child {
-  box-shadow: inset 2px 0 var(--label-secondary);
+  font-weight: 600;
 }
 
 .ledger__watch {

@@ -19,7 +19,7 @@ stderr 'unknown hook target emacs'
 stderr 'no gantry.yaml found'
 exec gantry init
 ! exec gantry skills install
-stderr 'no agents detected: pass --agent'
+stderr 'no agent detected in this project; pass --agent with one or more of claude-code, '
 
 exec gantry skills install --dry-run --agent claude-code --agent codex
 stdout 'would write \.claude/skills/gantry/SKILL\.md'

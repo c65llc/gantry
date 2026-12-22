@@ -78,10 +78,10 @@ The project menu includes **Close Project** and **About Gantry**.
 - **Defects** groups findings by status. Choose **List** or **Board** and
   filter by platform, class, or severity. **New defect** previews the record
   and its validation findings. Escape keeps what you typed for the next time
-  the form opens; **Cancel** drops it. Select a defect to read its whole account and
-  see its frames in the Inspector, where you can edit it, mark it as fixed or
-  open it again. **Close** offers a checklist for supplying an
-  assertion, a primer guideline, a gate check, or a ruling amendment.
+  the form opens; **Cancel** drops it, here and in New ruling and New pass. Select a defect to read its whole account and
+  see its frames in the Inspector, where you can edit it, mark it as fixed, say it won't be
+  fixed and why, or open it again. **Close** offers the kinds of proof the defect's class
+  accepts: a test, a primer line, a gate check, or a ruling amendment.
 - **Passes** lists review passes and starts a new one. **Edit pass** fills in
   its account, what it looked at and what it found, and marks it as landed. A pass shows its
   frames by platform, appearance, and app. Pick a frame and choose
@@ -91,7 +91,8 @@ The project menu includes **Close Project** and **About Gantry**.
   **Onion skin** to adjust opacity, or **Pixel diff** to inspect changes
   between matching frames. Compare reports differences in platform,
   appearance, or dimensions, and comes back to the last two frames when you
-  return to it. **Flag Discrepancy → Defect** opens a defect
+  return to it. Two motion traces show as one table of timings, with what
+  changed between them and what each token asks for. **Flag Discrepancy → Defect** opens a defect
   prefilled with both frames and their review details. Under a capture of a
   Starboard screen that has a comp, Compare shows its drift from the comp and
   whether it is within the threshold, as `gantry fidelity` scores it (0.15, or

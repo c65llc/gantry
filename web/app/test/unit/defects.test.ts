@@ -156,28 +156,28 @@ describe("stillOwed", () => {
   });
 
   it("owes something when nothing is picked", () => {
-    expect(stillOwed(any(["amendment"]), [], "checklist")).toEqual(["Add a ruling amendment."]);
-    expect(stillOwed(undefined, [], "checklist")).toEqual(["Add a gate check, primer guideline, automated test assertion or ruling amendment."]);
+    expect(stillOwed(any(["amendment"]), [], "checklist")).toEqual(["This class needs a ruling amendment."]);
+    expect(stillOwed(undefined, [], "checklist")).toEqual(["Add a gate check, a primer line, a test or a ruling amendment."]);
   });
 
   it("anyOf: one of the kinds", () => {
-    expect(stillOwed(any(["gate", "assertion"]), ["primer:ios:l"], "checklist")).toEqual(["Add one of these: gate check or automated test assertion."]);
+    expect(stillOwed(any(["gate", "assertion"]), ["primer:ios:l"], "checklist")).toEqual(["This class needs one of these: gate check or test."]);
     expect(stillOwed(any(["amendment"]), ["primer:ios:l", "amendment:r@2026-01-02"], "checklist")).toEqual([]);
   });
 
   it("allOf: every kind not yet picked", () => {
     const both: ClassOwes = { anyOf: [], allOf: ["primer", "amendment"], assertionKinds: [] };
-    expect(stillOwed(both, ["gate:g#c"], "checklist")).toEqual(["Add a primer guideline.", "Add a ruling amendment."]);
-    expect(stillOwed(both, ["amendment:r@d"], "checklist")).toEqual(["Add a primer guideline."]);
+    expect(stillOwed(both, ["gate:g#c"], "checklist")).toEqual(["This class needs a primer line.", "This class needs a ruling amendment."]);
+    expect(stillOwed(both, ["amendment:r@d"], "checklist")).toEqual(["This class needs a primer line."]);
     expect(stillOwed(both, ["amendment:r@d", "primer:ios:l"], "checklist")).toEqual([]);
   });
 
   it("assertionKinds: an assertion of those kinds, which a gate check is for ui-test", () => {
     const unseen = any(["gate", "assertion"], ["ui-test"]);
-    expect(stillOwed(unseen, ["assertion:unit-test:ios:A.b"], "checklist")).toEqual(["Reference a repo test of kind ui-test."]);
+    expect(stillOwed(unseen, ["assertion:unit-test:ios:A.b"], "checklist")).toEqual(["This class needs a test of kind ui-test."]);
     expect(stillOwed(unseen, ["assertion:ui-test:ios:A.b"], "checklist")).toEqual([]);
     expect(stillOwed(unseen, ["gate:g#c"], "checklist")).toEqual([]);
-    expect(stillOwed(any(["gate"], ["unit-test"]), ["gate:g#c"], "checklist")).toEqual(["Reference a repo test of kind unit-test."]);
+    expect(stillOwed(any(["gate"], ["unit-test"]), ["gate:g#c"], "checklist")).toEqual(["This class needs a test of kind unit-test."]);
   });
 
   it("a class with no owes, or an unknown one, owes only that something is picked", () => {
@@ -205,6 +205,6 @@ describe("editing a defect", () => {
   it("gives a card the first paragraph of the account", () => {
     expect(summaryOf(filed)).toBe("The bar clips.");
     expect(summaryOf(defect({}))).toBe("");
-    expect([statusLabel("open"), statusLabel("wontfix")]).toEqual(["Open", "Wontfix"]);
+    expect([statusLabel("open"), statusLabel("wontfix")]).toEqual(["Open", "Won't fix"]);
   });
 });

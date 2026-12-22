@@ -8,6 +8,7 @@
 // click elsewhere shuts it, and focus goes back to the reference.
 
 import { useLayoutEffect, useRef } from "preact/hooks";
+import type { Reference } from "@c65llc/gantry-core";
 
 import { demoIn } from "../demo.ts";
 import { inTauri } from "../host/tauri-messages.ts";
@@ -63,6 +64,38 @@ function Swatch({ color }: { color: string }) {
   return <span class="ref-card__swatch" ref={(el) => el?.style.setProperty("--swatch", color)} />;
 }
 
+/** The most decimals of a colour's components worth reading. */
+const COMPONENT_DECIMALS = 3;
+
+/** resolved is the colour css comes to as this browser computes it, every token and sum in it worked out; "" when it cannot. */
+function resolved(css: string): string {
+  if (!CSS.supports("color", css)) return "";
+  const probe = document.createElement("span");
+  probe.style.color = css;
+  document.body.append(probe);
+  const text = getComputedStyle(probe).color;
+  probe.remove();
+  return text.replace(/\d+\.\d+/g, (n) => String(Number(Number(n).toFixed(COMPONENT_DECIMALS))));
+}
+
+/** FactValue is a fact's value; a colour derived from another token's leads with the colour it comes to. */
+function FactValue({ fact }: { fact: Reference["facts"][number] }) {
+  const { color, value } = fact;
+  const source = color ? /\(from (\S+) /.exec(value)?.[1] : undefined;
+  const final = color && source ? resolved(color) : "";
+  return (
+    <dd>
+      {color ? <Swatch color={color} /> : null}
+      {final === "" ? value : (
+        <>
+          {final}
+          <span class="ref-card__source">Derived from <code>{source}</code>: {value}</span>
+        </>
+      )}
+    </dd>
+  );
+}
+
 function Card({ card }: { card: OpenRefCard }) {
   const box = useRef<HTMLDivElement>(null);
   const { ref, reference, opener } = card;
@@ -108,7 +141,7 @@ function Card({ card }: { card: OpenRefCard }) {
         <>
           {reference.facts.length > 0 ? (
             <dl class="ref-card__facts">
-              {reference.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.color ? <Swatch color={fact.color} /> : null}{fact.value}</dd></div>)}
+              {reference.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><FactValue fact={fact} /></div>)}
             </dl>
           ) : null}
           <Way card={card} />

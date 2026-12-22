@@ -66,8 +66,11 @@ type Fact struct {
 // core platform. Classes are the defect classes in gantry.yaml's order, and
 // ClassOwes is what closing a defect of each one must carry.
 type ModelConfig struct {
-	Content              string               `json:"content"`
-	Platforms            []string             `json:"platforms"`
+	Content   string   `json:"content"`
+	Platforms []string `json:"platforms"`
+	// PlatformLabels is what each platform is called, for those gantry.yaml
+	// labels other than by their name.
+	PlatformLabels       map[string]string    `json:"platformLabels,omitempty"`
 	Core                 bool                 `json:"core"`
 	Apps                 []string             `json:"apps"`
 	Appearances          []string             `json:"appearances"`
@@ -415,6 +418,12 @@ func modelConfig(c *config.Config) ModelConfig {
 	for name, p := range c.Platforms {
 		globs[name] = nonNil(p.Tests)
 	}
+	labels := map[string]string{}
+	for name, p := range c.Platforms {
+		if p.Label != "" && p.Label != name {
+			labels[name] = p.Label
+		}
+	}
 	if c.Core != nil {
 		globs["core"] = nonNil(c.Core.Tests)
 	}
@@ -425,6 +434,7 @@ func modelConfig(c *config.Config) ModelConfig {
 	return ModelConfig{
 		Content:              c.Content,
 		Platforms:            nonNil(c.PlatformOrder),
+		PlatformLabels:       labels,
 		Core:                 c.Core != nil,
 		Apps:                 nonNil(c.Apps),
 		Appearances:          nonNil(c.Appearances),

@@ -98,14 +98,78 @@ export interface IngestChoices {
   platforms: string[];
   appearances: string[];
   passes: { id: string; title: string }[];
+  /** The one pass that is open, when just one is: the pass captures most likely belong to. */
+  openPass: string;
 }
 
 export function ingestChoices(model: Model | null): IngestChoices {
+  const open = (model?.passes ?? []).filter((p) => p.status === "open");
   return {
+    openPass: open.length === 1 ? (open[0]?.id ?? "") : "",
     platforms: model?.config.platforms ?? [],
     appearances: model?.config.appearances ?? [],
     passes: (model?.passes ?? []).map((p) => ({ id: p.id, title: p.title })),
   };
+}
+
+/** What one file is of, where that is not what the form says for them all. */
+export interface FileDetails {
+  platform?: string;
+  appearance?: string;
+}
+
+/** fileKey tells one held file from another. */
+export function fileKey(f: IncomingFile): string {
+  return `${f.name}:${f.base64.length}`;
+}
+
+/** namedIn is the one value the words of a file's name say, or undefined for none, or more than one. */
+function namedIn(name: string, values: readonly string[], labels: Readonly<Record<string, string>> = {}): string | undefined {
+  const words = ` ${name.toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9]+/g, " ")} `;
+  const found = values.filter((v) => [v, labels[v] ?? v].some((word) => words.includes(` ${word.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `)));
+  return found.length === 1 ? found[0] : undefined;
+}
+
+/** detailsFromName is what a file's name says it is of: "Board light.png" is in light. */
+export function detailsFromName(
+  name: string,
+  choices: Pick<IngestChoices, "platforms" | "appearances">,
+  labels?: Readonly<Record<string, string>>,
+): FileDetails {
+  const platform = namedIn(name, choices.platforms, labels);
+  const appearance = namedIn(name, choices.appearances);
+  return { ...(platform === undefined ? {} : { platform }), ...(appearance === undefined ? {} : { appearance }) };
+}
+
+/** A file and what it is recorded as. */
+export interface DescribedFile {
+  file: IncomingFile;
+  platform: string;
+  appearance: string;
+}
+
+/** describe is each file with what it is of: what was picked for it, else what its name says, else what the form says for all. */
+export function describe(
+  files: readonly IncomingFile[],
+  form: IngestForm,
+  picked: ReadonlyMap<string, FileDetails>,
+  choices: Pick<IngestChoices, "platforms" | "appearances">,
+  labels?: Readonly<Record<string, string>>,
+): DescribedFile[] {
+  return files.map((file) => {
+    const own = { ...detailsFromName(file.name, choices, labels), ...picked.get(fileKey(file)) };
+    return { file, platform: own.platform ?? form.platform, appearance: own.appearance ?? form.appearance };
+  });
+}
+
+/** batches is the files in the groups one core.capture call takes: those of one platform and appearance, in order. */
+export function batches(files: readonly DescribedFile[]): DescribedFile[][] {
+  const groups = new Map<string, DescribedFile[]>();
+  for (const f of files) {
+    const key = JSON.stringify([f.platform, f.appearance]);
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  return [...groups.values()];
 }
 
 /** defaultForm starts on the active pass and asks the reviewer to confirm both metadata choices. */
@@ -169,10 +233,10 @@ export function captureOptions(form: IngestForm): CaptureOptions {
 }
 
 /** problem says what stops Save, or null when nothing does. Core checks the values themselves. */
-export function problem(intake: Intake, form: IngestForm): string | null {
-  if (intake.files.length === 0) return "Nothing to record: no file was taken.";
-  if (form.platform.trim() === "") return "Choose the platform the captures are of.";
-  if (form.appearance.trim() === "") return "Choose the appearance the captures are in.";
+export function problem(files: readonly DescribedFile[]): string | null {
+  if (files.length === 0) return "Nothing to record: no file was taken.";
+  if (files.some((f) => f.platform.trim() === "")) return "Choose the platform the captures are of.";
+  if (files.some((f) => f.appearance.trim() === "")) return "Choose the appearance the captures are in.";
   return null;
 }
 

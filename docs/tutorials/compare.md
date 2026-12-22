@@ -20,7 +20,9 @@ Choose **Compare**, then pick a frame on each side, from the list or with **Brow
   <figcaption>Every frame in the project's evidence is listed, by pass, platform and appearance.</figcaption>
 </figure>
 
-Compare remembers the last two frames, so you can leave and come back to them.
+Compare remembers the last two frames and how you were looking at them, so you can leave and come back.
+
+Two motion traces compare as a table instead: each animation's timing in both, what changed between them, and what its token asks for.
 
 Here the web board in light (pass 001, narrow) is on the left and the hint scenario in dark on the right. The bar says what differs (**Different appearance**) and offers **Side by side**, **Split wipe**, **Onion skin** and **Pixel diff** views, a backdrop colour and zoom.
 

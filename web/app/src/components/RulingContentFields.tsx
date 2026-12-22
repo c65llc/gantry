@@ -4,6 +4,7 @@
 import { useId } from "preact/hooks";
 import type { CellUpdate, ModelConfig, Ruling } from "@c65llc/gantry-core";
 import type { AmendDraft } from "../model/amend.ts";
+import { platformLabel } from "../platform-label.ts";
 
 type ContentDraft = Pick<AmendDraft, "body" | "cells">;
 
@@ -37,9 +38,9 @@ export function RulingContentFields({ config, ruling, value, onChange, legend = 
       const defaultValue = draft.default ?? original?.default ?? "";
       const apps = [...new Set([...config.apps, ...Object.keys(original?.apps ?? {})])];
       return <fieldset class="amend__evidence" key={platform}>
-        <legend>{platform}</legend>
+        <legend>{platformLabel(platform)}</legend>
         <div class="amend__field">
-          <label for={`${prefix}-${index}-default`}>{platform} default</label>
+          <label for={`${prefix}-${index}-default`}>{platformLabel(platform)} default</label>
           <textarea id={`${prefix}-${index}-default`} rows={3} value={defaultValue} onInput={(event) => defaultAnswer(platform, event.currentTarget.value)} />
         </div>
         {apps.map((application, appIndex) => {
@@ -51,9 +52,9 @@ export function RulingContentFields({ config, ruling, value, onChange, legend = 
           return <div class="amend__field" key={application}>
             <label class="amend__check">
               <input type="checkbox" checked={inherits} disabled={!configured && inherits} onChange={(event) => inherit(platform, application, event.currentTarget.checked)} />
-              {`${platform} / ${application}: use platform default`}
+              {`${platformLabel(platform)} / ${application}: use platform default`}
             </label>
-            <label for={id}>{platform} / {application} override</label>
+            <label for={id}>{platformLabel(platform)} / {application} override</label>
             <textarea id={id} rows={3} disabled={inherits || !configured} value={inherits ? defaultValue : answer ?? ""} onInput={(event) => appAnswer(platform, application, event.currentTarget.value)} />
             {!configured ? <p class="amend__hint">This app is no longer configured. Reset its override to use the platform default.</p> : null}
           </div>;

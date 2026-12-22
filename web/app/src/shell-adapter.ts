@@ -9,6 +9,7 @@
 import { effect, signal } from "@preact/signals";
 import { h } from "preact";
 
+import { recordOf } from "./arrival.ts";
 import { countDrafts, hasDrafts } from "./drafts.ts";
 import { ReadonlyHost } from "./host/readonly.ts";
 import { navigate, route } from "./router.ts";
@@ -265,12 +266,7 @@ export const shellHost: ShellHost = {
   cliSetup: () => cliSetup,
 
   recentCounts: (s) => `${count(s.rulings, "ruling")} · ${count(s.defects, "defect")}`,
-  linkedTo: () => {
-    const at = route.value;
-    if (at.name === "ruling" || at.name === "pass") return `the ${at.name} ${at.id}`;
-    const defect = at.name === "defects" ? at.query?.["focus"] : undefined;
-    return defect === undefined ? null : `the defect ${defect}`;
-  },
+  linkedTo: () => recordOf(route.value),
   notice: () => dropNotice.value,
 
   pendingChanges: () => {

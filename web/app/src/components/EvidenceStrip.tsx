@@ -14,6 +14,7 @@ import type { Frame as FrameRecord, Model, Pass, Ruling } from "@c65llc/gantry-c
 import { citesFrame, evidencePasses, framesIn } from "../model/evidence.ts";
 import { compareWith } from "../model/compare.ts";
 import { hrefFor } from "../router.ts";
+import { platformLabel } from "../platform-label.ts";
 import { Frame } from "./Frame.tsx";
 
 interface Props {
@@ -91,10 +92,26 @@ export function EvidenceStrip({ model, ruling }: Props) {
   );
 }
 
+/** A cell folds what the ruling is not about away once there is more of it than this. */
+const REST_SHOWN = 3;
+
 function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass: Pass; cites: (f: FrameRecord) => boolean; previous: Pass | undefined; slider: ComponentChildren }) {
   // What the ruling is about comes first in each cell, then the rest of the pass.
   const all = framesIn(model, pass.id);
   const frames = [...all.filter(cites), ...all.filter((f) => !cites(f))];
+  const card = (f: FrameRecord) => {
+    const query = previous ? compareWith(model, f, previous.id) : null;
+    return (
+      <li key={f.id}>
+        <Frame frame={f} model={model} />
+        {query ? (
+          <a class="strip__compare" href={hrefFor({ name: "compare", query })}>
+            Compare with the previous pass <span class="visually-hidden">({f.id})</span>
+          </a>
+        ) : null}
+      </li>
+    );
+  };
   const { platforms, appearances } = axes(model, pass, frames);
   const missing = appearances.filter((a) => !frames.some((f) => f.appearance === a));
   return (
@@ -112,7 +129,7 @@ function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass
               <td />
               {platforms.map((p) => (
                 <th key={p} scope="col">
-                  {p}
+                  {platformLabel(p)}
                 </th>
               ))}
             </tr>
@@ -123,6 +140,8 @@ function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass
                 <th scope="row">{a || "No appearance"}</th>
                 {platforms.map((p) => {
                   const here = frames.filter((f) => f.platform === p && f.appearance === a);
+                  const about = here.filter(cites);
+                  const isFolded = about.length > 0 && here.length - about.length > REST_SHOWN;
                   return (
                     <td key={p} class="strip__cell">
                       {here.length === 0 ? (
@@ -131,19 +150,15 @@ function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass
                           <span class="visually-hidden">No capture</span>
                         </span>
                       ) : (
-                        here.map((f) => {
-                          const query = previous ? compareWith(model, f, previous.id) : null;
-                          return (
-                            <div key={f.id}>
-                              <Frame frame={f} model={model} />
-                              {query ? (
-                                <a class="strip__compare" href={hrefFor({ name: "compare", query })}>
-                                  Compare with the previous pass <span class="visually-hidden">({f.id})</span>
-                                </a>
-                              ) : null}
-                            </div>
-                          );
-                        })
+                        <>
+                          <ul class="strip__frames">{(isFolded ? about : here).map(card)}</ul>
+                          {isFolded ? (
+                            <details class="strip__rest">
+                              <summary>{here.length - about.length} more from this pass that this ruling does not mention</summary>
+                              <ul class="strip__frames">{here.filter((f) => !cites(f)).map(card)}</ul>
+                            </details>
+                          ) : null}
+                        </>
                       )}
                     </td>
                   );

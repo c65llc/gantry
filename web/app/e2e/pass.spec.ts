@@ -58,16 +58,16 @@ test.describe("Pass view", () => {
     await openPass(page);
     const grid = page.getByRole("region", { name: "Frames" });
     // Platforms in the project's order (web, macos, ios); not tvos or others, which have no frame.
-    await expect(grid.locator("h3")).toHaveText(["web", "macos", "ios"]);
+    await expect(grid.locator("h3")).toHaveText(["Web", "macOS", "iOS"]);
     // iOS: light then dark; within light, apps by name.
-    const ios = grid.getByRole("region", { name: "ios", exact: true });
+    const ios = grid.getByRole("region", { name: "iOS", exact: true });
     await expect(ios.locator("h4")).toHaveText(["light", "dark"]);
     await expect(ios.locator("h5")).toHaveText(["edit", "tasks", "edit"]);
-    expect(await ids(page, "Frames: ios, light, edit")).toEqual(["f-ios-light-edit"]);
-    expect(await ids(page, "Frames: ios, light, tasks")).toEqual(["f-ios-light-tasks"]);
-    expect(await ids(page, "Frames: ios, dark, edit")).toEqual(["f-ios-dark-edit"]);
-    expect(await ids(page, "Frames: macos, light, no app")).toEqual(["f-macos-light"]);
-    expect(await ids(page, "Frames: web, dark, edit")).toEqual(["f-web-dark-edit"]);
+    expect(await ids(page, "Frames: iOS, light, edit")).toEqual(["f-ios-light-edit"]);
+    expect(await ids(page, "Frames: iOS, light, tasks")).toEqual(["f-ios-light-tasks"]);
+    expect(await ids(page, "Frames: iOS, dark, edit")).toEqual(["f-ios-dark-edit"]);
+    expect(await ids(page, "Frames: macOS, light, no app")).toEqual(["f-macos-light"]);
+    expect(await ids(page, "Frames: Web, dark, edit")).toEqual(["f-web-dark-edit"]);
     await expect(grid.locator(".frame__id", { hasText: "f-later-ios" })).toHaveCount(0);
     await expect(grid.locator(".frame")).toHaveCount(5);
   });
@@ -83,11 +83,11 @@ test.describe("Pass view", () => {
   test("shows the command that adds evidence, with a Copy button", async ({ page, browserName, context }) => {
     if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await openPass(page);
-    await expect(page.locator(".pass__command code")).toHaveText("gantry evidence add --pass 037");
+    await expect(page.locator(".pass__command code")).toHaveText(/^gantry evidence add --pass 037 --platform \w+ --appearance \w+ screenshot\.png$/);
     await page.getByRole("button", { name: "Copy the command" }).click();
     await expect(page.locator(".pass__copied")).toHaveText(/Copied\.|the command is selected/);
     if (browserName === "chromium") {
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("gantry evidence add --pass 037");
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^gantry evidence add --pass 037 --platform /);
     }
   });
 

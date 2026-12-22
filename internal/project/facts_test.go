@@ -71,14 +71,14 @@ func TestAColourFactIsOneCSSCanPaint(t *testing.T) {
 
 func TestShowValue(t *testing.T) {
 	for want, in := range map[string]any{
-		"Inter":                              "Inter",
-		"1.5":                                1.5,
-		"srgb(1 0 0 / 0.5)":                  map[string]any{"colorSpace": "srgb", "components": []any{1.0, 0.0, 0.0}, "alpha": 0.5},
-		"srgb(1 0 0)":                        map[string]any{"colorSpace": "srgb", "components": []any{1.0, 0.0, 0.0}, "alpha": 1.0},
-		`["Inter","sans-serif"]`:             []any{"Inter", "sans-serif"},
-		"oklch(from ink-500 0.4 c * 0.95 h)": map[string]any{"colorSpace": "oklch", "from": "{ink.500}", "components": []any{0.4, "c * 0.95", "h"}},
-		"oklch(from red 0.4 c h)":            map[string]any{"colorSpace": "oklch", "from": "red", "components": []any{0.4, "c", "h"}},
-		`{"a":1}`:                            map[string]any{"a": 1.0},
+		"Inter":                  "Inter",
+		"1.5":                    1.5,
+		"srgb(1 0 0 / 0.5)":      map[string]any{"colorSpace": "srgb", "components": []any{1.0, 0.0, 0.0}, "alpha": 0.5},
+		"srgb(1 0 0)":            map[string]any{"colorSpace": "srgb", "components": []any{1.0, 0.0, 0.0}, "alpha": 1.0},
+		`["Inter","sans-serif"]`: []any{"Inter", "sans-serif"},
+		"oklch(from ink-500 0.4 calc(c * 0.95) h)": map[string]any{"colorSpace": "oklch", "from": "{ink.500}", "components": []any{0.4, "c * 0.95", "h"}},
+		"oklch(from red 0.4 c h)":                  map[string]any{"colorSpace": "oklch", "from": "red", "components": []any{0.4, "c", "h"}},
+		`{"a":1}`:                                  map[string]any{"a": 1.0},
 	} {
 		assert.Equal(t, want, showValue(in))
 	}

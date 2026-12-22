@@ -12,6 +12,7 @@ import type { Defect, Model } from "@c65llc/gantry-core";
 
 import { DONE, oweOf, summaryOf } from "../model/defects.ts";
 import { DEFECT_CLASS_MEANINGS, meaningOf } from "../model/labels.ts";
+import { platformLabel } from "../platform-label.ts";
 import { refHref } from "../refs.ts";
 import { RefText } from "./RefText.tsx";
 
@@ -44,16 +45,16 @@ export function DefectCard({ defect: d, model, isSelected, onSelect, onClose }: 
       <h3 id={heading} class="defect-card__head">
         <button type="button" class="defect-card__id" aria-pressed={isSelected} title="Show in the Inspector">{d.id}</button> <span class="defect-card__title"><RefText text={d.title} model={model} figmaOnly /></span>
       </h3>
-      {summary ? <p class="defect-card__summary">{summary}</p> : null}
+      {summary ? <p class="defect-card__summary"><RefText text={summary} model={model} /></p> : null}
       <dl class="defect-card__facts">
-        {d.severity ? <Fact term="Severity">{d.severity}</Fact> : null}
+        {d.severity ? <Fact term="Severity"><span class="defect-card__severity">{d.severity}</span></Fact> : null}
         {d.class ? (
           <Fact term="Class">
             {d.class}
             {meaningOf(DEFECT_CLASS_MEANINGS, d.class) ? <span class="defect-card__gloss">: {meaningOf(DEFECT_CLASS_MEANINGS, d.class)}</span> : null}
           </Fact>
         ) : null}
-        {d.platforms.length > 0 ? <Fact term="Platforms">{d.platforms.join(", ")}</Fact> : null}
+        {d.platforms.length > 0 ? <Fact term="Platforms">{d.platforms.map(platformLabel).join(", ")}</Fact> : null}
         {d.apps.length > 0 ? <Fact term="Apps">{d.apps.join(", ")}</Fact> : null}
         {d.rulings.length > 0 ? (
           <Fact term="Rulings">

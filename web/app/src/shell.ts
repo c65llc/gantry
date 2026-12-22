@@ -33,8 +33,18 @@ export const isNarrowWindow = (): boolean => typeof matchMedia === "function" &&
  */
 export const sidebarOpen = signal(!isNarrowWindow());
 
-/** The right pane shows; agentOpen (agent/store.ts) says whether on its Agent tab or its Inspector. */
-export const paneOpen = signal(true);
+/** A window this narrow (app.css's breakpoint) draws the right pane over the content. */
+export const NARROW_PANE = "(max-width: 800px)";
+
+/** isNarrowPane says whether the window is at or under NARROW_PANE; false where there is no matchMedia. */
+export const isNarrowPane = (): boolean => typeof matchMedia === "function" && matchMedia(NARROW_PANE).matches;
+
+/**
+ * The right pane shows; agentOpen (agent/store.ts) says whether on its Agent
+ * tab or its Inspector. Like the sidebar it starts closed where it would
+ * cover the view, and is shown from the toolbar.
+ */
+export const paneOpen = signal(!isNarrowPane());
 
 /** The desktop shell provides view defaults. Native commands and toolbar controls share the choices. */
 export const studioPaneLayout = signal<{

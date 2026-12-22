@@ -124,10 +124,11 @@ export function draftOfDefect(d: Defect): NewDefectDraft {
  * replaces every field it names, so each is sent; the account is sent only
  * when it changed, which leaves the file's own spacing alone.
  */
-export function editDefectOp(d: Defect, draft: NewDefectDraft & { status?: "open" | "fixed" }): EditOp {
+export function editDefectOp(d: Defect, draft: NewDefectDraft & { status?: "open" | "fixed" | "wontfix"; why?: string }): EditOp {
   const op: EditOp = { ...newDefectOp({ ...draft, body: "" }), op: "edit-defect", defect: d.id };
   if (draft.body.trim() !== d.body.trim()) op.body = draft.body.trim();
   if (draft.status !== undefined) op.status = draft.status;
+  if (draft.why !== undefined) op.why = draft.why.trim();
   return op;
 }
 
@@ -139,7 +140,7 @@ export function changesDefect(d: Defect, draft: NewDefectDraft): boolean {
 
 /** statusLabel is a status in words, as the board's columns and the Inspector name it. */
 export function statusLabel(status: string): string {
-  return status.charAt(0).toUpperCase() + status.slice(1);
+  return status === "wontfix" ? "Won't fix" : status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 /** summaryOf is the first paragraph of a defect's account, for its card, without its code marks; "" when none was written. */
@@ -150,6 +151,18 @@ export function summaryOf(d: Pick<Defect, "body">): string {
 /** The kinds of owe, in `gantry close --owes` grammar. */
 export const OWE_KINDS = ["assertion", "primer", "gate", "amendment"] as const;
 export type OweKind = (typeof OWE_KINDS)[number];
+
+/**
+ * acceptedKinds is the kinds of proof that count towards closing a defect of
+ * a class, those it needs first; every kind for a class that asks for none
+ * in particular.
+ */
+export function acceptedKinds(classOwes: ClassOwes | undefined): OweKind[] {
+  const c = classOwes ?? { anyOf: [], allOf: [], assertionKinds: [] };
+  const named = [...c.allOf, ...c.anyOf, ...(c.assertionKinds.length > 0 ? ["assertion"] : [])];
+  const accepted = [...new Set(named)].filter((k): k is OweKind => (OWE_KINDS as readonly string[]).includes(k));
+  return accepted.length > 0 ? accepted : [...OWE_KINDS];
+}
 
 /** The assertion kinds the CLI's grammar takes (internal/scaffold). */
 export const ASSERTION_KINDS = ["ui-test", "unit-test", "gate-check", "geometry-fn"] as const;
@@ -213,8 +226,8 @@ function article(word: string): string {
 }
 
 const PROOF_NAMES: Readonly<Record<string, string>> = {
-  assertion: "automated test assertion",
-  primer: "primer guideline",
+  assertion: "test",
+  primer: "primer line",
   gate: "gate check",
   amendment: "ruling amendment",
 };
@@ -242,22 +255,22 @@ export function stillOwed(
     if (checklist) {
       const names = c.anyOf.map(proofName);
       const first = names[0] ?? "";
-      out.push(names.length === 1 ? `Add ${article(first)}.` : `Add one of these: ${or(names)}.`);
+      out.push(names.length === 1 ? `This class needs ${article(first)}.` : `This class needs one of these: ${or(names)}.`);
     } else out.push(`one owe of kind ${or(c.anyOf)}`);
   }
   for (const kind of c.allOf) {
-    if (!kinds.includes(kind)) out.push(checklist ? `Add ${article(proofName(kind))}.` : `${article(kind)} owe`);
+    if (!kinds.includes(kind)) out.push(checklist ? `This class needs ${article(proofName(kind))}.` : `${article(kind)} owe`);
   }
   if (c.assertionKinds.length > 0) {
     const ok = owes.some((o) => {
       if (o.startsWith("gate:")) return c.assertionKinds.includes("ui-test");
       return o.startsWith("assertion:") && c.assertionKinds.includes(o.split(":")[1] ?? "");
     });
-    if (!ok) out.push(checklist ? `Reference a repo test of kind ${or(c.assertionKinds)}.` : `an assertion of kind ${or(c.assertionKinds)}`);
+    if (!ok) out.push(checklist ? `This class needs a test of kind ${or(c.assertionKinds)}.` : `an assertion of kind ${or(c.assertionKinds)}`);
   }
   if (out.length === 0 && owes.length === 0) {
     out.push(checklist
-      ? "Add a gate check, primer guideline, automated test assertion or ruling amendment."
+      ? "Add a gate check, a primer line, a test or a ruling amendment."
       : "one owe of any kind: a gate check, a primer line, an assertion or a ruling amendment");
   }
   return out;

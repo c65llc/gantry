@@ -13,6 +13,7 @@ import { localDate, saveMode } from "../model/amend.ts";
 import { newPassOp } from "../model/pass.ts";
 import { slugFromNoun } from "../model/slug.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
+import { draftOf, forgetDraft, keepDraft, NEW_PASS_DRAFT } from "../drafts.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -22,6 +23,15 @@ interface Props {
   /** Called once the dialog has shut: what to tell the view, and the new pass's ID when it was written. */
   onDone: (status: string | null, filed: string | null) => void;
 }
+
+/** What the dialog holds; the slug follows the title until someone types their own. */
+interface Draft {
+  slug: string;
+  title: string;
+  isSlugEdited: boolean;
+}
+
+const EMPTY: Draft = { slug: "", title: "", isSlugEdited: false };
 
 const STAYS: Partial<Record<EditOutcome, string>> = {
   reloaded: "The project changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then start the pass again.",
@@ -35,10 +45,13 @@ export function NewPass({ onDone }: Props) {
   const ids = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<{ said: string | null; filed: string | null }>({ said: null, filed: null });
-  const [slug, setSlug] = useState("");
-  const [title, setTitle] = useState("");
-  // The slug follows the title until someone types their own.
-  const [isSlugEdited, setSlugEdited] = useState(false);
+  // What was typed before the dialog was shut with Escape is still here; Cancel drops it.
+  const draft = draftOf<Draft>(NEW_PASS_DRAFT) ?? EMPTY;
+  const { slug, title } = draft;
+  const set = (change: Partial<Draft>) => {
+    const next = { ...draft, ...change };
+    keepDraft(NEW_PASS_DRAFT, next.slug === "" && next.title === "" ? undefined : next);
+  };
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
@@ -54,6 +67,7 @@ export function NewPass({ onDone }: Props) {
   }, []);
 
   const shut = (said: string | null, filed: string | null = null) => {
+    forgetDraft(NEW_PASS_DRAFT, draft);
     result.current = { said, filed };
     dialog.current?.close();
   };
@@ -99,7 +113,9 @@ export function NewPass({ onDone }: Props) {
       class="defect-dialog"
       aria-labelledby={`${ids}-h`}
       onCancel={() => {
-        result.current = { said: held(), filed: null };
+        const kept = slug === "" && title === "" ? null : "What you typed is kept: open the form again to go on.";
+        if (retained) keepDraft(NEW_PASS_DRAFT, undefined);
+        result.current = { said: held() ?? kept, filed: null };
       }}
       onClose={() => onDone(result.current.said, result.current.filed)}
     >
@@ -114,8 +130,8 @@ export function NewPass({ onDone }: Props) {
           <div class="defect-form__field">
             <label for={`${ids}-title`}>Title</label>
             <input id={`${ids}-title`} type="text" autofocus autocomplete="off" value={title} onInput={(e) => {
-              setTitle(e.currentTarget.value);
-              if (!isSlugEdited) setSlug(slugFromNoun(e.currentTarget.value));
+              const typed = e.currentTarget.value;
+              set(draft.isSlugEdited ? { title: typed } : { title: typed, slug: slugFromNoun(typed) });
             }} />
           </div>
           <div class="defect-form__field">
@@ -128,8 +144,7 @@ export function NewPass({ onDone }: Props) {
               value={slug}
               onInput={(e) => {
                 // Emptying the slug hands it back to the title.
-                setSlugEdited(e.currentTarget.value !== "");
-                setSlug(e.currentTarget.value);
+                set({ slug: e.currentTarget.value, isSlugEdited: e.currentTarget.value !== "" });
               }}
             />
             <span id={`${ids}-slug-hint`} class="defect-form__hint">

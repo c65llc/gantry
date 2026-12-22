@@ -60,30 +60,31 @@ describe("replacesOptions", () => {
     body: "Intro\n\n## Rule 4\n\ntext\n\n### Spacing: tight\n\n```\n# not a heading\n```\n\n# Order\n",
   } as unknown as Ruling;
 
-  it("is none, then each earlier pass's answer and its sections, newest pass first", () => {
+  it("is the current answer and its sections, then each earlier pass's, newest first, then nothing", () => {
     expect(replacesOptions(ruling).map((o) => o.value)).toEqual([
-      "none",
       "tabs:037",
       "tabs:037:Rule 4",
       "tabs:037:Order",
       "tabs:034",
       "tabs:034:Rule 4",
       "tabs:034:Order",
+      "none",
     ]);
   });
 
   it("adds the whole ruling as of each other pass its evidence comes from, newest first", () => {
-    expect(replacesOptions(ruling, ["034", "036", "040"]).map((o) => o.value).slice(7)).toEqual(["tabs:040", "tabs:036"]);
+    expect(replacesOptions(ruling, ["034", "036", "040"]).map((o) => o.value).slice(6)).toEqual(["tabs:040", "tabs:036", "none"]);
     const bare = { id: "bare", amendments: [], body: "" } as unknown as Ruling;
-    expect(replacesOptions(bare).map((o) => o.value)).toEqual(["none"]);
-    expect(replacesOptions(bare, ["037"]).map((o) => o.value)).toEqual(["none", "bare:037"]);
+    expect(replacesOptions(bare)).toEqual([{ value: "none", label: "The current answer (no pass on record to name)" }]);
+    expect(replacesOptions(bare, ["036", "037"]).map((o) => o.value)).toEqual(["bare:037", "bare:036", "none"]);
   });
 
-  it("labels each choice in words", () => {
+  it("labels each choice in words, the usual one first", () => {
     const labels = replacesOptions(ruling).map((o) => o.label);
-    expect(labels[0]).toBe("Nothing (a new rule)");
-    expect(labels[1]).toBe("The whole ruling, as of pass 037");
-    expect(labels[2]).toBe("Section “Rule 4”, as of pass 037");
+    expect(labels[0]).toBe("The current answer, as of pass 037");
+    expect(labels[1]).toBe("Section “Rule 4”, as of pass 037");
+    expect(labels[3]).toBe("The whole ruling, as of pass 034");
+    expect(labels.at(-1)).toBe("Nothing (a new rule)");
   });
 });
 
