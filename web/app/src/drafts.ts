@@ -40,14 +40,20 @@ export function keepDraft(key: string, value: unknown): void {
   held.value = { owner: app.host.value, entries: next };
 }
 
+/** current counts the drafts of rulings the project still has; while it does not load, they all wait. */
+function current(): number {
+  const rulings = app.model.value?.rulings;
+  return [...entries().keys()].filter((key) => !rulings || rulings.some((r) => key.slice(key.indexOf(":") + 1) === r.id)).length;
+}
+
 /** countDrafts is how many things typed in the open project are not saved. */
 export function countDrafts(): number {
-  return entries().size;
+  return current();
 }
 
 /** hasDrafts reports whether anything typed in the open project is not saved. */
 export function hasDrafts(): boolean {
-  return entries().size > 0;
+  return current() > 0;
 }
 
 /**

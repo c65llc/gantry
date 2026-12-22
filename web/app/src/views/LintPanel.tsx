@@ -119,7 +119,8 @@ export function LintPanel({ lint, model, rules }: Props) {
   // The desktop app carries the CLI and can run these itself (src-tauri/src/cli_run.rs).
   const canRunLintBase = app.host.value?.kind === "tauri";
   const stale = diagnostics.filter((d) => d.rule === "generated-stale").length;
-  const canSave = saveMode(app.host.value) !== "none";
+  // An editor's panel writes only through its extension, which generates no pages.
+  const canRegenerate = saveMode(app.host.value) !== "none" && app.host.value?.kind !== "vscode";
   const [isWriting, setWriting] = useState(false);
   const [regenerated, setRegenerated] = useState("");
   const regenerate = () => {
@@ -131,7 +132,7 @@ export function LintPanel({ lint, model, rules }: Props) {
   };
   return (
     <div class="lint-panel">
-      {stale > 0 && canSave ? (
+      {stale > 0 && canRegenerate ? (
         <div class="lint-panel__fix">
           <p class="lint-panel__note">
             {stale === 1 ? "A generated page is" : `${stale} generated pages are`} out of date with the records they are written from.
