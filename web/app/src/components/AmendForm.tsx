@@ -27,6 +27,7 @@ import type { DiffLine } from "../model/linediff.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
 import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
+import { beginWrite, isWriting } from "../in-flight.ts";
 import { refusal } from "../model/refusal.ts";
 import { app } from "../store.ts";
 import { FramePicker } from "./FramePicker.tsx";
@@ -186,7 +187,9 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   };
   const set = <K extends keyof AmendDraft>(k: K, v: AmendDraft[K]) => updateDraft((d) => ({ ...d, [k]: v }));
   const ready = preview !== null && !("error" in preview) && preview.key === key;
-  const canSave = retained ? !isSaving : ready && !isSaving && mode !== "none";
+  // A newer amendment may follow one still being written, but the same one is written once.
+  const isWritingRecord = isSaving || isWriting(draftKey, draft);
+  const canSave = !isWritingRecord && (retained !== null || (ready && mode !== "none"));
 
   async function save(e: Event) {
     e.preventDefault();
@@ -207,6 +210,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
       && context.current === askedContext && app.reads.value === askedContext.reads;
     const owns = () => ownsWrite() && request.current === askedRequest;
     setSaving(askedContext);
+    const endWrite = beginWrite(draftKey, submitted);
     setStatus(null);
     try {
       let outcome: EditOutcome;
@@ -253,6 +257,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
     } catch (err) {
       if (owns()) setStatus(`Not saved: ${message(err)} Review the Preview, then save again.`);
     } finally {
+      endWrite();
       if (inFlight.current === askedContext) {
         inFlight.current = null;
         if (mounted.current) setSaving((current) => current === askedContext ? null : current);

@@ -70,6 +70,12 @@ it.each(["saved", "pending", "retry saved", "retry pending", "unchanged saved", 
       await act(async () => render(h(AmendForm, { model, ruling }), element));
       // What was typed is kept, so the form comes back open with it.
       expect(control<HTMLInputElement>(element, "Summary").value).toBe("First amendment");
+      // It is still being written, so it is not offered again.
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(element.querySelector(".amend__diff")).not.toBeNull();
+      });
+      expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
     } else if (scenario.startsWith("cancel")) {
       const closeButton = [...form.querySelectorAll("button")].find((button) => button.textContent === "Close");
       if (!closeButton) throw new Error("Missing Close");

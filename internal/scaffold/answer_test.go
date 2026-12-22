@@ -144,3 +144,16 @@ func TestNewDefectWritesTheAccount(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "---\n\nThe bar covers the last row.\n")
 }
+
+func TestAnswerRulingTakesOnlyAListOfNamesForAListField(t *testing.T) {
+	config := strings.Replace(cfgWidth3, "assertion, box]", "assertion, design]", 1)
+	p := load(t, project.MemFS{"gantry.yaml": []byte(config), "docs/design/rulings/tab-bar.md": []byte(proposedFile)})
+	for _, text := range []string{"{screen: home}", "[{screen: home}]", "[[a]]", "[null]", "['']", "[]"} {
+		_, _, err := AnswerRuling(p, "tab-bar", Answer{Fields: map[string]string{"design": text}})
+		require.ErrorIs(t, err, ErrInvalidRulingChange, text)
+		require.ErrorContains(t, err, "design must be a list of names", text)
+	}
+	_, data, err := AnswerRuling(p, "tab-bar", Answer{Fields: map[string]string{"design": "['@screen:home', 12]"}})
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "design: ['@screen:home', \"12\"]\n")
+}

@@ -13,6 +13,7 @@ import type { Model, Ruling } from "@c65llc/gantry-core";
 
 import { DOWNLOAD_HINT } from "../copy.ts";
 import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
+import { beginWrite, isWriting } from "../in-flight.ts";
 import { localDate, saveMode } from "../model/amend.ts";
 import { answerFields, answerOp, changesAnswer, fieldText, missingAnswer, unsavedAnswer } from "../model/answer.ts";
 import type { AnswerDraft } from "../model/answer.ts";
@@ -59,7 +60,8 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
   const op = isChanged || settles ? answerOp(ruling, draft, localDate(new Date()), settles) : null;
   const preview = usePreview(retained ? null : op, app.files.value, app.reads.value);
   const isRefused = preview !== null && "error" in preview;
-  const canWrite = !saving && !retained && mode !== "none" && !isRefused;
+  const isWritingRecord = saving || isWriting(key);
+  const canWrite = !isWritingRecord && !retained && mode !== "none" && !isRefused;
 
   const change = (update: (current: AnswerDraft) => AnswerDraft) => {
     setStatus(null);
@@ -100,6 +102,7 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
     // Retry writes the answer that failed, not what was typed after it.
     const submitted = retained ? (written?.draft ?? draft) : draft;
     const settling = retained ? written?.settles === true : isRuling;
+    const endWrite = beginWrite(key, submitted);
     try {
       const outcome = retained
         ? await app.retrySave()
@@ -108,6 +111,7 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
     } catch (err) {
       setStatus(`Not saved: ${refusal(err)}`);
     } finally {
+      endWrite();
       setSaving(false);
       setSettling(false);
     }

@@ -87,6 +87,22 @@ it("keeps what was typed after a failed save when the project is read again", as
   expect(draftOf(key)).toEqual({ body: "At the top." });
 });
 
+it("offers no second save to a form drawn again while the first is still running", async () => {
+  let finish!: (outcome: "saved") => void;
+  const apply = vi.spyOn(app, "apply").mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  await open();
+  await type({ body: "At the bottom." });
+  await vi.waitFor(() => expect(button("Save draft").disabled).toBe(false));
+  await press("Save draft");
+  await act(async () => render(null, root));
+  await act(async () => render(h(AnswerForm, { model, ruling }), root));
+  expect(button("Save draft").disabled).toBe(true);
+  await press("Save draft");
+  expect(apply).toHaveBeenCalledTimes(1);
+  await act(async () => finish("saved"));
+  expect(draftOf(key)).toBeUndefined();
+});
+
 it("offers no way to clear an owner, which an answer cannot save", async () => {
   await open();
   const owners = [...root.querySelectorAll("select")].find((s) => s.value === "system");

@@ -185,13 +185,40 @@ func fieldNodes(p *project.Project, fields map[string]string) (map[string]*yaml.
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s is not a complete list or mapping; close its brackets, as in [rest, pressed]", ErrInvalidRulingChange, name)
 		}
-		if node.Kind == yaml.ScalarNode && slices.Contains(listFields, name) {
-			node = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{str(text)}}
+		if slices.Contains(listFields, name) {
+			if node, err = stringList(node, text); err != nil {
+				return nil, fmt.Errorf("%w: %s must be a list of names, as in [rest, pressed]", ErrInvalidRulingChange, name)
+			}
 		}
 		nodes[name] = node
 	}
 	return nodes, nil
 }
+
+// stringList is node as the list of strings the schema takes: text alone is
+// a list of one, and a number in a list is its text. A mapping, or a list
+// that holds one, is refused, as a ruling written with it could not be read
+// back.
+func stringList(node *yaml.Node, text string) (*yaml.Node, error) {
+	list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: node.Style}
+	if node.Kind == yaml.ScalarNode {
+		list.Content = []*yaml.Node{str(text)}
+		return list, nil
+	}
+	if node.Kind != yaml.SequenceNode || len(node.Content) == 0 {
+		return nil, errNotStringList
+	}
+	for _, entry := range node.Content {
+		if entry.Kind != yaml.ScalarNode || entry.Tag == "!!null" || strings.TrimSpace(entry.Value) == "" {
+			return nil, errNotStringList
+		}
+		list.Content = append(list.Content, str(entry.Value))
+	}
+	return list, nil
+}
+
+// errNotStringList says a value is no list of strings.
+var errNotStringList = errors.New("not a list of strings")
 
 // fieldNode is a field's value: a number, a bracketed list or mapping, or
 // else the text as it is, whatever YAML would make of it.
