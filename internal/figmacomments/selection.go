@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/c65llc/gantry/internal/refs"
+	"github.com/c65llc/gantry/internal/reviewcomments"
 )
 
 const (
@@ -25,9 +26,7 @@ const (
 )
 
 var (
-	tagPattern     = regexp.MustCompile(`^#[A-Za-z0-9_-]{1,64}$`)
 	commentPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	emailPattern   = regexp.MustCompile(`(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z0-9-]+`)
 )
 
 // Selection filters root comments only. The default tag is #gantry, and an
@@ -39,12 +38,7 @@ type Selection struct {
 }
 
 // Comment retains only the display identity, message and ordering metadata.
-type Comment struct {
-	ID        string    `json:"id"`
-	Author    string    `json:"author"`
-	Text      string    `json:"text"`
-	CreatedAt time.Time `json:"createdAt"`
-}
+type Comment = reviewcomments.Comment
 
 // Thread holds one proposed defect source and its complete chronological
 // reply history. Unpinned or unsupported positions carry a review reason.
@@ -107,14 +101,10 @@ func SelectThreads(fileKey string, data []byte, selection Selection) ([]Thread, 
 	if _, err := refs.ParseFigmaAddress("@figma:" + fileKey + "/0:0"); err != nil {
 		return nil, invalid("Invalid Figma file key", err)
 	}
-	tag := selection.Tag
-	if tag == "" {
-		tag = "#gantry"
+	tagWord, err := reviewcomments.Tag(selection.Tag)
+	if err != nil {
+		return nil, invalid("Invalid comment tag", err)
 	}
-	if !tagPattern.MatchString(tag) {
-		return nil, invalid("Invalid comment tag", nil)
-	}
-	tagWord := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_-])` + regexp.QuoteMeta(tag) + `($|[^\p{L}\p{N}_-])`)
 	wire, err := readResponse(data)
 	if err != nil {
 		return nil, err
@@ -187,15 +177,11 @@ func readResponse(data []byte) ([]wireComment, error) {
 func parseComments(fileKey string, wire []wireComment) (map[string]parsedComment, error) {
 	// Some integrations add profile fields to a recorded REST response. Use
 	// supplied author emails only to redact them from text; never retain them.
-	emails := make(map[string]int)
+	profiles := make([]reviewcomments.Profile, 0, len(wire))
 	for _, comment := range wire {
-		if email := strings.TrimSpace(comment.User.Email); email != "" {
-			rememberEmail(emails, email)
-		}
-		for _, email := range emailPattern.FindAllString(comment.User.Handle, -1) {
-			rememberEmail(emails, email)
-		}
+		profiles = append(profiles, reviewcomments.Profile{DisplayName: comment.User.Handle, Email: comment.User.Email})
 	}
+	redactor := reviewcomments.NewRedactor(profiles)
 	parsed := make(map[string]parsedComment, len(wire))
 	for _, raw := range wire {
 		if !commentPattern.MatchString(raw.ID) || (raw.ParentID != "" && !commentPattern.MatchString(raw.ParentID)) {
@@ -219,34 +205,14 @@ func parseComments(fileKey string, wire []wireComment) (map[string]parsedComment
 				return nil, invalid("Invalid Figma comment resolution timestamp", err)
 			}
 		}
-		author := strings.Join(strings.Fields(emailPattern.ReplaceAllString(raw.User.Handle, "")), " ")
-		if author == "" {
-			author = "Figma reviewer"
-		}
-		message := emailPattern.ReplaceAllStringFunc(raw.Message, func(email string) string {
-			key := strings.TrimLeft(strings.ToLower(email), "._")
-			if length := emails[key]; length > 0 && length <= len(email) {
-				return email[:len(email)-length] + "[email removed]"
-			}
-			return email
-		})
+		author := redactor.Name(raw.User.Handle, "Figma reviewer")
+		message := redactor.Text(raw.Message)
 		parsed[raw.ID] = parsedComment{
 			message: Comment{ID: raw.ID, Author: author, Text: message, CreatedAt: created.UTC()},
 			parent:  raw.ParentID, resolved: raw.ResolvedAt != "", nodeID: raw.ClientMeta.NodeID,
 		}
 	}
 	return parsed, nil
-}
-
-// Leading dots and underscores may be absorbed from Markdown or punctuation.
-// Index the remaining address and keep the shortest actual known suffix so an
-// unrelated address without the required prefix is preserved.
-func rememberEmail(emails map[string]int, email string) {
-	lower := strings.ToLower(email)
-	key := strings.TrimLeft(lower, "._")
-	if length, exists := emails[key]; !exists || len(lower) < length {
-		emails[key] = len(lower)
-	}
 }
 
 func selectRoots(fileKey string, comments map[string]parsedComment, selection Selection, tag *regexp.Regexp) ([]Thread, error) {
@@ -270,10 +236,10 @@ func selectRoots(fileKey string, comments map[string]parsedComment, selection Se
 			continue
 		}
 		history := replies[id]
-		slices.SortFunc(history, compareComments)
+		slices.SortFunc(history, reviewcomments.Compare)
 		thread := Thread{
 			Source: "figma-comment:" + id, Root: comment.message, Replies: history,
-			Title: strings.TrimSpace(strings.SplitN(strings.TrimSpace(comment.message.Text), "\n", 2)[0]),
+			Title: reviewcomments.Title(comment.message.Text),
 		}
 		if comment.nodeID == "" {
 			thread.PinReason = "Comment has no node-relative pin"
@@ -284,13 +250,6 @@ func selectRoots(fileKey string, comments map[string]parsedComment, selection Se
 		}
 		threads = append(threads, thread)
 	}
-	slices.SortFunc(threads, func(left, right Thread) int { return compareComments(left.Root, right.Root) })
+	slices.SortFunc(threads, func(left, right Thread) int { return reviewcomments.Compare(left.Root, right.Root) })
 	return threads, nil
-}
-
-func compareComments(left, right Comment) int {
-	if order := left.CreatedAt.Compare(right.CreatedAt); order != 0 {
-		return order
-	}
-	return strings.Compare(left.ID, right.ID)
 }
