@@ -253,7 +253,7 @@ func skipJSXSpace(source string, cursor int) int {
 
 // jsxEnd keeps all render-body markup opaque. Nested elements and JavaScript
 // attribute/child expressions are checked without evaluating their contents.
-func jsxEnd(source string, start, depth int) (int, error) {
+func jsxEnd(source string, start, depth int, language syntax) (int, error) {
 	if depth > maxNesting {
 		return 0, fmt.Errorf("CSF JSX nesting exceeds %d", maxNesting)
 	}
@@ -265,7 +265,7 @@ func jsxEnd(source string, start, depth int) (int, error) {
 			return 0, fmt.Errorf("unterminated JSX component type arguments")
 		}
 	}
-	cursor, selfClosing, err := jsxAttributes(source, cursor, depth)
+	cursor, selfClosing, err := jsxAttributes(source, cursor, depth, language)
 	if err != nil || selfClosing {
 		return cursor, err
 	}
@@ -283,9 +283,9 @@ func jsxEnd(source string, start, depth int) (int, error) {
 			if !isJSXStart(source, cursor) {
 				return 0, fmt.Errorf("invalid nested JSX element")
 			}
-			cursor, err = jsxEnd(source, cursor, depth+1)
+			cursor, err = jsxEnd(source, cursor, depth+1, language)
 		case source[cursor] == '{':
-			_, cursor, err = lexCode(source, cursor+1, depth+1, true, true)
+			_, cursor, err = lexCode(source, cursor+1, depth+1, language, true)
 		default:
 			cursor++
 		}
@@ -296,7 +296,7 @@ func jsxEnd(source string, start, depth int) (int, error) {
 	return 0, fmt.Errorf("unterminated JSX element")
 }
 
-func jsxAttributes(source string, cursor, depth int) (int, bool, error) {
+func jsxAttributes(source string, cursor, depth int, language syntax) (int, bool, error) {
 	awaitsValue := false
 	for cursor < len(source) {
 		if end := commentEnd(source, cursor); end > cursor {
@@ -308,7 +308,7 @@ func jsxAttributes(source string, cursor, depth int) (int, bool, error) {
 		switch {
 		case isValue && source[cursor] == '<' && isJSXStart(source, cursor):
 			// An element can be a value without braces: icon=<Icon />.
-			end, err := jsxEnd(source, cursor, depth+1)
+			end, err := jsxEnd(source, cursor, depth+1, language)
 			if err != nil {
 				return 0, false, err
 			}
@@ -324,7 +324,7 @@ func jsxAttributes(source string, cursor, depth int) (int, bool, error) {
 			}
 			cursor += end + 2
 		case source[cursor] == '{':
-			_, end, err := lexCode(source, cursor+1, depth+1, true, true)
+			_, end, err := lexCode(source, cursor+1, depth+1, language, true)
 			if err != nil {
 				return 0, false, err
 			}

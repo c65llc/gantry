@@ -37,21 +37,29 @@ func lineEnd(source string, cursor int) int {
 	return len(source)
 }
 
-// lex scans the CSF source named file. TypeScript's plain .ts has no JSX, so
-// there an angle bracket in an expression opens a type assertion or a generic
-// arrow; every other supported extension can hold markup.
+// syntax is what an angle bracket can mean in a source file. TypeScript's plain
+// .ts has no JSX, so there one in an expression opens a type assertion or a
+// generic arrow; every other supported extension can hold markup. JavaScript has
+// no types, so there one after an operand is always a comparison.
+type syntax struct {
+	markup, types bool
+}
+
+// lex scans the CSF source named file.
 func lex(file, source string) ([]token, error) {
 	if len(source) > maxSourceBytes || !utf8.ValidString(source) {
 		return nil, fmt.Errorf("CSF must be valid UTF-8 and at most 2 MiB")
 	}
-	tokens, _, err := lexCode(source, 0, 0, path.Ext(file) != ".ts", false)
+	extension := path.Ext(file)
+	language := syntax{markup: extension != ".ts", types: extension == ".ts" || extension == ".tsx"}
+	tokens, _, err := lexCode(source, 0, 0, language, false)
 	return tokens, err
 }
 
 // lexCode scans ordinary code or a brace-delimited embedded expression. The
 // same lexical context is used in templates and JSX, so body punctuation never
 // escapes into the top-level CSF metadata scanner.
-func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int, error) {
+func lexCode(source string, cursor, depth int, language syntax, embedded bool) ([]token, int, error) {
 	if depth > maxNesting {
 		return nil, 0, fmt.Errorf("CSF delimiter nesting exceeds %d", maxNesting)
 	}
@@ -81,11 +89,11 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 			cursor = start + 2 + end + 2
 			continue
 		case r == '\'' || r == '"' || r == '`':
-			cursor, err = quotedEndAt(source, start, depth+len(open), jsx)
+			cursor, err = quotedEndAt(source, start, depth+len(open), language)
 		case r == '/' && allowExpression:
 			cursor, err = regexEnd(source, start)
-		case r == '<' && jsx && allowExpression && isJSXStart(source, start):
-			cursor, err = jsxEnd(source, start, depth+len(open)+1)
+		case r == '<' && language.markup && allowExpression && isJSXStart(source, start):
+			cursor, err = jsxEnd(source, start, depth+len(open)+1, language)
 		case identifierRune(r):
 			for cursor < len(source) {
 				next, width := utf8.DecodeRuneInString(source[cursor:])
@@ -117,7 +125,7 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 		angles = compared(angles, out, len(open))
 		switch text {
 		case "<":
-			angles = append(angles, openAngle{depth: len(open), arguments: !previousAllowsExpression})
+			angles = append(angles, openAngle{depth: len(open), arguments: language.types && !previousAllowsExpression})
 		case ">":
 			// Closing the type arguments of an expression's type, as in
 			// count as Readonly<number>, leaves an operand that can be divided.
@@ -351,7 +359,7 @@ func identifierRune(r rune) bool {
 
 // quotedEndAt keeps interpolations within their enclosing template, including
 // nested templates. The lexical depth limit also bounds recursive quoting.
-func quotedEndAt(source string, start, depth int, jsx bool) (int, error) {
+func quotedEndAt(source string, start, depth int, language syntax) (int, error) {
 	quote := source[start]
 	for cursor := start + 1; cursor < len(source); cursor++ {
 		switch source[cursor] {
@@ -364,7 +372,7 @@ func quotedEndAt(source string, start, depth int, jsx bool) (int, error) {
 			return cursor + 1, nil
 		case '$':
 			if quote == '`' && cursor+1 < len(source) && source[cursor+1] == '{' {
-				_, end, err := lexCode(source, cursor+2, depth+1, jsx, true)
+				_, end, err := lexCode(source, cursor+2, depth+1, language, true)
 				if err != nil {
 					return 0, err
 				}

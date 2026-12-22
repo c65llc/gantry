@@ -269,6 +269,17 @@ func TestCSFLexDividesAfterTypeArguments(t *testing.T) {
 		require.NoError(t, err, statement)
 		assert.Equal(t, "Primary", tokens[len(tokens)-5].text, statement)
 	}
+	for _, file := range []string{"Button.stories.js", "Button.stories.jsx", "Button.stories.mjs"} {
+		for _, statement := range []string{
+			`const match = low < high > /[}]/.test(text);`,
+			"const match = `${low < high > /[}]/.test(text)}`;",
+			`const view = <b title={low < high > /[}]/.test(text)}>{low < high > /[}]/.test(text)}</b>;`,
+		} {
+			tokens, err := lex(file, statement+story)
+			require.NoError(t, err, statement)
+			assert.Equal(t, "Primary", tokens[len(tokens)-5].text, statement)
+		}
+	}
 	tokens, err := lex("Button.stories.ts", `const pattern = <RegExp>/[}]/;`+story)
 	require.NoError(t, err)
 	assert.Equal(t, "Primary", tokens[len(tokens)-5].text)
