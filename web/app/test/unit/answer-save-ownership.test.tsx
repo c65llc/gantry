@@ -153,3 +153,23 @@ it("adds an assertion a core test holds, for a project with a core", async () =>
   await act(async () => render(h(AnswerForm, { model: { ...model, config }, ruling }), root));
   expect(platforms()).toEqual(["web", "core"]);
 });
+
+it("offers a retry in the form drawn again before the save failed", async () => {
+  let finish!: (outcome: "failed") => void;
+  const apply = vi.spyOn(app, "apply").mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const retry = vi.spyOn(app, "retrySave").mockResolvedValue("saved");
+  await open();
+  await type({ body: "At the bottom.", assertions: ["ui-test:web:T.a"] });
+  await vi.waitFor(() => expect(button("Save draft").disabled).toBe(false));
+  app.dirty.value = new Set(["ruling.md"]);
+  await press("Save draft");
+  await act(async () => render(null, root));
+  await act(async () => render(h(AnswerForm, { model, ruling }), root));
+  await act(async () => finish("failed"));
+  await press("Retry save");
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(draftOf(key)).toBeUndefined();
+  expect(button("Save draft").disabled).toBe(true);
+  app.dirty.value = new Set();
+});
