@@ -77,6 +77,31 @@ Then cite the frame: in a defect's `frames`, in an amendment's `evidence`
 `@evidence:001-ios-01-tab-bar` in any record's body. A frame nothing cites,
 and that belongs to no pass, is [`evidence-unreferenced`](../rules/evidence-unreferenced.md).
 
+## Add Figma design frames
+
+Set `FIGMA_TOKEN` in the CLI environment with access to the design file.
+Select a node by its Figma design URL or its `@figma:file-key/node-id`
+citation. Give each rendered node its own evidence label:
+
+```bash
+gantry evidence add-figma --pass 001 --appearance dark --scale 2 \
+    --label design-tab-bar --label design-tab-detail \
+    '@figma:ExampleFileKey/123:456' '@figma:ExampleFileKey/123:789'
+```
+
+Gantry reads the current file version and requests all selected PNGs from
+that file together, pinned to that version. The frames use the same
+content-addressed store as captures and each records `source: figma` and
+its file key, node ID, version and scale. Cite those frame IDs alongside
+runtime captures in a defect's `frames` list to compare design and shipped
+screens. Only runtime capture evidence satisfies platform shipping gates.
+
+A batch requires an existing pass and accepts up to 100 nodes, with labels
+in input order. Appearance is optional and scale defaults to 2. If any
+render is missing or an API request fails, Gantry leaves the manifest and
+blobs untouched. For a rate limit, wait for the indicated retry interval
+before running the command again. Credentials stay in the CLI environment.
+
 ## Clips and traces
 
 Motion has two more kinds of evidence. A **clip** is a recording of a

@@ -63,3 +63,15 @@ passing.
 
 CLI grouping, provider transport integration with the writer, and user-facing
 evidence presentation still require end-to-end verification.
+
+## Native evidence command
+
+The `evidence add-figma` command groups selected nodes by file, resolves one
+version per file, downloads each distinct node once and preserves the caller's
+label order. The recorded HTTP fixtures cover a mixed URL and canonical
+citation batch, version pinning, rate limits, missing nodes and credential-free
+errors. Tests also exercise bad options, configuration, download and storage
+failures, and the aggregate render size limit. Invalid batches leave existing
+project bytes untouched. The full CLI race suite passed at 95.3% statement
+coverage, and Go vet and lint passed. The command is documented in the evidence
+guide and CLI summary. No live Figma API request was made.

@@ -39,6 +39,7 @@ Usage: `gantry [--dir D] <command> [flags]`. `--dir D` works in directory D (def
 - `gantry query [--json] '<rulings|defects|passes|frames> [field=value]...'`: List the IDs of the records that match; a list field matches by membership, and an unknown field is an error.
 - `gantry explain <rule-id|ref>`: Say what a lint rule checks, or print a record and every record that cites it.
 - `gantry evidence add [--kind K] [--platform P] [--appearance A] [--pass ID] [--device D] [--app APP] [--label L] [--note N] <file>...`: Hash each screenshot, clip or trace into the content-addressed store and list it in the manifest.
+- `gantry evidence add-figma [--pass ID] [--label L]... [--appearance A] [--scale N] [--note N] <url|@figma:ref>...`: Render pinned Figma nodes and record them as design evidence.
 - `gantry evidence ls [--pass ID] [--json]`: List the frames: id, state, platform/appearance, pass and size.
 - `gantry evidence pull [--pass ID]`: Fetch the blobs of frames that are still Git LFS pointers.
 - `gantry evidence verify [--pass ID] [--json] [--format text|json|github]`: Re-hash the pulled frames against the manifest and check the pointers; exit 1 on any mismatch.
