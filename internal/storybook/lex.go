@@ -154,7 +154,7 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 			switch text {
 			case ")":
 				lastClosedParen = top
-				allowExpression = top > 0 && controlCondition(out[top-1].text) && !isProperty(out, top-1)
+				allowExpression = controlHeader(out[:top])
 			case "}":
 				allowExpression = delimiter.statement
 			}
@@ -276,6 +276,16 @@ func expressionFollows(text string) bool {
 // loading?.catch. A reserved word there is not the keyword.
 func isProperty(tokens []token, index int) bool {
 	return index > 0 && tokens[index-1].text == "."
+}
+
+// controlHeader reports whether the parenthesis after these tokens holds the
+// condition of a control statement, whose body follows it.
+func controlHeader(tokens []token) bool {
+	keyword := len(tokens) - 1
+	if keyword > 0 && tokens[keyword].text == "await" {
+		keyword-- // for await (const item of items)
+	}
+	return keyword >= 0 && controlCondition(tokens[keyword].text) && !isProperty(tokens, keyword)
 }
 
 func controlCondition(text string) bool {
