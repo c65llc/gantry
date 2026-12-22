@@ -97,14 +97,63 @@ func genericArrow(source string, start int) bool {
 	if strings.HasPrefix(source[end:], "=>") {
 		return true
 	}
-	if end >= len(source) || source[end] != ':' {
-		return false
+	return end < len(source) && source[end] == ':' && arrowAfterType(source, end+1)
+}
+
+// arrowAfterType reports whether a return-type annotation, which starts at
+// cursor, is followed by the arrow. A type can hold semicolons and arrows of
+// its own within brackets; outside them, a semicolon ends the statement. A JSX
+// closing tag anywhere means this was markup.
+func arrowAfterType(source string, cursor int) bool {
+	closers := map[byte]byte{'{': '}', '(': ')', '[': ']', '<': '>'}
+	for cursor < len(source) {
+		end := opaqueEnd(source, cursor)
+		if closing, opens := closers[source[cursor]]; opens {
+			end = lookaheadPair(source, cursor, source[cursor], closing)
+			if end < 0 {
+				return false
+			}
+		}
+		switch {
+		case strings.Contains(source[cursor:end], "</"):
+			return false
+		case end > cursor:
+			cursor = end
+		case strings.HasPrefix(source[cursor:], "=>"):
+			return true
+		case strings.IndexByte(";})]", source[cursor]) >= 0:
+			return false
+		default:
+			cursor++
+		}
 	}
-	// A return-type annotation can appear before the arrow. Stop at the
-	// statement or a JSX closing tag instead of consuming following markup.
-	tail := source[end+1:]
-	arrow := strings.Index(tail, "=>")
-	return arrow >= 0 && !strings.Contains(tail[:arrow], ";") && !strings.Contains(tail[:arrow], "</")
+	return false
+}
+
+// opaqueEnd is the offset after the quotation or comment at cursor, or cursor
+// itself when neither starts there. An unterminated one ends the source.
+func opaqueEnd(source string, cursor int) int {
+	switch {
+	case source[cursor] == '\'' || source[cursor] == '"' || source[cursor] == '`':
+		for end := cursor + 1; end < len(source); end++ {
+			switch source[end] {
+			case '\\':
+				end++
+			case source[cursor]:
+				return end + 1
+			}
+		}
+		return len(source)
+	case strings.HasPrefix(source[cursor:], "/*"):
+		end := strings.Index(source[cursor+2:], "*/")
+		if end < 0 {
+			return len(source)
+		}
+		return cursor + end + 4
+	case strings.HasPrefix(source[cursor:], "//"):
+		return lineEnd(source, cursor)
+	}
+	return cursor
 }
 
 // lookaheadPair recognizes the delimiters of a generic parameter or argument
@@ -113,27 +162,14 @@ func genericArrow(source string, start int) bool {
 func lookaheadPair(source string, start int, opening, closing byte) int {
 	depth := 0
 	for cursor := start; cursor < len(source); cursor++ {
-		switch {
-		case source[cursor] == '\'' || source[cursor] == '"' || source[cursor] == '`':
-			quote := source[cursor]
-			cursor++
-			for cursor < len(source) && source[cursor] != quote {
-				if source[cursor] == '\\' {
-					cursor++
-				}
-				cursor++
-			}
-		case strings.HasPrefix(source[cursor:], "/*"):
-			end := strings.Index(source[cursor+2:], "*/")
-			if end < 0 {
-				return -1
-			}
-			cursor += end + 3
-		case strings.HasPrefix(source[cursor:], "//"):
-			cursor = lineEnd(source, cursor)
-		case source[cursor] == opening:
+		if end := opaqueEnd(source, cursor); end > cursor {
+			cursor = end - 1
+			continue
+		}
+		switch source[cursor] {
+		case opening:
 			depth++
-		case source[cursor] == closing:
+		case closing:
 			if closing == '>' && cursor > start && source[cursor-1] == '=' {
 				continue // function arrow inside a type constraint
 			}

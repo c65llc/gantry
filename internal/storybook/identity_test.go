@@ -241,6 +241,10 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends "a\">b">(x: T) => x`,
 		`<T extends Array<{value: string}>>(x: T): T => x`,
 		`<const T,>(x: T) => x`,
+		`<T extends {}>(x: T): { value: T; valid: boolean } => ({value:x,valid:true})`,
+		`<T extends {}>(x: T): Array<{ value: T; of: () => T }> => [{value:x,of:()=>x}]`,
+		`<T extends {}>(x: T): ";" | [T, 'a;b'] /* ; */ => ";"`,
+		`<T extends {}>(x: T): ((y: T) => T) => (y) => y`,
 		`<const T extends readonly unknown[]>(x: T): T => x`,
 		`<const T, U = Array<T>>(x: T, y: U) => x`,
 	} {
@@ -258,6 +262,12 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends number>(x: T) + 1`,
 		`<T extends number>(x: T): string; const later=()=>1`,
 		`<T extends number>(x): text</T> => later`,
+		`<T extends number>(x): don't</T>; const isn't = () => later`,
+		`<T extends number>(x): {text</T> => later}`,
+		`<T extends number>(x): {unclosed`,
+		`<T extends number>(x) } => later`,
+		`<T extends number>(x): text } => later`,
+		`<T extends number>(x): text`,
 	} {
 		assert.False(t, genericArrow(expression, 0), expression)
 	}
