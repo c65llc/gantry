@@ -246,13 +246,21 @@ The read view of the project, as far as it loaded.
     "primers": [Primer],
     "frames": [Frame],
     "citedBy": {"ruling:safe-area": ["defect:D-0001", "primer:ios"]},
-    "loadErrors": 0
+    "loadErrors": 0,
+    "references": {"@token:button-bg": {"broken": "", "nearest": "", "title": "", "facts": [{"label": "Value", "value": "#276749"}]}}
   }
   ```
 
   `citedBy` is keyed by the rulings, defects and passes that are cited, as
   `ruling:<id>`, `defect:<id>` or `pass:<id>`. Each value lists the records
   citing it, as `<kind>:<id>`, where the kind may also be `primer` or `frame`.
+  `references` maps each reference the records make, as written, to what it
+  leads to: every one that does not resolve, and every one to a Starboard or
+  Airframe record. `broken` says why it leads nowhere and `nearest` is the
+  reference with the closest name; both are empty for one that resolves.
+  `title` is what the sibling calls the record, and `facts` what it says of
+  it, such as a token's value or a screen's status. A reference to a sibling
+  whose files could not be read is absent.
   `loadErrors` counts the load findings of error severity, so a UI can say
   "fix lint first". A record that does not parse is absent. Each frame has a
   `state`: `pulled` (the blob is the real file), `pointer` (a Git LFS pointer
@@ -473,7 +481,7 @@ make web-test     # lint, build and test web/ (needs Node 24 and corepack)
 
 The tests run the real `gantry.wasm` in a worker thread and compare it with
 `bin/gantry` on the example projects. They also hold the size budget:
-`gantry.wasm` is at most 10.9 MB raw and 2.2 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel, then the fidelity scorer and the motion rules).
+`gantry.wasm` is at most 11 MB raw and 2.2 MB with brotli (raised from 10 MB and 2 MB when the core took on the MCP tools for the Agent panel, then the fidelity scorer, the motion rules and the reference cards).
 
 
 ### Updating an existing answer with its amendment

@@ -17,6 +17,7 @@ import { NewProject, NewProjectStartAction } from "./components/NewProject.tsx";
 import { NewPass } from "./components/NewPass.tsx";
 import { NewRuling } from "./components/NewRuling.tsx";
 import { NewPrimerLine, RenamePrimerLine } from "./components/PrimerLine.tsx";
+import { RefCard } from "./components/RefCard.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { navigate, route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
@@ -170,6 +171,7 @@ export function App() {
       <NewProject />
       <CliRun />
       <Toasts />
+      <RefCard />
       {View ? <IngestSlot /> : null}
       {View ? <NewRecordSlot /> : null}
     </>

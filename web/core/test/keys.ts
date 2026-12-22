@@ -51,6 +51,7 @@ export const MODEL: Fields<Model> = {
   frames: true,
   citedBy: true,
   loadErrors: true,
+  references: true,
 };
 
 export const MODEL_CONFIG: Fields<ModelConfig> = {

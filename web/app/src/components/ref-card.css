@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright 2026 C65 LLC */
+
+/* A reference's card (RefCard.tsx), placed by the script beside its opener. */
+.ref-card {
+  position: fixed;
+  inset: auto;
+  max-width: min(360px, calc(100vw - 2 * var(--space-3)));
+  max-height: 60vh;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-window);
+  box-shadow: var(--shadow-popover);
+  color: var(--label-primary);
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+/* The card takes focus so that Tab goes on into it; its edge says where focus is. */
+.ref-card:focus {
+  outline: none;
+}
+
+.ref-card p {
+  margin: var(--space-2) 0 0;
+}
+
+.ref-card .ref-card__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ref-card__ref,
+.ref-card .ref-card__note {
+  color: var(--label-secondary);
+}
+
+.ref-card .ref-card__note {
+  font-size: var(--text-small);
+}
+
+.ref-card__facts {
+  margin: var(--space-3) 0;
+}
+
+.ref-card__facts > div {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.ref-card__facts dt {
+  flex: none;
+  min-width: 88px;
+  color: var(--label-secondary);
+}
+
+.ref-card__facts dd {
+  margin: 0;
+}
+
+button.ref-link--broken {
+  color: var(--status-error);
+  text-decoration-style: dashed;
+}
+
+.ref-card__broken strong {
+  color: var(--status-error);
+}

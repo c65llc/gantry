@@ -17,6 +17,7 @@ import { figmaNodeURL } from "@c65llc/gantry-core";
 import type { Model } from "@c65llc/gantry-core";
 
 import { inTauri } from "../host/tauri-messages.ts";
+import { openRefCard, refButtonClass, referenceOf } from "../ref-card.ts";
 import { refHref, splitRefs, suiteReference } from "../refs.ts";
 import { hasSuiteRecord, jumpToSuiteRecord } from "../shell-adapter.ts";
 import { openFigmaNode } from "../store.ts";
@@ -100,6 +101,22 @@ function linkRefs(fragment: DocumentFragment, model: Model | null): void {
           return button;
         }
         const href = figma ?? refHref(p.ref.kind, p.ref.id, model);
+        const reference = referenceOf(p.ref, model);
+        if (reference) {
+          const button = doc.createElement("button");
+          button.type = "button";
+          button.className = refButtonClass(reference);
+          button.setAttribute("aria-haspopup", "dialog");
+          button.textContent = p.ref.text;
+          if (reference.broken) {
+            const mark = doc.createElement("span");
+            mark.className = "ref-link__broken";
+            mark.textContent = " (not found)";
+            button.append(mark);
+          }
+          button.addEventListener("click", () => openRefCard(p.ref, reference, button));
+          return button;
+        }
         const suite = suiteReference(p.ref.kind, p.ref.id, p.ref.fragment);
         if (suite && hasSuiteRecord(suite.app, suite.kind, suite.id)) {
           const button = doc.createElement("button");
