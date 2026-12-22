@@ -67,6 +67,7 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 	var open []openDelimiter
 	var angles []openAngle
 	var annotations []returnAnnotation
+	var classes []classHead
 	previousEnd := cursor
 	lastClosedParen := -1
 	allowExpression := true
@@ -123,7 +124,14 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 		previousAllowsExpression := allowExpression
 		allowExpression = expressionFollows(text) && (!identifierRune(r) || !isProperty(out, index))
 		angles = compared(angles, out, len(open))
+		if last := len(classes) - 1; last >= 0 && classes[last].index == index-1 && strings.Contains(":(=?", text) {
+			classes = classes[:last] // a member named class
+		}
 		switch text {
+		case "class":
+			if !isProperty(out, index) {
+				classes = append(classes, classHead{index: index, depth: len(open)})
+			}
 		case "<":
 			angles = append(angles, openAngle{depth: len(open), arguments: language.types && !previousAllowsExpression})
 		case ">":
@@ -155,6 +163,10 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 					delimiter.statement = followsFunctionDeclaration(out[:index], annotations[last].parameters)
 					annotations = annotations[:last]
 				}
+				if last := len(classes) - 1; last >= 0 && classes[last].depth == len(open) && !previousAllowsExpression && out[index-1].text != "extends" {
+					delimiter.scope, delimiter.statement = false, startsStatement(out, classes[last].index)
+					classes = classes[:last]
+				}
 			}
 			open = append(open, delimiter)
 			if depth+len(open) > maxNesting {
@@ -176,6 +188,9 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 			}
 			for len(annotations) > 0 && annotations[len(annotations)-1].depth > len(open) {
 				annotations = annotations[:len(annotations)-1]
+			}
+			for len(classes) > 0 && classes[len(classes)-1].depth > len(open) {
+				classes = classes[:len(classes)-1]
 			}
 			switch text {
 			case ")":
@@ -247,6 +262,13 @@ type returnAnnotation struct {
 	depth, parameters int
 }
 
+// A classHead is a class keyword whose body has not opened yet. Its type
+// parameters can hold braces of their own, each in an expression position or
+// after extends.
+type classHead struct {
+	index, depth int
+}
+
 func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, previousAllowsExpression, embedded bool) (scope, statement bool) {
 	if len(tokens) == 0 {
 		return !embedded, !embedded
@@ -290,14 +312,22 @@ func followsFunctionDeclaration(tokens []token, parameterOpen int) bool {
 	if before > 0 && tokens[before-1].text == "async" {
 		before--
 	}
-	if before == 0 {
+	return startsStatement(tokens, before)
+}
+
+// startsStatement reports whether the function or class keyword at index opens
+// a declaration rather than an expression.
+func startsStatement(tokens []token, index int) bool {
+	if index == 0 {
 		return true
 	}
-	switch tokens[before-1].text {
-	case "export", "default", ";", "{", "}":
+	previous := tokens[index-1].text
+	switch previous {
+	case "export", "default", "declare", "abstract", ";", "{", "}":
 		return true
 	}
-	return false
+	// A line break after a complete expression ends the statement before it.
+	return tokens[index].lineBreakBefore && previous != "extends" && !expressionFollows(previous)
 }
 
 // beforeTypeParameters is the index before the type parameters that end at
