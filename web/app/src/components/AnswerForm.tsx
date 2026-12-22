@@ -182,7 +182,7 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
                 ))}
               </ul>
             ) : null}
-            <AssertionPicker platforms={model.config.platforms} onAdd={(line) => change((current) => ({ ...current, assertions: [...new Set([...(current.assertions ?? []), line])] }))} />
+            <AssertionPicker config={model.config} onAdd={(line) => change((current) => ({ ...current, assertions: [...new Set([...(current.assertions ?? []), line])] }))} />
           </fieldset>
           <div class="amend__row">
             <div class="amend__field">

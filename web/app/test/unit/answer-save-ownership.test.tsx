@@ -144,3 +144,12 @@ it("offers no way to clear an owner, which an answer cannot save", async () => {
   const owners = [...root.querySelectorAll("select")].find((s) => s.value === "system");
   expect([...(owners?.options ?? [])].map((o) => o.value)).toEqual(["system", "app"]);
 });
+
+it("adds an assertion a core test holds, for a project with a core", async () => {
+  await open();
+  const platforms = () => [...root.querySelectorAll<HTMLOptionElement>("[role=group] select:last-of-type option")].map((o) => o.value);
+  expect(platforms()).toEqual(["web"]);
+  const config = { ...model.config, core: true };
+  await act(async () => render(h(AnswerForm, { model: { ...model, config }, ruling }), root));
+  expect(platforms()).toEqual(["web", "core"]);
+});

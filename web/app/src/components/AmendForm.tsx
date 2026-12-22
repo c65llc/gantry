@@ -358,7 +358,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
                 One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>, or add one below.
               </span>
               <AssertionPicker
-                platforms={model.config.platforms}
+                config={model.config}
                 onAdd={(line) => set("assertions", draft.assertions.trim() === "" ? line : `${draft.assertions.replace(/\n+$/, "")}\n${line}`)}
               />
             </div>
@@ -411,8 +411,10 @@ export const ASSERTION_KINDS = ["ui-test", "unit-test", "gate-check", "geometry-
  * picked from the closed lists, and the test's symbol, so an assertion can
  * be added without knowing the kind:platform:symbol form.
  */
-export function AssertionPicker({ platforms, onAdd }: { platforms: readonly string[]; onAdd: (line: string) => void }) {
+export function AssertionPicker({ config, onAdd }: { config: Model["config"]; onAdd: (line: string) => void }) {
   const ids = useId();
+  // Core's tests hold a ruling too, though it is no surface with a cell of its own.
+  const platforms = config.core ? [...config.platforms, "core"] : config.platforms;
   const [kind, setKind] = useState<string>(ASSERTION_KINDS[0]);
   const [platform, setPlatform] = useState(platforms[0] ?? "");
   const [symbol, setSymbol] = useState("");
