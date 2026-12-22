@@ -240,6 +240,9 @@ func TestGenericArrowLookaheadHandlesCommentsQuotesAndNestedPairs(t *testing.T) 
 		`<T extends (value: string) => string>(x: T) => x`,
 		`<T extends "a\">b">(x: T) => x`,
 		`<T extends Array<{value: string}>>(x: T): T => x`,
+		`<const T,>(x: T) => x`,
+		`<const T extends readonly unknown[]>(x: T): T => x`,
+		`<const T, U = Array<T>>(x: T, y: U) => x`,
 	} {
 		require.True(t, genericArrow(expression, 0), expression)
 		_, err := lex("Button.stories.tsx", "const identity = "+expression+";")

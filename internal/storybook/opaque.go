@@ -57,7 +57,10 @@ func isJSXStart(source string, start int) bool {
 	if !unicode.IsLetter(r) && r != '_' && r != '$' {
 		return false
 	}
-	_, end := jsxName(source, start+1)
+	name, end := jsxName(source, start+1)
+	if name == "const" && genericArrow(source, start) {
+		return false // <const T,>(value: T) => value
+	}
 	end = skipJSXSpace(source, end)
 	if end >= len(source) || source[end] == ',' || source[end] == '=' {
 		return false
