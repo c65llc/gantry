@@ -13,12 +13,14 @@ Compare shows any two frames together, so a reviewer can see what changed betwee
 
 ## Pick two frames
 
-Choose **Compare**, then pick a frame on each side.
+Choose **Compare**, then pick a frame on each side, from the list or with **Browse…**, which shows them as pictures.
 
 <figure class="shot">
   <a href="/tutorials/compare/empty.webp"><img src="/tutorials/compare/empty.webp" width="1400" height="880" alt="The Compare view before any frames are chosen." loading="lazy" decoding="async"></a>
   <figcaption>Every frame in the project's evidence is listed, by pass, platform and appearance.</figcaption>
 </figure>
+
+Compare remembers the last two frames, so you can leave and come back to them.
 
 Here the web board in light (pass 001, narrow) is on the left and the hint scenario in dark on the right. The bar says what differs (**Different appearance**) and offers **Side by side**, **Split wipe**, **Onion skin** and **Pixel diff** views, a backdrop colour and zoom.
 

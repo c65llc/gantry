@@ -1,4 +1,4 @@
-project: {repo: c65llc/ui-jig, commit: 89e52aa48872ca3066ad01b404379dcbd005c8d9, path: examples/sudoku}
+project: {repo: c65llc/ui-jig, commit: ce2cb1a366b5d204710cdc6f3ab196a13bb6cf7c, path: examples/sudoku}
 viewport: {width: 1400, height: 880}
 shots:
   - {id: passes, app: gantry, route: "#/passes"}
@@ -8,11 +8,20 @@ shots:
     steps:
       - click: "role=link[name=/^001/]"
       - wait: 800
+  - id: edit
+    app: gantry
+    route: "#/pass/001"
+    steps:
+      - click: "role=button[name='Edit pass']"
+      - wait: 500
+      - select: {selector: "role=dialog >> role=combobox[name='Status']", value: landed}
+      - wait: 800
   - id: new
     app: gantry
     route: "#/passes"
     steps:
       - click: "role=button[name='New pass']"
       - wait: 500
-      - fill: {selector: "role=dialog >> role=textbox >> nth=0", value: hints-dark}
-      - fill: {selector: "role=dialog >> role=textbox >> nth=1", value: "Hints and dark mode"}
+      - fill: {selector: "role=dialog >> role=textbox >> nth=0", value: "Hints and dark mode"}
+      - fill: {selector: "role=dialog >> role=textbox >> nth=1", value: hints-dark}
+      - wait: 500

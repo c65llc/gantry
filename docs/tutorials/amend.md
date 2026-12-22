@@ -17,15 +17,15 @@ Open the **keypad** ruling and choose **Amend this ruling**.
 
 <figure class="shot">
   <a href="/tutorials/amend/ruling.webp"><img src="/tutorials/amend/ruling.webp" width="1400" height="880" alt="The keypad ruling page with its answer, cells and evidence." loading="lazy" decoding="async"></a>
-  <figcaption>The amend form sits at the foot of the ruling page.</figcaption>
+  <figcaption>The form opens on the ruling page.</figcaption>
 </figure>
 
 ## Say what changed
 
-Write a **Summary**. Pick what it **Replaces** (an earlier section, or nothing for a new rule), the **Change** (here the rule itself) and **By** (who decided: design, engineering, a platform owner). Optionally name the **Pass** that prompted it and the **Assertions** that now hold it. Then edit the current answer or a platform's rule below.
+Write a **Summary**. Pick what it **Replaces** (an earlier section, or nothing for a new rule), the **Kind of change** (here the rule itself) and **Decided by** (design, engineering, a platform owner). If a **Pass** prompted it, pick that, and add any **Assertions** that now hold it. Then edit the current answer or a platform's rule below. What you type stays if you look at another page, and the sidebar marks the ruling **not saved**.
 
 <figure class="shot">
-  <a href="/tutorials/amend/form.webp"><img src="/tutorials/amend/form.webp" width="1400" height="880" alt="The amend form: summary, Replaces nothing, Change answer, By design, and the current answer with a sentence added." loading="lazy" decoding="async"></a>
+  <a href="/tutorials/amend/form.webp"><img src="/tutorials/amend/form.webp" width="1400" height="880" alt="The amend form: summary, Replaces nothing, Kind of change answer, Decided by design, and the current answer with a sentence added." loading="lazy" decoding="async"></a>
   <figcaption>The preview under the form shows the diff and lint's findings before you save.</figcaption>
 </figure>
 
