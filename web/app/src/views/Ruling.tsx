@@ -19,6 +19,7 @@ import { RefChip } from "../components/RefChip.tsx";
 import { RefText } from "../components/RefText.tsx";
 import { InSidebar } from "../components/Slots.tsx";
 import { RulingList } from "./Ledger.tsx";
+import { isMissing } from "../model/assertions.ts";
 import { refHref } from "../refs.ts";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
@@ -95,7 +96,7 @@ function Cells({ model, ruling }: { model: Model; ruling: Ruling }) {
   );
 }
 
-function Assertions({ ruling }: { ruling: Ruling }) {
+function Assertions({ ruling, model }: { ruling: Ruling; model: Model }) {
   return (
     <Section title="Assertions">
       {ruling.assertions.length === 0 ? (
@@ -105,6 +106,7 @@ function Assertions({ ruling }: { ruling: Ruling }) {
           {ruling.assertions.map((a, i) => (
             <li key={i}>
               <span class="ruling__tag">{a.kind}</span> <span class="ruling__tag">{a.platform}</span> <code>{a.ref}</code>
+              {isMissing(model.config, app.lint.value?.tests, a) ? <> <span class="assertion-missing">Test not found</span></> : null}
             </li>
           ))}
         </ul>
@@ -260,7 +262,7 @@ export function RulingPanel({ model, ruling }: { model: Model; ruling: Ruling })
         </Section>
       ) : null}
       <Cells model={model} ruling={ruling} />
-      <Assertions ruling={ruling} />
+      <Assertions ruling={ruling} model={model} />
       <EvidenceStrip key={`evidence-${ruling.id}`} model={model} ruling={ruling} />
       <Timeline model={model} ruling={ruling} />
       <Defects model={model} ruling={ruling} />

@@ -16,7 +16,7 @@ import type { AnswerDraft } from "../../src/model/answer.ts";
 import { app } from "../../src/store.ts";
 
 const ruling = { id: "tab-bar", noun: "Tab bar", owner: "system", status: "proposed", body: "", cells: {}, amendments: [], fields: {}, assertions: [], refs: [] } as unknown as Ruling;
-const model = { config: { platforms: ["web"], apps: [], owners: ["system", "app"], requiredRulingFields: ["owner"] }, rulings: [ruling], passes: [], frames: [] } as unknown as Model;
+const model = { config: { gates: {}, platforms: ["web"], apps: [], owners: ["system", "app"], requiredRulingFields: ["owner"] }, rulings: [ruling], passes: [], frames: [] } as unknown as Model;
 const key = rulingDraftKey("answer", ruling.id);
 const original = { host: app.host.value, files: app.files.value };
 let root: HTMLElement;

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { Ruling } from "@c65llc/gantry-core";
 
-import { answerOp, changesAnswer, missingAnswer, unsavedAnswer } from "../../src/model/answer.ts";
+import { answerOp, changesAnswer, missingAnswer, unheldPlatforms, unsavedAnswer } from "../../src/model/answer.ts";
 
 const ruling = { id: "tab-bar", noun: "Tab bar", owner: "", body: "", cells: { web: { default: "", apps: {} } }, fields: {}, assertions: [] } as unknown as Ruling;
 const config = { platforms: ["web", "ios"], requiredRulingFields: ["noun", "owner", "states"] };
@@ -24,6 +24,14 @@ describe("answering a proposed ruling", () => {
     const full = { body: "At the bottom.", owner: "system", fields: { states: "[rest]" }, assertions: ["ui-test:ios:T.a"], cells: { web: { default: "Footer" }, ios: { default: "UITabBar" } } };
     expect(missingAnswer(config, ruling, full)).toEqual([]);
     expect(missingAnswer({ ...config, requiredRulingFields: [] }, ruling, { ...full, owner: "" })).toEqual([]);
+  });
+
+  it("names the platforms with a rule that no existing test holds", () => {
+    const cells = { web: { default: "Footer" }, ios: { default: "UITabBar" } };
+    const held = (assertions: string[], tests?: Record<string, string[]>) => unheldPlatforms({ ...config, gates: {} }, tests, ruling, { cells, assertions });
+    expect(held(["ui-test:ios:T.a"])).toEqual(["web"]);
+    expect(held(["ui-test:ios:T.a", "ui-test:web:bar"], { ios: ["T.a"], web: [] })).toEqual(["web"]);
+    expect(unheldPlatforms({ ...config, gates: {} }, undefined, ruling, { cells: { web: { default: "n/a: phone only" } } })).toEqual([]);
   });
 
   it("writes only what changed, and settles only when asked", () => {

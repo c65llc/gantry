@@ -12,7 +12,7 @@ import { keepDraft } from "../../src/drafts.ts";
 import { app } from "../../src/store.ts";
 import { MemoryHost } from "../../src/host/memory.ts";
 const ruling = { id: "outline-row", body: "Original", cells: { macos: { default: "Original keyboard", apps: { corten: "Original app answer" } }, android: { default: "Original touch", apps: {} } }, amendments: [], fields: {}, assertions: [], refs: [] } as unknown as Ruling;
-const model = { config: { platforms: ["macos", "android"], apps: ["corten"] }, rulings: [ruling], passes: [], frames: [] } as unknown as Model;
+const model = { config: { gates: {}, platforms: ["macos", "android"], apps: ["corten"] }, rulings: [ruling], passes: [], frames: [] } as unknown as Model;
 const originalHost = app.host.value;
 const originalFiles = app.files.value;
 const originalReads = app.reads.value;

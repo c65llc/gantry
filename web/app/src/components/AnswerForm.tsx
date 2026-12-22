@@ -15,8 +15,10 @@ import { DOWNLOAD_HINT } from "../copy.ts";
 import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
 import { beginWrite, failedWrite, isWriting, keepFailedWrite } from "../in-flight.ts";
 import { localDate, saveMode } from "../model/amend.ts";
-import { answerFields, answerOp, changesAnswer, fieldText, missingAnswer, unsavedAnswer } from "../model/answer.ts";
+import { answerFields, answerOp, changesAnswer, fieldText, missingAnswer, unheldPlatforms, unsavedAnswer } from "../model/answer.ts";
 import type { AnswerDraft } from "../model/answer.ts";
+import { isMissing, parseAssertion } from "../model/assertions.ts";
+import { listed } from "../copy.ts";
 import { FIELD_MEANINGS, meaningOf, OWNER_MEANINGS } from "../model/labels.ts";
 import { refusal } from "../model/refusal.ts";
 import type { EditOutcome } from "../state.ts";
@@ -126,6 +128,12 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
   const { owners } = model.config;
   const fields = answerFields(model.config, ruling);
   const added = draft.assertions ?? [];
+  const tests = app.lint.value?.tests;
+  const isMissingLine = (line: string) => {
+    const assertion = parseAssertion(line);
+    return assertion !== null && isMissing(model.config, tests, assertion);
+  };
+  const unheld = unheldPlatforms(model.config, tests, ruling, draft);
   const owner = draft.owner ?? ruling.owner;
   const meaning = meaningOf(OWNER_MEANINGS, owner);
   const queue = mode === "queue" ? " for download" : "";
@@ -173,10 +181,13 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
             <p class="amend__hint">An assertion names the test, gate check or function that fails when the product stops following the ruling.</p>
             {ruling.assertions.length + added.length > 0 ? (
               <ul class="answer__assertions">
-                {ruling.assertions.map((a, i) => <li key={`kept-${i}`}><code>{`${a.kind}:${a.platform}:${a.ref}`}</code></li>)}
+                {ruling.assertions.map((a, i) => (
+                  <li key={`kept-${i}`}><code>{`${a.kind}:${a.platform}:${a.ref}`}</code>{isMissing(model.config, tests, a) ? <> <span class="assertion-missing">Test not found</span></> : null}</li>
+                ))}
                 {added.map((line) => (
                   <li key={line}>
                     <code>{line}</code>{" "}
+                    {isMissingLine(line) ? <><span class="assertion-missing">Test not found</span>{" "}</> : null}
                     <button type="button" class="button button--small" aria-label={`Remove ${line}`} onClick={() => change((current) => ({ ...current, assertions: (current.assertions ?? []).filter((a) => a !== line) }))}>Remove</button>
                   </li>
                 ))}
@@ -213,6 +224,10 @@ export function AnswerForm({ model, ruling, onDone }: Props) {
             <p>Before this can be marked as ruled it needs:</p>
             <ul>{missing.map((m) => <li key={m}>{m}</li>)}</ul>
           </div>
+        ) : unheld.length > 0 && !retained ? (
+          <p class="answer__missing" role="status">
+            It can be marked as ruled, but no test that exists holds it on {listed(unheld)}, so the ledger will not count {unheld.length === 1 ? "that platform" : "those platforms"} as covered.
+          </p>
         ) : null}
         {retained || op === null ? null : (
           <details class="answer__preview" open={isRefused}>

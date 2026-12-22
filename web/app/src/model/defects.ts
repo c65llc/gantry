@@ -105,6 +105,48 @@ export function newDefectOp(draft: Omit<NewDefectDraft, "body"> & { body?: strin
   return op;
 }
 
+/** draftOfDefect is what the form holds for a defect that exists. */
+export function draftOfDefect(d: Defect): NewDefectDraft {
+  return {
+    title: d.title,
+    body: d.body.trim(),
+    class: d.class,
+    severity: d.severity,
+    rulings: [...d.rulings],
+    platforms: [...d.platforms],
+    apps: [...d.apps],
+    frames: [...d.frames],
+  };
+}
+
+/**
+ * editDefectOp is the edit-defect op that makes d what draft holds. The op
+ * replaces every field it names, so each is sent; the account is sent only
+ * when it changed, which leaves the file's own spacing alone.
+ */
+export function editDefectOp(d: Defect, draft: NewDefectDraft & { status?: "open" | "fixed" }): EditOp {
+  const op: EditOp = { ...newDefectOp({ ...draft, body: "" }), op: "edit-defect", defect: d.id };
+  if (draft.body.trim() !== d.body.trim()) op.body = draft.body.trim();
+  if (draft.status !== undefined) op.status = draft.status;
+  return op;
+}
+
+/** changesDefect reports whether draft says anything d does not. */
+export function changesDefect(d: Defect, draft: NewDefectDraft): boolean {
+  const was = draftOfDefect(d);
+  return JSON.stringify({ ...draft, title: draft.title.trim(), body: draft.body.trim() }) !== JSON.stringify(was);
+}
+
+/** statusLabel is a status in words, as the board's columns and the Inspector name it. */
+export function statusLabel(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+/** summaryOf is the first paragraph of a defect's account, for its card, without its code marks; "" when none was written. */
+export function summaryOf(d: Pick<Defect, "body">): string {
+  return (d.body.trim().split(/\n\s*\n/)[0] ?? "").replace(/`/g, "").replace(/\s+/g, " ");
+}
+
 /** The kinds of owe, in `gantry close --owes` grammar. */
 export const OWE_KINDS = ["assertion", "primer", "gate", "amendment"] as const;
 export type OweKind = (typeof OWE_KINDS)[number];

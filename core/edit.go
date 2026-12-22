@@ -36,12 +36,17 @@ type CellUpdate struct {
 //	new-ruling: ID, Noun
 //	answer:     Ruling, Owner, Body, Cells, Fields, Assertions, Status, By, Date
 //	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body
+//	edit-defect: Defect, Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body, Status
 //	new-pass:   Slug, Title, Date
 //	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence, Body, Cells
 //	close:      Defect, Owes
 //	new-primer-line:    Platform, ID, Wrong, Right, Defect, Reference, Why
 //	rename-primer-line: Platform, ID, NewID
 //	generate:
+//
+// edit-defect writes the whole of what new-defect writes over a defect that
+// exists: a field left out is cleared, except Body and Status, which stay.
+// Status is "open" or "fixed"; only close closes a defect.
 //
 // answer drafts a proposed ruling's answer; with Status "ruled" it settles
 // it, dated Date, and refuses while anything a ruled ruling needs is missing.
@@ -87,7 +92,7 @@ type EditOp struct {
 	Why       string `json:"why,omitempty"`
 	NewID     string `json:"newId,omitempty"`
 	// Owner and Status are answer's: who owns the ruling, and "ruled" to
-	// settle it.
+	// settle it. edit-defect takes a Status too: "open" or "fixed".
 	Owner  string `json:"owner,omitempty"`
 	Status string `json:"status,omitempty"`
 	// Fields is answer's too: the values of the ruling fields
@@ -229,6 +234,14 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 			Title: op.Title, Class: op.Class, Severity: op.Severity,
 			Rulings: op.Rulings, Platforms: op.Platforms, Apps: op.Apps, Frames: op.Frames, Body: op.Body,
 		})
+	case "edit-defect":
+		if _, ok := p.Defects[op.Defect]; !ok {
+			return "", nil, "", fmt.Errorf("%w: defect %s", ErrUnknownRecord, op.Defect)
+		}
+		file, data, err = scaffold.EditDefect(p, op.Defect, scaffold.DefectChange{Status: op.Status, DefectOpts: scaffold.DefectOpts{
+			Title: op.Title, Class: op.Class, Severity: op.Severity,
+			Rulings: op.Rulings, Platforms: op.Platforms, Apps: op.Apps, Frames: op.Frames, Body: op.Body,
+		}})
 	case "new-pass":
 		if err = checkDate(op.Date); err == nil {
 			id, file, data, err = scaffold.NewPass(p, op.Slug, op.Title, op.Date)

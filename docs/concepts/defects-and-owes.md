@@ -45,7 +45,7 @@ shipped profiles use these nine:
 | Class | What went wrong | Closing owes |
 | --- | --- | --- |
 | `unruled` | No ruling covers the pattern | an amendment |
-| `unread` | A ruling answers it, and the change did not follow it | an assertion |
+| `unread` | It is built differently from the ruling: a ruling answers it, and the change did not follow it | an assertion |
 | `mistranslated` | The ruling is right, and one platform's port got it wrong | a primer line |
 | `contested` | The ruling itself is disputed | an amendment |
 | `unwired` | The ruling holds, but nothing enforces it | an assertion |

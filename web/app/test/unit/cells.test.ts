@@ -50,6 +50,19 @@ describe("cellState", () => {
     expect(cellState(m, "editability", "ios").kind).toBe("ruled");
   });
 
+  it("is test-not-found when no assertion on that platform names a test that exists", async () => {
+    const file = `${RULINGS}editability.md`;
+    const m = await model({ ...exampleFiles });
+    const ref = m.rulings.find((r) => r.id === "editability")?.assertions.find((a) => a.platform === "ios")?.ref ?? "";
+    const files = edited({ [file]: (t) => t.replaceAll(ref, "EditTests.testThatIsNotThere") });
+    const wrong = await model(files);
+    const { tests } = await core.lint(files);
+    expect(cellState(wrong, "editability", "ios", tests)).toEqual({ kind: "test-not-found", refs: ["EditTests.testThatIsNotThere"] });
+    // Before lint has listed the tests nothing is known to be missing, and a test that exists holds its cell.
+    expect(cellState(wrong, "editability", "ios").kind).toBe("ruled");
+    expect(cellState(m, "editability", "ios", tests).kind).toBe("ruled");
+  });
+
   it("is missing-assertion for an empty cell of an active ruling, na of a superseded one", async () => {
     const blank = (t: string) => t.replace(/ {2}macos: ".*"\n/, '  macos: ""\n');
     const active = await model(edited({ [`${RULINGS}editability.md`]: blank }));

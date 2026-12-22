@@ -51,3 +51,18 @@ test("a proposed ruling is answered and marked as ruled in the app", async ({ pa
   // Marked as ruled, it leaves nothing for Problems to report as an error.
   await expect(lintPill(page, /0 errors/)).toBeVisible();
 });
+
+test("an assertion naming no test is called out in the form", async ({ page }) => {
+  await openExample(page);
+  await page.getByRole("link", { name: "editability" }).first().click();
+  await page.getByRole("button", { name: "Amend this ruling" }).click();
+  const picker = page.getByRole("group", { name: "Add an assertion" });
+  await picker.getByLabel("Assertion platform").selectOption("ios");
+  await picker.getByLabel("Test symbol").fill("TabBarIOSTests.testFive");
+  await expect(picker.locator("datalist option").first()).toHaveAttribute("value", /TabBarIOSTests\.testFive/);
+  await expect(picker.getByRole("status")).toContainText("No test in ios's test files is called TabBarIOSTests.testFive.");
+  await picker.getByLabel("Test symbol").fill("TabBarIOSTests.testFiveDestinationsInOrder");
+  await expect(picker.getByRole("status")).toBeEmpty();
+  await picker.getByLabel("Assertion kind").selectOption("gate-check");
+  await expect(picker.getByLabel("Gate check")).toBeVisible();
+});

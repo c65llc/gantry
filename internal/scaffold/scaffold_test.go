@@ -159,6 +159,38 @@ func TestAmendBadSource(t *testing.T) {
 	assert.ErrorContains(t, err, "amendments is not a list")
 }
 
+func TestEditDefect(t *testing.T) {
+	const file = "docs/design/defects/D-10.md"
+	src := "---\nid: D-10\ntitle: T\nplatforms: [ios, web] # both\napps: [slides]\nseverity: polish\nclass: residue\nstatus: wontfix\nwontfixReason: No time.\nissue: 7\nowes:\n  - {kind: gate, ref: chrome#pattern-has-row}\n---\n\nOld words.\n"
+	p := load(t, project.MemFS{"gantry.yaml": []byte(cfgWidth3), file: []byte(src)})
+	body := " New words.\n"
+	got, data, err := EditDefect(p, "D-10", DefectChange{Status: "open", DefectOpts: DefectOpts{
+		Title: "Bar clips", Severity: "blocking", Class: "unread", Rulings: []string{"tab-bar"}, Platforms: []string{"ios", "web"}, Body: &body,
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, file, got)
+	// The list that did not change keeps its comment; a list or text given empty is dropped; what a form does not show stays.
+	assert.Equal(t, "---\nid: D-10\ntitle: Bar clips\nplatforms: [ios, web] # both\nrulings: [tab-bar]\nseverity: blocking\nclass: unread\nstatus: open\nissue: 7\nowes:\n  - {kind: gate, ref: chrome#pattern-has-row}\n---\n\nNew words.\n", string(data))
+
+	// Without a body or a status, both stay, and so does the reason.
+	_, data, err = EditDefect(p, "D-10", DefectChange{DefectOpts: DefectOpts{Title: "T", Platforms: []string{"web"}}})
+	require.NoError(t, err)
+	assert.Equal(t, "---\nid: D-10\ntitle: T\nplatforms: [web] # both\nstatus: wontfix\nwontfixReason: No time.\nissue: 7\nowes:\n  - {kind: gate, ref: chrome#pattern-has-row}\n---\n\nOld words.\n", string(data))
+
+	// An empty account removes the one there was.
+	empty := "  "
+	_, data, err = EditDefect(p, "D-10", DefectChange{DefectOpts: DefectOpts{Title: "T", Body: &empty}})
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "Old words")
+
+	_, _, err = EditDefect(p, "D-10", DefectChange{DefectOpts: DefectOpts{Title: " "}})
+	assert.ErrorContains(t, err, "title")
+	_, _, err = EditDefect(p, "D-10", DefectChange{Status: "closed", DefectOpts: DefectOpts{Title: "T"}})
+	assert.ErrorContains(t, err, "close a defect with its proof")
+	_, _, err = EditDefect(p, "D-99", DefectChange{DefectOpts: DefectOpts{Title: "T"}})
+	assert.ErrorContains(t, err, "no defect D-99")
+}
+
 func TestClose(t *testing.T) {
 	p := load(t, defectFS(cfgWidth3, "D-10"))
 	owes := []records.Owe{

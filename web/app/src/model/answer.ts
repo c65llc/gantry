@@ -8,6 +8,8 @@
 
 import type { EditOp, ModelConfig, Ruling } from "@c65llc/gantry-core";
 
+import { isMissing, parseAssertion } from "./assertions.ts";
+import type { KnownTests } from "./assertions.ts";
 import { amendOp, emptyDraft } from "./amend.ts";
 import type { AmendDraft } from "./amend.ts";
 
@@ -80,6 +82,25 @@ export function unsavedAnswer(current: AnswerDraft, submitted: AnswerDraft): Ans
 export function changesAnswer(ruling: Ruling, draft: AnswerDraft): boolean {
   const op = answerOp(ruling, draft, "", false);
   return op.owner !== undefined || op.body !== undefined || op.cells !== undefined || op.fields !== undefined || op.assertions !== undefined;
+}
+
+/**
+ * unheldPlatforms is the platforms the ruling, with draft applied, has a
+ * rule for that no test, check or function that exists holds.
+ */
+export function unheldPlatforms(
+  config: Pick<ModelConfig, "platforms" | "gates">,
+  tests: KnownTests,
+  ruling: Ruling,
+  draft: AnswerDraft,
+): string[] {
+  const assertions = [...ruling.assertions, ...(draft.assertions ?? []).map(parseAssertion).filter((a) => a !== null)];
+  return config.platforms.filter((platform) => {
+    const update = draft.cells && Object.hasOwn(draft.cells, platform) ? draft.cells[platform] : undefined;
+    const current = Object.hasOwn(ruling.cells, platform) ? ruling.cells[platform] : undefined;
+    const rule = (update?.default ?? current?.default ?? "").trim();
+    return rule !== "" && !rule.startsWith("n/a") && !assertions.some((a) => a.platform === platform && !isMissing(config, tests, a));
+  });
 }
 
 /** missingAnswer lists what the ruling, with draft applied, lacks to be marked as ruled. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
 
-// File a defect, in a modal dialog: title, class, severity, the rulings it
+// File a defect, or change one already filed, in a modal dialog: title, class, severity, the rulings it
 // breaks, the platforms and apps it was seen on and the frames that show
 // it. The form builds one new-defect op and shows what core.edit would
 // write (the new file, as a diff) and the lint findings in it before
@@ -15,11 +15,11 @@
 
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import type { Model } from "@c65llc/gantry-core";
+import type { Defect, Model } from "@c65llc/gantry-core";
 
 import { saveMode } from "../model/amend.ts";
 import { DEFECT_CLASS_MEANINGS, meaningOf } from "../model/labels.ts";
-import { emptyNewDefect, newDefectOp } from "../model/defects.ts";
+import { changesDefect, draftOfDefect, editDefectOp, emptyNewDefect, newDefectOp } from "../model/defects.ts";
 import type { NewDefectDraft } from "../model/defects.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
@@ -32,6 +32,8 @@ interface Props {
   model: Model;
   /** What the form starts with, over an empty draft: a frame's disagreement pre-fills it. */
   initial?: Partial<NewDefectDraft>;
+  /** The defect to change; without one the form files a new defect. */
+  defect?: Defect;
   /**
    * Called once the dialog has shut, with what to tell the view, if
    * anything, and the ID of the defect written (null when nothing was, or
@@ -51,7 +53,7 @@ function message(err: unknown): string {
 /** What a save that keeps the dialog open says. */
 const EMPTY_PATHS: readonly string[] = [];
 const STAYS: Partial<Record<EditOutcome, string>> = {
-  reloaded: "The project changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then file again.",
+  reloaded: "The project changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then save again.",
 };
 
 /**
@@ -97,18 +99,18 @@ export function Checks({
   );
 }
 
-export function NewDefect({ model, initial, onDone }: Props) {
+export function NewDefect({ model, initial, defect, onDone }: Props) {
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<{ said: string | null; filed: string | null }>({ said: null, filed: null });
-  const [draft, setDraft] = useState<NewDefectDraft>(() => ({ ...emptyNewDefect(), ...initial }));
+  const [draft, setDraft] = useState<NewDefectDraft>(() => ({ ...(defect ? draftOfDefect(defect) : emptyNewDefect()), ...initial }));
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
   const host = app.host.value;
   const mode = saveMode(host);
-  const op = touched(draft) ? newDefectOp(draft) : null;
+  const op = defect ? (changesDefect(defect, draft) ? editDefectOp(defect, draft) : null) : touched(draft) ? newDefectOp(draft) : null;
   // The embedded editor lints its own disk snapshot. Its edit operation carries the prospective diagnostics.
   const projectScope = host?.kind !== "vscode";
   const projectPaths = projectScope ? host?.paths ?? EMPTY_PATHS : undefined;
@@ -133,12 +135,12 @@ export function NewDefect({ model, initial, onDone }: Props) {
   /** settle acts on a save's outcome, for the defect id it filed. */
   function settle(outcome: EditOutcome, id: string | null) {
     const filed = id ?? "the defect";
-    if (outcome === "saved") shut(`Filed ${filed}.`, id);
+    if (outcome === "saved") shut(defect ? `Saved ${filed}.` : `Filed ${filed}.`, id);
     else if (outcome === "pending") shut(`Queued ${filed} for download: ${DOWNLOAD_HINT}`);
-    else if (outcome === "discarded") shut("Another project was opened, so the defect was dropped.");
+    else if (outcome === "discarded") shut(`Another project was opened, so the ${defect ? "change" : "defect"} was dropped.`);
     else if (outcome === "failed") {
       hold(id);
-      setStatus(retainedStatus(`Retry save writes ${filed} again; it files nothing new.`));
+      setStatus(retainedStatus(`Retry save writes ${filed} again; it ${defect ? "changes nothing twice" : "files nothing new"}.`));
     } else {
       release();
       setStatus(STAYS[outcome] ?? null);
@@ -154,7 +156,7 @@ export function NewDefect({ model, initial, onDone }: Props) {
       if (retained) settle(await app.retrySave(), retained.id);
       else if (preview && !("error" in preview)) {
         const { outcome, created } = await app.edit([preview.op]);
-        settle(outcome, created[0] ?? null);
+        settle(outcome, defect?.id ?? created[0] ?? null);
       }
     } catch (err) {
       setStatus(`Not saved: ${message(err)}`);
@@ -176,7 +178,7 @@ export function NewDefect({ model, initial, onDone }: Props) {
     >
       <form class="defect-form defect-form--filing" onSubmit={save}>
         <div class="defect-dialog__head">
-          <h2 id={id("h")}>New defect</h2>
+          <h2 id={id("h")}>{defect ? `Edit ${defect.id}` : "New defect"}</h2>
         </div>
         <p class="defect-form__status" role="status">
           {status}
@@ -256,14 +258,14 @@ export function NewDefect({ model, initial, onDone }: Props) {
         {draft.title.trim() && missingRequired ? (
           <p class="defect-form__hint">
             {config.classes.length === 0 || config.severities.length === 0
-              ? "Set defects.classes and defects.severities in gantry.yaml before filing."
-              : "Choose a class and severity before filing."}
+              ? `Set defects.classes and defects.severities in gantry.yaml before ${defect ? "saving" : "filing"}.`
+              : `Choose a class and severity before ${defect ? "saving" : "filing"}.`}
           </p>
         ) : null}
         {mode === "none" ? <p class="defect-form__hint">This folder is open view-only and cannot take changes here.</p> : null}
         <div class="defect-form__actions">
           <button type="submit" class="button button--primary" disabled={!canSave}>
-            {retained ? "Retry save" : mode === "queue" ? "Queue defect for download" : "File defect"}
+            {retained ? "Retry save" : mode === "queue" ? "Queue defect for download" : defect ? "Save changes" : "File defect"}
           </button>
           <button type="button" class="button" onClick={() => shut(held())}>
             Cancel

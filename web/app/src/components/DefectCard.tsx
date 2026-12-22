@@ -10,7 +10,7 @@ import type { ComponentChildren } from "preact";
 import { useId } from "preact/hooks";
 import type { Defect, Model } from "@c65llc/gantry-core";
 
-import { DONE, oweOf } from "../model/defects.ts";
+import { DONE, oweOf, summaryOf } from "../model/defects.ts";
 import { DEFECT_CLASS_MEANINGS, meaningOf } from "../model/labels.ts";
 import { refHref } from "../refs.ts";
 import { RefText } from "./RefText.tsx";
@@ -18,6 +18,10 @@ import { RefText } from "./RefText.tsx";
 interface Props {
   defect: Defect;
   model: Model;
+  /** This defect is the one the Inspector shows. */
+  isSelected: boolean;
+  /** Shows this defect in the Inspector. */
+  onSelect: (id: string) => void;
   /** Opens the close dialog for this defect; from is the button, for focus to go back to. */
   onClose: (id: string, from: HTMLElement) => void;
 }
@@ -31,14 +35,16 @@ function Fact({ term, children }: { term: string; children: ComponentChildren })
   );
 }
 
-export function DefectCard({ defect: d, model, onClose }: Props) {
+export function DefectCard({ defect: d, model, isSelected, onSelect, onClose }: Props) {
   const heading = useId();
+  const summary = summaryOf(d);
   const owes = d.owes.map((o) => oweOf(o) ?? o.kind);
   return (
-    <article class="defect-card" aria-labelledby={heading} data-severity={d.severity} data-done={DONE.has(d.status) ? "" : undefined} data-defect={d.id} tabIndex={-1}>
+    <article class="defect-card" aria-labelledby={heading} data-severity={d.severity} data-done={DONE.has(d.status) ? "" : undefined} data-defect={d.id} data-selected={isSelected ? "" : undefined} tabIndex={-1} onClick={() => onSelect(d.id)}>
       <h3 id={heading} class="defect-card__head">
-        <span class="defect-card__id">{d.id}</span> <span class="defect-card__title"><RefText text={d.title} model={model} figmaOnly /></span>
+        <button type="button" class="defect-card__id" aria-pressed={isSelected} title="Show in the Inspector">{d.id}</button> <span class="defect-card__title"><RefText text={d.title} model={model} figmaOnly /></span>
       </h3>
+      {summary ? <p class="defect-card__summary">{summary}</p> : null}
       <dl class="defect-card__facts">
         {d.severity ? <Fact term="Severity">{d.severity}</Fact> : null}
         {d.class ? (
@@ -93,7 +99,7 @@ export function DefectCard({ defect: d, model, onClose }: Props) {
         ) : null}
       </dl>
       {DONE.has(d.status) ? null : (
-        <button type="button" class="button button--small" onClick={(e) => onClose(d.id, e.currentTarget)}>
+        <button type="button" class="button button--small" title="Close it with the proof its class asks for" onClick={(e) => onClose(d.id, e.currentTarget)}>
           Close<span class="visually-hidden"> {d.id}</span>
         </button>
       )}

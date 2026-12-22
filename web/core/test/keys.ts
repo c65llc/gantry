@@ -199,6 +199,7 @@ export const LINT: Fields<LintResult> = {
   warnings: true,
   infos: true,
   passed: true,
+  tests: true,
 };
 
 export const DIAGNOSTIC: Fields<Diagnostic> = {

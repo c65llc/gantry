@@ -15,9 +15,10 @@ import type { Model } from "@c65llc/gantry-core";
 
 import { CloseDefect } from "../components/CloseDefect.tsx";
 import { DefectCard } from "../components/DefectCard.tsx";
+import { DefectRecord } from "../components/DefectRecord.tsx";
 import { NewDefect } from "../components/NewDefect.tsx";
-import { InSidebar } from "../components/Slots.tsx";
-import { columns, filterDefects, filterOfQuery, queryOfFilter } from "../model/defects.ts";
+import { InInspector, InSidebar } from "../components/Slots.tsx";
+import { columns, filterDefects, filterOfQuery, queryOfFilter, statusLabel } from "../model/defects.ts";
 import type { DefectFilter } from "../model/defects.ts";
 import { replaceRoute } from "../router.ts";
 import type { Route } from "../router.ts";
@@ -67,14 +68,13 @@ function FilterList({
   );
 }
 
-const title = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
-
-type Open = { kind: "new" } | { kind: "close"; id: string } | null;
+type Open = { kind: "new" } | { kind: "close" | "edit"; id: string } | null;
 
 export function DefectsBoard({ model, filter, focus }: { model: Model; filter: DefectFilter; focus?: string | undefined }) {
   const [open, setOpen] = useState<Open>(null);
   const [layout, setLayout] = useState<"list" | "board">("list");
   const [status, setStatus] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | undefined>(focus);
   const opener = useRef<HTMLElement | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const shown = filterDefects(model.defects, filter);
@@ -102,10 +102,14 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
     const card = [...document.querySelectorAll<HTMLElement>("[data-defect]")].find((el) => el.dataset["defect"] === focus);
     if (!card) return;
     focused.current = focus;
+    setPicked(focus);
     card.scrollIntoView({ block: "center" });
     card.focus();
   }, [focus, model.defects]);
-  const closing = open?.kind === "close" ? model.defects.find((d) => d.id === open.id) : undefined;
+  const named = open !== null && open.kind !== "new" ? model.defects.find((d) => d.id === open.id) : undefined;
+  const groups = columns(shown);
+  // The first defect listed until one is picked, as the ledger's Inspector starts on its first ruling.
+  const selected = shown.find((d) => d.id === picked) ?? groups.flatMap((c) => c.defects)[0];
 
   return (
     <>
@@ -118,6 +122,12 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
           </div>
         </div>
       </InSidebar>
+      {selected ? (
+        <InInspector>
+          <DefectRecord key={selected.id} defect={selected} model={model} onStatus={setStatus}
+            onEdit={(id, from) => show({ kind: "edit", id }, from)} onClose={(id, from) => show({ kind: "close", id }, from)} />
+        </InInspector>
+      ) : null}
       <div class="subbar defects__bar">
         <h1>Defects</h1>
         <span class="defects__count" role="status">
@@ -136,12 +146,12 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
         {status}
       </p>
       <div class="defects__board" data-layout={layout}>
-        {columns(shown).map((c) => {
+        {groups.map((c) => {
           const heading = `defects-col-${c.status}`;
           return (
             <section key={c.status} class="defects__column" aria-labelledby={heading} data-empty={c.defects.length === 0 ? "" : undefined}>
               <h2 id={heading}>
-                {title(c.status)} <span class="defects__n">{c.defects.length}</span>
+                {statusLabel(c.status)} <span class="defects__n">{c.defects.length}</span>
               </h2>
               {c.defects.length === 0 ? (
                 layout === "list" ? null : <p class="defects__empty">None.</p>
@@ -149,7 +159,7 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
                 <ul class="defects__cards">
                   {c.defects.map((d) => (
                     <li key={d.id}>
-                      <DefectCard defect={d} model={model} onClose={(id, from) => show({ kind: "close", id }, from)} />
+                      <DefectCard defect={d} model={model} isSelected={d.id === selected?.id} onSelect={setPicked} onClose={(id, from) => show({ kind: "close", id }, from)} />
                     </li>
                   ))}
                 </ul>
@@ -159,7 +169,8 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
         })}
       </div>
       {open?.kind === "new" ? <NewDefect model={model} onDone={done} /> : null}
-      {closing ? <CloseDefect key={closing.id} model={model} defect={closing} onDone={done} /> : null}
+      {named && open?.kind === "close" ? <CloseDefect key={named.id} model={model} defect={named} onDone={done} /> : null}
+      {named && open?.kind === "edit" ? <NewDefect key={named.id} model={model} defect={named} onDone={done} /> : null}
     </>
   );
 }
