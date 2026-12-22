@@ -68,6 +68,8 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 	var angles []openAngle
 	var annotations []returnAnnotation
 	var classes []classHead
+	var cases []caseLabel
+	labelEnd := -1
 	previousEnd := cursor
 	lastClosedParen := -1
 	allowExpression := true
@@ -130,10 +132,10 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 		switch text {
 		case "class":
 			if !isProperty(out, index) {
-				classes = append(classes, classHead{index: index, depth: len(open)})
+				classes = append(classes, classHead{nesting: nesting{len(open)}, index: index})
 			}
 		case "<":
-			angles = append(angles, openAngle{depth: len(open), arguments: language.types && !previousAllowsExpression})
+			angles = append(angles, openAngle{nesting: nesting{len(open)}, arguments: language.types && !previousAllowsExpression})
 		case ">":
 			// Closing the type arguments of an expression's type, as in
 			// count as Readonly<number>, leaves an operand that can be divided.
@@ -141,12 +143,31 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 				allowExpression = !angles[top].arguments
 				angles = angles[:top]
 			}
+		case "case":
+			if inStatements(open, embedded) && !isProperty(out, index) {
+				cases = append(cases, caseLabel{nesting: nesting{len(open)}})
+			}
+		case "?":
+			// Neither ?. nor ?? opens a conditional expression.
+			conditional := index > 0 && out[index-1].text != "?" && (cursor == len(source) || strings.IndexByte(".?", source[cursor]) < 0)
+			if last := len(cases) - 1; conditional && last >= 0 && cases[last].depth == len(open) {
+				cases[last].conditionals++
+			}
 		case ":":
+			if last := len(cases) - 1; last >= 0 && cases[last].depth == len(open) {
+				cases[last].conditionals--
+				if cases[last].conditionals < 0 {
+					labelEnd = index
+					cases = cases[:last]
+				}
+			} else if inStatements(open, embedded) && endsLabel(out[:index]) {
+				labelEnd = index
+			}
 			if index > 0 && out[index-1].text == ")" {
 				if last := len(annotations) - 1; last >= 0 && annotations[last].depth == len(open) {
 					annotations = annotations[:last]
 				}
-				annotations = append(annotations, returnAnnotation{depth: len(open), parameters: lastClosedParen})
+				annotations = append(annotations, returnAnnotation{nesting: nesting{len(open)}, parameters: lastClosedParen})
 			}
 		case "!":
 			// TypeScript's postfix non-null assertion preserves the preceding
@@ -162,6 +183,9 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 					delimiter.scope = true
 					delimiter.statement = followsFunctionDeclaration(out[:index], annotations[last].parameters)
 					annotations = annotations[:last]
+				}
+				if index > 0 && labelEnd == index-1 {
+					delimiter.scope, delimiter.statement = true, true
 				}
 				if last := len(classes) - 1; last >= 0 && classes[last].depth == len(open) && !previousAllowsExpression && out[index-1].text != "extends" {
 					delimiter.scope, delimiter.statement = false, startsStatement(out, classes[last].index)
@@ -183,15 +207,10 @@ func lexCode(source string, cursor, depth int, language syntax, embedded bool) (
 			}
 			out[top].close = index
 			open = open[:len(open)-1]
-			for len(angles) > 0 && angles[len(angles)-1].depth > len(open) {
-				angles = angles[:len(angles)-1]
-			}
-			for len(annotations) > 0 && annotations[len(annotations)-1].depth > len(open) {
-				annotations = annotations[:len(annotations)-1]
-			}
-			for len(classes) > 0 && classes[len(classes)-1].depth > len(open) {
-				classes = classes[:len(classes)-1]
-			}
+			angles = within(angles, len(open))
+			annotations = within(annotations, len(open))
+			classes = within(classes, len(open))
+			cases = within(cases, len(open))
 			switch text {
 			case ")":
 				lastClosedParen = top
@@ -218,10 +237,25 @@ type openDelimiter struct {
 	scope, statement bool
 }
 
+// nesting is how many delimiters were open where a construct started.
+type nesting struct {
+	depth int
+}
+
+func (start nesting) startDepth() int { return start.depth }
+
+// within drops the constructs that started inside a delimiter now closed.
+func within[Construct interface{ startDepth() int }](constructs []Construct, depth int) []Construct {
+	for len(constructs) > 0 && constructs[len(constructs)-1].startDepth() > depth {
+		constructs = constructs[:len(constructs)-1]
+	}
+	return constructs
+}
+
 // An openAngle is a < which may yet open type arguments. After an operand it
 // can; in expression position it opens a type assertion, whose operand follows.
 type openAngle struct {
-	depth                  int
+	nesting
 	arguments, conditional bool
 }
 
@@ -259,14 +293,45 @@ func compared(angles []openAngle, tokens []token, depth int) []openAngle {
 // A returnAnnotation is a colon after a parameter list. The first brace to
 // follow a complete type there opens the function's body.
 type returnAnnotation struct {
-	depth, parameters int
+	nesting
+	parameters int
 }
 
 // A classHead is a class keyword whose body has not opened yet. Its type
 // parameters can hold braces of their own, each in an expression position or
 // after extends.
 type classHead struct {
-	index, depth int
+	nesting
+	index int
+}
+
+// A caseLabel is a case keyword whose colon has not come yet, past the colons
+// of the conditional expressions its value holds.
+type caseLabel struct {
+	nesting
+	conditionals int
+}
+
+// inStatements reports whether the innermost open delimiter holds statements.
+func inStatements(open []openDelimiter, embedded bool) bool {
+	if len(open) == 0 {
+		return !embedded
+	}
+	return open[len(open)-1].scope
+}
+
+// endsLabel reports whether a colon after these tokens, among statements, ends
+// a default label or a named one.
+func endsLabel(tokens []token) bool {
+	last := len(tokens) - 1
+	if last < 0 {
+		return false
+	}
+	if tokens[last].text == "default" {
+		return true
+	}
+	name, _ := utf8.DecodeRuneInString(tokens[last].text)
+	return identifierRune(name) && (last == 0 || strings.Contains(";{}", tokens[last-1].text))
 }
 
 func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, previousAllowsExpression, embedded bool) (scope, statement bool) {
@@ -282,12 +347,8 @@ func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, pre
 	case "else", "do", "try", "finally", "catch":
 		return true, true
 	case "{", ";":
-		if len(open) == 0 {
-			return !embedded, !embedded
-		}
-		if open[len(open)-1].scope {
-			return true, true
-		}
+		statements := inStatements(open, embedded)
+		return statements, statements
 	}
 	return false, false
 }

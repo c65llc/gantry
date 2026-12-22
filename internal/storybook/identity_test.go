@@ -252,6 +252,9 @@ func TestCSFLexReadsReservedWordsAsPropertyNames(t *testing.T) {
 
 func TestCSFLexDividesAfterTypeArguments(t *testing.T) {
 	const story = ` export default {title:'UI/Button'}; export const Primary = {};`
+	for _, invalid := range []string{`?`, `: {}`, `case`, `{case`} {
+		_, _ = lex("Button.stories.tsx", invalid) // must not panic
+	}
 	for _, statement := range []string{
 		`const half = count as Readonly<number> / 2;`,
 		`const half = count as Pick<Array<number>, 'length' | "size"> / 2;`,
@@ -321,6 +324,12 @@ func TestCSFLexRestoresRegexContextOnlyAfterStatementBlocks(t *testing.T) {
 		`export const Primary = {play: async () => { for await (const item of items) /[}]/.test(item); }};`,
 		`export const Primary = {play: async () => { for await (const item of items) {} /[}]/.test("}"); }};`,
 		`export const Primary = {play: async () => { const half = await (count) / 2; await (count) / 2; }};`,
+		`export const Primary = {play: () => { switch (value) { case 1: {} /[}]/.test(text); } }};`,
+		`switch (value) { case wide ? a?.b ?? 1 : 2: { if (true) {} /[}]/.test(text); } default: {} /[}]/.test(text); }`,
+		`outer: {} /[}]/.test(text); { inner: {} /[}]/.test(text); }`,
+		`const names = {case: {} / 2, default: {} / 2, name: {} / 2, half: props.case ? {} / 2 : {} / 2};`,
+		`switch (value) { case names[wide ? 1 : 2]: {} /[}]/.test(text); }`,
+		`const half = wide ? low : {} / 2; const size: {} = {};`,
 		`class Helper {} /[}]/.test(text); export const Primary = {};`,
 		`export default class extends mixin({}) { run() { if (true) {} /[}]/.test(text); } } /[}]/.test(text);`,
 		`abstract class Helper<T extends {a: 1}, U = {}> implements Base<{b: 2}> {} /[}]/.test(text);`,
