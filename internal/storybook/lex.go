@@ -58,6 +58,7 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 	var out []token
 	var open []openDelimiter
 	var angles []openAngle
+	var annotations []returnAnnotation
 	previousEnd := cursor
 	lastClosedParen := -1
 	allowExpression := true
@@ -124,6 +125,13 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 				allowExpression = !angles[top].arguments
 				angles = angles[:top]
 			}
+		case ":":
+			if index > 0 && out[index-1].text == ")" {
+				if last := len(annotations) - 1; last >= 0 && annotations[last].depth == len(open) {
+					annotations = annotations[:last]
+				}
+				annotations = append(annotations, returnAnnotation{depth: len(open), parameters: lastClosedParen})
+			}
 		case "!":
 			// TypeScript's postfix non-null assertion preserves the preceding
 			// expression; prefix negation still expects its operand.
@@ -132,6 +140,13 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 			delimiter := openDelimiter{index: index}
 			if text == "{" {
 				delimiter.scope, delimiter.statement = braceContext(out[:index], open, lastClosedParen, previousAllowsExpression, embedded)
+				last := len(annotations) - 1
+				// void is an operator in an expression and a whole type here.
+				if !delimiter.scope && last >= 0 && annotations[last].depth == len(open) && (!previousAllowsExpression || out[index-1].text == "void") {
+					delimiter.scope = true
+					delimiter.statement = followsFunctionDeclaration(out[:index], annotations[last].parameters)
+					annotations = annotations[:last]
+				}
 			}
 			open = append(open, delimiter)
 			if depth+len(open) > maxNesting {
@@ -150,6 +165,9 @@ func lexCode(source string, cursor, depth int, jsx, embedded bool) ([]token, int
 			open = open[:len(open)-1]
 			for len(angles) > 0 && angles[len(angles)-1].depth > len(open) {
 				angles = angles[:len(angles)-1]
+			}
+			for len(annotations) > 0 && annotations[len(annotations)-1].depth > len(open) {
+				annotations = annotations[:len(annotations)-1]
 			}
 			switch text {
 			case ")":
@@ -215,6 +233,12 @@ func compared(angles []openAngle, tokens []token, depth int) []openAngle {
 	return angles[:top+1]
 }
 
+// A returnAnnotation is a colon after a parameter list. The first brace to
+// follow a complete type there opens the function's body.
+type returnAnnotation struct {
+	depth, parameters int
+}
+
 func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, previousAllowsExpression, embedded bool) (scope, statement bool) {
 	if len(tokens) == 0 {
 		return !embedded, !embedded
@@ -240,6 +264,12 @@ func braceContext(tokens []token, open []openDelimiter, lastClosedParen int, pre
 
 func followsFunctionDeclaration(tokens []token, parameterOpen int) bool {
 	before := parameterOpen - 1
+	if before >= 0 && tokens[before].text == ">" {
+		before = beforeTypeParameters(tokens, before)
+	}
+	if before < 0 {
+		return false
+	}
 	if tokens[before].text != "function" {
 		before-- // optional name
 	}
@@ -260,6 +290,24 @@ func followsFunctionDeclaration(tokens []token, parameterOpen int) bool {
 		return true
 	}
 	return false
+}
+
+// beforeTypeParameters is the index before the type parameters that end at
+// closing, or -1 when nothing opens them.
+func beforeTypeParameters(tokens []token, closing int) int {
+	depth := 0
+	for index := closing; index >= 0; index-- {
+		switch tokens[index].text {
+		case ">":
+			depth++
+		case "<":
+			depth--
+			if depth == 0 {
+				return index - 1
+			}
+		}
+	}
+	return -1
 }
 
 func expressionFollows(text string) bool {
