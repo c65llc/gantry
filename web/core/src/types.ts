@@ -172,6 +172,8 @@ export interface Fact {
 export interface ModelConfig {
   content: string;
   platforms: string[];
+  /** What each platform is called, for those gantry.yaml labels other than by their name. */
+  platformLabels?: Record<string, string>;
   /** Whether the project has a core platform. */
   core: boolean;
   apps: string[];
@@ -467,8 +469,8 @@ export interface EditOp {
   fields?: Record<string, string>;
   /** answer: who owns the ruling; omission keeps the current owner. */
   owner?: string;
-  /** answer: "ruled" settles the ruling; omission keeps it proposed. edit-defect: "open" or "fixed"; omission keeps the status. edit-pass: "open" or "landed". */
-  status?: "ruled" | "open" | "fixed" | "landed";
+  /** answer: "ruled" settles the ruling; omission keeps it proposed. edit-defect: "open", "fixed" or, with why, "wontfix"; omission keeps the status. edit-pass: "open" or "landed". */
+  status?: "ruled" | "open" | "fixed" | "wontfix" | "landed";
 }
 
 /**

@@ -16,7 +16,7 @@ const fixture = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 vi.mock("../../src/store.ts", () => ({
-  app: { host: fixture.host, files: { value: { "gantry.yaml": "version: 1" } }, reads: { value: 1 }, edit: fixture.save },
+  app: { host: fixture.host, files: { value: { "gantry.yaml": "version: 1" } }, reads: { value: 1 }, model: { value: { config: { content: "docs/design" } } }, edit: fixture.save },
 }));
 vi.mock("../../src/core.ts", () => ({
   getCore: () => ({ edit: fixture.edit, lint: fixture.lint }),
@@ -65,11 +65,25 @@ it("keeps prospective edit diagnostics in the VS Code embedded preview", async (
 
 it("lints the prospective whole project in the desktop app", async () => {
   await openDefect("tauri");
-  expect(document.body.textContent).toContain("Project preflight");
+  expect(document.body.textContent).toContain("Checks that read git history run only from the command line.");
   expect(fixture.lint).toHaveBeenCalledWith(
     { "gantry.yaml": "version: 1", [file]: "title: Look at @ruling:unknown" },
     { paths: ["gantry.yaml", file] },
   );
+  expect(fixture.edit.mock.calls[0]?.[1]).toEqual([expect.objectContaining({ op: "new-defect" }), { op: "generate" }]);
+});
+
+it("names the generated pages the save refreshes instead of showing them as changes", async () => {
+  await openDefect("tauri");
+  fixture.edit.mockResolvedValue({
+    files: { [file]: "x", "docs/design/generated/ledger.md": "y", "docs/design/generated/defects.md": "z" },
+    created: ["D-043"],
+    diagnostics: [],
+  });
+  render(null, document.body);
+  render(h(NewDefect, { model, initial: draft, onDone: () => {} }), document.body);
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Also refreshes 2 generated pages: defects.md, ledger.md."));
+  expect(document.querySelectorAll(".edit-preview__file")).toHaveLength(1);
 });
 
 it.each([["saved"], ["failed"]])("files a defect once when its dialog is closed and opened again while it saves (%s)", async (outcome) => {

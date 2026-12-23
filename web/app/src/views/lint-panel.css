@@ -30,6 +30,10 @@
   color: var(--color-secondary);
 }
 
+.lint-panel__section > .button {
+  margin: 0 var(--space-6) var(--space-4);
+}
+
 .lint-panel > .lint-panel__note {
   padding: 0;
 }
@@ -73,6 +77,16 @@ a.finding__row:hover {
   flex: none;
   padding: var(--space-2) var(--space-6) var(--space-2) 0;
   font-size: var(--text-xs);
+}
+
+/* In the desktop app the address is written out, on a line of its own under the finding. */
+.finding:has(> .external-link--text) {
+  flex-wrap: wrap;
+}
+
+.finding__docs.external-link--text {
+  flex-basis: 100%;
+  padding: 0 var(--space-6) var(--space-2);
 }
 
 .finding__severity {
@@ -126,4 +140,28 @@ a.finding__row:hover {
 
 .lint-panel > .lint-panel__note:empty {
   display: none;
+}
+
+.lint-panel__gate h3 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-body);
+}
+
+.lint-panel__gate ul {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.lint-panel__gate li,
+.lint-panel__gate li a {
+  min-height: 24px;
+}
+
+.lint-panel__gate li a {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lint-panel__unused {
+  color: var(--label-secondary);
 }

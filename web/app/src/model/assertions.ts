@@ -88,9 +88,9 @@ export function suggestedTests(tests: KnownTests, platform: string, typed: strin
   return names.filter((name) => !bare.has(name) && name.toLowerCase().includes(wanted)).slice(0, MAX_SUGGESTIONS);
 }
 
-/** missingWords says what a names that does not exist, and what follows from it. */
-export function missingWords(a: Assertion): string {
+/** missingWords says what a names that does not exist, and what follows from it; platform is what a's platform is called. */
+export function missingWords(a: Assertion, platform = a.platform): string {
   return a.kind === "gate-check"
     ? `gantry.yaml declares no check called ${a.ref}.`
-    : `No test in ${a.platform}'s test files is called ${a.ref}. Until one is, the ledger shows this as “Test not found”.`;
+    : `No test in ${platform}'s test files is called ${a.ref}. Until one is, the ledger shows this as “Test not found”.`;
 }

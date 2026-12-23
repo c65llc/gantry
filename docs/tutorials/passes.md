@@ -20,7 +20,7 @@ Choose **Passes**. Each row is a pass, with its date, status and how many frames
   <figcaption>Passes are numbered in order; each is a folder under docs/design/passes.</figcaption>
 </figure>
 
-The pass page shows its status, date, apps, platforms and appearances, an account of the review, the rulings it checked, the defects it found and its frames by platform and appearance.
+The pass page shows its status and date, the apps, platforms and appearances it covers (those it lists and those its frames show), an account of the review, the rulings it checked or that were amended in it, the defects it found and its frames by platform and appearance.
 
 <figure class="shot">
   <a href="/tutorials/passes/pass.webp"><img src="/tutorials/passes/pass.webp" width="1400" height="880" alt="Pass 001: open, the account, five rulings, defect D-001 and the web frames in light." loading="lazy" decoding="async"></a>

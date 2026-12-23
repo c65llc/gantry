@@ -11,6 +11,7 @@ import { useId, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model, Pass } from "@c65llc/gantry-core";
 
 import { groupFrames } from "../model/pass.ts";
+import { platformLabel } from "../platform-label.ts";
 import { hrefFor } from "../router.ts";
 import { Disagrees } from "./Disagrees.tsx";
 import { Frame } from "./Frame.tsx";
@@ -27,6 +28,7 @@ export function FrameGrid({ model, pass, frames }: Props) {
   const groups = groupFrames(frames, model.config);
   const toggle = (id: string) => setSelected((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id].slice(-2)));
   const [a, b] = selected;
+  const hasApps = model.config.apps.length > 0 || frames.some((f) => f.app !== "");
   return (
     <div class="frame-grid">
       {frames.length > 1 ? (
@@ -41,7 +43,7 @@ export function FrameGrid({ model, pass, frames }: Props) {
       ) : null}
       {groups.map((pg) => (
         <section key={pg.platform} class="frame-grid__platform" aria-labelledby={`${uid}-${pg.platform}`}>
-          <h3 id={`${uid}-${pg.platform}`}>{pg.platform}</h3>
+          <h3 id={`${uid}-${pg.platform}`}>{platformLabel(pg.platform)}</h3>
           {pg.appearances.map((ag) => (
             <section
               key={ag.appearance}
@@ -51,8 +53,8 @@ export function FrameGrid({ model, pass, frames }: Props) {
               <h4 id={`${uid}-${pg.platform}-${ag.appearance}`}>{ag.appearance || "No appearance"}</h4>
               {ag.apps.map((g) => (
                 <div key={g.app} class="frame-grid__app">
-                  <h5>{g.app || "No app"}</h5>
-                  <ul class="frame-grid__frames" aria-label={`Frames: ${pg.platform}, ${ag.appearance || "no appearance"}, ${g.app || "no app"}`}>
+                  {hasApps ? <h5>{g.app || "No app"}</h5> : null}
+                  <ul class="frame-grid__frames" aria-label={`Frames: ${platformLabel(pg.platform)}, ${ag.appearance || "no appearance"}${hasApps ? `, ${g.app || "no app"}` : ""}`}>
                     {g.frames.map((f) => (
                       <li key={f.id} class={selected.includes(f.id) ? "frame-grid__item frame-grid__item--selected" : "frame-grid__item"}>
                         <Frame frame={f} model={model} />

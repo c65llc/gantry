@@ -5,7 +5,6 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"image/png"
 	"io"
@@ -31,6 +30,8 @@ const DefaultFidelityOut = ".gantry/fidelity"
 type fidelityOpts struct {
 	fidelity.Options
 	record bool
+	// asText prints the report for a reader, not for gantry sweep.
+	asText bool
 	defectOpts
 }
 
@@ -64,7 +65,7 @@ func runFidelity(inv *invocation) int {
 		Gate: cmpOr(inv.value("gate"), "fidelity"), Pass: inv.value("pass"),
 		Threshold: fidelity.DefaultThreshold, Areas: map[string]float64{},
 		Out: path.Clean(cmpOr(inv.value("out"), DefaultFidelityOut)),
-	}, record: *inv.bools["record"]}
+	}, record: *inv.bools["record"], asText: isRead(inv.stdout) && !*inv.bools["json"]}
 	var why string
 	if o.defectOpts, why = readDefectOpts(inv); why != "" {
 		return inv.usageError("%s", why)
@@ -181,9 +182,7 @@ func checkFidelity(fsys project.WriteFS, head headFunc, o fidelityOpts, stdout, 
 			return code
 		}
 	}
-	enc := json.NewEncoder(stdout)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(res.Report)
+	writeGateReport(stdout, res.Report, o.asText)
 	if len(res.Report.Findings) > 0 {
 		return ExitFindings
 	}

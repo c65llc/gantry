@@ -13,7 +13,7 @@ An assertion says what proves a ruling holds on a platform: a UI test, a unit te
 
 ## See what holds a ruling
 
-Open the **primary-button** ruling. Under **Assertions**, each pill is one: its kind, platform and check. Select one to copy it; in the Inspector, the ledger lists the same assertions under the ruling.
+Open the **primary-button** ruling. Under **Assertions**, each line is one: its kind, platform and check, with **Copy** beside it. The ledger's Inspector lists the same assertions under the ruling. **Problems** ends with every gate in `gantry.yaml`, its checks, and the rulings and defects that rely on each.
 
 <figure class="shot">
   <a href="/tutorials/gates/assertions.webp"><img src="/tutorials/gates/assertions.webp" width="1400" height="880" alt="The primary-button ruling with three gate-check assertions, ninefold#no-literal-colour on web, iOS and Android." loading="lazy" decoding="async"></a>

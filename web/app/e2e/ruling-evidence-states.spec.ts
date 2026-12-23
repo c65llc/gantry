@@ -66,7 +66,7 @@ test.describe("Evidence states", () => {
     await expect(missing).toContainText("Run gantry evidence pull --pass 037");
 
     // Captions: ID, platform/appearance, device, note.
-    await expect(grid).toContainText("ios / light");
+    await expect(grid).toContainText("iOS / light");
     await expect(grid).toContainText("iPhone SE");
     await expect(grid).toContainText("The bar at rest.");
 

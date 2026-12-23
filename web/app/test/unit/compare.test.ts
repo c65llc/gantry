@@ -4,7 +4,7 @@
 import type { Frame, Model } from "@c65llc/gantry-core";
 import { describe, expect, it } from "vitest";
 
-import { compareWith, counterpart, groupByScreen, matchFrames, pixelDiffBlocked, resolveCompare, screenOf, stemOf } from "../../src/model/compare.ts";
+import { compareWith, counterpart, formOf, groupByScreen, matchFrames, pixelDiffBlocked, resolveCompare, screenOf, stemOf } from "../../src/model/compare.ts";
 
 const frame = (id: string, pass: string, over: Partial<Frame> = {}): Frame =>
   ({ id, pass, platform: "ios", appearance: "light", app: "edit", state: "pulled", ...over }) as Frame;
@@ -97,6 +97,8 @@ describe("picking frames by what they show", () => {
   it("groups one screen's captures, the asked-for screen first", () => {
     expect(screenOf(frame("001-ios-light-home", "001"))).toBe("home");
     expect(screenOf(frame("loose", ""))).toBe("loose");
+    expect(["001-ios-light-home-phone", "001-ios-light-home-web-narrow", "001-ios-light-home-light"].map((id) => screenOf(frame(id, "001")))).toEqual(["home", "home", "home"]);
+    expect(["001-ios-light-home-web-narrow", "001-ios-light-home", "001-ios-light-phone"].map((id) => formOf(frame(id, "001")))).toEqual(["narrow", "", ""]);
     const groups = groupByScreen(model.frames, "loose").map((g) => [g.screen, g.frames.length]);
     expect(groups).toEqual([["loose", 1], ["home", 4], ["home-2", 1]]);
     expect(groupByScreen(model.frames)[0]?.screen).toBe("home");

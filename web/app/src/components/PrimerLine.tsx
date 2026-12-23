@@ -17,6 +17,7 @@ import { saveMode } from "../model/amend.ts";
 import { confinesToContent, newPrimerLineOp, outsideContent, primerLineAddresses, renamePrimerLineOp } from "../model/primer.ts";
 import type { PrimerLineFields } from "../model/primer.ts";
 import type { EditOutcome } from "../state.ts";
+import { platformLabel } from "../platform-label.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
 import { retainedStatus, useRetained } from "./retained.ts";
@@ -166,7 +167,7 @@ export function NewPrimerLine({ model, onDone }: Props) {
         <select id={`${ids}-platform`} value={fields.platform} onChange={set("platform")}>
           {platforms.map((p) => (
             <option key={p} value={p}>
-              {p}
+              {platformLabel(p)}
             </option>
           ))}
         </select>

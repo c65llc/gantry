@@ -26,6 +26,7 @@ import { DOWNLOAD_HINT } from "../copy.ts";
 import { defectDraftKey, draftOf, forgetDraft, keepDraft } from "../drafts.ts";
 import { beginWrite, isWriting } from "../in-flight.ts";
 import type { EditOutcome } from "../state.ts";
+import { platformLabel } from "../platform-label.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
 import { FramePicker } from "./FramePicker.tsx";
@@ -119,8 +120,9 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
   const projectScope = host?.kind !== "vscode";
   const projectPaths = projectScope ? host?.paths ?? EMPTY_PATHS : undefined;
   const preview = usePreview(op, app.files.value, app.reads.value, projectPaths);
-  const missingRequired = draft.class === "" || draft.severity === "";
-  const ready = preview !== null && !("error" in preview) && !missingRequired;
+  // The form can be sent before the preview is worked out: the save runs the same edit, and refuses what it would.
+  const isRefused = preview !== null && "error" in preview;
+  const ready = op !== null && !isRefused && draft.title.trim() !== "" && draft.class !== "" && draft.severity !== "";
   // A save may outlive the dialog it began in: one opened again meanwhile must not file the same defect twice,
   // nor may what is typed under a running save be dropped with the draft when it ends.
   const isBeingWritten = isWriting(draftKey);
@@ -172,8 +174,8 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
     setStatus(null);
     try {
       if (retained) settle(await app.retrySave(), retained.id);
-      else if (preview && !("error" in preview)) {
-        const { outcome, created } = await app.edit([preview.op]);
+      else if (op) {
+        const { outcome, created } = await app.edit([op]);
         settle(outcome, defect?.id ?? created[0] ?? null);
       }
     } catch (err) {
@@ -262,15 +264,17 @@ export function NewDefect({ model, initial, defect, onDone }: Props) {
               empty="gantry.yaml names no platforms."
               picked={draft.platforms}
               onChange={(v) => set("platforms", v)}
-              options={config.platforms.map((p) => ({ value: p, label: p }))}
+              options={config.platforms.map((p) => ({ value: p, label: platformLabel(p) }))}
             />
-            <Checks
-              legend="Apps"
-              empty="gantry.yaml names no apps."
-              picked={draft.apps}
-              onChange={(v) => set("apps", v)}
-              options={config.apps.map((a) => ({ value: a, label: a }))}
-            />
+            {config.apps.length > 0 ? (
+              <Checks
+                legend="Apps"
+                empty="gantry.yaml names no apps."
+                picked={draft.apps}
+                onChange={(v) => set("apps", v)}
+                options={config.apps.map((a) => ({ value: a, label: a }))}
+              />
+            ) : null}
           </div>
           <FramePicker legend="Frames" model={model} picked={draft.frames} onChange={(v) => set("frames", v)} />
         </fieldset>

@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 
 import type { Page } from "@playwright/test";
 
-import { expectNoAxeViolations, hostFiles, openFiles } from "./helpers.ts";
+import { addAssertions, expectNoAxeViolations, hostFiles, openFiles } from "./helpers.ts";
 import { referenceSlice } from "./fixtures/reference-slice.ts";
 import { expect, test } from "./test.ts";
 
@@ -44,7 +44,7 @@ test.describe("Amend", () => {
     await form.getByLabel("Kind of change", { exact: true }).selectOption(op.change);
     await form.getByLabel("Decided by", { exact: true }).fill(op.by);
     await form.getByLabel("Pass", { exact: true }).selectOption(op.pass);
-    await form.getByLabel("Assertions", { exact: true }).fill(op.assertions.join("\n"));
+    await addAssertions(form, op.assertions);
     for (const id of op.evidence) await form.getByRole("checkbox", { name: new RegExp(id) }).check();
 
     const preview = form.getByRole("region", { name: "Preview" });
@@ -65,17 +65,16 @@ test.describe("Amend", () => {
     await expect(first.getByRole("link", { name: /f-tabbar-light/ })).toBeVisible();
   });
 
-  test("an amend core refuses shows why, and Save stays disabled", async ({ page }) => {
+  test("an amendment with no summary says what is missing, and Save stays disabled until it has one", async ({ page }) => {
     const form = await openForm(page);
     const before = (await hostFiles(page))[golden.file];
     await form.getByLabel("Replaces", { exact: true }).selectOption("none");
-    // No summary yet: core says it is required.
-    await expect(form.getByRole("alert")).toContainText("Summary and replaces are required");
     await expect(form.getByRole("button", { name: "Save amendment" })).toBeDisabled();
-    await form.getByLabel("Assertions", { exact: true }).fill("not an assertion");
-    await form.getByLabel("Summary", { exact: true }).fill("s");
-    await expect(form.getByRole("alert")).toContainText("assertion");
-    await expect(form.getByRole("button", { name: "Save amendment" })).toBeDisabled();
+    await form.getByRole("button", { name: "Add a summary to save" }).click();
+    await expect(form.getByLabel("Summary", { exact: true })).toBeFocused();
+    await page.keyboard.type("s");
+    await expect(form.getByRole("button", { name: "Add a summary to save" })).toHaveCount(0);
+    await expect(form.getByRole("button", { name: "Save amendment" })).toBeEnabled();
     expect((await hostFiles(page))[golden.file]).toBe(before);
   });
 });

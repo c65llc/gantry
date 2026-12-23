@@ -199,6 +199,8 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
                 tabIndex={-1}
                 onClick={() => {
                   close(false);
+                  // The item is about to go: a dialog it opens gives focus back to what had it, so that is the menu's button.
+                  button.current?.focus();
                   entry.run?.();
                 }}
               >
@@ -444,6 +446,11 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     if (!studio) return;
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.repeat || searching) return;
+      // Escape leaves a presentation, as it does a full screen, unless a dialog is there for it to close.
+      if (event.key === "Escape" && presenting && document.querySelector("dialog[open]") === null) {
+        togglePresentation();
+        return;
+      }
       const action = shortcutFor(event, /Mac/.test(navigator.platform));
       if (!action) return;
       switch (action) {
@@ -482,6 +489,10 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
   }, []);
+  // On a narrow window the sidebar covers the content: a project opened from its Recent list is not opened behind it.
+  useEffect(() => {
+    if (inProject && !studio && isNarrowWindow()) sidebarOpen.value = false;
+  }, [inProject]);
   const persistence = studio?.persistence();
   const classes = ["window", inProject ? "window--project" : "window--start", sidebar ? "" : "window--no-sidebar", inProject && shows ? "window--pane" : "",
     studio ? "window--studio" : "", studio && presenting ? "window--presenting" : ""]

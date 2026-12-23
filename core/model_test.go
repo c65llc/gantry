@@ -44,6 +44,7 @@ func TestModelReferenceSlice(t *testing.T) {
 		assert.Contains(t, cells, pl)
 	}
 	assert.Equal(t, []string{"web", "macos", "ios", "android", "windows"}, m.Config.Platforms)
+	assert.Equal(t, "iOS", m.Config.PlatformLabels["ios"])
 	assert.NotEmpty(t, m.Rulings[i].Cells["ios"].Default)
 	assert.NotNil(t, m.Rulings[i].Cells["ios"].Apps)
 

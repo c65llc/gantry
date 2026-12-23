@@ -158,7 +158,38 @@ export function newRulingOp(id: string, noun: string): EditOp {
   return op;
 }
 
-/** evidenceAddCommand is the command that adds frames to a pass. */
-export function evidenceAddCommand(pass: Pick<Pass, "id">): string {
-  return `gantry evidence add --pass ${pass.id}`;
+/** The file evidenceAddCommand names, for the reader to put their own in place of. */
+export const EXAMPLE_CAPTURE = "screenshot.png";
+
+/**
+ * evidenceAddCommand is a whole command that adds a frame to a pass, for the
+ * first platform and appearance the pass looks at, else the project's.
+ */
+export function evidenceAddCommand(
+  pass: Pick<Pass, "id" | "platforms" | "appearances">,
+  config: { platforms: readonly string[]; appearances: readonly string[] },
+): string {
+  const platform = pass.platforms[0] ?? config.platforms[0] ?? "web";
+  const appearance = pass.appearances[0] ?? config.appearances[0] ?? "light";
+  return `gantry evidence add --pass ${pass.id} --platform ${platform} --appearance ${appearance} ${EXAMPLE_CAPTURE}`;
+}
+
+/**
+ * passRulings is the rulings a pass is about: those it lists, then those
+ * amended in it, which it need not list.
+ */
+export function passRulings(model: Model, pass: Pass): string[] {
+  const amended = model.rulings.filter((r) => r.amendments.some((a) => a.pass === pass.id)).map((r) => r.id);
+  return [...new Set([...pass.rulings, ...amended])];
+}
+
+/** passScope is the platforms, appearances and apps a pass covers: those it lists, then those its frames show. */
+export function passScope(model: Model, pass: Pass): { platforms: string[]; appearances: string[]; apps: string[] } {
+  const frames = model.frames.filter((f) => f.pass === pass.id);
+  const both = (listed: readonly string[], shown: readonly string[]) => [...new Set([...listed, ...shown.filter((v) => v !== "")])];
+  return {
+    platforms: both(pass.platforms, frames.map((f) => f.platform)),
+    appearances: both(pass.appearances, frames.map((f) => f.appearance)),
+    apps: both(pass.apps, frames.map((f) => f.app)),
+  };
 }

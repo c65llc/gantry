@@ -180,8 +180,11 @@ onto the window. You can also choose a **watch folder** where your screenshot
 tool saves files. The pass shows whether watching is active. Select the active
 control to stop watching, or set up a folder to resume.
 
-In **Record captures**, confirm the capture platform and appearance. The
-current pass fills in automatically, and you can change it or remove it.
+In **Record captures**, confirm the capture platform and appearance. A file
+whose name says one, such as `Board light.png`, is recorded as its name says,
+and each file has its own choice beside its picture. The current pass, or the
+one pass that is open, fills in automatically, and you can change it or remove
+it.
 Choose **Record** to write the evidence manifest and store each blob, then
 choose **Open in Pass** or **Compare Now**. The prompt also accepts a device,
 app and note. Other file types are stored as `.bin` blobs.

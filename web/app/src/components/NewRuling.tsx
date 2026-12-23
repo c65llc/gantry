@@ -13,6 +13,7 @@ import { slugFromNoun } from "../model/slug.ts";
 import { saveMode } from "../model/amend.ts";
 import { newRulingOp } from "../model/pass.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
+import { draftOf, forgetDraft, keepDraft, NEW_RULING_DRAFT } from "../drafts.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -22,6 +23,15 @@ interface Props {
   /** Called once the dialog has shut: what to tell the view, and the new ruling's ID when it was written. */
   onDone: (status: string | null, filed: string | null) => void;
 }
+
+/** What the dialog holds; the ID follows the noun until someone types their own. */
+interface Draft {
+  id: string;
+  noun: string;
+  isIdEdited: boolean;
+}
+
+const EMPTY: Draft = { id: "", noun: "", isIdEdited: false };
 
 const STAYS: Partial<Record<EditOutcome, string>> = {
   reloaded: "The project changed on disk, so Gantry reloaded it and wrote nothing. Check the preview, then propose the ruling again.",
@@ -35,10 +45,13 @@ export function NewRuling({ onDone }: Props) {
   const ids = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<{ said: string | null; filed: string | null }>({ said: null, filed: null });
-  const [id, setId] = useState("");
-  const [noun, setNoun] = useState("");
-  // The ID follows the noun until someone types their own.
-  const [isIdEdited, setIdEdited] = useState(false);
+  // What was typed before the dialog was shut with Escape is still here; Cancel drops it.
+  const draft = draftOf<Draft>(NEW_RULING_DRAFT) ?? EMPTY;
+  const { id, noun } = draft;
+  const set = (change: Partial<Draft>) => {
+    const next = { ...draft, ...change };
+    keepDraft(NEW_RULING_DRAFT, next.id === "" && next.noun === "" ? undefined : next);
+  };
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const { retained, hold, release } = useRetained(() => setStatus(STAYS.reloaded ?? null));
@@ -54,6 +67,7 @@ export function NewRuling({ onDone }: Props) {
   }, []);
 
   const shut = (said: string | null, filed: string | null = null) => {
+    forgetDraft(NEW_RULING_DRAFT, draft);
     result.current = { said, filed };
     dialog.current?.close();
   };
@@ -99,7 +113,9 @@ export function NewRuling({ onDone }: Props) {
       class="defect-dialog"
       aria-labelledby={`${ids}-h`}
       onCancel={() => {
-        result.current = { said: held(), filed: null };
+        const kept = id === "" && noun === "" ? null : "What you typed is kept: open the form again to go on.";
+        if (retained) keepDraft(NEW_RULING_DRAFT, undefined);
+        result.current = { said: held() ?? kept, filed: null };
       }}
       onClose={() => onDone(result.current.said, result.current.filed)}
     >
@@ -121,8 +137,7 @@ export function NewRuling({ onDone }: Props) {
               value={noun}
               onInput={(e) => {
                 const typed = e.currentTarget.value;
-                setNoun(typed);
-                if (!isIdEdited) setId(slugFromNoun(typed));
+                set(draft.isIdEdited ? { noun: typed } : { noun: typed, id: slugFromNoun(typed) });
               }}
             />
             <span id={`${ids}-noun-hint`} class="defect-form__hint">
@@ -138,8 +153,7 @@ export function NewRuling({ onDone }: Props) {
               aria-describedby={`${ids}-id-hint`}
               value={id}
               onInput={(e) => {
-                setId(e.currentTarget.value);
-                setIdEdited(e.currentTarget.value !== "");
+                set({ id: e.currentTarget.value, isIdEdited: e.currentTarget.value !== "" });
               }}
             />
             <span id={`${ids}-id-hint`} class="defect-form__hint">

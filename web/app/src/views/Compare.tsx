@@ -16,9 +16,10 @@ import { FrameChooser } from "../components/FramePicker.tsx";
 import { PixelDiff, SplitWipe } from "../components/CompareLayers.tsx";
 import { NewDefect } from "../components/NewDefect.tsx";
 import { Onion } from "../components/Onion.tsx";
+import { TraceComparison, TraceTimings } from "../components/TraceTimings.tsx";
 import { Dimensions, SideImage, sizeText } from "../components/Side.tsx";
 import type { Sizes } from "../components/Side.tsx";
-import { groupByScreen, pixelDiffBlocked, resolveCompare, screenOf } from "../model/compare.ts";
+import { formOf, groupByScreen, pixelDiffBlocked, resolveCompare, screenOf } from "../model/compare.ts";
 import { navigate, replaceRoute } from "../router.ts";
 import type { Query, Route } from "../router.ts";
 import { paneOpen, sidebarOpen } from "../shell.ts";
@@ -35,8 +36,9 @@ const MODES = [
   ["pixel", "Pixel diff", "x"],
 ] as const;
 
-/** The frames last compared in the open project, which the Compare view comes back to. */
+/** The frames last compared in the open project, and how, which the Compare view comes back to. */
 let lastPair: { host: unknown; query: Query } | null = null;
+let lastMode: { host: unknown; mode: Mode } | null = null;
 
 const BACKDROPS = ["Dark", "Mid-gray", "Light"] as const;
 
@@ -72,6 +74,12 @@ interface Pair {
   b: FrameRecord | null;
 }
 
+/** optionText is a frame in a select, the screen it shows first: that is what tells two apart, and what a narrow select keeps. */
+function optionText(f: FrameRecord): string {
+  const kind = f.kind === "trace" ? ", trace" : "";
+  return `${screenOf(f)}${formOf(f) ? `, ${formOf(f)}` : ""} · ${where(f)}${f.pass ? `, pass ${f.pass}` : ""}${kind}`;
+}
+
 function Picker({ model, pair }: { model: Model; pair: Pair }) {
   const [choosing, setChoosing] = useState<"a" | "b" | null>(null);
   const frames = [...model.frames].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
@@ -85,13 +93,13 @@ function Picker({ model, pair }: { model: Model; pair: Pair }) {
     <div class="compare__pick">
       <label>
         <span>{label}</span>
-        <select value={current?.id ?? ""} onChange={(e) => pick(which, e.currentTarget.value)}>
+        <select value={current?.id ?? ""} title={current ? `${optionText(current)} (${current.id})` : undefined} onChange={(e) => pick(which, e.currentTarget.value)}>
           <option value="">Choose a frame</option>
           {groupByScreen(frames, other ? screenOf(other) : undefined).map((g) => (
             <optgroup key={g.screen} label={other && g.screen === screenOf(other) ? `${g.screen} (same screen)` : g.screen}>
               {g.frames.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {where(f)}{f.pass ? `, pass ${f.pass}` : ""} · {f.id}
+                  {optionText(f)}
                 </option>
               ))}
             </optgroup>
@@ -149,7 +157,9 @@ function Side({ name, f, model, sizes, report, onScroll }: SideProps) {
         {f.pass ? `, pass ${f.pass}` : ""}
       </figcaption>
       <div class="compare__box" onScroll={(event) => onScroll?.(event.currentTarget)}>
-        {"url" in shown ? <SideImage f={f} shown={shown} class="compare__image" report={report} /> : <Placeholder f={f} shown={shown} />}
+        {"url" in shown ? <SideImage f={f} shown={shown} class="compare__image" report={report} />
+          : shown.reason === "trace" ? <div class="compare__trace"><TraceTimings frame={f} model={model} /></div>
+          : <Placeholder f={f} shown={shown} />}
       </div>
       {"url" in shown ? <Dimensions f={f} sizes={sizes} /> : null}
       <CompScore f={f} />
@@ -160,7 +170,11 @@ function Side({ name, f, model, sizes, report, onScroll }: SideProps) {
 export function CompareView({ route }: { route: Route }) {
   const model = app.model.value;
   const modeName = useId();
-  const [mode, setMode] = useState<Mode>("side");
+  const [mode, setModeState] = useState<Mode>(() => (lastMode?.host === app.host.peek() ? lastMode.mode : "side"));
+  const setMode = (next: Mode) => {
+    lastMode = { host: app.host.peek(), mode: next };
+    setModeState(next);
+  };
   const [sizes, setSizes] = useState<Sizes>({});
   const [backdrop, setBackdrop] = useState<(typeof BACKDROPS)[number]>("Dark");
   const [zoom, setZoom] = useState(100);
@@ -171,14 +185,16 @@ export function CompareView({ route }: { route: Route }) {
   const resolved = model ? resolveCompare(model, route.name === "compare" ? route.query : undefined) : null;
   const a = resolved?.a;
   const b = resolved?.b;
-  const match = a && b ? compatibility(a, b, sizes) : null;
+  // A trace is measurements, not a picture: nothing that compares pixels applies to it.
+  const traces = [a, b].filter((f) => f?.kind === "trace").length;
+  const match = a && b && traces === 0 ? compatibility(a, b, sizes) : null;
   const known = (f: FrameRecord) => {
     const size = sizeText(f, sizes);
     return size === "size unknown" ? null : size;
   };
-  const blocked = a && b ? pixelDiffBlocked(a, b, { a: known(a), b: known(b) }) : null;
+  const blocked = a && b && traces === 0 ? pixelDiffBlocked(a, b, { a: known(a), b: known(b) }) : null;
   // Frames that stop matching under Pixel diff (a new pick) fall back to side by side.
-  const drawn: Mode = mode === "pixel" && blocked !== null ? "side" : mode;
+  const drawn: Mode = traces > 0 || (mode === "pixel" && blocked !== null) ? "side" : mode;
   useStudioLayout();
   const query = route.name === "compare" ? route.query : undefined;
   useLayoutEffect(() => {
@@ -198,7 +214,7 @@ export function CompareView({ route }: { route: Route }) {
     const shortcut = (event: KeyboardEvent) => {
       const key = viewShortcut(event);
       const selection = MODES.find((choice) => choice[2] === key);
-      if (selection && a && b) {
+      if (selection && a && b && traces === 0) {
         event.preventDefault();
         if (selection[0] === "pixel" && blocked !== null) return;
         setMode(selection[0]);
@@ -212,7 +228,7 @@ export function CompareView({ route }: { route: Route }) {
     };
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [a, b, blocked]);
+  }, [a, b, blocked, traces]);
   if (!model || !resolved) return null;
 
   const sync = (source: HTMLElement) => {
@@ -234,7 +250,7 @@ export function CompareView({ route }: { route: Route }) {
             {match.state === "match" ? "✓" : match.state === "mismatch" ? "⚠" : "?"} {match.label}
           </span>
         ) : null}
-        {a && b ? (
+        {a && b && traces === 0 ? (
           <fieldset class="compare__modes">
             <legend class="visually-hidden">Comparison mode</legend>
             {MODES.map(([id, label, key]) => (
@@ -248,7 +264,7 @@ export function CompareView({ route }: { route: Route }) {
           </fieldset>
         ) : null}
         {blocked !== null ? <p id={`${modeName}-why`} class="compare__why">{blocked}</p> : null}
-        <div class="compare__swatches" role="group" aria-label="Backdrop" aria-keyshortcuts="B">
+        {traces > 0 ? null : <div class="compare__swatches" role="group" aria-label="Backdrop" aria-keyshortcuts="B">
           <span>Backdrop</span>
           {BACKDROPS.map((name) => (
             <button
@@ -262,12 +278,12 @@ export function CompareView({ route }: { route: Route }) {
               onClick={() => setBackdrop(name)}
             />
           ))}
-        </div>
-        {drawn === "side" && (a || b) ? (
+        </div>}
+        {drawn === "side" && (a || b) && traces === 0 ? (
           <label class="compare__zoom">
             <span class="visually-hidden">Zoom</span>
             <select value={zoom} onChange={(event) => setZoom(Number(event.currentTarget.value))}>
-              <option value={100}>Fit (100%)</option>
+              <option value={100}>Fit</option>
               <option value={150}>150%</option>
               <option value={200}>200%</option>
               <option value={300}>300%</option>
@@ -284,7 +300,11 @@ export function CompareView({ route }: { route: Route }) {
         {a && b && drawn === "wipe" ? <SplitWipe a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
         {a && b && drawn === "onion" ? <Onion a={a} b={b} model={model} sizes={sizes} report={report} /> : null}
         {a && b && drawn === "pixel" ? <PixelDiff a={a} b={b} model={model} /> : null}
-        {resolved.error === null && (drawn === "side" || !a || !b) ? (
+        {a && b && traces === 2 ? <div class="compare__traces"><TraceComparison a={a} b={b} model={model} /></div> : null}
+        {a && b && traces === 1 ? (
+          <p class="compare__message">One of these is a motion trace and the other a picture, so there is nothing to lay over the other. Choose two traces to compare their timings.</p>
+        ) : null}
+        {resolved.error === null && !(a && b && traces === 2) && (drawn === "side" || !a || !b) ? (
           <>
             {!a || !b ? (
               <p class="compare__message">

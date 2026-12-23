@@ -24,7 +24,8 @@ import { badgeFor, noBadge } from "./model/badge.ts";
 import type { Badge } from "./model/badge.ts";
 import { addIntake, byteSize, dropWithoutProject, MAX_HELD_BYTES, readCaptureFiles } from "./model/ingest.ts";
 import type { Intake } from "./model/ingest.ts";
-import { navigate } from "./router.ts";
+import { arrivalFor } from "./arrival.ts";
+import { navigate, replaceRoute, route } from "./router.ts";
 import { createState } from "./state.ts";
 
 export const app = createState(getCore());
@@ -38,13 +39,18 @@ const scope: ScopeFn = (files) => getCore().scope(files);
 
 async function openWith(make: () => Promise<Host>): Promise<void> {
   if (opening.value) return;
+  // With no project open, the address is what the reader followed here to see.
+  const wanted = app.host.value === null ? route.value : { name: "open" as const };
   opening.value = true;
   openError.value = null;
   try {
     const host = await make();
     await app.open(host);
     void refreshWatchFolder(host);
-    navigate({ name: "ledger" });
+    const { to, notice } = arrivalFor(wanted, app.model.value);
+    if (to === wanted) replaceRoute(to);
+    else navigate(to);
+    if (notice) app.notices.value = notice;
   } catch (err) {
     // The picker's own Cancel is not an error.
     if (!(err instanceof DOMException && err.name === "AbortError")) openError.value = describe(err);
@@ -68,15 +74,13 @@ export const openExample = () =>
 /**
  * openDemo opens one of uijig.com's example projects in memory (src/demo.ts),
  * for /app/?demo=<name>, evidence frames included. A route in the address,
- * such as #/rulings/<id>, is where the reader lands; without one, the Ledger.
+ * such as #/ruling/<id>, is where the reader lands (openWith); without one, the Ledger.
  */
 export async function openDemo(name: string): Promise<void> {
-  const hash = location.hash;
   await openWith(async () => {
     const demo = await fetchDemo(name);
     return holdsDemo(createMemoryHost(demo.files, { name: demo.name, scope, blobs: new Map(Object.entries(demo.blobs)) }), name);
   });
-  if (app.host.value && hash.length > 2) location.hash = hash;
 }
 
 export const openMemory = (files: Files, name: string, blobs?: ReadonlyMap<string, Uint8Array>) =>

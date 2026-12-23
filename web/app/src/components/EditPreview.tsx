@@ -14,6 +14,7 @@ import { getCore } from "../core.ts";
 import { lineDiff } from "../model/linediff.ts";
 import type { DiffLine } from "../model/linediff.ts";
 import { refusal } from "../model/refusal.ts";
+import { app } from "../store.ts";
 
 const CONTEXT = 3;
 
@@ -23,6 +24,8 @@ export type Preview =
       key: string;
       op: EditOp;
       files: { path: string; diff: DiffLine[] }[];
+      /** The generated pages the save writes again with them. */
+      refreshed: string[];
       created: string[];
       diagnostics: Diagnostic[];
     }
@@ -33,9 +36,14 @@ export type Preview =
  * whenever either changes, and gives the preview of exactly this op on this
  * read (reads), or null while it is being worked out. A late answer for an
  * older op is dropped.
+ *
+ * With projectPaths the whole project is linted as the save leaves it:
+ * app.edit writes the generated pages an edit makes stale, so without them
+ * here every preview would warn of pages the save itself puts right.
  */
 export function usePreview(op: EditOp | null, files: Files, reads: number, projectPaths?: readonly string[]): Preview | null {
   const key = JSON.stringify([reads, op]);
+  const content = app.model.value?.config.content;
   const [preview, setPreview] = useState<Preview | null>(null);
   useEffect(() => {
     if (op === null) {
@@ -44,22 +52,23 @@ export function usePreview(op: EditOp | null, files: Files, reads: number, proje
     }
     let live = true;
     getCore()
-      .edit(files, [op])
+      .edit(files, projectPaths === undefined ? [op] : [op, { op: "generate" }])
       .then(async (res) => {
         const diagnostics = projectPaths === undefined ? res.diagnostics : (await getCore().lint(
           { ...files, ...res.files },
           { paths: [...new Set([...projectPaths, ...Object.keys(res.files)])] },
         )).diagnostics;
-          if (!live) return;
-          setPreview({
-            key,
-            op,
-            files: Object.keys(res.files)
-              .sort()
-              .map((path) => ({ path, diff: lineDiff(files[path] ?? "", res.files[path] ?? "") })),
-            created: res.created,
-            diagnostics,
-          });
+        if (!live) return;
+        const paths = Object.keys(res.files).sort();
+        const isGenerated = (path: string) => content !== undefined && path.startsWith(`${content}/generated/`);
+        setPreview({
+          key,
+          op,
+          files: paths.filter((path) => !isGenerated(path)).map((path) => ({ path, diff: lineDiff(files[path] ?? "", res.files[path] ?? "") })),
+          refreshed: paths.filter(isGenerated),
+          created: res.created,
+          diagnostics,
+        });
       })
       .catch((err: unknown) => {
         if (live) setPreview({ key, op, error: refusal(err) });
@@ -67,7 +76,7 @@ export function usePreview(op: EditOp | null, files: Files, reads: number, proje
     return () => {
       live = false;
     };
-  }, [key, files, projectPaths]);
+  }, [key, files, projectPaths, content]);
   return preview !== null && preview.key === key ? preview : null;
 }
 
@@ -104,7 +113,6 @@ export function EditPreview({ preview, asked, projectScope = false }: Props) {
   return (
     <section class="edit-preview" aria-labelledby={heading}>
       <h3 id={heading}>Preview</h3>
-      {projectScope ? <p class="edit-preview__hint">Project preflight · Git history checks require the CLI.</p> : null}
       {preview === null ? (
         <p class="edit-preview__hint">{asked ? "Working out the change…" : "Fill in the form to see what it writes."}</p>
       ) : (
@@ -131,6 +139,12 @@ export function EditPreview({ preview, asked, projectScope = false }: Props) {
               </div>
             </div>
           ))}
+          {preview.refreshed.length > 0 ? (
+            <p class="edit-preview__hint">
+              Also refreshes {preview.refreshed.length === 1 ? "a generated page" : `${preview.refreshed.length} generated pages`}:{" "}
+              {preview.refreshed.map((path) => path.slice(path.lastIndexOf("/generated/") + "/generated/".length)).join(", ")}.
+            </p>
+          ) : null}
           {preview.diagnostics.length === 0 ? (
             <p class="edit-preview__hint">Lint finds nothing in {scope}.</p>
           ) : (
@@ -143,6 +157,7 @@ export function EditPreview({ preview, asked, projectScope = false }: Props) {
               ))}
             </ul>
           )}
+          {projectScope ? <p class="edit-preview__hint">Checks that read git history run only from the command line.</p> : null}
         </>
       )}
     </section>

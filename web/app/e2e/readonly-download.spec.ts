@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import type { Download, Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 
-import { cspViolations, expectNoAxeViolations } from "./helpers.ts";
+import { addAssertions, cspViolations, expectNoAxeViolations } from "./helpers.ts";
 import { expect, test } from "./test.ts";
 
 interface AmendGolden {
@@ -89,7 +89,7 @@ async function amendThroughForm(page: Page): Promise<void> {
   await form.getByLabel("Kind of change", { exact: true }).selectOption(op.change);
   await form.getByLabel("Decided by", { exact: true }).fill(op.by);
   await form.getByLabel("Pass", { exact: true }).selectOption(op.pass);
-  await form.getByLabel("Assertions", { exact: true }).fill(op.assertions.join("\n"));
+  await addAssertions(form, op.assertions);
   for (const id of op.evidence) await form.getByRole("checkbox", { name: new RegExp(id) }).check();
   await expect(form.getByRole("region", { name: "Preview" })).toContainText(amend.file);
   const save = form.getByRole("button", { name: "Queue amendment for download" });
@@ -117,7 +117,7 @@ async function fileDefect(page: Page): Promise<void> {
     ["Apps", op.apps],
     ["Frames", op.frames],
   ] as const) {
-    for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`) }).check();
+    for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`, "i") }).check();
   }
   const save = dialog.getByRole("button", { name: "Queue defect for download" });
   await expect(save).toBeEnabled();

@@ -49,14 +49,14 @@ export function forgetDraft(key: string, draft: unknown): void {
   if (entries().get(key) === draft) keepDraft(key, undefined);
 }
 
-/** current counts the drafts of records the project still has, and a new defect's; while the project does not load, they all wait. */
+/** current counts the drafts of records the project still has, and those of new ones; while the project does not load, they all wait. */
 function current(): number {
   const model = app.model.value;
   if (!model) return entries().size;
   return [...entries().keys()].filter((key) => {
     const at = key.indexOf(":");
     const [form, id] = [key.slice(0, at), key.slice(at + 1)];
-    if (form === "new-defect") return true;
+    if (form.startsWith("new-")) return true;
     const records = form === "defect" ? model.defects : form === "pass" ? model.passes : model.rulings;
     return records.some((r) => r.id === id);
   }).length;
@@ -89,6 +89,10 @@ export function rulingDraftKey(form: "answer" | "amend", id: string): string {
 export function defectDraftKey(id: string | undefined, initial?: object): string {
   return id === undefined ? `new-defect:${initial ? JSON.stringify(initial) : ""}` : `defect:${id}`;
 }
+
+/** The keys what is typed for a new ruling and a new pass is kept under. */
+export const NEW_RULING_DRAFT = "new-ruling:";
+export const NEW_PASS_DRAFT = "new-pass:";
 
 /** passDraftKey is the key what is typed in a pass's form is kept under. */
 export function passDraftKey(id: string): string {

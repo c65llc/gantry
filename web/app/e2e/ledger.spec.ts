@@ -11,7 +11,7 @@ import { expect, test } from "./test.ts";
 async function cell(page: Page, ruling: string, platform: string) {
   const table = page.getByRole("table", { name: /state on each platform/ });
   const headers = await table.getByRole("columnheader").allTextContents();
-  const column = headers.findIndex((h) => h.trim() === platform);
+  const column = headers.findIndex((h) => h.trim().toLowerCase() === platform);
   expect(column, `a column for ${platform}`).toBeGreaterThan(0);
   // The row header is cell 0 of the row's cells, so the column is offset by none: columnheader and rowheader both count as cells.
   return table.getByRole("row", { name: new RegExp(`^${ruling}\\b`) }).locator("th, td").nth(column);
@@ -30,7 +30,7 @@ test.describe("Ledger", () => {
     await expect(await cell(page, "mobile-tab-bar", "ios")).toContainText("Ruled");
     // web, android and windows are n/a for every ruling: hidden until asked for.
     const table = page.getByRole("table", { name: /state on each platform/ });
-    await expect(table.getByRole("columnheader", { name: "web", exact: true })).toHaveCount(0);
+    await expect(table.getByRole("columnheader", { name: "Web", exact: true })).toHaveCount(0);
     await page.getByLabel(/Show n\/a platforms/).check();
     await expect(page).toHaveURL(/platforms=all/);
     await expect(await cell(page, "mobile-tab-bar", "web")).toHaveAttribute("data-state", "na");
@@ -100,6 +100,13 @@ test.describe("Ledger", () => {
     await expect(inspector.getByRole("heading", { name: "Assertions" })).toBeVisible();
     await expect(page.getByLabel("Obligation coverage")).toContainText("platform rules");
     await expect(inspector.getByRole("button", { name: "Amend ruling" })).toBeVisible();
+    // The actions stuck over the pane's end are as wide as what scrolls under them.
+    const uncovered = await inspector.locator(".ledger__inspector-actions").evaluate((bar) => {
+      const pane = bar.parentElement;
+      if (!pane) return null;
+      return pane.getBoundingClientRect().right - parseFloat(getComputedStyle(pane).paddingRight) - bar.getBoundingClientRect().right;
+    });
+    expect(uncovered).toBeCloseTo(0, 0);
   });
 
   test("restores its filters and selected ruling when returning from Compare", async ({ page }) => {

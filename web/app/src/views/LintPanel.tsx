@@ -106,6 +106,40 @@ export function historyRules(rules: readonly RuleInfo[]): RuleInfo[] {
   return rules.filter((r) => r.rung === "history" && !r.cli);
 }
 
+/** Gates lists what gantry.yaml's gates check, and the rulings and defects that rely on each: Gantry runs none of them. */
+function Gates({ model }: { model: Model }) {
+  const gates = Object.entries(model.config.gates).sort(([a], [b]) => a.localeCompare(b));
+  if (gates.length === 0) return null;
+  return (
+    <section class="lint-panel__section" aria-labelledby="lint-gates">
+      <h2 id="lint-gates" class="lint-panel__title">Gates</h2>
+      <p class="lint-panel__note">What each gate in gantry.yaml checks, and what relies on it. Gantry does not run gates here, so this does not say whether one passes.</p>
+      {gates.map(([gate, checks]) => (
+        <div key={gate} class="lint-panel__gate">
+          <h3><code>{gate}</code></h3>
+          {checks.length === 0 ? <p class="lint-panel__note">It lists no checks.</p> : (
+            <ul>
+              {checks.map((check) => {
+                const name = `${gate}#${check}`;
+                const rulings = model.rulings.filter((r) => r.assertions.some((a) => a.kind === "gate-check" && a.ref === name));
+                const defects = model.defects.filter((d) => d.owes.some((o) => o.gate === name || o.assertion?.ref === name));
+                return (
+                  <li key={check}>
+                    <code>{check}</code>{" "}
+                    {rulings.length + defects.length === 0 ? <span class="lint-panel__unused">nothing relies on it</span> : null}
+                    {rulings.map((r, i) => <span key={r.id}>{i > 0 ? ", " : null}<a href={hrefFor({ name: "ruling", id: r.id })}>{r.id}</a></span>)}
+                    {defects.map((d, i) => <span key={d.id}>{i + rulings.length > 0 ? ", " : null}<a href={hrefFor({ name: "defects", query: { focus: d.id } })}>{d.id}</a></span>)}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 interface Props {
   lint: LintResult | null;
   model: Model | null;
@@ -195,6 +229,7 @@ export function LintPanel({ lint, model, rules }: Props) {
           </ul>
         </section>
       ) : null}
+      {model ? <Gates model={model} /> : null}
     </div>
   );
 }

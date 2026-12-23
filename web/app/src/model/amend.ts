@@ -107,26 +107,26 @@ export interface ReplacesOption {
 }
 
 /**
- * replacesOptions is what an amendment to r can say it replaces: nothing;
- * or, for each pass an earlier amendment names (newest first), the ruling
- * as of that pass or one section of its body; then the whole ruling as of
- * each other pass its evidence comes from (evidencePasses, oldest first,
- * offered newest first), so a ruling no amendment names a pass for still
- * has more than nothing to offer.
+ * replacesOptions is what an amendment to r can say it replaces, the usual
+ * one first: the current answer, which is the ruling as of the newest pass
+ * an amendment names, or else the newest its evidence comes from
+ * (evidencePasses, oldest first); one section of it; the ruling as of each
+ * earlier pass; and nothing. A ruling with no pass on record has no earlier
+ * answer that can be named, so an amendment to it replaces "none".
  */
 export function replacesOptions(r: Ruling, evidencePasses: readonly string[] = []): ReplacesOption[] {
-  const out: ReplacesOption[] = [{ value: "none", label: "Nothing (a new rule)" }];
   const usable = (p: string) => p !== "" && !p.includes(":");
-  const passes = [...new Set(r.amendments.map((a) => a.pass).filter(usable))].reverse();
+  const amended = [...new Set(r.amendments.map((a) => a.pass).filter(usable))].reverse();
+  const passes = [...new Set([...amended, ...[...evidencePasses].reverse().filter(usable)])];
+  const [newest] = passes;
+  if (newest === undefined) return [{ value: "none", label: "The current answer (no pass on record to name)" }];
   const heads = sections(r.body);
-  for (const p of passes) {
-    out.push({ value: `${r.id}:${p}`, label: `The whole ruling, as of pass ${p}` });
-    for (const s of heads) out.push({ value: `${r.id}:${p}:${s}`, label: `Section “${s}”, as of pass ${p}` });
-  }
-  for (const p of [...evidencePasses].reverse()) {
-    if (usable(p) && !passes.includes(p)) out.push({ value: `${r.id}:${p}`, label: `The whole ruling, as of pass ${p}` });
-  }
-  return out;
+  const out: ReplacesOption[] = [{ value: `${r.id}:${newest}`, label: `The current answer, as of pass ${newest}` }];
+  passes.forEach((p, i) => {
+    if (i > 0) out.push({ value: `${r.id}:${p}`, label: `The whole ruling, as of pass ${p}` });
+    if (amended.includes(p)) for (const s of heads) out.push({ value: `${r.id}:${p}:${s}`, label: `Section “${s}”, as of pass ${p}` });
+  });
+  return [...out, { value: "none", label: "Nothing (a new rule)" }];
 }
 
 /**

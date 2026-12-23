@@ -36,7 +36,7 @@ type CellUpdate struct {
 //	new-ruling: ID, Noun
 //	answer:     Ruling, Owner, Body, Cells, Fields, Assertions, Status, By, Date
 //	new-defect: Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body
-//	edit-defect: Defect, Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body, Status
+//	edit-defect: Defect, Title, Class, Severity, Rulings, Platforms, Apps, Frames, Body, Status, Why
 //	new-pass:   Slug, Title, Date
 //	edit-pass:  Pass, Title, Date, Status, Apps, Platforms, Appearances, Rulings, Defects, Body
 //	amend:      Ruling, Summary, Replaces, Change, By, Pass, Date, Assertions, Evidence, Body, Cells
@@ -47,7 +47,7 @@ type CellUpdate struct {
 //
 // edit-defect writes the whole of what new-defect writes over a defect that
 // exists: a field left out is cleared, except Body and Status, which stay.
-// Status is "open" or "fixed"; only close closes a defect.
+// Status is "open", "fixed" or, with Why, "wontfix"; only close closes a defect.
 //
 // edit-pass writes all of a pass that exists the same way: a list left out
 // is cleared; Date, Status ("open" or "landed") and Body stay.
@@ -99,7 +99,7 @@ type EditOp struct {
 	Why       string `json:"why,omitempty"`
 	NewID     string `json:"newId,omitempty"`
 	// Owner and Status are answer's: who owns the ruling, and "ruled" to
-	// settle it. edit-defect takes a Status too, "open" or "fixed", and so
+	// settle it. edit-defect takes a Status too, "open", "fixed" or "wontfix", and so
 	// does edit-pass, "open" or "landed".
 	Owner  string `json:"owner,omitempty"`
 	Status string `json:"status,omitempty"`
@@ -246,7 +246,7 @@ func apply(f Files, op EditOp) (file string, data []byte, id string, err error) 
 		if _, ok := p.Defects[op.Defect]; !ok {
 			return "", nil, "", fmt.Errorf("%w: defect %s", ErrUnknownRecord, op.Defect)
 		}
-		file, data, err = scaffold.EditDefect(p, op.Defect, scaffold.DefectChange{Status: op.Status, DefectOpts: scaffold.DefectOpts{
+		file, data, err = scaffold.EditDefect(p, op.Defect, scaffold.DefectChange{Status: op.Status, WontfixReason: op.Why, DefectOpts: scaffold.DefectOpts{
 			Title: op.Title, Class: op.Class, Severity: op.Severity,
 			Rulings: op.Rulings, Platforms: op.Platforms, Apps: op.Apps, Frames: op.Frames, Body: op.Body,
 		}})

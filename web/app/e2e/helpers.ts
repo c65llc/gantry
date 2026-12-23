@@ -6,7 +6,7 @@
 // when navigator.webdriver is true, as under Playwright.
 
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect } from "./test.ts";
 
@@ -104,4 +104,18 @@ export async function appModel(page: Page): Promise<Model | null> {
 export async function applyOps(page: Page, ops: EditOp[]): Promise<string> {
   await waitForHook(page);
   return page.evaluate((o) => (globalThis as unknown as HookWindow).__gantryE2E.apply(o), ops);
+}
+
+/** addAssertions adds each kind:platform:symbol of assertions to form through its picker. */
+export async function addAssertions(form: Locator, assertions: readonly string[]): Promise<void> {
+  const picker = form.getByRole("group", { name: "Add an assertion" });
+  for (const assertion of assertions) {
+    const [kind = "", platform = "", ...symbol] = assertion.split(":");
+    await picker.getByLabel("Assertion kind").selectOption(kind);
+    await picker.getByLabel("Assertion platform").selectOption(platform);
+    const ref = symbol.join(":");
+    if (kind === "gate-check") await picker.getByLabel("Gate check").selectOption(ref);
+    else await picker.getByLabel("Test symbol").fill(ref);
+    await picker.getByRole("button", { name: "Add assertion" }).click();
+  }
 }

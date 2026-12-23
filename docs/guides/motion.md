@@ -94,6 +94,10 @@ list in `motion:` (or of every transition token, when none lists any). A
 trace taken with `reducedMotion: true` is held to the token's
 `motion:reduced` value.
 
+On a terminal it prints its findings as text; in a pipe, as under `gantry
+sweep`, or with `--json`, the gate report. Either way it exits 1 when there
+is a finding.
+
 An animation is within when its duration and delay are each within 16 ms
 and every cubic-bezier control point within 0.02. CSS keywords (`ease`,
 `ease-out`, …) are read as their curves; a `linear(…)` or `steps(…)` easing

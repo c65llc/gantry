@@ -312,11 +312,13 @@ func Close(p *project.Project, defectID string, owes []records.Owe) (file string
 }
 
 // DefectChange is what EditDefect writes over a defect: every field a filing
-// form shows, so an empty list or string clears that one. Status is "open"
-// or "fixed"; "" keeps the status the defect has.
+// form shows, so an empty list or string clears that one. Status is "open",
+// "fixed" or "wontfix", which needs the WontfixReason; "" keeps the status
+// the defect has.
 type DefectChange struct {
 	DefectOpts
-	Status string
+	Status        string
+	WontfixReason string
 }
 
 // EditDefect replaces defect defectID's title, class, severity, rulings,
@@ -332,8 +334,15 @@ func EditDefect(p *project.Project, defectID string, c DefectChange) (file strin
 	if strings.TrimSpace(c.Title) == "" {
 		return "", nil, errors.New("a defect needs a title")
 	}
-	if c.Status != "" && c.Status != "open" && c.Status != "fixed" {
-		return "", nil, fmt.Errorf("status must be open or fixed, not %s; close a defect with its proof instead", c.Status)
+	reason := strings.TrimSpace(c.WontfixReason)
+	switch c.Status {
+	case "", "open", "fixed":
+	case "wontfix":
+		if reason == "" {
+			return "", nil, errors.New("a defect that will not be fixed needs the reason why")
+		}
+	default:
+		return "", nil, fmt.Errorf("status must be open, fixed or wontfix, not %s; close a defect with its proof instead", c.Status)
 	}
 	file = d.File
 	data, err = editWithBody(p, file, account(c.Body), func(root *yaml.Node) error {
@@ -346,6 +355,9 @@ func EditDefect(p *project.Project, defectID string, c DefectChange) (file strin
 		setText(root, "status", cmp.Or(c.Status, d.Status))
 		if c.Status != "" {
 			remove(root, "wontfixReason") // the reason goes with the status it explains
+		}
+		if c.Status == "wontfix" {
+			set(root, "wontfixReason", str(reason))
 		}
 		setList(root, "frames", c.Frames)
 		return nil

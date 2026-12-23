@@ -12,7 +12,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Frame as FrameRecord, Model } from "@c65llc/gantry-core";
 
-import { groupByScreen, matchFrames, screenOf } from "../model/compare.ts";
+import { formOf, groupByScreen, matchFrames, screenOf } from "../model/compare.ts";
 import { useShown, where } from "./Frame.tsx";
 import "./frame-picker.css";
 
@@ -91,7 +91,8 @@ function Tiles({ frames, first, tile, action }: {
 function Name({ f }: { f: FrameRecord }) {
   return (
     <span class="frame-picker__name">
-      {where(f)}
+      <span class="visually-hidden">{screenOf(f)}, </span>
+      {where(f)}{formOf(f) ? `, ${formOf(f)}` : ""}
       {f.pass ? `, pass ${f.pass}` : ""} <code>{f.id}</code>
     </span>
   );

@@ -45,7 +45,7 @@ test.describe("New defect", () => {
       ["Apps", op.apps],
       ["Frames", op.frames],
     ] as const) {
-      for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`) }).check();
+      for (const v of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${v}\\b`, "i") }).check();
     }
 
     const preview = dialog.getByRole("region", { name: "Preview" });
@@ -95,7 +95,8 @@ test.describe("New defect", () => {
     await expect(dialog.getByLabel("Class", { exact: true })).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.getByLabel("Severity", { exact: true })).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.getByRole("button", { name: "File defect" })).toBeDisabled();
-    await expect(dialog.getByRole("region", { name: "Preview" })).toContainText("Project preflight");
+    await expect(dialog.getByRole("region", { name: "Preview" })).toContainText("defect-ruling-missing");
+    await expect(dialog.getByRole("region", { name: "Preview" })).toContainText("Also refreshes");
   });
 
   test("a defect with no title is refused, and nothing is written", async ({ page }) => {
