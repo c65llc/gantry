@@ -11,6 +11,7 @@ import { h } from "preact";
 
 import { recordOf } from "./arrival.ts";
 import { countDrafts, hasDrafts } from "./drafts.ts";
+import { CONFIG_FILE } from "./host/host.ts";
 import { ReadonlyHost } from "./host/readonly.ts";
 import { navigate, route } from "./router.ts";
 import type { Route } from "./router.ts";
@@ -287,6 +288,10 @@ export const shellHost: ShellHost = {
     redoLabel: () => redoLabel.value,
     problems: (texts) => app.restoreProblems(texts),
     restore: async (label, texts) => {
+      // The desktop app writes only under the content directory (fsops.rs), so this one would fail once it is asked for.
+      if (CONFIG_FILE in texts && app.host.peek()?.content !== ".") {
+        return `Not restored: Gantry doesn't write ${CONFIG_FILE}. Untick it to restore the rest, and make its change in your editor.`;
+      }
       const outcome = await saveAs(label, () => app.applyRestore(texts));
       if (outcome === "saved" || outcome === "pending") return null;
       return app.notices.peek() ?? "Not restored: another project was opened. Open this one again, then restore.";

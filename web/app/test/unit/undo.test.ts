@@ -255,6 +255,17 @@ it("tells History of a project's own records as soon as it is read, before it is
   expect(seen[0]).toEqual(["gantry.yaml", "records/rulings/a.md"]);
 });
 
+it("refuses to restore gantry.yaml, which the desktop app doesn't write, before anything is changed", async () => {
+  const before = app.files.value;
+  const older = { "gantry.yaml": "version: 1\ncontent: docs/design\n", [DEFECT]: "older" };
+  expect(await shellHost.history.restore("Restore Version", older)).toMatch(/^Not restored: .*gantry\.yaml/);
+  expect(app.files.value).toBe(before);
+  expect(canUndo.value).toBe(false);
+  expect(app.dirty.value.size).toBe(0);
+  host.content = ".";
+  expect(await shellHost.history.restore("Restore Version", older)).toBeNull();
+});
+
 it("restores older texts as a step, and says what they would bring", async () => {
   const { problems, restore } = shellHost.history;
   expect(await problems({ [RULING]: "broken" })).toEqual([`${RULING}: does not parse`]);
