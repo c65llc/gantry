@@ -92,14 +92,23 @@ export function laterThan(steps: readonly HistoryStep[], since: { id: number; in
   return steps.filter((step) => (since.includes ? step.id >= since.id : step.id > since.id) && step.files.some((f) => paths.has(f.path)));
 }
 
+/** isSame reports whether a and b hold the same files, each with the same text. */
+function isSame(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path]);
+}
+
 /** RestoreDialog shows what putting a version back would do, and does it. */
 function RestoreDialog({ offered, close }: { offered: Offer; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(offered.chosen));
-  const [problems, setProblems] = useState<string[] | null>(null);
+  const [checked, setChecked] = useState<{ of: string; problems: string[] } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [isSaving, setSaving] = useState(false);
   const now = shellHost.history.files();
+  // Counts the changes to the project while this is open: each is a new set of files to check.
+  const seen = useRef({ files: now, changes: 0 });
+  if (!isSame(seen.current.files, now)) seen.current = { files: now, changes: seen.current.changes + 1 };
   const paths = Object.keys(offered.texts).sort();
   // A file that was not there then stays: History puts text back, and deletes nothing.
   const absent = paths.filter((path) => offered.texts[path] === null && textIn(now, path) !== null);
@@ -110,7 +119,9 @@ function RestoreDialog({ offered, close }: { offered: Offer; close: () => void }
     if (chosen.has(path) && typeof text === "string") wanted[path] = text;
   }
   const count = Object.keys(wanted).length;
-  const key = JSON.stringify(wanted);
+  const key = JSON.stringify([shellHost.history.reads(), seen.current.changes, wanted]);
+  // What was found of other files, or of another choice, is no answer to this one.
+  const problems = checked?.of === key ? checked.problems : null;
   const later = offered.since ? laterThan(historySteps.value, offered.since, new Set(Object.keys(wanted))) : [];
 
   useEffect(() => {
@@ -118,14 +129,13 @@ function RestoreDialog({ offered, close }: { offered: Offer; close: () => void }
   }, []);
   useEffect(() => {
     let isLive = true;
-    setProblems(null);
     if (count === 0) return;
     shellHost.history.problems(wanted).then(
       (found) => {
-        if (isLive) setProblems(found);
+        if (isLive) setChecked({ of: key, problems: found });
       },
       (err: unknown) => {
-        if (isLive) setProblems([`The check for errors failed: ${messageOf(err)}`]);
+        if (isLive) setChecked({ of: key, problems: [`The check for errors failed: ${messageOf(err)}`] });
       },
     );
     return () => {

@@ -9,6 +9,7 @@
 // The History pane, its restore dialog, the notice that a project isn't in
 // git, Settings…'s Clear History and the View menu's Show History.
 
+import { signal } from "@preact/signals";
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -160,6 +161,36 @@ describe("the History pane", () => {
     expect(button("Restore 1 file").disabled).toBe(true);
     await act(async () => found([]));
     await vi.waitFor(() => expect(button("Restore 1 file").disabled).toBe(false));
+  });
+
+  it("checks for errors again when the project changes under it, however it changes", async () => {
+    historySteps.value = [step(1)];
+    const files = signal<Record<string, string>>({ "a.md": "now\n", "b.md": "b\n" });
+    const reads = signal(1);
+    vi.spyOn(project, "files").mockImplementation(() => ({ ...files.value }));
+    vi.spyOn(project, "reads").mockImplementation(() => reads.value);
+    const found: ((problems: string[]) => void)[] = [];
+    vi.spyOn(project, "problems").mockImplementation(() => new Promise((resolve) => void found.push(resolve)));
+    show(h(HistoryPanel, null));
+    await press("Step 1");
+    await press("Restore Before");
+    await vi.waitFor(() => expect(found).toHaveLength(1));
+    // Another file changes: what is found of the files as they were is no answer.
+    await act(async () => void (files.value = { "a.md": "now\n", "b.md": "uses a\n" }));
+    await vi.waitFor(() => expect(found).toHaveLength(2));
+    await act(async () => found[0]?.([]));
+    expect(button("Restore 1 file").disabled).toBe(true);
+    await act(async () => found[1]?.(["b.md: broken"]));
+    await vi.waitFor(() => expect(button("Restore 1 file").disabled).toBe(false));
+    expect(root.querySelector("dialog")?.textContent).toContain("b.md: broken");
+    // A read that changed only files History doesn't keep.
+    await act(async () => void (reads.value = 2));
+    expect(button("Restore 1 file").disabled).toBe(true);
+    expect(root.querySelector("dialog")?.textContent).not.toContain("b.md: broken");
+    await vi.waitFor(() => expect(found).toHaveLength(3));
+    await act(async () => found[2]?.([]));
+    expect(button("Restore 1 file").disabled).toBe(false);
+    expect(found).toHaveLength(3);
   });
 
   it("says a version could not be read", async () => {
