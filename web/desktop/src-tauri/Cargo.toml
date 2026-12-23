@@ -24,7 +24,7 @@ tauri-build = { version = "=2.7.6", features = [] }
 tauri = { version = "=2.12.7", features = [] }
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-updater = "=2.14.1"
-tarmac-desktop = { git = "https://github.com/c65llc/tarmac", rev = "ad40ec46a34e90e5cbb2f07e59107998791e10c6" }
+tarmac-desktop = { git = "https://github.com/c65llc/tarmac", rev = "86aca055752aa3a9f1d994213d5fcd04d196a64d" }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 dirs = "=7.0.0"
