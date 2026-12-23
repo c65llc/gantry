@@ -31,6 +31,7 @@ type module struct {
 }
 
 var bindingName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
+var opaqueIdentifier = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
 
 var statementStarts = []string{"export", "import", "const", "let", "var", "type", "interface", "class", "if", "switch", "for", "while", "do", "try", "with"}
 
@@ -71,7 +72,9 @@ func readModule(tokens []token) (module, error) {
 					return result, fmt.Errorf("repeated default meta export")
 				}
 				result.defaultMeta = span{start, end}
-				markMutations(tokens, start, end, result.mutations)
+				if end-start != 1 || !bindingName.MatchString(tokens[start].text) {
+					markMutations(tokens, start, end, false, result.mutations)
+				}
 				i = end
 				continue
 			case "type", "interface":
@@ -110,7 +113,7 @@ func readModule(tokens []token) (module, error) {
 				start := valueStart + 1
 				end := expressionEnd(tokens, start)
 				result.bindings = append(result.bindings, binding{name, span{start, end}, exported})
-				markMutations(tokens, start, end, result.mutations)
+				markMutations(tokens, start, end, exported, result.mutations)
 				i = end
 				continue
 			}
@@ -120,7 +123,7 @@ func readModule(tokens []token) (module, error) {
 		}
 		end := expressionEnd(tokens, i)
 		if end > i {
-			markMutations(tokens, i, end, result.mutations)
+			markMutations(tokens, i, end, false, result.mutations)
 			i = end
 			continue
 		}
@@ -131,9 +134,18 @@ func readModule(tokens []token) (module, error) {
 
 // Inspect initializers as well as standalone expressions. Even a nested
 // property expression can execute before Storybook reads the module.
-func markMutations(tokens []token, start, end int, mutations map[string]bool) {
+func markMutations(tokens []token, start, end int, allowStoryFactory bool, mutations map[string]bool) {
 	for i := start; i < end; i++ {
 		name := tokens[i].text
+		// JSX and template interpolation are opaque to the module parser.
+		// Conservatively refuse any reference to a resolved binding inside
+		// them, since their embedded expressions may run arbitrary code.
+		if (strings.HasPrefix(name, "`") && strings.Contains(name, "${")) ||
+			(strings.HasPrefix(name, "<") && strings.Contains(name, "{")) {
+			for _, identifier := range opaqueIdentifier.FindAllString(name, -1) {
+				mutations[identifier] = true
+			}
+		}
 		if !bindingName.MatchString(name) || (i > start && tokens[i-1].text == ".") {
 			continue
 		}
@@ -154,28 +166,38 @@ func markMutations(tokens []token, start, end int, mutations map[string]bool) {
 		}
 		if mutatingOperator(tokens, after, end) {
 			mutations[name] = true
+			continue
 		}
-		// An unproved method call can change its receiver. The typed
-		// preview factory's documented meta.story call is the one exception.
-		if after > i+1 && after < end && tokens[after].text == "(" &&
-			!(after == i+3 && tokens[i+1].text == "." && tokens[i+2].text == "story") {
+		// Only the root of an exported factory story initializer can call
+		// .story without exposing its receiver to unproved runtime code.
+		// The story's shape and receiver are also checked by staticObject.
+		isFactoryStory := allowStoryFactory && i == start && after == i+3 &&
+			after < end && tokens[i+1].text == "." && tokens[i+2].text == "story" && tokens[after].text == "("
+		if isFactoryStory || readOnlyComparison(tokens, after, end) {
+			continue
+		}
+		// A literal object key is not a reference. Every other occurrence
+		// of a resolved binding may escape through an alias, a method
+		// receiver, a nested data structure or an unproved call.
+		isKey := i > start && after == i+1 && after < end && tokens[after].text == ":" &&
+			slices.Contains([]string{"{", ","}, tokens[i-1].text)
+		if !isKey {
 			mutations[name] = true
-		}
-		// Passing an object binding to a call can also modify that object.
-		// Mark bare arguments; normal literal object properties and ordinary
-		// comparisons do not escape their receiver.
-		if i > start && after < end && after == i+1 &&
-			slices.Contains([]string{"(", ","}, tokens[i-1].text) &&
-			slices.Contains([]string{")", ","}, tokens[after].text) {
-			mutations[name] = true
-		}
-		// Known Object methods write their first argument. They may be
-		// nested inside another initializer, not just at statement level.
-		if name == "Object" && i+4 < end && tokens[i+1].text == "." && tokens[i+3].text == "(" &&
-			slices.Contains([]string{"assign", "defineProperty", "defineProperties", "setPrototypeOf"}, tokens[i+2].text) {
-			mutations[tokens[i+4].text] = true
 		}
 	}
+}
+
+func readOnlyComparison(tokens []token, at, end int) bool {
+	if at >= end {
+		return false
+	}
+	switch tokens[at].text {
+	case "<", ">":
+		return true
+	case "=", "!":
+		return at+1 < end && tokens[at+1].text == "="
+	}
+	return false
 }
 
 // The lexer separates multi-character assignment operators except ++/--.
@@ -315,6 +337,8 @@ func staticTypeSuffix(tokens []token, start, end int) bool {
 				return false
 			}
 		case ".":
+		case "in", "instanceof", "delete", "new", "await", "yield", "void":
+			return false
 		default:
 			if _, ok := literal(text); ok {
 				continue

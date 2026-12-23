@@ -110,6 +110,12 @@ func TestParseCSFRejectsUnsupportedOrAmbiguousIdentity(t *testing.T) {
 		{"initializer call escape", "const meta={title:'Old'}; export default meta; const changed=update(meta); export const Demo={};", "mutation"},
 		{"right shift mutation", "const meta={title:'Old'}; export default meta; meta.title >>= 1; export const Demo={};", "mutation"},
 		{"prefix mutation", "const meta={title:'Old'}; export default meta; ++meta.title; export const Demo={};", "mutation"},
+		{"alias mutation", "const meta={title:'Old'}; export default meta; const alias=meta; alias.title='New'; export const Demo={};", "mutation"},
+		{"story alias mutation", "export default {}; export const Demo={play:()=>{}}; const alias=Demo; alias.play=undefined;", "mutation"},
+		{"nested alias mutation", "const meta={title:'Old',includeStories:['Demo']}; export default meta; const alias=meta.includeStories; alias[0]='Other'; export const Demo={};", "mutation"},
+		{"template interpolation mutation", "const meta={title:'Old'}; export default meta; const changed=`${meta.title='New'}`; export const Demo={};", "mutation"},
+		{"runtime instanceof", "export default {title:'Name'} as any instanceof Object; export const Demo={};", "static"},
+		{"runtime in", "export default {title:'Name'} as any in Object; export const Demo={};", "static"},
 		{"increment mutation", "export default {}; export const Demo={}; Demo.name++;", "mutation"},
 		{"missing declaration", "export", "incomplete export"},
 		{"repeat default export", "export default {}; export default {};", "repeated default"},
@@ -224,4 +230,11 @@ func TestParseCSFDoesNotTreatComparisonsAsMutations(t *testing.T) {
 	stories, err := ParseCSF("stories/Example.stories.ts", "stories", source)
 	require.NoError(t, err)
 	require.Equal(t, []Story{{ID: "name--demo", Title: "Name", Export: "Demo"}}, stories)
+}
+
+func TestParseCSFRejectsOpaqueJSXSideEffects(t *testing.T) {
+	source := []byte("const meta={title:'Old'}; export default meta; const changed=<div>{meta.title='New'}</div>; export const Demo={};")
+	stories, err := ParseCSF("stories/Example.stories.tsx", "stories", source)
+	require.ErrorContains(t, err, "mutation")
+	assert.Nil(t, stories)
 }
