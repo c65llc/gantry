@@ -647,6 +647,17 @@ describe("a save that fails, through the app's state", () => {
     expect(desk.text(page)).toBe("new\n");
   });
 
+  it("takes back a new ruling whose save failed before it was written", async () => {
+    const { desk, state } = await running();
+    const fresh = `${CONTENT}/rulings/fresh.md`;
+    desk.refuseStats = 1;
+    expect(await state.apply([{ op: "amend", ruling: fresh, summary: "new" } as EditOp])).toBe("failed");
+    expect(desk.called("write")).toEqual([]);
+    expect(await state.undo()).toBe("saved");
+    expect(state.files.value[fresh]).toBeUndefined();
+    expect(state.dirty.value.size).toBe(0);
+  });
+
   it("does not take back a ruling git has, and says which", async () => {
     const { desk, state } = await running();
     await state.apply(amend("first"));

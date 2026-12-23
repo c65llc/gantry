@@ -19,7 +19,7 @@ import { listen } from "@tauri-apps/api/event";
 import { AIRFRAME_MAX_BYTES } from "@c65llc/gantry-core";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore, Head } from "@c65llc/gantry-core";
 
-import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, KnownTexts, NoProjectError, PartialWriteError, PendingEdits, replayed, selectFiles, tidyChanges, UnknownTextError } from "./host.ts";
+import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, generatedDir, KnownTexts, NoProjectError, PartialWriteError, PendingEdits, replayed, selectFiles, tidyChanges, UnknownTextError } from "./host.ts";
 import type { Host, Replayed, SaveAbout, Stamp, Tidy } from "./host.ts";
 import { createHistoryPort, noteSaved } from "./history-port.ts";
 import type { GitHeld } from "./history-port.ts";
@@ -371,6 +371,17 @@ export class TauriHost implements Host {
   }
 
   /**
+   * gone is the files changes deletes that this host never wrote and that
+   * are not there: one whose creation failed before its write, which undo
+   * takes back. There is nothing to refuse, and Rust checks again.
+   */
+  private async gone(changes: Record<string, string | null>): Promise<ReadonlySet<string>> {
+    const paths = Object.keys(changes).filter((path) => changes[path] === null && !path.startsWith(generatedDir(this.content)) && !this.own.has(path));
+    const stamps = await Promise.all(paths.map((path) => this.stat(path)));
+    return new Set(paths.filter((_, i) => stamps[i] === null));
+  }
+
+  /**
    * write writes changes (null deletes) and blobs (base64), which must
    * equal, exactly, every edit since the last readAll or confirm together
    * (no blobs), or, with none pending, one capture since the last readAll.
@@ -383,7 +394,8 @@ export class TauriHost implements Host {
    */
   async write(changes: Record<string, string | null>, blobs: Record<string, string> = {}, about: SaveAbout = { label: "Edit", kept: [] }): Promise<void> {
     if (Object.keys(changes).length + Object.keys(blobs).length === 0) return;
-    checkChanges(changes, this.content, this.heads, (path) => this.own.has(path));
+    const gone = await this.gone(changes);
+    checkChanges(changes, this.content, this.heads, (path) => this.own.has(path) || gone.has(path));
     for (const path of Object.keys(blobs)) {
       checkPath(path);
       if (this.heads.has(path)) throw new PartialWriteError(path);
