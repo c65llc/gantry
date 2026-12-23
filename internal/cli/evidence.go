@@ -139,6 +139,11 @@ func addEvidence(fsys project.WriteFS, head headFunc, inputs []addInput, bad []s
 		_, _ = fmt.Fprintf(stderr, "gantry: %v\n", err)
 		return ExitUsage
 	}
+	return printEvidenceResult(res, stdout, stderr)
+}
+
+// printEvidenceResult reports the recorded frames and existing storage advice.
+func printEvidenceResult(res capture.Result, stdout, stderr io.Writer) int {
 	for _, w := range res.Warnings {
 		_, _ = fmt.Fprintf(stderr, "gantry: %s\n", w)
 	}
