@@ -30,7 +30,7 @@ const state = `[a-z0-9]+(?:-[a-z0-9]+)*`
 
 // The design branch retains malformed spellings so lint can report them instead
 // of silently skipping a design citation. A node ID may contain a slash and colon.
-var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|widget|component|token):(` + name + `)(?:~(` + state + `))?(?:#(` + name + `))?|@(figma|penpot):([^\s,;()\[\]<>"'@\x60]*)`)
+var typed = regexp.MustCompile(`@(ruling|defect|pass|evidence|screen|widget|component|token):(` + name + `)(?:~(` + state + `))?(?:#(` + name + `))?|@(figma|penpot|sketch):([^\s,;()\[\]<>"'@\x60]*)`)
 
 // Find returns the references in text in the order they appear. Code spans
 // and fenced code blocks are ignored. A bare defect ID is the defect prefix
