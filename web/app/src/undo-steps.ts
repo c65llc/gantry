@@ -76,9 +76,14 @@ export class RestoreOverChangedError extends Error {
   }
 }
 
-/** checkShown throws RestoreOverChangedError unless files holds each text of shown, the files as they were when a restore was confirmed: a change queued ahead of it may have saved newer ones. */
-export function checkShown(files: Texts, shown: Texts): void {
-  const changed = Object.keys(shown).find((path) => textIn(files, path) !== textIn(shown, path));
+/**
+ * checkShown throws RestoreOverChangedError unless files holds each text of
+ * shown, the files as they were when a restore of texts was confirmed, and
+ * still lacks each file of texts that shown lacks: a change queued ahead of
+ * the restore may have saved newer ones.
+ */
+export function checkShown(files: Texts, shown: Texts, texts: Texts): void {
+  const changed = [...Object.keys(shown), ...Object.keys(texts)].find((path) => textIn(files, path) !== textIn(shown, path));
   if (changed !== undefined) throw new RestoreOverChangedError(changed);
 }
 

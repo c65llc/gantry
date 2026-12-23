@@ -699,7 +699,7 @@ export function createState(core: StateCore, options: StateOptions = {}) {
     let unmade: string | null = null;
     const outcome = await change(
       async (f) => {
-        checkShown(f, shown);
+        checkShown(f, shown, texts);
         const result = await replay(h, f, texts, true);
         unmade = result.unmade;
         return result.files;

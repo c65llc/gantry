@@ -258,12 +258,12 @@ it("tells History of a project's own records as soon as it is read, before it is
 it("refuses to restore gantry.yaml, which the desktop app doesn't write, before anything is changed", async () => {
   const before = app.files.value;
   const older = { "gantry.yaml": "version: 1\ncontent: docs/design\n", [DEFECT]: "older" };
-  expect(await shellHost.history.restore("Restore Version", older, {})).toMatch(/^Not restored: .*gantry\.yaml/);
+  expect(await shellHost.history.restore("Restore Version", older, app.files.value)).toMatch(/^Not restored: .*gantry\.yaml/);
   expect(app.files.value).toBe(before);
   expect(canUndo.value).toBe(false);
   expect(app.dirty.value.size).toBe(0);
   host.content = ".";
-  expect(await shellHost.history.restore("Restore Version", older, {})).toBeNull();
+  expect(await shellHost.history.restore("Restore Version", older, app.files.value)).toBeNull();
 });
 
 it("restores nothing over a file an edit queued ahead of it changed", async () => {
@@ -282,13 +282,13 @@ it("restores older texts as a step, and says what they would bring", async () =>
   Object.assign(host, { gitHeld: async () => "saved" });
   expect(await problems({ [RULING]: "0" })).toEqual([`${RULING}: git already has this as it is now. A new edit keeps both; restoring rewrites the record.`]);
   Object.assign(host, { gitHeld: async () => "changed" });
-  expect(await restore("Restore tabs", { [RULING]: "0" }, {})).toBeNull();
+  expect(await restore("Restore tabs", { [RULING]: "0" }, app.files.value)).toBeNull();
   expect(app.files.value).toMatchObject({ [RULING]: "0", [INDEX]: "index of 0" });
   expect(undoLabel.value).toBe("Restore tabs");
   await undo();
   expect(app.files.value).toEqual(PROJECT);
   // Records no page can be made from are put back all the same.
-  expect(await restore("Restore tabs", { [RULING]: "broken" }, {})).toBeNull();
+  expect(await restore("Restore tabs", { [RULING]: "broken" }, app.files.value)).toBeNull();
   expect(app.files.value).toMatchObject({ [RULING]: "broken", [INDEX]: "index of 1" });
   const unmade = "The generated pages were left as they were: does not parse. Fix that, then choose Generate Pages.";
   expect(app.notices.value).toBe(`Restored. ${unmade}`);
@@ -297,7 +297,7 @@ it("restores older texts as a step, and says what they would bring", async () =>
   expect(app.files.value).toMatchObject({ [RULING]: "broken", [INDEX]: "index of 2" });
   expect(app.notices.value).toBe(`Undid Edit Both. ${unmade}`);
   host.failWrites("Disk full.");
-  expect(await restore("Restore tabs", { [RULING]: "0" }, {})).toMatch(/^Not saved: Disk full\./);
+  expect(await restore("Restore tabs", { [RULING]: "0" }, app.files.value)).toMatch(/^Not saved: Disk full\./);
 });
 
 it("starts another project with no steps", async () => {

@@ -241,7 +241,9 @@ it("a file that is not there has no text", () => {
 });
 
 it("a restore is refused over a file that changed since it was shown", () => {
-  expect(() => checkShown({ a: "1", b: "2", c: "3" }, { a: "1", b: "2" })).not.toThrow();
-  expect(() => checkShown({ a: "1", b: "9" }, { a: "1", b: "2" })).toThrow("Not restored: b changed after you chose this.");
-  expect(() => checkShown({ a: "1" }, { a: "1", b: "2" })).toThrow(RestoreOverChangedError);
+  expect(() => checkShown({ a: "1", b: "2", c: "3" }, { a: "1", b: "2" }, { a: "0", d: "0" })).not.toThrow();
+  expect(() => checkShown({ a: "1", b: "9" }, { a: "1", b: "2" }, {})).toThrow("Not restored: b changed after you chose this.");
+  expect(() => checkShown({ a: "1" }, { a: "1", b: "2" }, {})).toThrow(RestoreOverChangedError);
+  // One that was not there when it was shown, and is now.
+  expect(() => checkShown({ a: "1", d: "new" }, { a: "1" }, { d: "old" })).toThrow("Not restored: d changed");
 });
