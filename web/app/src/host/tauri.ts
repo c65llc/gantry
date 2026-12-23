@@ -20,7 +20,7 @@ import { AIRFRAME_MAX_BYTES } from "@c65llc/gantry-core";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore, Head } from "@c65llc/gantry-core";
 
 import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, KnownTexts, NoProjectError, PartialWriteError, PendingEdits, replayed, selectFiles, tidyChanges, UnknownTextError } from "./host.ts";
-import type { Host, SaveAbout, Stamp, Tidy } from "./host.ts";
+import type { Host, Replayed, SaveAbout, Stamp, Tidy } from "./host.ts";
 import { createHistoryPort, noteSaved } from "./history-port.ts";
 import type { GitHeld } from "./history-port.ts";
 import type { Texts } from "../undo-steps.ts";
@@ -307,15 +307,15 @@ export class TauriHost implements Host {
   }
 
   /** replay is replayed of texts on the host's own read with every pending edit laid over, kept with them as an edit is. */
-  replay(texts: Texts, rebuild: boolean): Promise<Record<string, string | null>> {
+  replay(texts: Texts, rebuild: boolean): Promise<Replayed> {
     const run = async () => {
       const unknown = this.known.unknown(texts);
       if (unknown !== null) throw new UnknownTextError(unknown);
       const mark = this.edits.mark();
-      const changes = await replayed(this.core, this.edits.over(this.view), texts, rebuild);
-      this.edits.add(changes, mark);
-      this.known.saw(changes);
-      return changes;
+      const result = await replayed(this.core, this.edits.over(this.view), texts, rebuild);
+      this.edits.add(result.files, mark);
+      this.known.saw(result.files);
+      return result;
     };
     const next = this.editing.then(run, run);
     this.editing = next.catch(() => undefined);

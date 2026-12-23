@@ -117,7 +117,7 @@ export interface Host {
    * that a page cannot pass text of its own as an older version. Absent on
    * a host that writes whatever it is given.
    */
-  replay?(texts: Texts, rebuild: boolean): Promise<Record<string, string | null>>;
+  replay?(texts: Texts, rebuild: boolean): Promise<Replayed>;
   /** What git has of the file at path, whose text is text now; absent where there is no git to ask. */
   gitHeld?(path: string, text: string): Promise<GitHeld>;
   /**
@@ -196,16 +196,25 @@ export async function tidyChanges(core: Pick<GantryCore, "format" | "generate">,
   return out;
 }
 
+/** What putting older texts back writes, and why the generated pages could not be made again; null when they were, or were not asked for. */
+export interface Replayed {
+  files: Record<string, string | null>;
+  unmade: string | null;
+}
+
 /**
  * replayed is what putting texts back in files writes: texts, and, when
  * rebuild, the generated pages the files then make, by core. Files that
- * core cannot generate from get their texts alone; lint says what is wrong.
+ * core cannot generate from get their texts alone, and unmade says why.
  */
-export async function replayed(core: Pick<GantryCore, "edit">, files: Files, texts: Texts, rebuild: boolean): Promise<Record<string, string | null>> {
-  if (!rebuild) return { ...texts };
+export async function replayed(core: Pick<GantryCore, "edit">, files: Files, texts: Texts, rebuild: boolean): Promise<Replayed> {
+  if (!rebuild) return { files: { ...texts }, unmade: null };
   const next = Object.fromEntries(Object.entries({ ...files, ...texts }).filter((e): e is [string, string] => e[1] !== null));
-  const pages = await core.edit(next, [{ op: "generate" }]).then((res) => res.files, () => ({}));
-  return { ...texts, ...pages };
+  try {
+    return { files: { ...texts, ...(await core.edit(next, [{ op: "generate" }])).files }, unmade: null };
+  } catch (error) {
+    return { files: { ...texts }, unmade: error instanceof Error && error.message ? error.message : String(error) };
+  }
 }
 
 /** The most texts of one file KnownTexts keeps; the oldest is forgotten past it. */

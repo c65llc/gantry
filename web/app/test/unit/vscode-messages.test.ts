@@ -142,8 +142,10 @@ describe("checkFromExtension and checkValue (extension → webview)", () => {
     expect(checkValue("edit", { files: { "a.md": "x" }, created: [], diagnostics: [] }).ok).toBe(true);
     expect(checkValue("edit", { files: { "../a.md": "x" } }).ok).toBe(false);
     expect(checkValue("edit", null).ok).toBe(false);
-    expect(checkValue("replay", { "a.md": "x" }).ok).toBe(true);
-    expect(checkValue("replay", { "../a.md": "x" }).ok).toBe(false);
+    expect(checkValue("replay", { files: { "a.md": "x" }, unmade: null }).ok).toBe(true);
+    expect(checkValue("replay", { files: { "a.md": "x" }, unmade: "does not parse" }).ok).toBe(true);
+    expect(checkValue("replay", { files: { "a.md": "x" } }).ok).toBe(false);
+    expect(checkValue("replay", { files: { "../a.md": "x" }, unmade: null }).ok).toBe(false);
     expect(checkValue("gitHeld", "saved").ok).toBe(true);
     expect(checkValue("gitHeld", "yes").ok).toBe(false);
     expect(checkValue("readBlob", [1, 2]).ok).toBe(false);
@@ -193,9 +195,9 @@ describe("VscodeHost and vscodeCore over a channel", () => {
   const files = { "gantry.yaml": "x", "docs/design/rulings/a.md": "one", "docs/design/evidence/blobs/x.png": "\u0089PNG" };
 
   it("asks the extension to put texts back and what git has, and never to delete", async () => {
-    const { channel, sent } = fake((req) => (req.type === "gitHeld" ? "saved" : { "a.md": "x" }));
+    const { channel, sent } = fake((req) => (req.type === "gitHeld" ? "saved" : { files: { "a.md": "x" }, unmade: null }));
     const host = new VscodeHost(channel, "proj");
-    expect(await host.replay({ "a.md": "x" }, true)).toEqual({ "a.md": "x" });
+    expect(await host.replay({ "a.md": "x" }, true)).toEqual({ files: { "a.md": "x" }, unmade: null });
     expect(await host.gitHeld("a.md", "x")).toBe("saved");
     expect(sent).toEqual([expect.objectContaining({ type: "replay", texts: { "a.md": "x" }, rebuild: true }), expect.objectContaining({ type: "gitHeld", path: "a.md", text: "x" })]);
     await expect(host.replay({ "a.md": null }, false)).rejects.toThrow(/deletes no file/);

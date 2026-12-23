@@ -281,6 +281,12 @@ it("restores older texts as a step, and says what they would bring", async () =>
   // Records no page can be made from are put back all the same.
   expect(await restore("Restore tabs", { [RULING]: "broken" })).toBeNull();
   expect(app.files.value).toMatchObject({ [RULING]: "broken", [INDEX]: "index of 1" });
+  const unmade = "The generated pages were left as they were: does not parse. Fix that, then choose Generate Pages.";
+  expect(app.notices.value).toBe(`Restored. ${unmade}`);
+  await saveAs("Edit Both", () => put(RULING, "2"));
+  expect(await undo()).toBe("saved");
+  expect(app.files.value).toMatchObject({ [RULING]: "broken", [INDEX]: "index of 1" });
+  expect(app.notices.value).toBe(`Undid Edit Both. ${unmade}`);
   host.failWrites("Disk full.");
   expect(await restore("Restore tabs", { [RULING]: "0" })).toMatch(/^Not saved: Disk full\./);
 });

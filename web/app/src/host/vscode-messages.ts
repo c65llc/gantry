@@ -325,7 +325,7 @@ export function checkValue(type: RequestType, value: unknown): Checked<unknown> 
     case "edit":
       return ok(isObject(value) && isFiles(value["files"]), "an edit's result");
     case "replay":
-      return ok(isFiles(value), "the files to write");
+      return ok(isObject(value) && isFiles(value["files"]) && (value["unmade"] === null || typeof value["unmade"] === "string"), "the files to write");
     case "gitHeld":
       return ok(isGitHeld(value), "what git has of the file");
   }

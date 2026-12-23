@@ -276,7 +276,8 @@ describe("panel", () => {
       assert.match(forged.ok ? "" : forged.error, /never held the text/);
       const back = await ask({ type: "replay", texts: { [RULING]: disk }, rebuild: true });
       assert.equal(back.ok, true, JSON.stringify(back));
-      const changes = (back as { value: Record<string, string> }).value;
+      const { files: changes, unmade } = (back as { value: { files: Record<string, string>; unmade: string | null } }).value;
+      assert.equal(unmade, null);
       const wrote = await ask({ type: "write", changes, base: Object.fromEntries(Object.keys(changes).map((p) => [p, textOf(p)])) });
       assert.equal(wrote.ok, true, JSON.stringify(wrote));
       assert.equal(readFileSync(ruling.fsPath, "utf8"), disk);

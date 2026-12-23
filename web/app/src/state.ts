@@ -21,7 +21,7 @@ import { batch, computed, signal } from "@preact/signals";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
 import { DEFAULT_CONTENT, generatedDir, HEAD_BYTES, manifestPath, replayed, skipped, tidyChanges } from "./host/host.ts";
-import type { Host, SaveAbout, Stamp, Tidy } from "./host/host.ts";
+import type { Host, Replayed, SaveAbout, Stamp, Tidy } from "./host/host.ts";
 import { blockedBy, blockedNotice, createUndoSteps, saveLabel, sides, textIn } from "./undo-steps.ts";
 import type { Direction, Texts, UndoStep } from "./undo-steps.ts";
 
@@ -160,6 +160,14 @@ function labelOf(ops: readonly EditOp[]): string {
 /** heldNotice says why an edit git has the result of is not undone. */
 function heldNotice(label: string, path: string): string {
   return `Can't undo ${label}: git already has ${path} as it is now. Change it with a new edit instead, so the record keeps both. Nothing was written.`;
+}
+
+/** What hears a step once it has happened, and why what is generated could not be made again; null when it was. */
+export type OnStep = (step: UndoStep<Place>, unmade: string | null) => void;
+
+/** unmadeNotice says that an undo, a redo or a restore could not make the generated pages again, why, and what to do. */
+export function unmadeNotice(cause: string): string {
+  return `The generated pages were left as they were: ${cause.replace(/\.$/, "")}. Fix that, then choose Generate Pages.`;
 }
 
 export function createState(core: StateCore, options: StateOptions = {}) {
@@ -610,7 +618,7 @@ export function createState(core: StateCore, options: StateOptions = {}) {
   }
 
   /** replay is what putting texts back in f writes (replayed), worked out by h where it writes only what it made itself. */
-  function replay(h: Host | null, f: Files, texts: Texts, rebuild: boolean): Promise<Record<string, string | null>> {
+  function replay(h: Host | null, f: Files, texts: Texts, rebuild: boolean): Promise<Replayed> {
     return h?.replay ? h.replay(texts, rebuild) : replayed(core, f, texts, rebuild);
   }
 
@@ -634,13 +642,14 @@ export function createState(core: StateCore, options: StateOptions = {}) {
    * not touch may have changed meanwhile.
    * Which step is newest is asked in the edit's own turn, so that two
    * presses in a row take back two edits. onStep hears the step once it has
-   * happened.
+   * happened, and why its pages could not be made again, if they couldn't.
    */
-  async function step(dir: Direction, onStep?: (step: UndoStep<Place>) => void): Promise<EditOutcome | null> {
+  async function step(dir: Direction, onStep?: OnStep): Promise<EditOutcome | null> {
     const next = steps.next(dir);
     if (!next) return null;
     const h = host.value;
     let taking: UndoStep<Place> | undefined;
+    let unmade: string | null = null;
     const outcome = await change(
       async (f) => {
         const next = steps.next(dir);
@@ -664,29 +673,41 @@ export function createState(core: StateCore, options: StateOptions = {}) {
         const isAsLeft = Object.keys(to).every((p) => textIn(f, p) === from[p]);
         // A step of pages alone is taken back as it was, since making them again would undo nothing; one that touched none leaves them be.
         const isWhole = isAsLeft && (records.length === 0 || records.length === Object.keys(to).length);
-        const changes = await replay(h, f, isAsLeft ? to : Object.fromEntries(records), !isWhole);
+        const result = await replay(h, f, isAsLeft ? to : Object.fromEntries(records), !isWhole);
         taking = next;
-        return changes;
+        unmade = result.unmade;
+        return result.files;
       },
       `${dir === "undo" ? "Undo" : "Redo"} ${next.label}`,
       () => {
         if (!taking) return;
         steps.took(dir, taking);
-        onStep?.(taking);
+        onStep?.(taking, unmade);
       },
     );
     return taking ? outcome : null;
   }
   /** undo takes back the last saved edit (step). */
-  const undo = (onStep?: (step: UndoStep<Place>) => void) => step("undo", onStep);
+  const undo = (onStep?: OnStep) => step("undo", onStep);
   /** redo makes the last undone edit again (step). */
-  const redo = (onStep?: (step: UndoStep<Place>) => void) => step("redo", onStep);
+  const redo = (onStep?: OnStep) => step("redo", onStep);
 
-  /** applyRestore gives files the older texts History or git has of them, as one change, and makes the generated pages again. */
-  function applyRestore(texts: Files): Promise<EditOutcome> {
+  /** applyRestore gives files the older texts History or git has of them, as one change, and makes the generated pages again; the notice says when it can't. */
+  async function applyRestore(texts: Files): Promise<EditOutcome> {
     const h = host.value;
     const label = saveLabel("Restore");
-    return change((f) => replay(h, f, texts, true), label, remembering(label));
+    let unmade: string | null = null;
+    const outcome = await change(
+      async (f) => {
+        const result = await replay(h, f, texts, true);
+        unmade = result.unmade;
+        return result.files;
+      },
+      label,
+      remembering(label),
+    );
+    if (unmade !== null && (outcome === "saved" || outcome === "pending")) notices.value = `Restored. ${unmadeNotice(unmade)}`;
+    return outcome;
   }
 
   /**
