@@ -226,6 +226,46 @@ describe("git in the History pane", () => {
     expect(project.restore).toHaveBeenCalledWith("Restore Git Version", { "a.md": "first\n" }, { "a.md": "now\n", "b.md": "b\n" });
   });
 
+  it("asks for the versions again once git has another commit, and shows only the last answer", async () => {
+    const look = (head: string) => ({ repository: true, head, files: { "a.md": "saved" as const } });
+    const version = (subject: string) => ({ commit: subject, at: now, author: "Ada", subject });
+    const answers: { found: (v: ReturnType<typeof version>[]) => void; failed: (err: Error) => void }[] = [];
+    port.versions = vi.fn(() => new Promise<ReturnType<typeof version>[]>((found, failed) => void answers.push({ found, failed })));
+    gitLook.value = look("one");
+    show(h(HistoryPanel, null));
+    await press("Record A");
+    await press("Show Versions in Git");
+    await act(async () => answers[0]?.found([]));
+    expect(text()).toContain("No commit has this file yet");
+    // The same commit seen again asks nothing.
+    await act(async () => void (gitLook.value = look("one")));
+    expect(port.versions).toHaveBeenCalledTimes(1);
+    await act(async () => void (gitLook.value = look("two")));
+    await vi.waitFor(() => expect(port.versions).toHaveBeenCalledTimes(2));
+    await act(async () => void (gitLook.value = look("three")));
+    await vi.waitFor(() => expect(port.versions).toHaveBeenCalledTimes(3));
+    await act(async () => answers[2]?.found([version("Third")]));
+    await act(async () => answers[1]?.found([version("Second")]));
+    expect(text()).toContain("Third");
+    expect(text()).not.toContain("Second");
+    await act(async () => void (gitLook.value = look("four")));
+    await vi.waitFor(() => expect(port.versions).toHaveBeenCalledTimes(4));
+    await act(async () => answers[3]?.failed(new Error("git took too long.")));
+    expect(text()).toContain("git took too long.");
+  });
+
+  it("can ask for the versions again when git fails", async () => {
+    gitLook.value = { repository: true, head: null, files: { "a.md": "changed" } };
+    port.versions = vi.fn().mockRejectedValueOnce(new Error("git took too long.")).mockResolvedValue([{ commit: "abc", at: now, author: "Ada", subject: "Start" }]);
+    show(h(HistoryPanel, null));
+    await press("Record A");
+    await press("Show Versions in Git");
+    await vi.waitFor(() => expect(text()).toContain("git took too long."));
+    await press("Show Versions in Git");
+    await vi.waitFor(() => expect(text()).toContain("Start"));
+    expect(text()).not.toContain("git took too long.");
+  });
+
   it("offers no version of one project's in another opened meanwhile", async () => {
     gitLook.value = { repository: true, head: null, files: { "a.md": "changed" } };
     let read: (text: string) => void = () => undefined;

@@ -311,22 +311,40 @@ function Step({ step, isOpen, toggle }: { step: HistoryStep; isOpen: boolean; to
   );
 }
 
-/** InGit is what git has of one file, and its versions once asked for. */
+/** InGit is what git has of one file, and its versions once asked for, read again whenever the project's commit changes. */
 function InGit({ path }: { path: string }) {
   const [versions, setVersions] = useState<GitVersion[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
+  const [isAsked, setAsked] = useState(false);
   const port = historyPort.value;
+  const head = gitLook.value?.head;
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
     setProblem(null);
     await task().catch((err: unknown) => setProblem(messageOf(err)));
     setBusy(false);
   };
-  const show = () =>
-    run(async () => {
-      if (port) setVersions(await port.versions(path));
-    });
+  useEffect(() => {
+    if (!isAsked || !port) return;
+    // An answer about an earlier commit never replaces a later one's.
+    let isLive = true;
+    setProblem(null);
+    port.versions(path).then(
+      (found) => {
+        if (isLive) setVersions(found);
+      },
+      (err: unknown) => {
+        if (!isLive) return;
+        setProblem(messageOf(err));
+        // With no list to keep, the button comes back to ask again.
+        if (versions === null) setAsked(false);
+      },
+    );
+    return () => {
+      isLive = false;
+    };
+  }, [isAsked, port, path, head]);
   const put = (version: GitVersion) =>
     run(async () => {
       if (!port) return;
@@ -340,8 +358,8 @@ function InGit({ path }: { path: string }) {
       <p class="history__path">{path}</p>
       <p class="history__hint">{sayHeld(gitLook.value?.files[path])}</p>
       {versions === null ? (
-        <button type="button" class="button button--small" disabled={isBusy} onClick={() => void show()}>
-          {isBusy ? "Asking git…" : "Show Versions in Git"}
+        <button type="button" class="button button--small" disabled={isAsked} onClick={() => setAsked(true)}>
+          {isAsked ? "Asking git…" : "Show Versions in Git"}
         </button>
       ) : versions.length === 0 ? (
         <p class="history__hint">No commit has this file yet.</p>
