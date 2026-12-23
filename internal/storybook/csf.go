@@ -497,8 +497,13 @@ func staticPlay(tokens []token, fields map[string]property, inherited bool) bool
 		return false
 	}
 	after := next(tokens, start)
+	if after < end && tokens[start].text == "(" && tokens[after].text == ":" {
+		// Only an arrow's return type can follow its parameters this way.
+		for after < end && tokens[after].text != "=>" {
+			after = next(tokens, after)
+		}
+	}
 	return after < end && tokens[after].text == "=>"
-
 }
 
 func resolve(fallbackTitle string, tokens []token) ([]Story, error) {

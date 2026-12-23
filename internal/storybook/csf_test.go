@@ -151,6 +151,22 @@ func TestParseCSFRequiresAStaticallyKnownPlayFunction(t *testing.T) {
 	assert.False(t, stories[4].HasPlay)
 }
 
+func TestParseCSFReadsPlayArrowsWithReturnTypes(t *testing.T) {
+	for play, want := range map[string]bool{
+		"async (): Promise<void> => {}":              true,
+		"({ canvas }: Context): void => use(canvas)": true,
+		"(): (() => void) => stop":                   true,
+		"(ready) ? () => {} : importedPlay":          false,
+		"(importedPlay)":                             false,
+	} {
+		stories, err := ParseCSF("story/Group.stories.ts", "story", []byte("export default { play: "+play+" }; export const One = {}; export const Two = { play: "+play+" };"))
+		require.NoError(t, err, play)
+		require.Len(t, stories, 2, play)
+		assert.Equal(t, want, stories[0].HasPlay, play)
+		assert.Equal(t, want, stories[1].HasPlay, play)
+	}
+}
+
 func TestParseCSFAutoTitleRequiresThePlainGlobRoot(t *testing.T) {
 	stories, err := ParseCSF("stories/widgets/Toggle.stories.mjs", "stories", []byte("export default {}; export const Disabled = {};"))
 	require.NoError(t, err)
