@@ -208,11 +208,12 @@ export interface Replayed {
  * cannot make them, the pages under content are left as they are, whatever
  * texts has of them, and unmade says why.
  */
-export async function replayed(core: Pick<GantryCore, "edit">, files: Files, texts: Texts, rebuild: boolean, content: string): Promise<Replayed> {
+export async function replayed(core: Pick<GantryCore, "generate">, files: Files, texts: Texts, rebuild: boolean, content: string): Promise<Replayed> {
   if (!rebuild) return { files: { ...texts }, unmade: null };
   const next = Object.fromEntries(Object.entries({ ...files, ...texts }).filter((e): e is [string, string] => e[1] !== null));
   try {
-    return { files: { ...texts, ...(await core.edit(next, [{ op: "generate" }])).files }, unmade: null };
+    // Not a generate edit, which makes no page of a project with load errors, and does not say so. What it finds obsolete is left for Generate Pages.
+    return { files: { ...texts, ...(await core.generate(next)).write }, unmade: null };
   } catch (error) {
     const pages = generatedDir(content);
     return { files: Object.fromEntries(Object.entries(texts).filter(([path]) => !path.startsWith(pages))), unmade: error instanceof Error && error.message ? error.message : String(error) };

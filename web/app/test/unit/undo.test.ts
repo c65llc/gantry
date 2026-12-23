@@ -23,8 +23,8 @@ const core = vi.hoisted(() => {
       for (const op of ops) {
         if (op.op === "generate") {
           const now = { ...files, ...out };
-          if (now["docs/design/rulings/tabs.md"] === "broken") throw new Error("does not parse");
-          if (now["docs/design/generated/index.md"] !== page(now)) out["docs/design/generated/index.md"] = page(now);
+          // As core's does, it says nothing of pages it can't make.
+          if (now["docs/design/rulings/tabs.md"] !== "broken" && now["docs/design/generated/index.md"] !== page(now)) out["docs/design/generated/index.md"] = page(now);
         } else out[String(op["path"])] = String(op["text"]);
       }
       return { files: out, created: [], diagnostics: [] };
@@ -47,7 +47,10 @@ const core = vi.hoisted(() => {
     }),
     rules: vi.fn(async () => []),
     format: vi.fn(async () => ({ "docs/design/rulings/tabs.md": "formatted" })),
-    generate: vi.fn(async () => ({ write: {}, remove: [] })),
+    generate: vi.fn(async (files: Record<string, string>) => {
+      if (files["docs/design/rulings/tabs.md"] === "broken") throw new Error("does not parse");
+      return { write: files["docs/design/generated/index.md"] === page(files) ? {} : { "docs/design/generated/index.md": page(files) }, remove: [] };
+    }),
   };
 });
 vi.mock("../../src/core.ts", () => ({ getCore: () => core }));

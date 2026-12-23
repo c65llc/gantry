@@ -633,10 +633,10 @@ describe("a save that fails, through the app's state", () => {
     const core = {
       ...base,
       edit: async (files: Files, ops: EditOp[]) => {
-        if (ops.every((op) => op.op === "generate") && isBroken) throw new Error("does not parse");
         const made = await base.edit(files, ops);
         return { ...made, files: { ...made.files, [page]: "new\n" } };
       },
+      generate: (files: Files) => (isBroken ? Promise.reject(new Error("does not parse")) : base.generate(files)),
     } satisfies HostCore;
     const state = createState(core);
     await state.open(new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core }));
