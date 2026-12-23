@@ -625,6 +625,28 @@ describe("a save that fails, through the app's state", () => {
     expect(desk.text(RULING)).toBe("# A\n");
   });
 
+  it("takes a ruling back alone when its pages cannot be made again, as Rust is then asked to write", async () => {
+    const page = `${CONTENT}/generated/index.md`;
+    const desk = new FakeDesktop({ ...project(), [page]: "old\n" });
+    let isBroken = false;
+    const base = appendingCore();
+    const core = {
+      ...base,
+      edit: async (files: Files, ops: EditOp[]) => {
+        if (ops.every((op) => op.op === "generate") && isBroken) throw new Error("does not parse");
+        const made = await base.edit(files, ops);
+        return { ...made, files: { ...made.files, [page]: "new\n" } };
+      },
+    } satisfies HostCore;
+    const state = createState(core);
+    await state.open(new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core }));
+    expect(await state.apply(amend("first"))).toBe("saved");
+    isBroken = true;
+    expect(await state.undo()).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\n");
+    expect(desk.text(page)).toBe("new\n");
+  });
+
   it("does not take back a ruling git has, and says which", async () => {
     const { desk, state } = await running();
     await state.apply(amend("first"));

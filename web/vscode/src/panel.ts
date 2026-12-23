@@ -379,8 +379,8 @@ class Panel {
           const unknown = this.known.unknown(req.texts);
           if (unknown !== null) throw new PanelRefusal(`${unknown} never held the text the panel asked to put back, so nothing was written; reload the panel.`);
           const mark = this.edits.mark();
-          const files = this.edits.over((await this.project.host.readAll()).files);
-          const { files: all, unmade } = await replayed(this.project.core, files, req.texts, req.rebuild);
+          const read = await this.project.host.readAll();
+          const { files: all, unmade } = await replayed(this.project.core, this.edits.over(read.files), req.texts, req.rebuild, read.content);
           // The panel deletes no file: a generated page that is now extra is lint's to name.
           const changes = Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== null));
           this.edits.add(changes, mark);

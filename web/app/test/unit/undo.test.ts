@@ -285,7 +285,7 @@ it("restores older texts as a step, and says what they would bring", async () =>
   expect(app.notices.value).toBe(`Restored. ${unmade}`);
   await saveAs("Edit Both", () => put(RULING, "2"));
   expect(await undo()).toBe("saved");
-  expect(app.files.value).toMatchObject({ [RULING]: "broken", [INDEX]: "index of 1" });
+  expect(app.files.value).toMatchObject({ [RULING]: "broken", [INDEX]: "index of 2" });
   expect(app.notices.value).toBe(`Undid Edit Both. ${unmade}`);
   host.failWrites("Disk full.");
   expect(await restore("Restore tabs", { [RULING]: "0" })).toMatch(/^Not saved: Disk full\./);

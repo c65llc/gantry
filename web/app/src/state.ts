@@ -619,7 +619,7 @@ export function createState(core: StateCore, options: StateOptions = {}) {
 
   /** replay is what putting texts back in f writes (replayed), worked out by h where it writes only what it made itself. */
   function replay(h: Host | null, f: Files, texts: Texts, rebuild: boolean): Promise<Replayed> {
-    return h?.replay ? h.replay(texts, rebuild) : replayed(core, f, texts, rebuild);
+    return h?.replay ? h.replay(texts, rebuild) : replayed(core, f, texts, rebuild, host.peek()?.content ?? DEFAULT_CONTENT);
   }
 
   /** heldByGit is the first record of texts git has as it is there, staged or committed, or null. What cannot be told holds nothing up: git has lost nothing. */

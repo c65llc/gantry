@@ -312,7 +312,7 @@ export class TauriHost implements Host {
       const unknown = this.known.unknown(texts);
       if (unknown !== null) throw new UnknownTextError(unknown);
       const mark = this.edits.mark();
-      const result = await replayed(this.core, this.edits.over(this.view), texts, rebuild);
+      const result = await replayed(this.core, this.edits.over(this.view), texts, rebuild, this.content);
       this.edits.add(result.files, mark);
       this.known.saw(result.files);
       return result;
