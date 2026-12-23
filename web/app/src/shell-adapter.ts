@@ -17,6 +17,9 @@ import type { Route } from "./router.ts";
 import type { MenuCommand } from "./menu-commands.ts";
 import type { ShellHost, ShellStudio } from "./shell-host.ts";
 import type { StudioEntry } from "./studio.ts";
+import { historyFiles, recordShowing } from "./record-files.ts";
+import { canRedo, canUndo, redo, redoLabel, undo, undoLabel } from "./undo.ts";
+import { menuTitle, saveAs } from "./undo-steps.ts";
 import { createSuiteLinks } from "./host/suite-catalog.ts";
 import type { EditOutcome } from "./state.ts";
 import { CLI_ACTIONS } from "./host/tauri-messages.ts";
@@ -119,7 +122,14 @@ export function gantryCommands(): MenuCommand[] {
   if (host.kind === "vscode") return commands;
   return [
     ...commands,
-    { id: "format", label: "Format Files", menu: "project", run: () => say(app.tidy("format"), "Format Files") },
+    // The desktop app's Edit menu has them (src-tauri/src/menu.rs); the browser's window has no Edit menu of the app's.
+    ...(host.kind === "tauri"
+      ? []
+      : [
+          { id: "undo-edit", label: menuTitle("undo", undoLabel.value), menu: "project" as const, enabled: canUndo.value, run: () => void undo() },
+          { id: "redo-edit", label: menuTitle("redo", redoLabel.value), menu: "project" as const, enabled: canRedo.value, run: () => void redo() },
+        ]),
+    { id: "format", label: "Format Files", menu: "project", separator: host.kind !== "tauri", run: () => say(app.tidy("format"), "Format Files") },
     { id: "generate", label: "Generate Pages", menu: "project", run: () => say(app.tidy("generate"), "Generate Pages") },
     // The desktop app runs the CLI it carries for these, asking first (store.ts runCli, src-tauri/src/cli_run.rs).
     ...(host.kind === "tauri"
@@ -268,6 +278,20 @@ export const shellHost: ShellHost = {
   recentCounts: (s) => `${count(s.rulings, "ruling")} · ${count(s.defects, "defect")}`,
   linkedTo: () => recordOf(route.value),
   notice: () => dropNotice.value,
+
+  history: {
+    files: historyFiles,
+    reads: () => app.reads.value,
+    record: () => recordShowing.value,
+    undoLabel: () => undoLabel.value,
+    redoLabel: () => redoLabel.value,
+    problems: (texts) => app.restoreProblems(texts),
+    restore: async (label, texts) => {
+      const outcome = await saveAs(label, () => app.applyRestore(texts));
+      if (outcome === "saved" || outcome === "pending") return null;
+      return app.notices.peek() ?? "Not restored: another project was opened. Open this one again, then restore.";
+    },
+  },
 
   pendingChanges: () => {
     const host = app.host.value;

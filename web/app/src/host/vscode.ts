@@ -12,6 +12,8 @@ import type { EditOp, EditResult, Files, GantryCore, LintOptions, LintResult, Mo
 
 import { checkChanges, checkPath, DEFAULT_CONTENT } from "./host.ts";
 import type { Host, Stamp } from "./host.ts";
+import type { GitHeld } from "./history-port.ts";
+import type { Texts } from "../undo-steps.ts";
 import { checkFromExtension, checkValue } from "./vscode-messages.ts";
 import type { CoreFn, FromExtension, ReadAllResult, Request, RequestType, ToExtension, WriteResult } from "./vscode-messages.ts";
 
@@ -160,6 +162,21 @@ export class VscodeHost implements Host {
    */
   edit(_files: Files, ops: EditOp[]): Promise<EditResult> {
     return this.channel.request<EditResult>({ type: "edit", ops: ops as unknown as Record<string, unknown>[] });
+  }
+
+  /** replay is replayed of texts in the extension, on its own read, for a text it has seen; the panel deletes no file. */
+  async replay(texts: Texts, rebuild: boolean): Promise<Record<string, string | null>> {
+    const put: Record<string, string> = {};
+    for (const [path, text] of Object.entries(texts)) {
+      if (text === null) throw new PanelError(`Gantry's panel deletes no file; ${path} was not deleted. Delete it yourself if you meant to.`);
+      put[path] = text;
+    }
+    return this.channel.request<Record<string, string>>({ type: "replay", texts: put, rebuild });
+  }
+
+  /** gitHeld asks VS Code's own Git extension. */
+  gitHeld(path: string, text: string): Promise<GitHeld> {
+    return this.channel.request<GitHeld>({ type: "gitHeld", path, text });
   }
 
   /** confirm tells the extension the app took the stamps of the last write: it is final. */

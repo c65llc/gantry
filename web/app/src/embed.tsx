@@ -29,6 +29,7 @@ import { checkFailedNotice, RELOADED_NOTICE } from "./state.ts";
 import { app } from "./store.ts";
 import { PassView } from "./views/Pass.tsx";
 import { RulingView } from "./views/Ruling.tsx";
+import { listenUndo } from "./undo.ts";
 
 declare global {
   interface Window {
@@ -146,6 +147,7 @@ function start(): void {
   if (!root || !config) return;
   const channel = getChannel();
   keepPlace(channel);
+  listenUndo(document);
   // The state says "changed on disk"; here it may as well be a buffer.
   effect(() => {
     if (app.notices.value === RELOADED_NOTICE) app.notices.value = EDITOR_RELOADED_NOTICE;

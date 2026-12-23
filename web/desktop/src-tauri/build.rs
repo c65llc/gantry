@@ -48,6 +48,14 @@ fn main() {
             "cli_offer",
             "cli_install",
             "menu_commands",
+            "menu_undo",
+            "history_sync",
+            "history_list",
+            "history_texts",
+            "history_clear",
+            "git_look",
+            "git_versions",
+            "git_version_text",
         ]),
     ))
     .expect("failed to run tauri-build");

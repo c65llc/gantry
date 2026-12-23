@@ -28,7 +28,11 @@ import { arrivalFor } from "./arrival.ts";
 import { navigate, replaceRoute, route } from "./router.ts";
 import { createState } from "./state.ts";
 
-export const app = createState(getCore());
+export const app = createState(getCore(), {
+  showing: () => route.value,
+  // The desktop app keeps a History (src-tauri/src/history.rs).
+  hasHistory: () => app.host.peek()?.kind === "tauri",
+});
 
 /** What went wrong opening a project, in words the user can act on; null when nothing did. */
 export const openError = signal<string | null>(null);

@@ -3,6 +3,7 @@
 
 // The app's one agent chat, bound to the open project and the page's core.
 
+import { saveAs } from "../undo-steps.ts";
 import { effect, signal } from "@preact/signals";
 import type { EditOp } from "@c65llc/gantry-core";
 
@@ -100,7 +101,7 @@ export const agent = createSession({
   // changes the proposal showed.
   apply: async (changes, expected, ops) => {
     try {
-      return await app.apply(ops as EditOp[], expected, changes);
+      return await saveAs("Agent Change", () => app.apply(ops as EditOp[], expected, changes));
     } catch (err) {
       if (err instanceof StaleEditError) return "refused";
       throw err;
@@ -109,7 +110,7 @@ export const agent = createSession({
   transport: (req) => agentKeys.value.transport(req),
   provider: () => agentSettings.settings.value,
   projectName: () => app.host.value?.name ?? "project",
-  // Undo would write text no edit made, which the desktop app refuses: amend or close instead.
+  // The app's own Undo takes an applied proposal back (Undo Agent Change), unless git has the record.
   canUndo: false,
 });
 

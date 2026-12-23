@@ -22,6 +22,7 @@ import { Toasts } from "./components/Toasts.tsx";
 import { navigate, route } from "./router.ts";
 import type { Route, RouteName } from "./router.ts";
 import { app, desktop, intake, newRecord } from "./store.ts";
+import { listenUndo } from "./undo.ts";
 import { viewShortcut } from "./view-shortcut.ts";
 import { CompareView } from "./views/Compare.tsx";
 import { DefectsView } from "./views/Defects.tsx";
@@ -154,6 +155,7 @@ export function App() {
     window.addEventListener("keydown", startPass);
     return () => window.removeEventListener("keydown", startPass);
   }, [inProject]);
+  useEffect(() => (inProject ? listenUndo(document) : undefined), [inProject]);
   // Closing the window with something typed and not saved asks first.
   const isUnsaved = hasDrafts();
   useEffect(() => {

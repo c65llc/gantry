@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkChanges,
   DeletionRefusedError,
+  KnownTexts,
   HEAD_BYTES,
   InvalidPathError,
   manifestPath,
@@ -273,5 +274,20 @@ describe("the memory host", () => {
     await host.write({ "docs/design/rulings/a.md": "x" });
     expect(await host.read("docs/design/rulings/a.md")).toBeNull();
     await expect(host.write({ "gantry.yaml": null })).rejects.toBeInstanceOf(DeletionRefusedError);
+  });
+});
+
+describe("KnownTexts", () => {
+  it("knows each file's texts, the newest of them once there are many", () => {
+    const known = new KnownTexts();
+    known.saw({ a: "1", b: null });
+    expect(known.unknown({ a: "1", b: null })).toBeNull();
+    expect(known.unknown({ a: "2" })).toBe("a");
+    expect(known.unknown({ b: "1" })).toBe("b");
+    for (let i = 2; i <= 200; i++) known.saw({ a: String(i) });
+    known.saw({ a: "1" });
+    known.saw({ a: "201" });
+    expect(known.unknown({ a: "2" })).toBe("a");
+    expect(known.unknown({ a: "1" })).toBeNull();
   });
 });

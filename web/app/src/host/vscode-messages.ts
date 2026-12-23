@@ -24,6 +24,7 @@
 // record in a panel of its own (open).
 
 import { checkPath, HEAD_BYTES } from "./host.ts";
+import type { GitHeld } from "./history-port.ts";
 
 /** The core calls the webview may make: those the app's state and its edit previews use. */
 export const CORE_FNS = ["model", "lint", "edit", "rules"] as const;
@@ -71,7 +72,15 @@ export type Request =
   | { type: "write"; id: number; changes: Record<string, string>; base: Record<string, string | null> }
   | { type: "core"; id: number; fn: CoreFn; args: unknown[] }
   /** core.edit of ops to save, which the extension keeps so its result may be written (Host.edit). */
-  | { type: "edit"; id: number; ops: Record<string, unknown>[] };
+  | { type: "edit"; id: number; ops: Record<string, unknown>[] }
+  /**
+   * Undo or redo: texts the extension has read or worked out before, to put
+   * back, with the generated pages they make (rebuild), kept so the result
+   * may be written (Host.replay).
+   */
+  | { type: "replay"; id: number; texts: Record<string, string>; rebuild: boolean }
+  /** What git has of the file at path, whose text is text now (Host.gitHeld). */
+  | { type: "gitHeld"; id: number; path: string; text: string };
 
 export type RequestType = Request["type"];
 
@@ -139,6 +148,9 @@ export function isPath(v: unknown): v is string {
     return false;
   }
 }
+
+const GIT_HELD: ReadonlySet<unknown> = new Set<GitHeld>(["saved", "changed", "untracked", "unknown"]);
+const isGitHeld = (v: unknown): v is GitHeld => GIT_HELD.has(v);
 
 /** isFiles reports whether v is project-relative paths to text. */
 function isFiles(v: unknown): v is Record<string, string> {
@@ -239,6 +251,10 @@ export function checkToExtension(msg: unknown): Checked<ToExtension> {
       const ops = m["ops"];
       return withId(Array.isArray(ops) && ops.every(isObject) ? undefined : "edit takes a list of ops");
     }
+    case "replay":
+      return withId(!isFiles(m["texts"]) ? "replay takes each file's text" : typeof m["rebuild"] === "boolean" ? undefined : "rebuild is true or false");
+    case "gitHeld":
+      return withId(pathOf("path") ?? (typeof m["text"] === "string" ? undefined : "gitHeld takes the file's text"));
     case "confirm":
       return { ok: true, value: { type: "confirm" } };
     case "open":
@@ -308,5 +324,9 @@ export function checkValue(type: RequestType, value: unknown): Checked<unknown> 
       return ok(typeof value === "object" && value !== null, "a result");
     case "edit":
       return ok(isObject(value) && isFiles(value["files"]), "an edit's result");
+    case "replay":
+      return ok(isFiles(value), "the files to write");
+    case "gitHeld":
+      return ok(isGitHeld(value), "what git has of the file");
   }
 }

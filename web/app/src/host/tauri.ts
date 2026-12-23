@@ -19,8 +19,11 @@ import { listen } from "@tauri-apps/api/event";
 import { AIRFRAME_MAX_BYTES } from "@c65llc/gantry-core";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore, Head } from "@c65llc/gantry-core";
 
-import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, PartialWriteError, PendingEdits, selectFiles, tidyChanges } from "./host.ts";
-import type { Host, Stamp, Tidy } from "./host.ts";
+import { byteLength, checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, KnownTexts, NoProjectError, PartialWriteError, PendingEdits, replayed, selectFiles, tidyChanges, UnknownTextError } from "./host.ts";
+import type { Host, SaveAbout, Stamp, Tidy } from "./host.ts";
+import { createHistoryPort, noteSaved } from "./history-port.ts";
+import type { GitHeld } from "./history-port.ts";
+import type { Texts } from "../undo-steps.ts";
 import {
   CAPTURE_DROPPED,
   CAPTURE_READY,
@@ -163,6 +166,10 @@ export class TauriHost implements Host {
   // over: what core computes from (with the pending edits laid over),
   // whatever files the page passes.
   private view: Files = {};
+  /** The texts the page has read or core has made, which undo may put back. */
+  private readonly known = new KnownTexts();
+  /** What the page wrote: Rust checks that it created a file before it deletes it. */
+  private readonly own = new Set<string>();
   private readonly edits = new PendingEdits();
   // The tail of the edits in flight: they run one at a time (PendingEdits.add).
   private editing: Promise<unknown> = Promise.resolve();
@@ -210,6 +217,7 @@ export class TauriHost implements Host {
     this.paths = sel.paths;
     this.heads = new Set(sel.heads);
     this.view = { ...sel.files };
+    this.known.saw(sel.files);
     // A fresh read: what core worked out from the old one is stale.
     this.edits.clear();
     this.results.clear();
@@ -267,6 +275,7 @@ export class TauriHost implements Host {
       const mark = this.edits.mark();
       const res = await this.core.edit(this.edits.over(this.view), ops);
       this.edits.add(res.files, mark);
+      this.known.saw(res.files);
       return res;
     };
     const next = this.editing.then(run, run);
@@ -289,11 +298,47 @@ export class TauriHost implements Host {
       const prefix = this.content === "." ? "" : `${this.content}/`;
       const changes = Object.fromEntries(Object.entries(all).filter(([path]) => path.startsWith(prefix)));
       this.edits.add(changes, mark);
+      this.known.saw(changes);
       return changes;
     };
     const next = this.editing.then(run, run);
     this.editing = next.catch(() => undefined);
     return next;
+  }
+
+  /** replay is replayed of texts on the host's own read with every pending edit laid over, kept with them as an edit is. */
+  replay(texts: Texts, rebuild: boolean): Promise<Record<string, string | null>> {
+    const run = async () => {
+      const unknown = this.known.unknown(texts);
+      if (unknown !== null) throw new UnknownTextError(unknown);
+      const mark = this.edits.mark();
+      const changes = await replayed(this.core, this.edits.over(this.view), texts, rebuild);
+      this.edits.add(changes, mark);
+      this.known.saw(changes);
+      return changes;
+    };
+    const next = this.editing.then(run, run);
+    this.editing = next.catch(() => undefined);
+    return next;
+  }
+
+  /** learnedFrom notes the texts Rust answered of the project's History (history_texts) or git (git_version_text), which a restore may put back. */
+  learnedFrom(command: string, args: Record<string, unknown> | undefined, answer: unknown): void {
+    if (args?.["rootId"] !== this.rootId) return;
+    const path = args["path"];
+    if (command === "git_version_text" && typeof path === "string" && typeof answer === "string") this.known.saw({ [path]: answer });
+    if (command !== "history_texts" || typeof answer !== "object" || answer === null) return;
+    for (const side of Object.values(answer)) {
+      if (typeof side !== "object" || side === null) continue;
+      this.known.saw(Object.fromEntries(Object.entries(side).filter((e): e is [string, string] => typeof e[1] === "string")));
+    }
+  }
+
+  /** gitHeld asks Rust, which compares git's index with the file on disk: "unknown" with Git access off. */
+  async gitHeld(path: string): Promise<GitHeld> {
+    checkPath(path);
+    const look = await createHistoryPort((cmd, args) => this.bridge.invoke(cmd, args), this.rootId).look([path]);
+    return look?.files[path] ?? "unknown";
   }
 
   /** confirm forgets the pending edits once the app has taken the stamps of their write. */
@@ -332,9 +377,9 @@ export class TauriHost implements Host {
    * once written. A write that fails keeps either, for Save again.
    * checkChanges runs first; Rust checks again.
    */
-  async write(changes: Record<string, string | null>, blobs: Record<string, string> = {}): Promise<void> {
+  async write(changes: Record<string, string | null>, blobs: Record<string, string> = {}, about: SaveAbout = { label: "Edit", kept: [] }): Promise<void> {
     if (Object.keys(changes).length + Object.keys(blobs).length === 0) return;
-    checkChanges(changes, this.content, this.heads);
+    checkChanges(changes, this.content, this.heads, (path) => this.own.has(path));
     for (const path of Object.keys(blobs)) {
       checkPath(path);
       if (this.heads.has(path)) throw new PartialWriteError(path);
@@ -346,7 +391,10 @@ export class TauriHost implements Host {
     // write (Rust writes file by file), by their text files: a capture's
     // blobs are new files named by their hash, not read back as text.
     if (!(await this.edits.begin(changes, (path) => this.call("read_text", { path })))) throw new WriteRefusedError();
-    await this.call("write", { changes, blobs });
+    // Counted before the write, so one that lands part way is the app's too.
+    for (const path of Object.keys(changes)) this.own.add(path);
+    await this.call("write", { changes, blobs, about });
+    noteSaved();
     this.edits.landed(changes);
     if (at >= 0) this.results.take(at);
     const view = { ...this.view, ...changes };

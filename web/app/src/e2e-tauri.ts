@@ -40,6 +40,9 @@ export class StubDesktop {
   private readonly name: string;
   private readonly commit: string;
 
+  /** The files git has as they are now. */
+  readonly committed = new Set<string>();
+
   constructor(files: Record<string, string>, name: string, commit: string) {
     this.name = name;
     this.commit = commit;
@@ -143,6 +146,8 @@ export class StubDesktop {
         if (a["action"] === "sweep") return Promise.resolve(ran(1, "gate web-build: fail\n", "1 gate failed\n"));
         return Promise.resolve(ran(0, "gantry.yaml: ok\n"));
       }
+      case "git_look":
+        return Promise.resolve({ repository: true, head: null, files: Object.fromEntries((a["paths"] as string[]).map((p) => [p, this.committed.has(p) ? "saved" : "changed"])) });
       default:
         return Promise.reject({ name: "UnknownCommand", message: `the stand-in has no command ${cmd}` });
     }

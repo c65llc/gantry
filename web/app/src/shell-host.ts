@@ -62,6 +62,27 @@ export interface ShellStudio {
   status?(): { text: string; label: string; tone: string } | undefined;
 }
 
+/**
+ * What History (file-history.ts, components/HistoryPanel.tsx) and the Edit
+ * menu need of the open project. Its functions are reactive, but for
+ * problems and restore.
+ */
+export interface ShellHistory {
+  /** The files people write, with their texts: not those the app makes from them, nor a vendored copy. */
+  files(): Readonly<Record<string, string>>;
+  /** A number that changes each time the project is read from disk. */
+  reads(): number;
+  /** The record showing, as the panel names it, with the files it is in; null when none is. */
+  record(): { name: string; files: string[] } | null;
+  /** What Undo and Redo would take back or make again. */
+  undoLabel(): string | null;
+  redoLabel(): string | null;
+  /** problems is the errors the project would have with texts in place, and doesn't have now. */
+  problems(texts: Readonly<Record<string, string>>): Promise<string[]>;
+  /** restore saves texts as one step of undo, called label; it gives null once done, or why it wasn't. */
+  restore(label: string, texts: Readonly<Record<string, string>>): Promise<string | null>;
+}
+
 export interface ShellHost {
   /** Available where the native host offers the suite workspace. */
   readonly studio?: ShellStudio | undefined;
@@ -118,6 +139,9 @@ export interface ShellHost {
   linkedTo(): string | null;
   /** A notice the start screen shows under its buttons (what a drop did), or null. Reactive. */
   notice(): string | null;
+
+  /** The open project, for History and the Edit menu. */
+  history: ShellHistory;
 
   /** pendingChanges is how many changes the open project holds that are not saved to disk (a view-only host's). */
   pendingChanges(): number;

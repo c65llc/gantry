@@ -265,6 +265,24 @@ describe("panel", () => {
       assert.match(replay.ok ? "" : replay.error, /not a change core worked out/);
     });
 
+    it("puts back text the panel was given, and no other", async () => {
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+      const disk = readFileSync(ruling.fsPath, "utf8");
+      const made = await edited("To be undone");
+      assert.equal((await ask({ type: "write", changes: made, base: Object.fromEntries(Object.keys(made).map((p) => [p, textOf(p)])) })).ok, true);
+      void gantry.panels.testRequest("ruling", "mobile-tab-bar", { type: "confirm" });
+      const forged = await ask({ type: "replay", texts: { [RULING]: `${disk}\nInjected by the page.\n` }, rebuild: true });
+      assert.equal(forged.ok, false);
+      assert.match(forged.ok ? "" : forged.error, /never held the text/);
+      const back = await ask({ type: "replay", texts: { [RULING]: disk }, rebuild: true });
+      assert.equal(back.ok, true, JSON.stringify(back));
+      const changes = (back as { value: Record<string, string> }).value;
+      const wrote = await ask({ type: "write", changes, base: Object.fromEntries(Object.keys(changes).map((p) => [p, textOf(p)])) });
+      assert.equal(wrote.ok, true, JSON.stringify(wrote));
+      assert.equal(readFileSync(ruling.fsPath, "utf8"), disk);
+      assert.equal((await ask({ type: "readAll" })).ok, true);
+    });
+
     it("runs a page's edits one at a time, each laid over the one before", async () => {
       assert.equal((await ask({ type: "readAll" })).ok, true);
       const [one, two] = await Promise.all([ask({ type: "edit", ops: [amend("Raced one")] }), ask({ type: "edit", ops: [amend("Raced two")] })]);

@@ -245,7 +245,8 @@ fn in_vendor(root: &Path, path: &Path) -> bool {
 /// a read gave only the head of. The whole write is checked first and
 /// refused, writing nothing, when any path is not confined, resolves
 /// outside the content directory, is in both maps, or is one of heads; a
-/// deletion's folder does not resolve to `<content>/generated/` itself; or
+/// deletion's folder does not resolve to `<content>/generated/` itself, and
+/// it is not of a file the app made and nothing changed since (is_own); or
 /// a blob is not base64 or is too big. Then each file is written
 /// atomically, in path order; a deletion removes the name itself, never
 /// what a link there points to. It gives the paths written.
@@ -255,11 +256,16 @@ pub fn write(
     changes: &BTreeMap<String, Option<String>>,
     blobs: &BTreeMap<String, String>,
     heads: &HashSet<PathBuf>,
+    is_own: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<String>, Refusal> {
     let mut plan: BTreeMap<String, (PathBuf, Op)> = BTreeMap::new();
     for (rel, value) in changes {
         let (path, op) = match value {
             Some(text) => (target(root, b, rel, heads)?, Op::Text(text.clone())),
+            // Undoing the edit that made the file, reached through no link.
+            None if is_own(rel) && target(root, b, rel, heads)? == root.join(rel) => {
+                (root.join(rel), Op::Delete)
+            }
             None => {
                 let (dir, name) = confine_parent(root, rel)?;
                 match &b.generated {
@@ -476,7 +482,7 @@ mod tests {
             .iter()
             .map(|(p, d)| (p.to_string(), d.to_string()))
             .collect();
-        write(r, &b, &changes(ch), &blobs, &heads)
+        write(r, &b, &changes(ch), &blobs, &heads, &|_| false)
     }
 
     #[test]
