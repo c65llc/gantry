@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { gitLook, historyPort, historyProblem, historySteps, refreshHistory } from "../file-history.ts";
 import { messageOf } from "../host/git-access.ts";
-import type { GitHeld, GitVersion, HistoryFile, HistoryStep } from "../host/history-port.ts";
+import type { GitHeld, GitVersion, HistoryFile, HistoryPort, HistoryStep } from "../host/history-port.ts";
 import { shellHost } from "../shell-adapter.ts";
 import { diffLines } from "../text-diff.ts";
 import { textIn } from "../undo-steps.ts";
@@ -73,6 +73,8 @@ function Diff({ before, after }: { before: string | null; after: string | null }
 
 /** What the dialog offers to put back. */
 interface Offer {
+  /** The project it is a version of: put into another, it would write over that one's files. */
+  port: HistoryPort;
   /** What the undo step and History call it. */
   label: string;
   title: string;
@@ -211,7 +213,7 @@ function RestoreDialog({ offered, close }: { offered: Offer; close: () => void }
           {differs.length === 0 ? "Close" : "Cancel"}
         </button>
         {differs.length > 0 ? (
-          <button type="button" class="button button--primary" disabled={isSaving || count === 0} onClick={() => void restore()}>
+          <button type="button" class="button button--primary" disabled={isSaving || count === 0 || problems === null} onClick={() => void restore()}>
             {isSaving ? "Restoring…" : `Restore ${files(count)}`}
           </button>
         ) : null}
@@ -246,8 +248,9 @@ function Step({ step, isOpen, toggle }: { step: HistoryStep; isOpen: boolean; to
   const isGit = step.kind === "git";
   const all = step.files.map((f) => f.path);
   const put = (side: "before" | "after") => {
-    if (!texts) return;
+    if (!texts || !port) return;
     offer.value = {
+      port,
       label: "Restore Version",
       title: side === "before" ? `Restore to before “${step.label}”?` : `Restore to after “${step.label}”?`,
       texts: texts[side],
@@ -318,8 +321,9 @@ function InGit({ path }: { path: string }) {
     run(async () => {
       if (!port) return;
       const text = await port.versionText(path, version.commit);
+      if (historyPort.peek() !== port) return; // another project is open
       if (text === null) throw new Error(`${path} was deleted in that commit. Choose an earlier one.`);
-      offer.value = { label: "Restore Git Version", title: `Restore the version from “${version.subject}”?`, texts: { [path]: text }, chosen: [path] };
+      offer.value = { port, label: "Restore Git Version", title: `Restore the version from “${version.subject}”?`, texts: { [path]: text }, chosen: [path] };
     });
   return (
     <div class="history__git">
@@ -425,7 +429,7 @@ export function HistoryPanel() {
         </ol>
       )}
       <p class="history__hint history__foot">Kept on this computer for 30 days, for you alone.</p>
-      {offer.value ? <RestoreDialog offered={offer.value} close={() => (offer.value = null)} /> : null}
+      {offer.value && offer.value.port === historyPort.value ? <RestoreDialog offered={offer.value} close={() => (offer.value = null)} /> : null}
     </div>
   );
 }

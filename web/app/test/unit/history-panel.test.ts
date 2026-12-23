@@ -147,7 +147,19 @@ describe("the History pane", () => {
     expect(button("Restore 0 files").disabled).toBe(true);
     const box = root.querySelector<HTMLInputElement>('dialog input[type="checkbox"]');
     await act(async () => box?.click());
-    expect(button("Restore 1 file").disabled).toBe(false);
+    await vi.waitFor(() => expect(button("Restore 1 file").disabled).toBe(false));
+  });
+
+  it("waits for the check for errors before it can be confirmed", async () => {
+    historySteps.value = [step(1)];
+    let found: (problems: string[]) => void = () => undefined;
+    vi.spyOn(project, "problems").mockReturnValue(new Promise((resolve) => (found = resolve)));
+    show(h(HistoryPanel, null));
+    await press("Step 1");
+    await press("Restore Before");
+    expect(button("Restore 1 file").disabled).toBe(true);
+    await act(async () => found([]));
+    await vi.waitFor(() => expect(button("Restore 1 file").disabled).toBe(false));
   });
 
   it("says a version could not be read", async () => {
@@ -181,6 +193,19 @@ describe("git in the History pane", () => {
     await press("Restore…");
     await press("Restore 1 file");
     expect(project.restore).toHaveBeenCalledWith("Restore Git Version", { "a.md": "first\n" });
+  });
+
+  it("offers no version of one project's in another opened meanwhile", async () => {
+    gitLook.value = { repository: true, head: null, files: { "a.md": "changed" } };
+    let read: (text: string) => void = () => undefined;
+    port.versionText = () => new Promise((resolve) => (read = resolve));
+    show(h(HistoryPanel, null));
+    await press("Record A");
+    await press("Show Versions in Git");
+    await press("Restore…");
+    act(() => void (historyPort.value = { ...port }));
+    await act(async () => read("first\n"));
+    expect(root.querySelector("dialog")).toBeNull();
   });
 
   it("says when a commit has no such file, and when git fails", async () => {

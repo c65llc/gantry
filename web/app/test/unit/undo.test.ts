@@ -92,6 +92,18 @@ it("takes a saved edit back with its generated pages, and makes it again", async
   expect(canRedo.value).toBe(false);
 });
 
+it("makes the pages from the records as they are now, not as they were when the step was made", async () => {
+  // Another program changes a ruling, and generates nothing: before the step, which makes the page again, and after it.
+  host.put(RULING, "5");
+  await app.reload();
+  await put(DEFECT, "d2", "edit-defect");
+  expect(app.files.value[INDEX]).toBe("index of 5");
+  host.put(RULING, "9");
+  await app.reload();
+  expect(await undo()).toBe("saved");
+  expect(app.files.value).toMatchObject({ [RULING]: "9", [INDEX]: "index of 9" });
+});
+
 it("names an edit by what it does", async () => {
   await put(DEFECT, "2", "close");
   expect(undoLabel.value).toBe("Close Defect");

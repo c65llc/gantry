@@ -15,7 +15,7 @@ import {
   restoreRecent,
   summaryRecorder,
 } from "../../src/host/fsaccess.ts";
-import { folder } from "./fake-fs.ts";
+import { FakeDir, folder } from "./fake-fs.ts";
 
 // scope stands in for core.scope on these folders: the default content
 // directory, read in full but its evidence blobs; a blob is a head once
@@ -337,6 +337,17 @@ describe("the fsaccess host", () => {
     dir.put(made, "theirs\n");
     await expect(host.write({ [made]: null })).rejects.toBeInstanceOf(DeletionRefusedError);
     expect(dir.read(made)).toBe("theirs\n");
+  });
+
+  it("still knows a file it made as its own when deleting it failed", async () => {
+    const { host } = await opened();
+    const made = "docs/design/rulings/made.md";
+    await host.write({ [made]: "x\n" });
+    const refused = vi.spyOn(FakeDir.prototype, "removeEntry").mockRejectedValueOnce(new DOMException("access was refused", "NotAllowedError"));
+    await expect(host.write({ [made]: null })).rejects.toThrow("access was refused");
+    refused.mockRestore();
+    await host.write({ [made]: null });
+    expect(await host.stat(made)).toBeNull();
   });
 
   it("says what git has of a file from the folder's own index, and nothing without one", async () => {

@@ -500,11 +500,13 @@ export class FsAccessHost implements Host {
     }
     checkChanges(changes, this.content, this.heads, (path) => this.own.made(path, was[path] ?? null));
     for (const [path, text] of Object.entries(changes)) {
-      this.own.wrote(was, { [path]: text });
+      // A file written part way is this host's; one not deleted yet stays so, for Save again to delete.
+      if (text !== null) this.own.wrote(was, { [path]: text });
       const parts = path.split("/");
       const base = parts.pop() as string;
       if (text === null) {
         await this.remove(parts, base);
+        this.own.wrote(was, { [path]: null });
         continue;
       }
       let dir = this.root;

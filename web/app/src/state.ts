@@ -630,7 +630,8 @@ export function createState(core: StateCore, options: StateOptions = {}) {
    * the record as the step left it, which the notice says: a decision git
    * has is amended, not taken back. That step is forgotten, the ones under
    * it stay, and nothing is written. A generated page is not held to its
-   * text: when one differs, the pages are made again from the records.
+   * text: the pages are made again from the records, since one the step does
+   * not touch may have changed meanwhile.
    * Which step is newest is asked in the edit's own turn, so that two
    * presses in a row take back two edits. onStep hears the step once it has
    * happened.
@@ -659,8 +660,11 @@ export function createState(core: StateCore, options: StateOptions = {}) {
           return null;
         }
         const { from, to } = sides(dir, next);
-        const asLeft = Object.keys(to).every((p) => textIn(f, p) === from[p]);
-        const changes = await replay(h, f, asLeft ? to : Object.fromEntries(Object.entries(to).filter(([p]) => !isGenerated(p))), !asLeft);
+        const records = Object.entries(to).filter(([p]) => !isGenerated(p));
+        const isAsLeft = Object.keys(to).every((p) => textIn(f, p) === from[p]);
+        // A step of pages alone is taken back as it was, since making them again would undo nothing; one that touched none leaves them be.
+        const isWhole = isAsLeft && (records.length === 0 || records.length === Object.keys(to).length);
+        const changes = await replay(h, f, isAsLeft ? to : Object.fromEntries(records), !isWhole);
         taking = next;
         return changes;
       },
