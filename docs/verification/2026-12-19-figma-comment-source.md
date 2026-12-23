@@ -95,3 +95,15 @@ symlinks and concurrent attempts. Race coverage passed (comment import 98.8%,
 rooted filesystem 96.2%), as did scoped lint and vet. CLI preview/selection,
 provider replies, optional frame integration and the MCP write tool remain
 subsequent layers.
+
+## Fixed-origin comment transport
+
+The existing authenticated Figma client now supports the documented
+[comments endpoints](https://developers.figma.com/docs/rest-api/comments-endpoints/).
+A GET reads a single bounded response (16 MiB) for selection and redaction.
+A separately invoked POST sends one structured reply to a selected root
+comment and requires the returned ID. Transport tests use a recorded synthetic
+server, assert fixed origin, exact method, path and authentication header,
+refuse invalid sources and oversized responses, and verify 429 Retry-After
+and sanitized errors without retrying a potentially accepted reply. Race
+coverage is 99.2%. No real external comment was sent.

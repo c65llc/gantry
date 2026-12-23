@@ -21,15 +21,22 @@ func (c *Client) operationFailure(operation, detail string, cause error) *Reques
 }
 
 func (c *Client) readJSON(ctx context.Context, endpoint string, query url.Values, operation string, payload any) error {
+	return c.requestJSON(ctx, http.MethodGet, endpoint, query, nil, operation, 1<<20, payload)
+}
+
+func (c *Client) requestJSON(ctx context.Context, method, endpoint string, query url.Values, body io.Reader, operation string, maximumBodyBytes int64, payload any) error {
 	address := "https://api.figma.com" + endpoint
 	if len(query) > 0 {
 		address += "?" + query.Encode()
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	request, err := http.NewRequestWithContext(ctx, method, address, body)
 	if err != nil {
 		return c.operationFailure(operation, "The Figma API request could not be prepared. Check the request context and retry", err)
 	}
 	request.Header.Set("X-Figma-Token", c.credential)
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	response, err := c.http.Do(request)
 	if err != nil {
 		return c.operationFailure(operation, "The Figma API request could not complete. Check the connection and retry", err)
@@ -37,7 +44,7 @@ func (c *Client) readJSON(ctx context.Context, endpoint string, query url.Values
 	// Closing a consumed or rejected response releases resources; it cannot change
 	// the already decoded result or the original request/read failure.
 	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
+	if response.StatusCode != http.StatusOK && (method != http.MethodPost || response.StatusCode != http.StatusCreated) {
 		failure := c.operationFailure(operation, fmt.Sprintf("The Figma server returned HTTP %d. Check Figma service availability and retry", response.StatusCode), nil)
 		failure.StatusCode = response.StatusCode
 		switch response.StatusCode {
@@ -53,13 +60,12 @@ func (c *Client) readJSON(ctx context.Context, endpoint string, query url.Values
 		}
 		return failure
 	}
-	const maximumBodyBytes = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(response.Body, maximumBodyBytes+1))
 	if err != nil {
 		return c.operationFailure(operation, "The Figma API response could not be read. Check the connection and retry", err)
 	}
-	if len(data) > maximumBodyBytes {
-		return c.operationFailure(operation, "The Figma API response exceeds 1 MiB. Check Figma service availability and retry", nil)
+	if int64(len(data)) > maximumBodyBytes {
+		return c.operationFailure(operation, fmt.Sprintf("The Figma API response exceeds %d MiB. Check Figma service availability and retry", maximumBodyBytes>>20), nil)
 	}
 
 	if err := json.Unmarshal(data, payload); err != nil {
