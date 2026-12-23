@@ -100,7 +100,7 @@ test.describe("Pass view", () => {
     await expect(page).toHaveURL(/compare\?a=f-design/);
     await page.getByLabel("Frame B").selectOption("f-ios-dark-edit");
     await expect(page.getByRole("main")).toContainText("Figma design / dark");
-    await expect(page.getByRole("main")).toContainText("ios / dark");
+    await expect(page.getByRole("main")).toContainText("iOS / dark");
     await expectNoAxeViolations(page);
   });
 
