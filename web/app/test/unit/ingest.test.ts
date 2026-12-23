@@ -27,6 +27,7 @@ import {
   formatSize,
   ingestChoices,
   problem,
+  recordBatches,
   recordedText,
   refusalText,
 } from "../../src/model/ingest.ts";
@@ -36,6 +37,45 @@ import { examples, png, readTree, realCore, scopedByHand } from "./real-core.ts"
 const b64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString("base64");
 const HEAD = { commit: "0123456789abcdef0123456789abcdef01234567", dirty: false };
 const FOLDER = { name: "shots", reason: FOLDER_REASON };
+
+describe("recording files in batches", () => {
+  const described = ["light", "dark", "dark"].map((appearance, i) => ({ file: { name: `${i}.png`, base64: b64(String(i)) }, platform: "ios", appearance }));
+  /** record runs the batches, calling onRecorded after each, and gives how it ended and the names it recorded. */
+  const run = async (state: { project: string; held: boolean }, onRecorded: () => void) => {
+    const names: string[][] = [];
+    const project = state.project;
+    const end = await recordBatches(described, {
+      isSameProject: () => state.project === project,
+      isHeld: () => state.held,
+      record: (batch) => {
+        names.push(batch.map((f) => f.file.name));
+        onRecorded();
+        return Promise.resolve("saved");
+      },
+    });
+    return { end, names };
+  };
+
+  it("records every batch while the project and the prompt stay open", async () => {
+    expect(await run({ project: "a", held: true }, () => {})).toEqual({ end: "saved", names: [["0.png"], ["1.png", "2.png"]] });
+  });
+
+  it("records nothing more once another project is open", async () => {
+    const state = { project: "a", held: true };
+    expect(await run(state, () => { state.project = "b"; })).toEqual({ end: "discarded", names: [["0.png"]] });
+  });
+
+  it("records nothing more once the files are cancelled", async () => {
+    const state = { project: "a", held: true };
+    expect(await run(state, () => { state.held = false; })).toEqual({ end: "cancelled", names: [["0.png"]] });
+  });
+
+  it("stops at a batch that was not saved", async () => {
+    let calls = 0;
+    const end = await recordBatches(described, { isSameProject: () => true, isHeld: () => true, record: () => { calls++; return Promise.resolve("reloaded"); } });
+    expect([end, calls]).toEqual(["reloaded", 1]);
+  });
+});
 
 describe("the intake", () => {
   it("adds what comes in after what it holds, each file once", () => {

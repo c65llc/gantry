@@ -18,7 +18,6 @@ import type { CaptureResult } from "@c65llc/gantry-core";
 import {
   byteSize,
   captureInputs,
-  batches,
   captureOptions,
   defaultForm,
   describe,
@@ -27,6 +26,7 @@ import {
   formatSize,
   ingestChoices,
   problem,
+  recordBatches,
   recordedText,
   refusalText,
 } from "../model/ingest.ts";
@@ -132,25 +132,30 @@ export function Ingest({ onClose }: Props) {
     setStatus(null);
     let done: CaptureResult | null = null;
     try {
-      // One call takes files of one platform and appearance, so a mixed batch is recorded in several.
-      for (const batch of batches(described)) {
-        const files = batch.map((f) => f.file);
-        const { platform = "", appearance = "" } = batch[0] ?? {};
-        const { outcome, result } = await app.capture(captureInputs(files), captureOptions({ ...form, platform, appearance }));
-        const before = done ? "Some of the files are recorded; the rest are still listed. " : "";
-        if (outcome === "saved" && result) {
+      const project = app.host.value;
+      const end = await recordBatches(described, {
+        isSameProject: () => app.host.value === project,
+        isHeld: (file) => intake.value?.files.includes(file) ?? false,
+        // One call takes files of one platform and appearance, so a mixed batch is recorded in several.
+        record: async (batch) => {
+          const files = batch.map((f) => f.file);
+          const { platform = "", appearance = "" } = batch[0] ?? {};
+          const { outcome, result } = await app.capture(captureInputs(files), captureOptions({ ...form, platform, appearance }));
+          if (outcome === "reloaded") return "reloaded";
+          if (outcome !== "saved" || !result) return "discarded";
           done = done ? { ...result, frames: [...done.frames, ...result.frames], warnings: [...new Set([...done.warnings, ...result.warnings])] } : result;
           setRecorded(done);
           // What was recorded leaves the list; anything that came in meanwhile stays.
           const left = (intake.value?.files ?? []).filter((f) => !files.includes(f));
           intake.value = left.length > 0 ? { files: left, refused: [] } : null;
-        } else if (outcome === "reloaded") {
-          setStatus(`${before}The evidence manifest changed on disk, so Gantry reloaded the project and recorded nothing${done ? " more" : ""}. Save again records the files.`);
-          break;
-        } else {
-          setStatus(`${before}Another project was opened, so nothing${done ? " more" : ""} was recorded.`);
-          break;
-        }
+          return "saved";
+        },
+      });
+      const before = done ? "Some of the files are recorded; the rest are still listed. " : "";
+      if (end === "reloaded") {
+        setStatus(`${before}The evidence manifest changed on disk, so Gantry reloaded the project and recorded nothing${done ? " more" : ""}. Save again records the files.`);
+      } else if (end === "discarded") {
+        setStatus(`${done ? "Some of the files are recorded. " : ""}Another project was opened, so nothing${done ? " more" : ""} was recorded.`);
       }
     } catch (err) {
       setStatus(`Not recorded: ${message(err)}`);

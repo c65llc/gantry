@@ -172,6 +172,33 @@ export function batches(files: readonly DescribedFile[]): DescribedFile[][] {
   return [...groups.values()];
 }
 
+/** Why recordBatches ended: all recorded, the project was read again, another project was opened, or the files were cancelled. */
+export type RecordingEnd = "saved" | "reloaded" | "discarded" | "cancelled";
+
+/**
+ * recordBatches records files a batch at a time. record always writes to the
+ * project that is open when it is called, so each batch first asks whether
+ * that is still the one the files came in to (isSameProject) and whether they
+ * are still wanted (isHeld): another project can be opened, or the prompt
+ * cancelled, while the batch before is written.
+ */
+export async function recordBatches(
+  files: readonly DescribedFile[],
+  { isSameProject, isHeld, record }: {
+    isSameProject(): boolean;
+    isHeld(file: IncomingFile): boolean;
+    record(batch: readonly DescribedFile[]): Promise<Exclude<RecordingEnd, "cancelled">>;
+  },
+): Promise<RecordingEnd> {
+  for (const batch of batches(files)) {
+    if (!isSameProject()) return "discarded";
+    if (!batch.every((f) => isHeld(f.file))) return "cancelled";
+    const end = await record(batch);
+    if (end !== "saved") return end;
+  }
+  return "saved";
+}
+
 /** defaultForm starts on the active pass and asks the reviewer to confirm both metadata choices. */
 export function defaultForm(pass: string): IngestForm {
   return { platform: "", appearance: "", pass, device: "", app: "", note: "" };
