@@ -103,7 +103,10 @@ export const inspectorSlot = signal<HTMLElement | null>(null);
 /** The toolbar's subtitle under the project name: what is selected, as the current view says it. */
 export const subtitle = signal("");
 
-export type PaneTab = "inspector" | "agent";
+export type PaneTab = "inspector" | "agent" | "history";
+
+/** The right pane is on its History tab (HistoryPanel, in the desktop app); opening another tab leaves it. */
+export const historyOpen = signal(false);
 
 /** paneShows is the right pane's tab when the pane is open, or null when it is closed. */
 export function paneShows(): PaneTab | null {
@@ -111,10 +114,13 @@ export function paneShows(): PaneTab | null {
   if (!studio) {
     if (!paneOpen.value) return null;
     if (agentOpen.value) return "agent";
+    if (historyOpen.value) return "history";
     return inspectorHasContent.value || browserInspectorChoice.value ? "inspector" : null;
   }
   const choice = studioInspectorChoice.value;
   const agent = studio.hasAgent && agentOpen.value && (!studio.wide || choice === true);
+  // Asked for by name, so it stays from view to view until it is closed.
+  if (historyOpen.value && !agent && choice !== false && !studio.presenting) return "history";
   if (!displayedInspector(choice, studio.hasInspector, agent, studio.presenting)) return null;
   return agent ? "agent" : "inspector";
 }
@@ -128,6 +134,7 @@ export function openPane(tab: PaneTab): void {
       browserInspectorChoice.value = tab === "inspector";
     }
     agentOpen.value = tab === "agent";
+    historyOpen.value = tab === "history";
   });
 }
 
@@ -140,14 +147,15 @@ export function togglePane(tab: PaneTab): void {
     openPane(tab);
     return;
   }
-  if (studioPaneLayout.value) {
-    batch(() => {
+  batch(() => {
+    if (tab === "history") historyOpen.value = false;
+    if (studioPaneLayout.value) {
       studioInspectorChoice.value = false;
       if (tab === "agent") agentOpen.value = false;
-    });
-  } else {
-    paneOpen.value = false;
-  }
+    } else {
+      paneOpen.value = false;
+    }
+  });
 }
 
 /**

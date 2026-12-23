@@ -147,6 +147,10 @@ describe("pending changes", () => {
     const host = await fromDirectoryInput(picked("reference-slice", project), { scope });
     await expect(host.write({ "docs/design/rulings/a.md": null })).rejects.toBeInstanceOf(DeletionRefusedError);
     expect(host.pending()).toEqual({});
+    // One the app made is only no longer kept.
+    await host.write({ "docs/design/rulings/made.md": "x\n" });
+    await host.write({ "docs/design/rulings/made.md": null });
+    expect(host.pending()).toEqual({});
   });
 
   it("downloadPending gives one changed file as itself", async () => {

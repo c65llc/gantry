@@ -38,6 +38,8 @@ export interface E2EHook {
   desktopOpenScreen(): Promise<void>;
   /** Sends an event as the desktop app's Rust side would. */
   desktopEmit(event: string, payload: unknown): void;
+  /** Has the desktop stand-in's git hold every file as it is now. */
+  desktopCommit(): void;
   /** What the app has written through the desktop stand-in. */
   desktopWrites(): Written | null;
   /** Runs New Project in the desktop app's host, over a stand-in for Rust whose dialog picks an empty folder called name. */
@@ -80,6 +82,7 @@ export function install(): void {
       await followDropsOn(desktop.bridge());
     },
     desktopEmit: (event, payload) => desktop?.emit(event, payload),
+    desktopCommit: () => desktop?.commitAll(),
     desktopWrites: () => desktop?.writes() ?? null,
     newDesktopProject: (profile, name) => {
       desktop = new StubDesktop({}, name, "");

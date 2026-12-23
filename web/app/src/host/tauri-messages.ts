@@ -17,6 +17,7 @@ import { figmaNodeURL } from "@c65llc/gantry-core";
 import { STUDIO_CATALOG_COMMANDS } from "./suite-catalog.ts";
 
 import { checkPath, HEAD_BYTES } from "./host.ts";
+import type { SaveAbout } from "./host.ts";
 
 /** inTauri reports whether the page runs in the desktop app's window. */
 export function inTauri(win: object = globalThis): boolean {
@@ -134,8 +135,8 @@ export interface Args {
   read_head: { rootId: number; path: string; n: number };
   read_blob: { rootId: number; path: string };
   stat: { rootId: number; path: string };
-  /** changes: text, or null to delete; blobs: base64 bytes. Rust reads the content directory from gantry.yaml itself. */
-  write: { rootId: number; changes: Record<string, string | null>; blobs: Record<string, string> };
+  /** changes: text, or null to delete; blobs: base64 bytes; about: what the change is called and the files History keeps. Rust reads the content directory from gantry.yaml itself. */
+  write: { rootId: number; changes: Record<string, string | null>; blobs: Record<string, string>; about: SaveAbout };
   git_head: { rootId: number };
   refresh: { rootId: number };
   /** Rust asks the user for the folder through its own dialog: the page names none. */
@@ -224,7 +225,18 @@ export const CLI_COMMANDS: readonly string[] = ["cli_offer", "cli_install"];
  * store.ts's nativeMenu), which Rust only shows, so they are not in
  * COMMANDS either.
  */
-export const MENU_COMMANDS: readonly string[] = ["menu_commands"];
+export const MENU_COMMANDS: readonly string[] = ["menu_commands", "menu_undo"];
+
+/** History and git. The shared host/history-port.ts sends and checks them, so they are not in COMMANDS. */
+export const HISTORY_COMMANDS: readonly string[] = [
+  "history_sync",
+  "history_list",
+  "history_texts",
+  "history_clear",
+  "git_look",
+  "git_versions",
+  "git_version_text",
+];
 
 /**
  * Settings…'s Git access switch. The shared host/git-access.ts sends and
@@ -287,6 +299,7 @@ function isCliRan(v: unknown): v is CliRan {
 }
 
 function checkWriteArgs(a: Record<string, unknown>): string | undefined {
+  const about = a["about"];
   const changes = a["changes"];
   const blobs = a["blobs"];
   if (!isObject(changes) || !isObject(blobs)) return "a write carries changes and blobs";
@@ -300,6 +313,8 @@ function checkWriteArgs(a: Record<string, unknown>): string | undefined {
     if (Object.hasOwn(changes, path)) return `${path} is both a change and a blob`;
     if (typeof data !== "string" || !BASE64.test(data)) return `${path}: a blob is base64`;
   }
+  if (!isObject(about) || Object.keys(about).sort().join() !== "kept,label" || typeof about["label"] !== "string") return "a write says what it is called";
+  if (!Array.isArray(about["kept"]) || !about["kept"].every(isPath)) return "a write names the files History keeps";
   return undefined;
 }
 
@@ -348,7 +363,7 @@ export function checkArgs<C extends Command>(cmd: C, args: unknown): Checked<Arg
       return shape(["rootId", "path", "n"], good ? undefined : `n is not 0 to ${MAX_HEAD_BYTES}`);
     }
     case "write":
-      return shape(["rootId", "changes", "blobs"], checkWriteArgs(a));
+      return shape(["rootId", "changes", "blobs", "about"], checkWriteArgs(a));
     case "set_badge": {
       const { count, tooltip } = a;
       const good = typeof count === "number" && Number.isSafeInteger(count) && count >= 0 && count <= 0xffff_ffff;

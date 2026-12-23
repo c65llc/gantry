@@ -26,7 +26,7 @@ import { lineDiff } from "../model/linediff.ts";
 import type { DiffLine } from "../model/linediff.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
-import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
+import { amendAsked, draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
 import { beginWrite, isWriting } from "../in-flight.ts";
 import { refusal } from "../model/refusal.ts";
 import { app } from "../store.ts";
@@ -91,6 +91,13 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   const typed = draftOf<AmendDraft>(draftKey);
   // A form left with something in it is open when its reader comes back.
   const [open, setOpen] = useState(inDrawer || typed !== undefined);
+  // An undo git has the record for offers this form instead (undo.ts).
+  const isAsked = amendAsked.value === ruling.id;
+  useEffect(() => {
+    if (!isAsked) return;
+    amendAsked.value = null;
+    setOpen(true);
+  }, [isAsked]);
   // The amendment a failed save holds: shown until its write lands, and no
   // longer a draft, as saving it again would amend the ruling twice.
   const [written, setWritten] = useState<AmendDraft | null>(null);

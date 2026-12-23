@@ -131,6 +131,15 @@ in a terminal instead.
 In **Chromium**, the folder opens read-write and a change is saved to disk
 straight away.
 
+**Undo** in the project menu, or Cmd/Ctrl+Z outside a text field, takes back
+the last change you saved, and the menu names it (**Undo Amend Ruling**);
+**Redo** makes it again. It writes nothing over a file another program
+changed since, and it does not take back a decision git already has, staged
+or committed: it offers to amend it instead. (The browser reads that from
+the folder's own `.git`; in a folder inside a larger repository it cannot
+tell, and undoes.) The steps last while the project is open. The desktop app
+also keeps a [History](desktop.md#undo-and-history).
+
 In **Safari and Firefox**, the folder opens **view only**: the browser
 handed over a copy it cannot write back. Changes still work, and the app
 shows them, but it queues them as a download. The toolbar shows

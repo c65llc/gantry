@@ -9,6 +9,8 @@
 // and memory (tests and the bundled example); vscode (VS Code's panel) and
 // tauri (the desktop app) are the shells' own.
 
+import type { GitHeld } from "./history-port.ts";
+import type { Texts } from "../undo-steps.ts";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, GantryCore } from "@c65llc/gantry-core";
 
 // selectFiles, the two-step read every host shares, lives in core so the
@@ -30,10 +32,18 @@ export interface Stamp {
   size: number;
 }
 
+/** What a write is called and which of its files a History keeps: all but the generated pages. */
+export interface SaveAbout {
+  label: string;
+  kept: string[];
+}
+
 export interface Host {
   kind: "fsaccess" | "readonly" | "memory" | "vscode" | "tauri";
   /** The project folder's name, shown in the header. */
   name: string;
+  /** The content directory as the host last read it; DEFAULT_CONTENT when absent. */
+  readonly content?: string;
   /** Whether write changes the files themselves; false collects them for download. */
   canWrite: boolean;
   /**
@@ -69,10 +79,12 @@ export interface Host {
   /**
    * Writes each file; a null value deletes it. Deleting anything outside
    * <content>/generated/ is refused with DeletionRefusedError, and nothing
-   * of that call is written. blobs (base64, by path) are binary files to
-   * write as well, which only a host with capture takes: a capture's result.
+   * of that call is written, unless this host created the file and it still
+   * holds what it wrote there (undoing its creation). blobs (base64, by
+   * path) are binary files to write as well, which only a host with capture
+   * takes: a capture's result. about is for a host that keeps a History.
    */
-  write(changes: Record<string, string | null>, blobs?: Record<string, string>): Promise<void>;
+  write(changes: Record<string, string | null>, blobs?: Record<string, string>, about?: SaveAbout): Promise<void>;
   /**
    * The paths the last readAll gave only in part (the evidence heads),
    * which the app never writes; it stamps them apart, so that a head Git
@@ -98,6 +110,16 @@ export interface Host {
    * is given (the app runs core itself).
    */
   tidy?(files: Files, kind: Tidy): Promise<Record<string, string | null>>;
+  /**
+   * replayed of texts, as this host will write it: on its own read, as edit
+   * is, and kept with the pending edits. Every text must be one this host
+   * has read, written or been given by the app's History for that file, so
+   * that a page cannot pass text of its own as an older version. Absent on
+   * a host that writes whatever it is given.
+   */
+  replay?(texts: Texts, rebuild: boolean): Promise<Replayed>;
+  /** What git has of the file at path, whose text is text now; absent where there is no git to ask. */
+  gitHeld?(path: string, text: string): Promise<GitHeld>;
   /**
    * core.capture of inputs as this host will write its result (on its own
    * read, stamped with the commit it reads), so that write takes its files
@@ -172,6 +194,69 @@ export async function tidyChanges(core: Pick<GantryCore, "format" | "generate">,
   const out: Record<string, string | null> = { ...res.write };
   for (const path of res.remove) out[path] = null;
   return out;
+}
+
+/** What putting older texts back writes, and why the generated pages could not be made again; null when they were, or were not asked for. */
+export interface Replayed {
+  files: Record<string, string | null>;
+  unmade: string | null;
+}
+
+/**
+ * replayed is what putting texts back in files writes: texts, and, when
+ * rebuild, the generated pages the files then make, by core, and without
+ * those that makes obsolete: one obsolete before is not deleted. When core
+ * cannot make them, the pages under content are left as they are, whatever
+ * texts has of them, and unmade says why.
+ */
+export async function replayed(core: Pick<GantryCore, "generate">, files: Files, texts: Texts, rebuild: boolean, content: string): Promise<Replayed> {
+  if (!rebuild) return { files: { ...texts }, unmade: null };
+  const next = Object.fromEntries(Object.entries({ ...files, ...texts }).filter((e): e is [string, string] => e[1] !== null));
+  try {
+    // Not a generate edit, which makes no page of a project with load errors, and does not say so.
+    const { write, remove } = await core.generate(next);
+    // Of files with load errors core can't say what was obsolete, so nothing is taken to be new.
+    const before = remove.length === 0 ? [] : await core.generate(files).then((r) => r.remove, () => remove);
+    return { files: { ...texts, ...write, ...Object.fromEntries(remove.filter((p) => !before.includes(p)).map((p) => [p, null])) }, unmade: null };
+  } catch (error) {
+    const pages = generatedDir(content);
+    return { files: Object.fromEntries(Object.entries(texts).filter(([path]) => !path.startsWith(pages))), unmade: error instanceof Error && error.message ? error.message : String(error) };
+  }
+}
+
+/** The most texts of one file KnownTexts keeps; the oldest is forgotten past it. */
+const MAX_KNOWN = 200;
+
+/** KnownTexts is the texts a host has seen of each file, which undo, redo and a restore may put back. */
+export class KnownTexts {
+  readonly #texts = new Map<string, Set<string>>();
+
+  /** saw notes texts: a read, a result of core's, a version from the app's History. */
+  saw(texts: Texts): void {
+    for (const [path, text] of Object.entries(texts)) {
+      if (text === null) continue;
+      const known = this.#texts.get(path) ?? new Set<string>();
+      this.#texts.set(path, known);
+      // Seen again, it is the newest.
+      known.delete(text);
+      known.add(text);
+      const oldest = known.values().next();
+      if (known.size > MAX_KNOWN && !oldest.done) known.delete(oldest.value);
+    }
+  }
+
+  /** unknown is the first path of texts whose text was never seen, or null. A deletion is for the write to refuse. */
+  unknown(texts: Texts): string | null {
+    return Object.keys(texts).find((path) => typeof texts[path] === "string" && !this.#texts.get(path)?.has(texts[path])) ?? null;
+  }
+}
+
+/** A replay was asked to put back a text its host has never seen in that file. */
+export class UnknownTextError extends Error {
+  override name = "UnknownTextError";
+  constructor(path: string) {
+    super(`Gantry puts back only text ${path} has held, and this is not one it knows, so nothing was written. Reload the project and try again.`);
+  }
 }
 
 export class PendingEdits {
@@ -270,7 +355,7 @@ export class DeletionRefusedError extends Error {
   readonly path: string;
   constructor(path: string) {
     super(
-      `Gantry deletes only generated pages, under the content directory's generated/ folder; ` +
+      `Gantry deletes only generated pages, under the content directory's generated/ folder, and files it made itself; ` +
         `${path} was not deleted. Delete it yourself if you meant to.`,
     );
     this.path = path;
@@ -307,7 +392,7 @@ export function checkPath(path: string): void {
 }
 
 /** generatedDir is the folder of generated pages under content, with a trailing slash. */
-function generatedDir(content: string): string {
+export function generatedDir(content: string): string {
   return content === "." ? "generated/" : `${content}/generated/`;
 }
 
@@ -350,19 +435,21 @@ export function inVendorDir(path: string): boolean {
  * checkChanges validates a write before any of it happens: every path is
  * clean, none is a file the host read only in part (partial: the evidence
  * heads) or a file of the vendored copy of a base (VendoredBaseError), and
- * only files under <content>/generated/ are deleted.
+ * only files under <content>/generated/ and those the host made itself
+ * (isOwn) are deleted.
  */
 export function checkChanges(
   changes: Record<string, string | null>,
   content: string,
   partial: ReadonlySet<string> = new Set(),
+  isOwn: (path: string) => boolean = () => false,
 ): void {
   const generated = generatedDir(content);
   for (const [path, value] of Object.entries(changes)) {
     checkPath(path);
     if (inVendorDir(path)) throw new VendoredBaseError(path);
     if (partial.has(path)) throw new PartialWriteError(path);
-    if (value === null && !path.startsWith(generated)) throw new DeletionRefusedError(path);
+    if (value === null && !path.startsWith(generated) && !isOwn(path)) throw new DeletionRefusedError(path);
   }
 }
 
