@@ -40,8 +40,8 @@ export class StubDesktop {
   private readonly name: string;
   private readonly commit: string;
 
-  /** The files git has as they are now. */
-  readonly committed = new Set<string>();
+  /** The files as git has them: none until commit. */
+  private committed = new Map<string, Uint8Array>();
 
   constructor(files: Record<string, string>, name: string, commit: string) {
     this.name = name;
@@ -56,6 +56,11 @@ export class StubDesktop {
   /** emit sends event to the page, as Rust's emit does. */
   emit(event: string, payload: unknown): void {
     for (const h of this.listeners.get(event) ?? []) h({ payload });
+  }
+
+  /** commitAll has git hold every file as it is now. */
+  commitAll(): void {
+    this.committed = new Map([...this.files].map(([path, { bytes }]) => [path, bytes]));
   }
 
   /** writes is what the app has written so far. */
@@ -147,7 +152,7 @@ export class StubDesktop {
         return Promise.resolve(ran(0, "gantry.yaml: ok\n"));
       }
       case "git_look":
-        return Promise.resolve({ repository: true, head: null, files: Object.fromEntries((a["paths"] as string[]).map((p) => [p, this.committed.has(p) ? "saved" : "changed"])) });
+        return Promise.resolve({ repository: true, head: null, files: Object.fromEntries((a["paths"] as string[]).map((p) => [p, this.committed.get(p) === this.files.get(p)?.bytes ? "saved" : "changed"])) });
       default:
         return Promise.reject({ name: "UnknownCommand", message: `the stand-in has no command ${cmd}` });
     }
