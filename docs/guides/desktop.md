@@ -180,8 +180,11 @@ onto the window. You can also choose a **watch folder** where your screenshot
 tool saves files. The pass shows whether watching is active. Select the active
 control to stop watching, or set up a folder to resume.
 
-In **Record captures**, confirm the capture platform and appearance. The
-current pass fills in automatically, and you can change it or remove it.
+In **Record captures**, confirm the capture platform and appearance. A file
+whose name says one, such as `Board light.png`, is recorded as its name says,
+and each file has its own choice beside its picture. The current pass, or the
+one pass that is open, fills in automatically, and you can change it or remove
+it.
 Choose **Record** to write the evidence manifest and store each blob, then
 choose **Open in Pass** or **Compare Now**. The prompt also accepts a device,
 app and note. Other file types are stored as `.bin` blobs.
@@ -234,6 +237,44 @@ local agent's own use of git is up to the agent.)
 `gantry`, like the other uijig command line tools, runs no git. If the app
 itself is started with it set, the switch stays off and says why.
 
+## Undo, and History
+
+**Edit → Undo** (Cmd/Ctrl+Z) takes back the last thing you did, and the menu
+names it: **Undo Amend Ruling**. It covers every change the app writes: edits,
+new and renamed records, the Project menu's commands and an agent's
+proposals you applied. In a text field it is the field's own undo first.
+**Redo** makes the change again. The last 100 are kept while the project is
+open.
+
+Undo never writes over someone else's change. When a file changed since (an
+editor, an agent, `git checkout`), the app says which file and writes
+nothing; your other steps still work. Undoing the change that made a file
+deletes the file, only while it holds exactly what the app wrote. A
+decision git already has, staged or committed, is not taken back either:
+the app offers **Amend Ruling** (or opens the defect or pass) instead, so the
+record keeps both. Recording a capture is not undone.
+
+**View → Show History** lists every change to the project's own files, newest
+first: yours, a local agent's, another program's, and what changed while the
+app was closed. Narrow it to the record you are looking at with **Show
+changes to**. A change opens to its differences, and **Restore** puts one
+file, or all of them, back to before or after it. The app shows what
+would change and any new errors first, and Undo takes a restore back. The generated pages are made again, not kept, and captured images are not copied.
+
+History is for this computer and your account alone: it is in the app's data
+folder, not in the project, for 30 days and up to 200 MB. **Clear History…**
+in Settings… deletes it. It is best effort: when it cannot be written, your
+edits still save.
+
+### Git
+
+Gantry expects a project to be in git. One that isn't shows **Not in git**
+in History, with the commands that set it up. With [Git access](#git-access)
+on, History marks each file git does not have as it is now, and **Show
+Versions in Git** lists the commits of a record's file, to look at or to
+restore. The app reads git and never writes it: commit its changes as you
+would your own.
+
 ## Menus
 
 Gantry has no menu-bar or tray icon; everything is in its window's menus,
@@ -248,11 +289,12 @@ expects:
   new`), Watch Folder…, Close Window and Close Project (Shift+Cmd/Ctrl+W,
   back to the start screen). On Windows and Linux, Settings… and Quit are
   here too.
-- **Edit**: Undo, Redo, Cut, Copy, Paste and Select All.
+- **Edit**: [Undo and Redo](#undo-and-history), which name what they would
+  take, Cut, Copy, Paste and Select All.
 - **View**: Ledger, Defects, Passes and Compare, then the
   sidebar (Ctrl+Cmd+S on macOS, Ctrl+B elsewhere), the inspector
-  (Alt+Cmd/Ctrl+I), the agent (Alt+Cmd/Ctrl+A) and Show Problems
-  (Shift+Cmd/Ctrl+M); macOS adds Enter Full Screen.
+  (Alt+Cmd/Ctrl+I), the agent (Alt+Cmd/Ctrl+A), Show Problems
+  (Shift+Cmd/Ctrl+M) and Show History; macOS adds Enter Full Screen.
 - **Project**: **Format Files** (`gantry fmt`) and **Generate Pages**
   (`gantry generate`). The toolbar's project menu has them too, in the
   browser as well. The desktop app writes only under the content
@@ -291,7 +333,9 @@ the app's sidebar, and the toolbar is the title bar you drag the window by.
 - It **runs nothing of the project's unless you ask and confirm.** It
   reads the repository's files to find the commit `HEAD` names, rather
   than running `git`, because a checkout's own config can make git run
-  programs, and opening a project must run nothing of the project's. With
+  programs, and opening a project must run nothing of the project's. Only
+  **Show Versions in Git** runs `git`, to list and read a file's commits,
+  with hooks and the config that could run a program turned off. With
   [Git access](#git-access) off it does not read them either, and shows no
   commit. The processes it starts are an update's installer; when you install the
   command line tools, `osascript` (macOS, for the password prompt) or
@@ -307,7 +351,8 @@ the app's sidebar, and the toolbar is the title bar you drag the window by.
   rename.
 - It **never reads or writes inside `.git`**, and a path that tries to leave
   the project, by `..`, an absolute path or a symbolic link, is refused.
-- It deletes only generated pages, under `<content>/generated/`.
+- It deletes only generated pages, under `<content>/generated/`, and a file
+  it made itself, when you undo making it.
 - It **makes no network request.** Its page security policy allows none.
 - Its **window never leaves the app.** It may show only the app's own pages,
   so a link out (the docs, the source, a rule's page, a link in a record) is

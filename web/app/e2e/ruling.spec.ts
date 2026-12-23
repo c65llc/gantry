@@ -27,8 +27,8 @@ test.describe("Ruling", () => {
     await expect(answer).toContainText("The bar is one row of destinations.");
 
     const cells = page.getByRole("table", { name: /Cells/ });
-    await expect(cells.getByRole("row", { name: /^ios\b/ })).toContainText("App-drawn capsule of five destinations");
-    await expect(cells.getByRole("row", { name: /^web\b/ })).toContainText("n/a: the phone-width web app");
+    await expect(cells.getByRole("row", { name: /^iOS\b/ })).toContainText("App-drawn capsule of five destinations");
+    await expect(cells.getByRole("row", { name: /^Web\b/ })).toContainText("n/a: the phone-width web app");
 
     await expect(page.getByRole("region", { name: "Assertions" })).toContainText("TabBarIOSTests.testFiveDestinationsInOrder");
 
@@ -36,7 +36,7 @@ test.describe("Ruling", () => {
     const first = timeline.getByRole("listitem").first();
     await expect(first).toContainText("2026-09-15");
     await expect(first).toContainText("New is a prominent control to the right of the capsule.");
-    await expect(first).toContainText("Replaces: nothing (a new rule)");
+    await expect(first).toContainText("Replaces: nothing earlier on record");
     await expect(first).toContainText("Change: answer");
     await expect(first).toContainText("By: design");
     await expect(first.getByRole("link", { name: /037/ })).toHaveAttribute("href", "#/pass/037");

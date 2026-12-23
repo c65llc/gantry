@@ -4,7 +4,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +26,8 @@ type motionOpts struct {
 	// tokens is the token contract to read instead of the one each Airframe
 	// project's airframe.yaml names.
 	tokens string
+	// asText prints the report for a reader, not for gantry sweep.
+	asText bool
 	defectOpts
 }
 
@@ -47,7 +48,7 @@ func runMotion(inv *invocation) int {
 	if !inv.noArgs() {
 		return ExitUsage
 	}
-	o := motionOpts{Options: motiongate.Options{Gate: cmpOr(inv.value("gate"), "motion"), Pass: inv.value("pass")}, tokens: inv.value("tokens")}
+	o := motionOpts{Options: motiongate.Options{Gate: cmpOr(inv.value("gate"), "motion"), Pass: inv.value("pass")}, tokens: inv.value("tokens"), asText: isRead(inv.stdout) && !*inv.bools["json"]}
 	var why string
 	if o.defectOpts, why = readDefectOpts(inv); why != "" {
 		return inv.usageError("%s", why)
@@ -102,9 +103,7 @@ func checkMotion(fsys project.WriteFS, o motionOpts, stdout, stderr io.Writer) i
 			return code
 		}
 	}
-	enc := json.NewEncoder(stdout)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(res.Report)
+	writeGateReport(stdout, res.Report, o.asText)
 	if len(res.Report.Findings) > 0 {
 		return ExitFindings
 	}

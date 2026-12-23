@@ -96,8 +96,8 @@ in canonical form under the right ID, so lint has less to complain about:
 | `gantry new ruling --noun N <id>` | A proposed ruling stub with a blank cell per platform. |
 | `gantry new pass --title T <slug>` | An open design pass under the next number. |
 | `gantry evidence add --pass P --platform P --appearance A --label L <file>` | A screenshot, hashed into the evidence store and listed in the manifest. Labels are kebab-case. |
-| `gantry new defect --title T --class C --severity S --ruling R --platform P --frame F` | An open defect under the next ID. |
-| `gantry close --owes <owe>... <defect>` | Closes a defect with what discharges it. |
+| `gantry new defect --title T --body TEXT --class C --severity S --ruling R --platform P --frame F` | An open defect under the next ID. `--body -` reads what is wrong from standard input. |
+| `gantry close --owes <owe>... <defect>` | Closes a defect with what discharges it. It runs no gate, so sweep the one you name first. |
 | `gantry amend --summary S --replaces R --change C <ruling>` | An amendment, dated today: the only way a ruled answer changes. |
 
 An owe names what keeps the defect from coming back:

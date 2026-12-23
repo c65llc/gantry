@@ -125,7 +125,7 @@ func TestCaptureAdd(t *testing.T) {
 			kind   Kind
 			text   string
 		}{
-			{[]Input{{"b.png", tinyPNG(t, 4, 4)}}, "home", LabelTaken, "label home is already a frame"},
+			{[]Input{{"b.png", tinyPNG(t, 4, 4)}}, "home", LabelTaken, "label home is already a frame; give this one another label"},
 			{[]Input{{"b.png", tinyPNG(t, 4, 4)}}, "Not Kebab", LabelNotKebab, `label "Not Kebab" is not kebab-case (lower-case words joined by -)`},
 			{[]Input{{"x/s.png", tinyPNG(t, 4, 4)}, {"y/s.png", tinyPNG(t, 5, 5)}}, "", LabelRepeated, "label web-light-s is used by more than one file"},
 		} {

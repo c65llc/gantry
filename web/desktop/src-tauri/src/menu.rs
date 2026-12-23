@@ -11,12 +11,13 @@
 //!
 //! This file says what is Gantry's own: its name and links (MENU), the
 //! recent checkouts for Open Recent, and the Tauri command through which
-//! the page sends its commands (menu_commands). Edit's Undo and Redo are
-//! the OS's: the page keeps no undo history of its own. The version is in About and
+//! the page sends its commands (menu_commands) and what its Undo and Redo
+//! would take (menu_undo). Edit's Undo and Redo go to the page, which keeps
+//! the project's undo steps. The version is in About and
 //! nowhere in the window (@ruling:chrome-version-in-about); Close Project
 //! goes back to the start screen (@ruling:chrome-brand-on-start-only).
 
-use tarmac_desktop::menu::{self as shared, Command, Own, Recent};
+use tarmac_desktop::menu::{self as shared, Command, Own, Recent, UndoLabels};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::Desktop;
@@ -41,7 +42,7 @@ pub static MENU: shared::App = shared::App {
         ("Report an Issue", "https://github.com/c65llc/gantry/issues"),
         ("Source Code", SOURCE),
     ],
-    own_undo: false,
+    own_undo: true,
 };
 
 fn recents_now<R: Runtime>(app: &AppHandle<R>) -> Vec<Recent> {
@@ -88,6 +89,13 @@ pub fn menu_commands<R: Runtime>(app: AppHandle<R>, commands: Vec<Command>) {
     refresh(&app);
 }
 
+/// menu_undo is what the page's undo and redo would take, which the Edit
+/// menu's own Undo and Redo then say ("Undo Edit Ruling").
+#[tauri::command]
+pub fn menu_undo<R: Runtime>(app: AppHandle<R>, labels: UndoLabels) {
+    shared::set_undo_labels(&app, labels);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,8 +107,8 @@ mod tests {
             assert!(*label == "-" || url.contains("gantry"), "{label}");
         }
         assert!(
-            !MENU.own_undo,
-            "the page keeps no undo history; Edit's Undo is the OS's"
+            MENU.own_undo,
+            "Edit's Undo is the page's, which keeps the project's steps"
         );
     }
 }

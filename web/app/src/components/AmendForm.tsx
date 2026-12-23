@@ -19,7 +19,6 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Diagnostic, EditOp, Model, Ruling } from "@c65llc/gantry-core";
 
 import { getCore } from "../core.ts";
-import { gateChecks, isMissing, missingWords, suggestedTests } from "../model/assertions.ts";
 import { evidencePasses } from "../model/evidence.ts";
 import { amendOp, emptyDraft, localDate, replacesOptions, saveMode } from "../model/amend.ts";
 import type { AmendDraft } from "../model/amend.ts";
@@ -27,10 +26,11 @@ import { lineDiff } from "../model/linediff.ts";
 import type { DiffLine } from "../model/linediff.ts";
 import { DOWNLOAD_HINT } from "../copy.ts";
 import type { EditOutcome } from "../state.ts";
-import { draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
+import { amendAsked, draftOf, keepDraft, rulingDraftKey } from "../drafts.ts";
 import { beginWrite, isWriting } from "../in-flight.ts";
 import { refusal } from "../model/refusal.ts";
 import { app } from "../store.ts";
+import { AssertionFields } from "./Assertions.tsx";
 import { FramePicker } from "./FramePicker.tsx";
 import { RulingContentFields } from "./RulingContentFields.tsx";
 import { retainedStatus, useRetained } from "./retained.ts";
@@ -91,6 +91,13 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   const typed = draftOf<AmendDraft>(draftKey);
   // A form left with something in it is open when its reader comes back.
   const [open, setOpen] = useState(inDrawer || typed !== undefined);
+  // An undo git has the record for offers this form instead (undo.ts).
+  const isAsked = amendAsked.value === ruling.id;
+  useEffect(() => {
+    if (!isAsked) return;
+    amendAsked.value = null;
+    setOpen(true);
+  }, [isAsked]);
   // The amendment a failed save holds: shown until its write lands, and no
   // longer a draft, as saving it again would amend the ruling twice.
   const [written, setWritten] = useState<AmendDraft | null>(null);
@@ -145,7 +152,11 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   const files = app.files.value;
   const reads = app.reads.value;
   const mode = saveMode(app.host.value);
-  const op = amendOp(ruling.id, draft, localDate(new Date()), ruling);
+  // An amendment is mostly to the answer as it stands, so that is what it replaces unless its author says otherwise.
+  const replaceable = replacesOptions(ruling, evidencePasses(model, ruling).map((p) => p.id));
+  const replaces = replaceable.find((o) => o.value === draft.replaces)?.value ?? replaceable[0]?.value ?? "none";
+  const op = amendOp(ruling.id, { ...draft, replaces }, localDate(new Date()), ruling);
+  const isSummarised = draft.summary.trim() !== "";
   // A preview is of this op on the files of this read: once the project is
   // read afresh (a reload), a preview of the older files is not ready.
   const key = JSON.stringify([contextRevision.current, reads, op]);
@@ -153,7 +164,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   // The preview follows the form and the files: core.edit on the files as
   // they are, compared with them. A late answer for an older form is dropped.
   useEffect(() => {
-    if (!open || !touched(draft)) {
+    if (!open || !isSummarised) {
       setPreview(null);
       return;
     }
@@ -180,7 +191,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
     return () => {
       live = false;
     };
-  }, [open, key, files]);
+  }, [open, isSummarised, key, files]);
 
   const updateDraft = (update: (previous: AmendDraft) => AmendDraft) => {
     const next = update(draftOf<AmendDraft>(draftKey) ?? written ?? EMPTY);
@@ -292,7 +303,7 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
         </button>
       )}
       {open ? (
-        <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} onSubmit={save} onKeyDown={(event) => {
+        <form id={id("form")} class="amend__form" aria-label={`Amend ${ruling.id}`} noValidate onSubmit={save} onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
             event.preventDefault();
             if (canSave) event.currentTarget.requestSubmit();
@@ -301,17 +312,14 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
           <fieldset class="form-fields" disabled={retained !== null}>
             <div class="amend__field">
               <label for={id("summary")}>Summary</label>
-              <input id={id("summary")} type="text" value={draft.summary} onInput={(e) => set("summary", e.currentTarget.value)} />
+              <input id={id("summary")} type="text" required aria-describedby={id("summary-hint")} value={draft.summary} onInput={(e) => set("summary", e.currentTarget.value)} />
+              <span id={id("summary-hint")} class="amend__hint">Required. What changed, in a sentence: it heads this amendment on the timeline.</span>
             </div>
             <div class="amend__row">
               <div class="amend__field">
                 <label for={id("replaces")}>{inDrawer ? "What decision is being updated?" : "Replaces"}</label>
-                <select id={id("replaces")} value={draft.replaces} onChange={(e) => set("replaces", e.currentTarget.value)}>
-                  <option value="">Choose what this replaces…</option>
-                  {replacesOptions(
-                    ruling,
-                    evidencePasses(model, ruling).map((p) => p.id),
-                  ).map((o) => (
+                <select id={id("replaces")} value={replaces} onChange={(e) => set("replaces", e.currentTarget.value)}>
+                  {replaceable.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
@@ -346,23 +354,15 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
                 </select>
               </div>
             </div>
-            <div class="amend__field">
-              <label for={id("assertions")}>Assertions</label>
-              <textarea
-                id={id("assertions")}
-                rows={3}
-                aria-describedby={id("assertions-hint")}
-                value={draft.assertions}
-                onInput={(e) => set("assertions", e.currentTarget.value)}
-              />
-              <span id={id("assertions-hint")} class="amend__hint">
-                One per line, as kind:platform:symbol, such as <code>ui-test:ios:TabBarTests.testOrder</code>, or add one below.
-              </span>
-              <AssertionPicker
+            <fieldset class="amend__evidence">
+              <legend>Add assertions</legend>
+              <AssertionFields
                 config={model.config}
-                onAdd={(line) => set("assertions", draft.assertions.trim() === "" ? line : `${draft.assertions.replace(/\n+$/, "")}\n${line}`)}
+                existing={ruling.assertions}
+                added={draft.assertions.split("\n").map((line) => line.trim()).filter((line) => line !== "")}
+                onChange={(lines) => set("assertions", lines.join("\n"))}
               />
-            </div>
+            </fieldset>
             <RulingContentFields config={model.config} ruling={ruling} value={draft} onChange={(update) => updateDraft((previous) => ({ ...previous, ...update(previous) }))} />
             <FramePicker
               legend="Evidence"
@@ -372,18 +372,20 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
             />
           </fieldset>
 
-          {retained ? null : <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={touched(draft) && !ready} split={inDrawer} />}
+          {retained ? null : <PreviewPane preview={ready || (preview && "error" in preview) ? preview : null} pendingPreview={isSummarised && !ready} split={inDrawer} />}
 
           {mode === "none" ? (
             <p class="amend__hint">This folder is open view-only and cannot take changes here.</p>
           ) : null}
-          <div class={`amend__actions${inDrawer ? " amend__actions--sticky" : ""}`}>
-            {inDrawer && touched(draft) ? (
+          <div class={"amend__actions amend__actions--sticky"}>
+            {!isSummarised && !retained && touched(draft) ? (
+              <button type="button" class="link-button" onClick={() => document.getElementById(id("summary"))?.focus()}>Add a summary to save</button>
+            ) : inDrawer && touched(draft) ? (
               <>
                 <span role="status">Not saved yet</span>
                 <button type="button" class="button" onClick={() => {
                   document.getElementById(id("form"))?.querySelector<HTMLElement>(".amend__preview")?.scrollIntoView({ block: "start" });
-                }}>Preview Diff</button>
+                }}>Show the change</button>
               </>
             ) : null}
             <button type="submit" class="button button--primary" disabled={!canSave}>
@@ -404,78 +406,6 @@ export function AmendForm({ model, ruling, inDrawer = false, onDone }: { model: 
   );
 }
 
-/** The assertion kinds Gantry knows (internal/scaffold's assertKinds), offered first in the picker. */
-export const ASSERTION_KINDS = ["ui-test", "unit-test", "gate-check", "geometry-fn"] as const;
-
-/**
- * AssertionPicker builds one assertion line from a kind and a platform,
- * picked from the closed lists, and the test's symbol, so an assertion can
- * be added without knowing the kind:platform:symbol form.
- */
-export function AssertionPicker({ config, onAdd }: { config: Model["config"]; onAdd: (line: string) => void }) {
-  const ids = useId();
-  // Core's tests hold a ruling too, though it is no surface with a cell of its own.
-  const platforms = config.core ? [...config.platforms, "core"] : config.platforms;
-  const [kind, setKind] = useState<string>(ASSERTION_KINDS[0]);
-  const [platform, setPlatform] = useState(platforms[0] ?? "");
-  const [symbol, setSymbol] = useState("");
-  const trimmed = symbol.trim();
-  const tests = app.lint.value?.tests;
-  const isGate = kind === "gate-check";
-  const checks = gateChecks(config);
-  const typed = { kind, platform, ref: trimmed };
-  const isUnknown = trimmed !== "" && isMissing(config, tests, typed);
-  const add = () => {
-    if (trimmed === "" || platform === "") return;
-    onAdd(`${kind}:${platform}:${trimmed}`);
-    setSymbol("");
-  };
-  return (
-    <div class="amend__assertion-picker" role="group" aria-label="Add an assertion">
-      <label class="visually-hidden" for={`${ids}-kind`}>Assertion kind</label>
-      <select id={`${ids}-kind`} value={kind} onChange={(e) => {
-        const next = e.currentTarget.value;
-        // A gate's check is no name for a test, nor a test for a check.
-        if ((next === "gate-check") !== isGate) setSymbol("");
-        setKind(next);
-      }}>
-        {ASSERTION_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
-      </select>
-      <label class="visually-hidden" for={`${ids}-platform`}>Assertion platform</label>
-      <select id={`${ids}-platform`} value={platform} onChange={(e) => setPlatform(e.currentTarget.value)}>
-        {platforms.map((p) => <option key={p} value={p}>{p}</option>)}
-      </select>
-      {isGate && checks.length > 0 ? (
-        <>
-          <label class="visually-hidden" for={`${ids}-check`}>Gate check</label>
-          <select id={`${ids}-check`} value={symbol} onChange={(e) => setSymbol(e.currentTarget.value)}>
-            <option value="">Choose a check…</option>
-            {checks.map((check) => <option key={check} value={check}>{check}</option>)}
-          </select>
-        </>
-      ) : (
-        <>
-          {/* A base project declares no gates (the apps that extend it do), so its checks are typed. */}
-          <label class="visually-hidden" for={`${ids}-symbol`}>{isGate ? "Gate check" : "Test symbol"}</label>
-          <input id={`${ids}-symbol`} type="text" list={`${ids}-tests`} autocomplete="off" placeholder={isGate ? "Gate and check, such as chrome#grey" : "Test symbol, such as TabBarTests.testOrder"} value={symbol}
-            aria-describedby={isUnknown ? `${ids}-unknown` : undefined}
-            onInput={(e) => setSymbol(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              add();
-            }} />
-          <datalist id={`${ids}-tests`}>
-            {(isGate ? [] : suggestedTests(tests, platform, symbol)).map((name) => <option key={name} value={name} />)}
-          </datalist>
-        </>
-      )}
-      <button type="button" class="button button--small" disabled={trimmed === "" || platform === ""} onClick={add}>Add assertion</button>
-      <p id={`${ids}-unknown`} class="amend__hint amend__unknown" role="status">{isUnknown ? missingWords(typed) : null}</p>
-    </div>
-  );
-}
-
 function PreviewPane({ preview, pendingPreview, split }: { preview: Preview | null; pendingPreview: boolean; split: boolean }) {
   const heading = useId();
   if (preview !== null && "error" in preview) {
@@ -489,7 +419,7 @@ function PreviewPane({ preview, pendingPreview, split }: { preview: Preview | nu
     <section class="amend__preview" aria-labelledby={heading}>
       <h3 id={heading}>Preview</h3>
       {preview === null ? (
-        <p class="amend__hint">{pendingPreview ? "Working out the change…" : "Fill in the form to see what it writes."}</p>
+        <p class="amend__hint">{pendingPreview ? "Working out the change…" : "Add a summary to see what this writes."}</p>
       ) : (
         <>
           {preview.files.map((f) => (

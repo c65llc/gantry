@@ -13,13 +13,14 @@ import type { Amendment, Model, Replaces, Ruling } from "@c65llc/gantry-core";
 
 import { AmendForm } from "../components/AmendForm.tsx";
 import { AnswerForm } from "../components/AnswerForm.tsx";
+import { AssertionList } from "../components/AssertionList.tsx";
 import { EvidenceStrip } from "../components/EvidenceStrip.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
 import { RefText } from "../components/RefText.tsx";
 import { InSidebar } from "../components/Slots.tsx";
 import { RulingList } from "./Ledger.tsx";
-import { isMissing } from "../model/assertions.ts";
+import { platformLabel } from "../platform-label.ts";
 import { refHref } from "../refs.ts";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
@@ -68,7 +69,7 @@ function Cells({ model, ruling }: { model: Model; ruling: Ruling }) {
               const value = cell?.default ?? "";
               return (
                 <tr key={p}>
-                  <th scope="row">{p}</th>
+                  <th scope="row">{platformLabel(p)}</th>
                   <td class={isNA(value) ? "ruling__cell ruling__cell--na" : "ruling__cell"}>
                     {value === "" ? <span class="ruling__blank">No rule given</span> : <RefText text={value} model={model} figmaOnly />}
                   </td>
@@ -102,14 +103,7 @@ function Assertions({ ruling, model }: { ruling: Ruling; model: Model }) {
       {ruling.assertions.length === 0 ? (
         <p class="view__note">No assertion holds this ruling yet.</p>
       ) : (
-        <ul class="ruling__assertions">
-          {ruling.assertions.map((a, i) => (
-            <li key={i}>
-              <span class="ruling__tag">{a.kind}</span> <span class="ruling__tag">{a.platform}</span> <code>{a.ref}</code>
-              {isMissing(model.config, app.lint.value?.tests, a) ? <> <span class="assertion-missing">Test not found</span></> : null}
-            </li>
-          ))}
-        </ul>
+        <AssertionList assertions={ruling.assertions} model={model} />
       )}
     </Section>
   );
@@ -117,7 +111,7 @@ function Assertions({ ruling, model }: { ruling: Ruling; model: Model }) {
 
 /** replaced is what an amendment replaces, in words. */
 function Replaced({ r, model }: { r: Replaces; model: Model }) {
-  if (r.none) return <>nothing (a new rule)</>;
+  if (r.none) return <>nothing earlier on record</>;
   if (!r.ruling) return <span class="ruling__blank">not said</span>;
   return (
     <>
@@ -165,7 +159,7 @@ function AmendmentItem({ a, model }: { a: Amendment; model: Model }) {
           <span>Evidence:</span>
           <ul class="ref-chips" aria-label="Evidence frames">
             {a.evidence.map((f) => (
-              <RefChip key={f} target={`frame:${f}`} model={model} />
+              <RefChip key={f} target={`frame:${f}`} model={model} isKindShown={false} />
             ))}
           </ul>
         </div>
@@ -211,7 +205,7 @@ function Defects({ model, ruling }: { model: Model; ruling: Ruling }) {
       ) : (
         <ul class="ref-chips ruling__defects">
           {defects.map((d) => (
-            <RefChip key={d.id} target={`defect:${d.id}`} model={model} />
+            <RefChip key={d.id} target={`defect:${d.id}`} model={model} isKindShown={false} />
           ))}
         </ul>
       )}
@@ -237,7 +231,7 @@ export function RulingPanel({ model, ruling }: { model: Model; ruling: Ruling })
       </p>
       {ruling.exempt ? (
         <p class="view__note">
-          Not followed {ruling.exempt.platforms.length === 0 ? "here" : `on ${ruling.exempt.platforms.join(", ")}`} (extends.exempt):{" "}
+          Not followed {ruling.exempt.platforms.length === 0 ? "here" : `on ${ruling.exempt.platforms.map(platformLabel).join(", ")}`} (extends.exempt):{" "}
           {ruling.exempt.reason}
         </p>
       ) : null}

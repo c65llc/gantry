@@ -20,6 +20,7 @@
 import { effect } from "@preact/signals";
 
 import { agentAvailable, agentSettingsOpen } from "./agent/store.ts";
+import { historyShown } from "./file-history.ts";
 import { gitAccess, settingsOpen } from "./host/git-access.ts";
 import { navigate, route } from "./router.ts";
 import { openPane, paneShows, sidebarShows, togglePane, toggleSidebar } from "./shell.ts";
@@ -104,6 +105,17 @@ export function shellCommands(mac: boolean = isMac()): MenuCommand[] {
             menu: "view",
             key: "Alt+CmdOrCtrl+A",
             run: () => togglePane("agent"),
+          } satisfies MenuCommand,
+        ]
+      : []),
+    ...(historyShown()
+      ? [
+          {
+            id: "pane:history",
+            label: shows === "history" ? "Hide History" : "Show History",
+            menu: "view",
+            key: "Shift+CmdOrCtrl+Y",
+            run: () => togglePane("history"),
           } satisfies MenuCommand,
         ]
       : []),

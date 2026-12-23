@@ -16,6 +16,7 @@ import { beginWrite, isWriting } from "../in-flight.ts";
 import { saveMode } from "../model/amend.ts";
 import { changesPass, draftOfPass, editPassOp } from "../model/pass.ts";
 import type { PassDraft } from "../model/pass.ts";
+import { platformLabel } from "../platform-label.ts";
 import type { EditOutcome } from "../state.ts";
 import { app } from "../store.ts";
 import { EditPreview, usePreview } from "./EditPreview.tsx";
@@ -107,7 +108,7 @@ export function EditPass({ model, pass, onDone }: Props) {
   }
 
   const { config } = model;
-  const named = (list: readonly string[]) => list.map((value) => ({ value, label: value }));
+  const named = (list: readonly string[], name = (value: string) => value) => list.map((value) => ({ value, label: name(value) }));
   return (
     <dialog
       ref={dialog}
@@ -152,9 +153,9 @@ export function EditPass({ model, pass, onDone }: Props) {
             <span id={id("body-hint")} class="defect-form__hint">What you looked at and what it showed. Markdown.</span>
           </div>
           <div class="defect-form__row">
-            <Checks legend="Platforms" empty="gantry.yaml names no platforms." picked={draft.platforms} onChange={(v) => set("platforms", v)} options={named(options(config.platforms, pass.platforms))} />
+            <Checks legend="Platforms" empty="gantry.yaml names no platforms." picked={draft.platforms} onChange={(v) => set("platforms", v)} options={named(options(config.platforms, pass.platforms), platformLabel)} />
             <Checks legend="Appearances" empty="gantry.yaml names no appearances." picked={draft.appearances} onChange={(v) => set("appearances", v)} options={named(options(config.appearances, pass.appearances))} />
-            <Checks legend="Apps" empty="gantry.yaml names no apps." picked={draft.apps} onChange={(v) => set("apps", v)} options={named(options(config.apps, pass.apps))} />
+            {options(config.apps, pass.apps).length > 0 ? <Checks legend="Apps" empty="gantry.yaml names no apps." picked={draft.apps} onChange={(v) => set("apps", v)} options={named(options(config.apps, pass.apps))} /> : null}
           </div>
           <Checks
             legend="Rulings it touched"

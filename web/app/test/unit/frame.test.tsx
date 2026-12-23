@@ -69,10 +69,11 @@ describe("Frame", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("shows a trace as what it is, and reads nothing", () => {
+  it("reads a trace's timings for its card, never as an image", async () => {
     const read = vi.spyOn(app, "blobURL");
     render(h(Frame, { frame: frame({ kind: "trace", mime: "application/json" }), model }), document.body);
-    expect(document.body.textContent).toContain("A motion trace");
+    // No project is open here, so there is no file behind the frame.
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Gantry could not read this file as a motion trace."));
     expect(read).not.toHaveBeenCalled();
   });
 

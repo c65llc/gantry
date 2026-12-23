@@ -20,8 +20,10 @@ import { AIRFRAME_FILE, CONFIG_FILE, STARBOARD_FILE } from "@c65llc/gantry-core"
 import { batch, computed, signal } from "@preact/signals";
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, GantryCore, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
-import { DEFAULT_CONTENT, HEAD_BYTES, manifestPath, skipped, tidyChanges } from "./host/host.ts";
-import type { Host, Stamp, Tidy } from "./host/host.ts";
+import { DEFAULT_CONTENT, generatedDir, HEAD_BYTES, manifestPath, replayed, skipped, tidyChanges } from "./host/host.ts";
+import type { Host, Replayed, SaveAbout, Stamp, Tidy } from "./host/host.ts";
+import { blockedBy, checkShown, blockedNotice, createUndoSteps, saveLabel, sides, textIn } from "./undo-steps.ts";
+import type { Direction, Texts, UndoStep } from "./undo-steps.ts";
 
 /** The part of core the state calls. */
 export type StateCore = Pick<GantryCore, "edit" | "format" | "generate" | "lint" | "model" | "rules" | "scope">;
@@ -123,7 +125,52 @@ export class StaleEditError extends Error {
   }
 }
 
-export function createState(core: StateCore) {
+/** Where an edit was made, for undo to go back to: what the app said it was showing (StateOptions.showing). */
+export interface Place {
+  showing: unknown;
+}
+
+/** What the state asks the rest of the app for. */
+export interface StateOptions {
+  /** What is showing as an edit is asked for. */
+  showing?(): unknown;
+  /** Whether there is a History to send the user to. */
+  hasHistory?(): boolean;
+}
+
+/** What an edit is called in Undo and History, by its op, for one that is asked for without a name of its own. */
+const LABELS: Readonly<Record<string, string>> = {
+  "new-ruling": "New Ruling",
+  "new-defect": "New Defect",
+  "new-pass": "New Pass",
+  "new-primer-line": "New Primer Line",
+  "rename-primer-line": "Rename Primer Line",
+  answer: "Answer Ruling",
+  amend: "Amend Ruling",
+  "edit-defect": "Edit Defect",
+  "edit-pass": "Edit Pass",
+  close: "Close Defect",
+};
+
+/** labelOf names what ops do: the first of them, as the ones after it follow from it. */
+function labelOf(ops: readonly EditOp[]): string {
+  return LABELS[ops[0]?.op ?? ""] ?? "Edit";
+}
+
+/** heldNotice says why an edit git has the result of is not undone. */
+function heldNotice(label: string, path: string): string {
+  return `Can't undo ${label}: git already has ${path} as it is now. Change it with a new edit instead, so the record keeps both. Nothing was written.`;
+}
+
+/** What hears a step once it has happened, and why what is generated could not be made again; null when it was. */
+export type OnStep = (step: UndoStep<Place>, unmade: string | null) => void;
+
+/** unmadeNotice says that an undo, a redo or a restore could not make the generated pages again, why, and what to do. */
+export function unmadeNotice(cause: string): string {
+  return `The generated pages were left as they were: ${cause.replace(/\.$/, "")}. Fix that, then choose Generate Pages.`;
+}
+
+export function createState(core: StateCore, options: StateOptions = {}) {
   const host = signal<Host | null>(null);
   const files = signal<Files>({});
   const model = signal<Model | null>(null);
@@ -157,6 +204,14 @@ export function createState(core: StateCore) {
    * asks for it again, without the fresh read that would drop drafts.
    */
   const blobRevs = signal<Readonly<Record<string, number>>>({});
+
+  /** The saved edits Undo can take back and those Redo can make again (undo-steps.ts), for the open project. */
+  const steps = createUndoSteps<Place>();
+  /** The last undo refused because git has the record: its notice, and the record's file, which the notice offers to open. */
+  const gitHas = signal<{ notice: string; path: string } | null>(null);
+
+  /** isGenerated reports whether path is a page core makes from the records, by the host's content directory: the model is of the files before, until they are modelled. */
+  const isGenerated = (path: string) => path.startsWith(generatedDir(host.peek()?.content ?? DEFAULT_CONTENT));
 
   // The stamp of each file as last read or written. Files listed only for
   // checking links need no stamp. An empty file read
@@ -309,6 +364,8 @@ export function createState(core: StateCore) {
     const paths = h.paths;
     const s = await stampAll(h, f);
     if (gen !== generation) return false;
+    // Another project's steps are not this one's; a reload keeps them, each checked against the files when its turn comes.
+    if (h !== host.value) steps.clear();
     stamps = s.files;
     headStamps = s.heads;
     loaded = new Set(Object.keys(f));
@@ -398,9 +455,10 @@ export function createState(core: StateCore) {
 
   /**
    * save writes changes plus any earlier unsaved ones, as generation gen
-   * on host h, after checking none changed on disk. Callers hold the queue.
+   * on host h, after checking none changed on disk. label is what a History
+   * calls it. Callers hold the queue.
    */
-  async function save(h: Host, gen: number, changes: Record<string, string | null>): Promise<EditOutcome> {
+  async function save(h: Host, gen: number, changes: Record<string, string | null>, label: string): Promise<EditOutcome> {
     const all = { ...unsaved, ...changes };
     const paths = Object.keys(all);
     // Anything that goes wrong keeps the change for retrySave and says so,
@@ -432,7 +490,8 @@ export function createState(core: StateCore) {
       if (gen === generation) for (const p of paths) unverified.set(p, all[p] ?? null);
     };
     try {
-      await h.write(all);
+      const about: SaveAbout = { label, kept: paths.filter((p) => !isGenerated(p)) };
+      await h.write(all, {}, about);
     } catch (err) {
       markUnverified();
       return fail(err);
@@ -506,8 +565,16 @@ export function createState(core: StateCore) {
    * the file. When ops allocate an ID (a new defect or pass) and their
    * directory now lists a record the app has not read, the project is read
    * afresh first ("Reloaded: changed on disk") and make computes from that.
+   * A make that gives null writes nothing (discarded). landed hears the
+   * change once its write has landed or been kept for Save again, before
+   * anything queued after it runs.
    */
-  function change(make: (f: Files) => Promise<Record<string, string | null>>, ops: EditOp[] = []): Promise<EditOutcome> {
+  function change(
+    make: (f: Files) => Promise<Record<string, string | null> | null>,
+    label: string,
+    landed: (h: Host, before: Files, changes: Record<string, string | null>, outcome: EditOutcome) => void,
+    ops: EditOp[] = [],
+  ): Promise<EditOutcome> {
     const h = host.value;
     if (!h) return Promise.reject(new Error("No project is open; open one, then edit it."));
     let gen = generation;
@@ -521,8 +588,10 @@ export function createState(core: StateCore) {
         gen = generation;
       }
       if (gen !== generation) return movedOn(h);
-      const changes = await make(files.value);
+      const before = files.value;
+      const changes = await make(before);
       if (gen !== generation) return movedOn(h);
+      if (changes === null) return "discarded";
       for (const [path, text] of Object.entries(changes)) {
         if (text === null) pathInventory?.delete(path);
       }
@@ -533,8 +602,132 @@ export function createState(core: StateCore) {
         );
         dirty.value = new Set([...dirty.value, ...Object.keys(changes)]);
       });
-      return save(h, gen, changes);
+      const outcome = await save(h, gen, changes, label);
+      // A write that failed is in the files too, for Save again, so it counts.
+      if (host.value === h && (outcome === "saved" || outcome === "pending" || outcome === "failed")) landed(h, before, changes, outcome);
+      return outcome;
     });
+  }
+
+  /** remembering gives the change's landing that records it as an undo step called label, made where the app is now. */
+  function remembering(label: string): (h: Host, before: Files, changes: Record<string, string | null>) => void {
+    const place: Place = { showing: options.showing?.() };
+    return (_h, before, changes) => {
+      steps.record({ label, before: Object.fromEntries(Object.keys(changes).map((p) => [p, textIn(before, p)])), after: { ...changes }, place });
+    };
+  }
+
+  /** replay is what putting texts back in f writes (replayed), worked out by h where it writes only what it made itself. */
+  function replay(h: Host | null, f: Files, texts: Texts, rebuild: boolean): Promise<Replayed> {
+    return h?.replay ? h.replay(texts, rebuild) : replayed(core, f, texts, rebuild, host.peek()?.content ?? DEFAULT_CONTENT);
+  }
+
+  /** heldByGit is the first record of texts git has as it is there, staged or committed, or null. What cannot be told holds nothing up: git has lost nothing. */
+  async function heldByGit(h: Host | null, texts: Texts): Promise<string | null> {
+    if (!h?.gitHeld) return null;
+    for (const [path, text] of Object.entries(texts)) {
+      if (text === null || isGenerated(path)) continue;
+      if ((await h.gitHeld(path, text).catch(() => "unknown")) === "saved") return path;
+    }
+    return null;
+  }
+
+  /**
+   * step takes the newest step back (undo) or makes it again (redo); null
+   * when there is none, or when a file it touches changed since, or git has
+   * the record as the step left it, which the notice says: a decision git
+   * has is amended, not taken back. That step is forgotten, the ones under
+   * it stay, and nothing is written. A generated page is not held to its
+   * text: the pages are made again from the records, since one the step does
+   * not touch may have changed meanwhile.
+   * Which step is newest is asked in the edit's own turn, so that two
+   * presses in a row take back two edits. onStep hears the step once it has
+   * happened, and why its pages could not be made again, if they couldn't.
+   */
+  async function step(dir: Direction, onStep?: OnStep): Promise<EditOutcome | null> {
+    const next = steps.next(dir);
+    if (!next) return null;
+    const h = host.value;
+    let taking: UndoStep<Place> | undefined;
+    let unmade: string | null = null;
+    const outcome = await change(
+      async (f) => {
+        const next = steps.next(dir);
+        if (!next) return null;
+        const path = blockedBy(dir, next, f, isGenerated);
+        if (path !== null) {
+          steps.drop(next);
+          notices.value = blockedNotice(dir, next.label, path, options.hasHistory?.() ?? false);
+          return null;
+        }
+        const held = dir === "undo" ? await heldByGit(h, next.after) : null;
+        if (held !== null) {
+          steps.drop(next);
+          const notice = heldNotice(next.label, held);
+          gitHas.value = { notice, path: held };
+          notices.value = notice;
+          return null;
+        }
+        const { from, to } = sides(dir, next);
+        const records = Object.entries(to).filter(([p]) => !isGenerated(p));
+        const isAsLeft = Object.keys(to).every((p) => textIn(f, p) === from[p]);
+        // A step of pages alone is taken back as it was, since making them again would undo nothing; one that touched none leaves them be.
+        const isWhole = isAsLeft && (records.length === 0 || records.length === Object.keys(to).length);
+        const result = await replay(h, f, isAsLeft ? to : Object.fromEntries(records), !isWhole);
+        taking = next;
+        unmade = result.unmade;
+        return result.files;
+      },
+      `${dir === "undo" ? "Undo" : "Redo"} ${next.label}`,
+      () => {
+        if (!taking) return;
+        steps.took(dir, taking);
+        onStep?.(taking, unmade);
+      },
+    );
+    return taking ? outcome : null;
+  }
+  /** undo takes back the last saved edit (step). */
+  const undo = (onStep?: OnStep) => step("undo", onStep);
+  /** redo makes the last undone edit again (step). */
+  const redo = (onStep?: OnStep) => step("redo", onStep);
+
+  /** applyRestore gives files the older texts History or git has of them, as one change, and makes the generated pages again; the notice says when it can't. It rejects, writing nothing, when a file no longer holds its text of shown (checkShown). */
+  async function applyRestore(texts: Files, shown: Files): Promise<EditOutcome> {
+    const h = host.value;
+    const label = saveLabel("Restore");
+    let unmade: string | null = null;
+    const outcome = await change(
+      async (f) => {
+        checkShown(f, shown, texts);
+        const result = await replay(h, f, texts, true);
+        unmade = result.unmade;
+        return result.files;
+      },
+      label,
+      remembering(label),
+    );
+    if (unmade !== null && (outcome === "saved" || outcome === "pending")) notices.value = `Restored. ${unmadeNotice(unmade)}`;
+    return outcome;
+  }
+
+  /**
+   * restoreProblems is what putting texts in place would do that the user
+   * should know first: a record git has as it is now, which is amended
+   * rather than rewritten, and what lint would report as errors and doesn't
+   * now, but of the generated pages, which a restore makes again.
+   */
+  async function restoreProblems(texts: Files): Promise<string[]> {
+    const now = files.value;
+    const said = (r: LintResult) => r.diagnostics.filter((d) => d.severity === "error" && !isGenerated(d.file)).map((d) => `${d.file}: ${d.message}`);
+    const [held, before, after] = await Promise.all([
+      heldByGit(host.value, Object.fromEntries(Object.keys(texts).map((p) => [p, textIn(now, p)]))),
+      core.lint(now),
+      core.lint({ ...now, ...texts }),
+    ]);
+    const known = new Set(said(before));
+    const fresh = [...new Set(said(after))].filter((problem) => !known.has(problem));
+    return held === null ? fresh : [`${held}: git already has this as it is now. A new edit keeps both; restoring rewrites the record.`, ...fresh];
   }
 
   /**
@@ -565,6 +758,7 @@ export function createState(core: StateCore) {
     // never leaves lint errors the person did not cause.
     const withPages: EditOp[] = [...ops, { op: "generate" }];
     const run = (f: Files) => (h?.edit ? h.edit(f, withPages) : core.edit(f, withPages));
+    const label = saveLabel(labelOf(ops));
     const outcome = await change(async (f) => {
       if (expected && Object.entries(expected).some(([p, text]) => (Object.hasOwn(f, p) ? f[p] : null) !== text)) {
         throw new StaleEditError();
@@ -575,7 +769,7 @@ export function createState(core: StateCore) {
       const res = await run(f);
       created = res.created;
       return res.files;
-    }, ops);
+    }, label, remembering(label), ops);
     return { outcome, created };
   }
 
@@ -587,7 +781,8 @@ export function createState(core: StateCore) {
    */
   function tidy(kind: Tidy): Promise<EditOutcome> {
     const h = host.value;
-    return change((f) => (h?.tidy ? h.tidy(f, kind) : tidyChanges(core, f, kind)));
+    const label = saveLabel(kind === "format" ? "Format Files" : "Generate Pages");
+    return change((f) => (h?.tidy ? h.tidy(f, kind) : tidyChanges(core, f, kind)), label, remembering(label));
   }
 
   /** apply is edit's outcome alone. */
@@ -632,7 +827,7 @@ export function createState(core: StateCore) {
       const result = await record(inputs, options);
       if (gen !== generation) return { outcome: movedOn(h), result: null };
       try {
-        await h.write(result.files, result.blobs);
+        await h.write(result.files, result.blobs, { label: "Record Capture", kept: Object.keys(result.files) });
       } catch (err) {
         // Part of it may be on disk: the manifest is checked by its text next time.
         if (gen === generation && Object.hasOwn(result.files, manifest)) unverified.set(manifest, result.files[manifest] ?? null);
@@ -672,7 +867,7 @@ export function createState(core: StateCore) {
     const h = host.value;
     if (!h) return Promise.reject(new Error("No project is open; open one, then edit it."));
     const gen = generation;
-    return serial(() => (gen !== generation ? Promise.resolve<EditOutcome>("discarded") : save(h, gen, {})));
+    return serial(() => (gen !== generation ? Promise.resolve<EditOutcome>("discarded") : save(h, gen, {}, "Save Again")));
   }
 
   /**
@@ -805,7 +1000,9 @@ export function createState(core: StateCore) {
     unverified = new Map();
     unsaved = {};
     revokeBlobs();
+    steps.clear();
     batch(() => {
+      gitHas.value = null;
       host.value = null;
       files.value = {};
       model.value = null;
@@ -834,6 +1031,16 @@ export function createState(core: StateCore) {
     edit,
     apply,
     tidy,
+    undo,
+    redo,
+    canUndo: steps.canUndo,
+    canRedo: steps.canRedo,
+    undoLabel: steps.undoLabel,
+    redoLabel: steps.redoLabel,
+    gitHas,
+    isGenerated,
+    applyRestore,
+    restoreProblems,
     capture,
     blobURL,
     blobRevs,

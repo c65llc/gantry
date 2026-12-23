@@ -88,13 +88,10 @@
   border-radius: var(--radius-md);
 }
 
-.defect-card[data-severity="blocking"] {
-  border-left: 3px solid var(--status-error);
-}
-
-/* A done defect no longer blocks anything, so its stripe goes neutral. */
-.defect-card[data-severity="blocking"][data-done] {
-  border-left-color: var(--color-border-strong);
+/* A defect that blocks says so in its Severity, in the error colour until it is done. */
+.defect-card[data-severity="blocking"]:not([data-done]) .defect-card__severity {
+  color: var(--status-error);
+  font-weight: var(--weight-semibold);
 }
 
 .defect-card__gloss {
@@ -128,6 +125,7 @@
 
 .defect-card__summary {
   display: -webkit-box;
+  max-width: 75ch;
   margin: 0;
   overflow: hidden;
   font-size: var(--text-sm);
@@ -426,9 +424,36 @@
 }
 
 .defects__board[data-layout="board"] {
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(18rem, 1fr);
-  grid-template-columns: none;
+  /* Columns wrap rather than run off the side: with the Inspector open, the last ones would be out of sight. */
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+}
+
+/* The board groups defects to be read; a flat list of cards under each heading does not look like one to drag them on. */
+.defects__board[data-layout="board"] .defects__column {
+  padding: 0;
+  background: transparent;
+}
+
+.defect-record__reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-self: stretch;
+  padding-block: var(--space-3);
+}
+
+.defect-record__reason textarea {
+  padding: var(--space-2);
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.defect-record__reason-actions {
+  display: flex;
+  gap: var(--space-2);
 }
 
 .defects__board[data-layout="list"] {

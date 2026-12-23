@@ -11,6 +11,7 @@
 
 import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, selectFiles, skipped } from "./host.ts";
 import type { Files, Host, ScopeFn, Stamp } from "./host.ts";
+import { OwnFiles } from "../undo-steps.ts";
 
 export interface MemoryOptions {
   name: string;
@@ -40,10 +41,11 @@ export class MemoryHost implements Host {
   readonly name: string;
   readonly canWrite: boolean;
   paths: readonly string[] = [];
-  private content = DEFAULT_CONTENT;
+  content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly scope: ScopeFn | undefined;
   private readonly files = new Map<string, Entry>();
+  private readonly own = new OwnFiles();
   private clock = 0;
   private refusals: string[] = [];
 
@@ -123,8 +125,14 @@ export class MemoryHost implements Host {
   async write(changes: Record<string, string | null>): Promise<void> {
     const refusal = this.refusals.shift();
     if (refusal !== undefined) throw new Error(refusal);
-    checkChanges(changes, this.content, this.heads);
+    const was: Record<string, string | null> = {};
+    for (const path of Object.keys(changes)) {
+      const entry = this.files.get(path);
+      was[path] = entry ? decoder.decode(entry.bytes) : null;
+    }
+    checkChanges(changes, this.content, this.heads, (path) => this.own.made(path, was[path] ?? null));
     if (!this.canWrite) return;
+    this.own.wrote(was, changes);
     for (const [path, text] of Object.entries(changes)) {
       if (text === null) this.remove(path);
       else this.put(path, text);

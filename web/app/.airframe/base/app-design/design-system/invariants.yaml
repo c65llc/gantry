@@ -41,11 +41,15 @@
 - {id: status-ok-text-on-window, kind: contrast, fg: status-ok-text, bg: bg-window, min: 4.5, forEach: [appearance]}
 - {id: status-ok-text-on-sidebar, kind: contrast, fg: status-ok-text, bg: bg-sidebar, min: 4.5, forEach: [appearance]}
 # Non-text contrast (WCAG 1.4.11): status glyphs and the neutral accent
-# read against the window. The focus ring is not held here: the spec's
-# black at 38% is 2.68:1 on white (black at 42% would reach 3:1).
+# read against the window, and the focus ring against every surface it is
+# drawn on, a selected row among them.
 - {id: status-error-on-window, kind: contrast, fg: status-error, bg: bg-window, min: 3, forEach: [appearance]}
 - {id: status-warn-on-window, kind: contrast, fg: status-warn, bg: bg-window, min: 3, forEach: [appearance]}
 - {id: accent-on-window, kind: contrast, fg: accent, bg: bg-window, min: 3, forEach: [appearance]}
+- {id: focus-ring-on-window, kind: contrast, fg: focus-ring, bg: bg-window, min: 3, forEach: [appearance]}
+- {id: focus-ring-on-sidebar, kind: contrast, fg: focus-ring, bg: bg-sidebar, min: 3, forEach: [appearance]}
+- {id: focus-ring-on-toolbar, kind: contrast, fg: focus-ring, bg: bg-toolbar, min: 3, forEach: [appearance]}
+- {id: focus-ring-on-selected-row, kind: contrast, fg: focus-ring, bg: [sidebar-bg, source-list-row-bg-selected], min: 3, forEach: [appearance]}
 # Chrome is achromatic (OKLCH chroma below 0.02) outside the status,
 # app glyph and canvas-focus exceptions. A reserved hue of 0 with a
 # tolerance of 180 covers the whole hue circle.

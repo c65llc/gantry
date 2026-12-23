@@ -188,6 +188,14 @@ func TestEditDefectShouldReplaceWhatAFilingFormShows(t *testing.T) {
 	assert.Empty(t, got.Rulings, "a list left out is cleared")
 	assert.Contains(t, got.Body, account)
 
+	op.Status, op.Why = "wontfix", "The screen goes in May."
+	res, err = Edit(files, []EditOp{op})
+	require.NoError(t, err)
+	maps.Copy(files, res.Files)
+	model, err = Model(files)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"wontfix", op.Why}, []string{model.Defects[0].Status, model.Defects[0].WontfixReason})
+
 	op.Defect = "D-9999"
 	_, err = Edit(files, []EditOp{op})
 	assert.ErrorIs(t, err, ErrUnknownRecord)

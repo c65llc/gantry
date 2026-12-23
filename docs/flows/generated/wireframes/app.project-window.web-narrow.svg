@@ -28,7 +28,7 @@
 <text class="label" x="44" y="205" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">sidebar</text>
 <text class="name" x="146.5" y="202" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">sidebar</text>
 <rect class="region" x="40" y="208" width="108.5" height="40" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
-<text class="label" x="48" y="232" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Hi…</text>
+<text class="label" x="48" y="232" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Hide sidebar</text>
 <text class="name" x="142.5" y="218" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">sidebar/hide</text>
 <rect class="region" x="40" y="256" width="108.5" height="596" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="48" y="269" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">It…</text>
@@ -57,7 +57,7 @@
 <rect class="region" x="269.5" y="224" width="0" height="28" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <rect class="region" x="164.5" y="264" width="108.5" height="160" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <path class="placeholder" d="M164.5 264 L273.5 424 M273.5 264 L164.5 424" stroke="#9A9A92" stroke-width="1"/>
-<text class="label" x="172.5" y="348" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">The curr…</text>
+<text class="label" x="172.5" y="348" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">The current …</text>
 <text class="name" x="267.5" y="274" text-anchor="end" font-size="9" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">view</text>
 <rect class="region" x="285.5" y="192" width="116.5" height="664" rx="4" fill="#ECECE6" stroke="#9A9A92" stroke-width="1"/>
 <text class="label" x="293.5" y="205" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">pane</text>

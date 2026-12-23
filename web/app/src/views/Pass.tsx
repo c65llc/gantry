@@ -12,19 +12,20 @@ import { useId, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { Model, Pass } from "@c65llc/gantry-core";
 
-import { draftOf, passDraftKey } from "../drafts.ts";
+import { draftOf, NEW_PASS_DRAFT, passDraftKey } from "../drafts.ts";
 import { EditPass } from "../components/EditPass.tsx";
 import { FrameGrid } from "../components/FrameGrid.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefText } from "../components/RefText.tsx";
 import { InSidebar } from "../components/Slots.tsx";
 import { RefChip } from "../components/RefChip.tsx";
-import { evidenceAddCommand } from "../model/pass.ts";
+import { evidenceAddCommand, EXAMPLE_CAPTURE, passRulings, passScope } from "../model/pass.ts";
 import { framesIn } from "../model/evidence.ts";
+import { platformLabel } from "../platform-label.ts";
 import { newestPasses, PassList } from "./Ledger.tsx";
 import { hrefFor } from "../router.ts";
 import type { Route } from "../router.ts";
-import { app, importCaptures, toggleWatchFolder, watchFolderName } from "../store.ts";
+import { app, importCaptures, newRecord, toggleWatchFolder, watchFolderName } from "../store.ts";
 import "./pass.css";
 
 function Section({ title, children }: { title: string; children: ComponentChildren }) {
@@ -47,8 +48,8 @@ function list(values: readonly string[]): string {
  * the clipboard cannot be written (an insecure context, a refused
  * permission), the command is selected for the reader to copy.
  */
-function AddEvidence({ pass, hosted = false }: { pass: Pass; hosted?: boolean }) {
-  const command = evidenceAddCommand(pass);
+function AddEvidence({ model, pass, hosted = false }: { model: Model; pass: Pass; hosted?: boolean }) {
+  const command = evidenceAddCommand(pass, model.config);
   const code = useRef<HTMLElement>(null);
   const [said, setSaid] = useState("");
   async function copy() {
@@ -76,6 +77,9 @@ function AddEvidence({ pass, hosted = false }: { pass: Pass; hosted?: boolean })
           Copy<span class="visually-hidden"> the command</span>
         </button>
       </div>
+      <p class="view__note">
+        Put your own files in place of <code>{EXAMPLE_CAPTURE}</code>, and say the platform and appearance they show.
+      </p>
       <p class="pass__copied" role="status">
         {said}
       </p>
@@ -83,7 +87,7 @@ function AddEvidence({ pass, hosted = false }: { pass: Pass; hosted?: boolean })
   );
 }
 
-function PassIntake({ pass }: { pass: Pass }) {
+function PassIntake({ model, pass }: { model: Model; pass: Pass }) {
   const picker = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [changingWatch, setChangingWatch] = useState(false);
@@ -121,7 +125,7 @@ function PassIntake({ pass }: { pass: Pass }) {
       </div>
       <details>
         <summary>CLI command</summary>
-        <AddEvidence pass={pass} hosted />
+        <AddEvidence model={model} pass={pass} hosted />
       </details>
     </div>
   );
@@ -155,6 +159,8 @@ function Edit({ model, pass }: { model: Model; pass: Pass }) {
 
 export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
   const frames = framesIn(model, pass.id);
+  const rulings = passRulings(model, pass);
+  const scope = passScope(model, pass);
   return (
     <>
       <Edit key={pass.id} model={model} pass={pass} />
@@ -171,12 +177,16 @@ export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
             </dd>
           </>
         ) : null}
-        <dt>Apps</dt>
-        <dd>{list(pass.apps)}</dd>
+        {model.config.apps.length > 0 || scope.apps.length > 0 ? (
+          <>
+            <dt>Apps</dt>
+            <dd>{list(scope.apps)}</dd>
+          </>
+        ) : null}
         <dt>Platforms</dt>
-        <dd>{list(pass.platforms)}</dd>
+        <dd>{list(scope.platforms.map(platformLabel))}</dd>
         <dt>Appearances</dt>
-        <dd>{list(pass.appearances)}</dd>
+        <dd>{list(scope.appearances)}</dd>
         <dt>File</dt>
         <dd>
           <code class="pass__file">{pass.file}</code>
@@ -190,12 +200,12 @@ export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
         </Section>
       )}
       <Section title="Rulings">
-        {pass.rulings.length === 0 ? (
-          <p class="view__note">This pass lists no rulings.</p>
+        {rulings.length === 0 ? (
+          <p class="view__note">This pass lists no rulings, and none was amended in it.</p>
         ) : (
           <ul class="ref-chips">
-            {pass.rulings.map((r) => (
-              <RefChip key={r} target={`ruling:${r}`} model={model} />
+            {rulings.map((r) => (
+              <RefChip key={r} target={`ruling:${r}`} model={model} isKindShown={false} note={pass.rulings.includes(r) ? undefined : "amended in this pass"} />
             ))}
           </ul>
         )}
@@ -206,7 +216,7 @@ export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
         ) : (
           <ul class="ref-chips">
             {pass.defects.map((d) => (
-              <RefChip key={d} target={`defect:${d}`} model={model} />
+              <RefChip key={d} target={`defect:${d}`} model={model} isKindShown={false} />
             ))}
           </ul>
         )}
@@ -217,7 +227,7 @@ export function PassPanel({ model, pass }: { model: Model; pass: Pass }) {
         ) : (
           <FrameGrid key={pass.id} model={model} pass={pass} frames={frames} />
         )}
-        {app.host.value?.kind === "tauri" ? <PassIntake pass={pass} /> : <AddEvidence pass={pass} />}
+        {app.host.value?.kind === "tauri" ? <PassIntake model={model} pass={pass} /> : <AddEvidence model={model} pass={pass} />}
       </Section>
     </>
   );
@@ -280,11 +290,18 @@ export function PassesView() {
           <PassList model={model} />
         </div>
       </InSidebar>
-      <h1>Passes</h1>
+      <div class="pass-list__head">
+        <h1>Passes</h1>
+        {/* In the sidebar too, which a narrow window hides. */}
+        <button type="button" class="button button--primary" onClick={(e) => {
+          e.currentTarget.focus();
+          newRecord.value = "pass";
+        }}>New pass{draftOf(NEW_PASS_DRAFT) === undefined ? "" : " · not saved"}</button>
+      </div>
       {passes.length === 0 ? (
         <p class="view__note">
           A pass is one design review: the screens you looked at, the frames you took and what they showed. Start the first with
-          New pass, in the sidebar.
+          New pass.
         </p>
       ) : (
         <div class="pass-list__scroll" role="region" aria-label="Passes table" tabIndex={0}>
@@ -309,7 +326,7 @@ export function PassesView() {
                   <td>{p.date ? <time dateTime={p.date}>{p.date}</time> : "None"}</td>
                   <td>{p.status}</td>
                   <td>{framesIn(model, p.id).length}</td>
-                  <td>{p.rulings.length}</td>
+                  <td>{passRulings(model, p).length}</td>
                   <td>{p.defects.length}</td>
                 </tr>
               ))}

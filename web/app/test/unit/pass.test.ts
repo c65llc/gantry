@@ -110,7 +110,13 @@ describe("new pass", () => {
     expect(newPassOp(` ${golden.op.slug} `, ` ${golden.op.title} `, golden.date)).toEqual({ ...golden.op, op: "new-pass", date: golden.date });
   });
   it("names the command that adds evidence", () => {
-    expect(evidenceAddCommand({ id: "037" })).toBe("gantry evidence add --pass 037");
+    const config = { platforms: ["ios", "web"], appearances: ["light"] };
+    expect(evidenceAddCommand({ id: "037", platforms: [], appearances: [] }, config)).toBe(
+      "gantry evidence add --pass 037 --platform ios --appearance light screenshot.png",
+    );
+    expect(evidenceAddCommand({ id: "037", platforms: ["web"], appearances: ["dark"] }, config)).toBe(
+      "gantry evidence add --pass 037 --platform web --appearance dark screenshot.png",
+    );
   });
 });
 

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -473,4 +474,43 @@ func TestRenamePrimerLineCommand(t *testing.T) {
 	code, _, errs = run(args...)
 	assert.Equal(t, ExitUsage, code)
 	assert.Contains(t, errs, "already exists")
+}
+
+func TestNewDefectShouldTakeItsAccountFromAFlagOrStandardInput(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range authorFS() {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o750))
+		require.NoError(t, os.WriteFile(full, data, 0o600))
+	}
+	file := func(stdin string, args ...string) string {
+		t.Helper()
+		before, err := filepath.Glob(filepath.Join(dir, "docs/design/defects/*.md"))
+		require.NoError(t, err)
+		var out, errb bytes.Buffer
+		code := Run(append([]string{"--dir", dir, "new", "defect", "--title", "Clips"}, args...), strings.NewReader(stdin), &out, &errb)
+		require.Equal(t, ExitOK, code, out.String()+errb.String())
+		after, err := filepath.Glob(filepath.Join(dir, "docs/design/defects/*.md"))
+		require.NoError(t, err)
+		for _, f := range after {
+			if !slices.Contains(before, f) {
+				data, err := os.ReadFile(f) //nolint:gosec // a test's own file
+				require.NoError(t, err)
+				return string(data)
+			}
+		}
+		t.Fatal("no defect was written")
+		return ""
+	}
+	assert.Contains(t, file("", "--body", "The label is cut."), "---\n\nThe label is cut.\n")
+	assert.Contains(t, file("Read from a pipe.\n", "--body", "-"), "---\n\nRead from a pipe.\n")
+	assert.NotContains(t, file("ignored"), "ignored")
+}
+
+func TestCautionGatesShouldNameEachGateOnce(t *testing.T) {
+	var errb bytes.Buffer
+	cautionGates([]records.Owe{
+		{Kind: "gate", Gate: "chrome#grey"}, {Kind: "gate", Gate: "chrome#ring"}, {Kind: "amendment", Amendment: "x@2026-01-01"},
+	}, &errb)
+	assert.Equal(t, "note: close does not run checks; run gantry sweep --gate chrome to see that this one passes\n", errb.String())
 }

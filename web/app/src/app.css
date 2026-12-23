@@ -1251,6 +1251,7 @@ code {
 }
 
 .ref-chip__id {
+  flex: none;
   font-family: var(--font-mono);
 }
 

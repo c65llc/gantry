@@ -4,9 +4,9 @@
 // What a motion trace measured, beside what its tokens ask for. A trace is
 // the JSON the motion helper writes (internal/motion reads the same file);
 // the token's values are read from the project's own Airframe token files,
-// with aliases followed. This only shows the two side by side: `gantry
-// motion` is the gate that judges them, with its own tolerances and
-// accepted drift.
+// with aliases followed. `gantry motion` is the gate that judges a trace,
+// curve and accepted drift included; this says only how a duration and a
+// delay sit against the gate's tolerance.
 
 import type { Files } from "@c65llc/gantry-core";
 
@@ -132,4 +132,62 @@ export function timingOf(values: TokenValues, name: string, isReduced: boolean):
   const duration = millis(resolve(values, isReduced, value["duration"]));
   const delay = millis(resolve(values, isReduced, value["delay"]));
   return duration === null || delay === null ? null : { duration, delay };
+}
+
+/** How far a duration or a delay may be from its token, in milliseconds: a frame at 60 Hz, as `gantry motion` allows. */
+export const TIME_TOLERANCE_MS = 16;
+
+/** isWithin says whether a measured timing holds to what was asked, within the tolerance. */
+export function isWithin(measured: TokenTiming, asked: TokenTiming): boolean {
+  return Math.abs(measured.duration - asked.duration) <= TIME_TOLERANCE_MS && Math.abs(measured.delay - asked.delay) <= TIME_TOLERANCE_MS;
+}
+
+/** One animation of two traces: null where a trace does not have it. */
+export interface ComparedAnimation {
+  target: string;
+  property: string;
+  token: string;
+  a: TokenTiming | null;
+  b: TokenTiming | null;
+}
+
+/**
+ * compareTraces pairs the animations of two traces by element, property and
+ * token. An element can run the same one more than once, so the first in
+ * one trace is paired with the first in the other, and so on.
+ */
+export function compareTraces(a: Trace, b: Trace): ComparedAnimation[] {
+  const rows = new Map<string, ComparedAnimation>();
+  for (const side of ["a", "b"] as const) {
+    const seen = new Map<string, number>();
+    for (const animation of (side === "a" ? a : b).animations) {
+      const { target, property, token, duration, delay } = animation;
+      const name = JSON.stringify([target, property, token]);
+      const nth = seen.get(name) ?? 0;
+      seen.set(name, nth + 1);
+      const key = `${name}${nth}`;
+      const row = rows.get(key) ?? { target, property, token, a: null, b: null };
+      rows.set(key, { ...row, [side]: { duration, delay } });
+    }
+  }
+  return [...rows.values()];
+}
+
+/** One line of a trace's summary: a token's animations that took the same time, and what the token asks for. */
+export interface TraceLine {
+  token: string;
+  measured: TokenTiming;
+  asked: TokenTiming | null;
+}
+
+/** summarize is a trace in as few lines as say it: one for each token and timing, those that drift first. */
+export function summarize(trace: Trace, values: TokenValues): TraceLine[] {
+  const lines = new Map<string, TraceLine>();
+  for (const { token, duration, delay } of trace.animations) {
+    const key = JSON.stringify([token, duration, delay]);
+    if (!lines.has(key)) lines.set(key, { token, measured: { duration, delay }, asked: token === "" ? null : timingOf(values, token, trace.isReduced) });
+  }
+  const drifts = (line: TraceLine) => line.asked !== null && !isWithin(line.measured, line.asked);
+  const all = [...lines.values()];
+  return [...all.filter(drifts), ...all.filter((line) => !drifts(line))];
 }

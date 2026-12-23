@@ -4,7 +4,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -77,7 +76,7 @@ func runSkillsInstall(inv *invocation) int {
 	if len(agents) == 0 {
 		agents = skills.Detect(d)
 		if len(agents) == 0 {
-			return inv.fail(errors.New("no agents detected: pass --agent"))
+			return inv.fail(fmt.Errorf("nothing installed: no agent detected in this project; pass --agent with one or more of %s", strings.Join(skills.AgentNames(), ", ")))
 		}
 		names := make([]string, len(agents))
 		for i, a := range agents {

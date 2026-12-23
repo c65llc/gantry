@@ -47,7 +47,7 @@ export class ReadonlyHost implements Host {
   readonly canWrite = false;
   readonly name: string;
   paths: readonly string[] = [];
-  private content = DEFAULT_CONTENT;
+  content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly files: Map<string, File>;
   private readonly scope: ScopeFn;
@@ -120,7 +120,8 @@ export class ReadonlyHost implements Host {
   }
 
   async write(changes: Record<string, string | null>): Promise<void> {
-    checkChanges(changes, this.content, this.heads);
+    // A file the folder never had is the app's own, and undoing it only stops keeping it.
+    checkChanges(changes, this.content, this.heads, (path) => !this.files.has(path));
     if (DELETED_LIST in changes) throw new ReservedPathError(DELETED_LIST);
     if (Object.keys(changes).length > 0) this.lastDownload = {};
     const next = new Map(Object.entries(this.changes));

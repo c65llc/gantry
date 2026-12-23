@@ -16,7 +16,8 @@ import { randomBytes } from "node:crypto";
 import type { EditOp } from "@c65llc/gantry-core";
 import * as vscode from "vscode";
 
-import { PendingEdits } from "../../app/src/host/host.ts";
+import type { GitHeld } from "../../app/src/host/history-port.ts";
+import { KnownTexts, PendingEdits, replayed } from "../../app/src/host/host.ts";
 import { checkToExtension } from "../../app/src/host/vscode-messages.ts";
 import type { EmbedConfig, EmbedView, FromExtension, ReadAllResult, Reply, Request, ToExtension } from "../../app/src/host/vscode-messages.ts";
 
@@ -131,6 +132,31 @@ async function bytesOf(uri: vscode.Uri): Promise<Uint8Array | null> {
   }
 }
 
+/** The part of VS Code's own Git extension's API (version 1) gitHeld uses. */
+interface GitApi {
+  getRepository(uri: vscode.Uri): { show(ref: string, path: string): Promise<string> } | null;
+}
+
+/** gitHeld says what git's index has of the file at uri, whose text is text, by VS Code's Git extension; "unknown" without it or outside a repository. */
+async function gitHeld(uri: vscode.Uri, text: string): Promise<GitHeld> {
+  const extension = vscode.extensions.getExtension<{ getAPI(version: 1): GitApi }>("vscode.git");
+  if (!extension) return "unknown";
+  let repository: ReturnType<GitApi["getRepository"]>;
+  try {
+    repository = (extension.isActive ? extension.exports : await extension.activate()).getAPI(1).getRepository(uri);
+  } catch {
+    return "unknown"; // git.enabled is off
+  }
+  if (!repository) return "unknown";
+  try {
+    // An empty ref is the index: `git show :path`.
+    const held = await repository.show("", uri.fsPath);
+    return held.replace(/\r\n/g, "\n") === text.replace(/\r\n/g, "\n") ? "saved" : "changed";
+  } catch {
+    return "untracked";
+  }
+}
+
 /** lf is each file's text with CRLF line ends as LF. */
 function lf(files: Readonly<Record<string, string>>): Record<string, string> {
   return Object.fromEntries(Object.entries(files).map(([p, t]) => [p, t.replace(/\r\n/g, "\n")]));
@@ -152,6 +178,8 @@ class Panel {
    * them together, exactly (PendingEdits).
    */
   private readonly edits = new PendingEdits();
+  /** The texts this panel was given or core worked out for it, which its undo may put back. */
+  private readonly known = new KnownTexts();
   // The tail of the page's edit requests: they run one at a time (PendingEdits.add).
   private editing: Promise<unknown> = Promise.resolve();
 
@@ -263,6 +291,7 @@ class Panel {
         // A fresh read: the edits worked out from the old one are stale.
         this.edits.clear();
         const sel = await this.project.host.readAll();
+        this.known.saw(sel.files);
         const out: ReadAllResult = { files: sel.files, content: sel.content, heads: [...sel.heads] };
         return out;
       }
@@ -337,12 +366,33 @@ class Panel {
           const files = this.edits.over((await this.project.host.readAll()).files);
           const value = await this.project.core.edit(files, req.ops as unknown as EditOp[]);
           this.edits.add(value.files, mark);
+          this.known.saw(value.files);
           return value;
         };
         const next = this.editing.then(run, run);
         this.editing = next.catch(() => undefined);
         return next;
       }
+      case "replay": {
+        // As an edit is, on the extension's own read; and only of texts it knows.
+        const run = async () => {
+          const unknown = this.known.unknown(req.texts);
+          if (unknown !== null) throw new PanelRefusal(`${unknown} never held the text the panel asked to put back, so nothing was written; reload the panel.`);
+          const mark = this.edits.mark();
+          const read = await this.project.host.readAll();
+          const { files: all, unmade } = await replayed(this.project.core, this.edits.over(read.files), req.texts, req.rebuild, read.content);
+          // The panel deletes no file: a generated page that is now extra is lint's to name.
+          const changes = Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== null));
+          this.edits.add(changes, mark);
+          this.known.saw(changes);
+          return { files: changes, unmade };
+        };
+        const next = this.editing.then(run, run);
+        this.editing = next.catch(() => undefined);
+        return next;
+      }
+      case "gitHeld":
+        return gitHeld(this.uri(req.path), req.text);
     }
   }
 

@@ -28,7 +28,7 @@ test("read-only changes remain downloadable below a narrow toolbar", async ({ pa
     await dialog.getByLabel("Class", { exact: true }).selectOption(golden.op.class);
     await dialog.getByLabel("Severity", { exact: true }).selectOption(golden.op.severity);
     for (const [group, values] of [["Rulings", golden.op.rulings], ["Platforms", golden.op.platforms], ["Apps", golden.op.apps], ["Frames", golden.op.frames]] as const) {
-      for (const value of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${value}\\b`) }).check();
+      for (const value of values) await dialog.getByRole("group", { name: group }).getByRole("checkbox", { name: new RegExp(`\\b${value}\\b`, "i") }).check();
     }
     const save = dialog.getByRole("button", { name: "Queue defect for download" });
     await expect(save).toBeEnabled(); await save.click(); await expect(dialog).toBeHidden();

@@ -319,6 +319,7 @@ Reached from:
 
 Used in flows:
 
+- [Recover from a missing page and open the web app](../flows/open-the-web-app.md)
 - [Review rulings, defects, and evidence](../flows/review-the-ledger.md)
 
 ### Start screen (`app.open`)

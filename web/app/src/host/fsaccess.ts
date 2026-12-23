@@ -10,6 +10,9 @@ import { get, set } from "idb-keyval";
 
 import { checkChanges, checkPath, CONFIG_FILE, DEFAULT_CONTENT, NoProjectError, selectFiles, SKIPPED_DIRS } from "./host.ts";
 import type { Files, Host, ScopeFn, Stamp } from "./host.ts";
+import { savedInIndex } from "../git-index.ts";
+import type { GitHeld } from "./history-port.ts";
+import { OwnFiles } from "../undo-steps.ts";
 
 // The parts of the File System Access API this host uses. TypeScript's DOM
 // library lacks the permission methods, move() and showDirectoryPicker, so
@@ -338,9 +341,10 @@ export class FsAccessHost implements Host {
   /** This folder's entry in Recent. */
   recentId: string;
   paths: readonly string[] = [];
-  private content = DEFAULT_CONTENT;
+  content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly root: DirHandle;
+  private readonly own = new OwnFiles();
   private readonly scope: ScopeFn;
 
   private constructor(root: DirHandle, scope: ScopeFn, recentId: string) {
@@ -470,13 +474,40 @@ export class FsAccessHost implements Host {
     return this.heads;
   }
 
+  /**
+   * gitHeld reads .git/index for what git has of the file at path; "unknown"
+   * when the folder has none it can read: a .git that is a file (a linked
+   * worktree), or a repository whose top is a folder above this one.
+   */
+  async gitHeld(path: string, text: string): Promise<GitHeld> {
+    let index: Uint8Array;
+    try {
+      const git = await this.root.getDirectoryHandle(".git");
+      index = new Uint8Array(await (await (await git.getFileHandle("index")).getFile()).arrayBuffer());
+    } catch {
+      return "unknown";
+    }
+    return savedInIndex(index, path, text);
+  }
+
   async write(changes: Record<string, string | null>): Promise<void> {
-    checkChanges(changes, this.content, this.heads);
+    // The texts there now, for what this host created, is about to, or deletes.
+    const was: Record<string, string | null> = {};
+    for (const path of Object.keys(changes)) {
+      checkPath(path);
+      if (this.own.has(path)) was[path] = await this.read(path);
+      else was[path] = (await this.stat(path)) === null ? null : "";
+    }
+    // A file already gone may be deleted: Save again repeats a save that failed after deleting it.
+    checkChanges(changes, this.content, this.heads, (path) => was[path] === null || this.own.made(path, was[path] ?? null));
     for (const [path, text] of Object.entries(changes)) {
+      // A file written part way is this host's; one not deleted yet stays so, for Save again to delete.
+      if (text !== null) this.own.wrote(was, { [path]: text });
       const parts = path.split("/");
       const base = parts.pop() as string;
       if (text === null) {
         await this.remove(parts, base);
+        this.own.wrote(was, { [path]: null });
         continue;
       }
       let dir = this.root;

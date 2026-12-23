@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { parseTrace, timingOf, tokenValues } from "../../src/model/trace.ts";
+import { compareTraces, isWithin, parseTrace, summarize, timingOf, tokenValues } from "../../src/model/trace.ts";
 
 const ms = (value: number) => ({ $type: "duration", $value: { value, unit: "ms" } });
 const files = {
@@ -52,5 +52,36 @@ describe("a motion trace beside its tokens", () => {
       expect(timingOf(values, name, false)).toEqual({ duration: 300, delay: 0 });
       expect(timingOf(values, name, true)).toEqual({ duration: 0, delay: 0 });
     }
+  });
+
+  const animation = (token: string, duration: number, target = "li") => ({ target, token, property: "opacity", duration, delay: 0 });
+
+  it("pairs two traces' animations, each occurrence with its own, and keeps what only one has", () => {
+    const rows = compareTraces(
+      { isReduced: false, animations: [animation("fade", 300), animation("fade", 310), animation("gone", 5)] },
+      { isReduced: false, animations: [animation("fade", 400), animation("fade", 410), animation("new", 6)] },
+    );
+    expect(rows.map((r) => [r.token, r.a?.duration ?? null, r.b?.duration ?? null])).toEqual([
+      ["fade", 300, 400],
+      ["fade", 310, 410],
+      ["gone", 5, null],
+      ["new", null, 6],
+    ]);
+  });
+
+  it("sums a trace up in one line for each token and timing, what drifts first", () => {
+    const lines = summarize({ isReduced: false, animations: [animation("fade", 400), animation("fade", 400, "p"), animation("fade", 450), animation("", 9)] }, tokenValues(files));
+    expect(lines).toEqual([
+      { token: "fade", measured: { duration: 450, delay: 0 }, asked: { duration: 400, delay: 0 } },
+      { token: "fade", measured: { duration: 400, delay: 0 }, asked: { duration: 400, delay: 0 } },
+      { token: "", measured: { duration: 9, delay: 0 }, asked: null },
+    ]);
+  });
+
+  it("holds a timing to the gate's tolerance, a frame at 60 Hz", () => {
+    const asked = { duration: 300, delay: 0 };
+    expect(isWithin({ duration: 316, delay: 16 }, asked)).toBe(true);
+    expect(isWithin({ duration: 317, delay: 0 }, asked)).toBe(false);
+    expect(isWithin({ duration: 300, delay: 17 }, asked)).toBe(false);
   });
 });

@@ -98,8 +98,8 @@ test("native Compare keeps capture dimensions visible when its toolbar wraps", a
     refused: [],
   });
   const prompt = page.getByRole("dialog", { name: "Record captures" });
-  await prompt.getByLabel("Platform").selectOption("macos");
-  await prompt.getByLabel("Appearance").selectOption("dark");
+  await prompt.getByLabel("Platform", { exact: true }).selectOption("macos");
+  await prompt.getByLabel("Appearance", { exact: true }).selectOption("dark");
   await prompt.getByRole("button", { name: /^Record 2 captures/ }).click();
   await prompt.getByRole("button", { name: "Compare Now" }).click();
 
@@ -157,14 +157,14 @@ test("two dropped PNGs are recorded as gantry evidence add records them, and a d
   const dialog = page.getByRole("dialog", { name: "Record captures" });
   await expect(dialog).toBeVisible();
   const files = dialog.getByRole("list", { name: "2 files" });
-  await expect(files.getByRole("listitem")).toHaveText(["Sidebar.png 76 bytes", "Toolbar Overflow.png 83 bytes"]);
+  await expect(files.getByRole("listitem")).toContainText(["Sidebar.png 76 bytes", "Toolbar Overflow.png 83 bytes"]);
   await expect(dialog.getByRole("list", { name: "Not taken" }).getByRole("listitem")).toHaveText([
     "screenshots is a folder; Gantry records files, so drop the files in it instead.",
   ]);
 
   const o = golden.options;
-  await dialog.getByLabel("Platform").selectOption(o.platform);
-  await dialog.getByLabel("Appearance").selectOption(o.appearance);
+  await dialog.getByLabel("Platform", { exact: true }).selectOption(o.platform);
+  await dialog.getByLabel("Appearance", { exact: true }).selectOption(o.appearance);
   await dialog.getByLabel("Pass").selectOption(o.pass);
   await dialog.getByLabel("Device").fill(o.device);
   await dialog.getByLabel("App", { exact: true }).fill(o.app);
@@ -199,12 +199,12 @@ test("imports a capture from a pass, requires confirmed metadata and opens the r
     buffer: Buffer.from(storedPng(3, 2, 0x40)),
   });
   const dialog = page.getByRole("dialog", { name: "Record captures" });
-  await expect(dialog.getByLabel("Platform")).toHaveValue("");
-  await expect(dialog.getByLabel("Appearance")).toHaveValue("");
+  await expect(dialog.getByLabel("Platform", { exact: true })).toHaveValue("");
+  await expect(dialog.getByLabel("Appearance", { exact: true })).toHaveValue("");
   await expect(dialog.getByLabel("Pass")).toHaveValue("037");
   await expect(dialog.getByRole("button", { name: /^Record 1 capture/ })).toBeDisabled();
-  await dialog.getByLabel("Platform").selectOption("macos");
-  await dialog.getByLabel("Appearance").selectOption("dark");
+  await dialog.getByLabel("Platform", { exact: true }).selectOption("macos");
+  await dialog.getByLabel("Appearance", { exact: true }).selectOption("dark");
   await dialog.getByRole("button", { name: /^Record 1 capture/ }).click();
   await dialog.getByRole("button", { name: "Open in Pass" }).click();
   await expect(main.getByRole("button", { name: "Select 037-macos-dark-studio" })).toBeVisible();
@@ -235,7 +235,7 @@ test("Cancel drops the files, and the next drop starts afresh", async ({ page })
 
   // A file settled in the watch folder, then a second drop: only those two.
   await emit(page, "capture-ready", { rootId: 0, files: [{ name: "two.png", base64: b64(storedPng(2, 2, 0)) }], refused: [] });
-  await expect(dialog.getByRole("list", { name: "1 file" }).getByRole("listitem")).toHaveText(["two.png 74 bytes"]);
+  await expect(dialog.getByRole("list", { name: "1 file" }).getByRole("listitem")).toContainText(["two.png 74 bytes"]);
   await emit(page, "capture-dropped", { files: [{ name: "three.png", base64: b64(storedPng(1, 2, 0)) }], refused: [] });
   await expect(dialog.getByRole("list", { name: "2 files" }).getByRole("listitem")).toHaveText([/^two\.png/, /^three\.png/]);
   // Another root's watch folder, and a payload naming a path, are ignored.

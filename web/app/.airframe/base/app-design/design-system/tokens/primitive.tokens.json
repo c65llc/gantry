@@ -529,7 +529,7 @@
         }
       }
     },
-    "a380": {
+    "a450": {
       "$type": "color",
       "$value": {
         "colorSpace": "oklch",
@@ -538,10 +538,10 @@
           0,
           0
         ],
-        "alpha": 0.38,
+        "alpha": 0.45,
         "hex": "#000000"
       },
-      "$description": "Black at 38% opacity.",
+      "$description": "Black at 45% opacity.",
       "$extensions": {
         "com.c65llc.airframe": {
           "tier": "primitive"

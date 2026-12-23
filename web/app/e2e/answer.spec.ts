@@ -60,7 +60,7 @@ test("an assertion naming no test is called out in the form", async ({ page }) =
   await picker.getByLabel("Assertion platform").selectOption("ios");
   await picker.getByLabel("Test symbol").fill("TabBarIOSTests.testFive");
   await expect(picker.locator("datalist option").first()).toHaveAttribute("value", /TabBarIOSTests\.testFive/);
-  await expect(picker.getByRole("status")).toContainText("No test in ios's test files is called TabBarIOSTests.testFive.");
+  await expect(picker.getByRole("status")).toContainText("No test in iOS's test files is called TabBarIOSTests.testFive.");
   await picker.getByLabel("Test symbol").fill("TabBarIOSTests.testFiveDestinationsInOrder");
   await expect(picker.getByRole("status")).toBeEmpty();
   await picker.getByLabel("Assertion kind").selectOption("gate-check");
@@ -84,5 +84,5 @@ test("a base project, which declares no gates, takes a gate check typed in", asy
   await expect(picker.getByRole("status")).toBeEmpty();
   await picker.getByLabel("Assertion platform").selectOption("web");
   await picker.getByRole("button", { name: "Add assertion" }).click();
-  await expect(page.getByRole("textbox", { name: "Assertions" })).toHaveValue("gate-check:web:chrome#grey");
+  await expect(page.getByRole("button", { name: "Remove gate-check:web:chrome#grey" })).toBeVisible();
 });

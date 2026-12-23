@@ -10,18 +10,19 @@ import type { Model, Pass, Ruling } from "@c65llc/gantry-core";
 
 import { AmendForm } from "../components/AmendForm.tsx";
 import { AnswerForm } from "../components/AnswerForm.tsx";
-import { hasRulingDraft } from "../drafts.ts";
+import { draftOf, hasRulingDraft, NEW_PASS_DRAFT, NEW_RULING_DRAFT } from "../drafts.ts";
 import { Icon } from "../components/icons.tsx";
 import type { IconName } from "../components/icons.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { RefChip } from "../components/RefChip.tsx";
+import { AssertionList } from "../components/AssertionList.tsx";
 import { InInspector, InSidebar } from "../components/Slots.tsx";
-import { isMissing } from "../model/assertions.ts";
 import { applicablePlatforms, cellState, isActive, naPlatforms, overrideCount } from "../model/cells.ts";
 import type { CellState } from "../model/cells.ts";
 import { OWNER_MEANINGS, meaningOf } from "../model/labels.ts";
 import { hrefFor, replaceRoute, route } from "../router.ts";
 import type { Query, Route } from "../router.ts";
+import { platformLabel } from "../platform-label.ts";
 import { paneShows } from "../shell.ts";
 import { app, newRecord, watchFolderName } from "../store.ts";
 import { viewShortcut } from "../view-shortcut.ts";
@@ -122,7 +123,7 @@ export function PassList({ model, current }: { model: Model; current?: string })
           newRecord.value = "pass";
         }}>
           <Icon name="plus" />
-          New pass
+          New pass{draftOf(NEW_PASS_DRAFT) === undefined ? "" : " · not saved"}
         </button>
         <span class="sidebar__count">
           {passes.length} {passes.length === 1 ? "pass" : "passes"}
@@ -136,7 +137,6 @@ export function PassList({ model, current }: { model: Model; current?: string })
 function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model; onAmend(): void }) {
   const citing = model.defects.filter((d) => d.rulings.includes(ruling.id));
   const passes = model.passes.filter((pass) => pass.rulings.includes(ruling.id));
-  const [copied, setCopied] = useState("");
   const notApplicable = naPlatforms(model, ruling);
   return (
     <section class="inspector" aria-labelledby="inspector-ruling">
@@ -170,7 +170,11 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
         <dt>Amended</dt>
         <dd>{ruling.amendments.length === 0 ? "never" : `${ruling.amendments.length}×`}</dd>
         <dt>Defects</dt>
-        <dd>{citing.length === 0 ? "none" : citing.map((d) => d.id).join(", ")}</dd>
+        <dd>
+          {citing.length === 0 ? "none" : citing.map((d, i) => (
+            <span key={d.id}>{i > 0 ? ", " : null}<a href={hrefFor({ name: "defects", query: { focus: d.id } })}>{d.id}</a></span>
+          ))}
+        </dd>
         <dt>File</dt>
         <dd>
           <code class="inspector__path">{ruling.file}</code>
@@ -185,7 +189,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
         <dl>
           {model.config.platforms.filter((platform) => !notApplicable.includes(platform)).map((platform) => (
             <div key={platform}>
-              <dt>{platform}</dt>
+              <dt>{platformLabel(platform)}</dt>
               <dd>{ruling.cells[platform]?.default || "No rule recorded."}</dd>
               {Object.entries(ruling.cells[platform]?.apps ?? {}).map(([appName, answer]) => (
                 <dd key={appName}>{appName} · {answer}</dd>
@@ -193,27 +197,11 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
             </div>
           ))}
         </dl>
-        {notApplicable.length > 0 ? <p class="ledger__na">n/a on {notApplicable.join(", ")}</p> : null}
+        {notApplicable.length > 0 ? <p class="ledger__na">n/a on {notApplicable.map(platformLabel).join(", ")}</p> : null}
       </div>
       <div class="ledger__inspector-section">
         <h3>Assertions</h3>
-        {ruling.assertions.length === 0 ? <p>No assertions recorded.</p> : (
-          <ul class="ledger__assertions">
-            {ruling.assertions.map((assertion, index) => (
-              <li key={index}>
-                <button type="button" class="button button--small" onClick={() => {
-                  void navigator.clipboard.writeText(assertion.ref).then(
-                    () => setCopied("Assertion copied."),
-                    () => setCopied("Select the assertion symbol to copy it."),
-                  );
-                }}>{assertion.kind} · {assertion.platform}<span class="visually-hidden"> · Copy {assertion.ref}</span></button>
-                <code>{assertion.ref}</code>
-                {isMissing(model.config, app.lint.value?.tests, assertion) ? <span class="assertion-missing">Test not found</span> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p class="ledger__copy-status" role="status">{copied}</p>
+        {ruling.assertions.length === 0 ? <p>No assertions recorded.</p> : <AssertionList assertions={ruling.assertions} model={model} />}
       </div>
       <div class="ledger__inspector-section">
         <h3>Evidence and defects</h3>
@@ -231,7 +219,7 @@ function RulingRecord({ ruling, model, onAmend }: { ruling: Ruling; model: Model
             onAmend();
           }}>{ruling.status === "proposed" ? "Write the answer" : "Amend ruling"}</button>
         ) : null}
-        <a class="button button--small" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
+        <a class="button" href={hrefFor({ name: "ruling", id: ruling.id })}>Open ruling</a>
       </div>
     </section>
   );
@@ -380,7 +368,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
           Show superseded
         </label>
         {hiddenPlatforms.length > 0 || allPlatforms ? (
-          <label class="ledger__check" title={allPlatforms ? undefined : `n/a for every ruling listed: ${hiddenPlatforms.join(", ")}`}>
+          <label class="ledger__check" title={allPlatforms ? undefined : `n/a for every ruling listed: ${hiddenPlatforms.map(platformLabel).join(", ")}`}>
             <input type="checkbox" checked={allPlatforms} onChange={(e) => setFilter("platforms", e.currentTarget.checked ? "all" : "")} />{" "}
             Show n/a platforms{allPlatforms ? "" : ` (${hiddenPlatforms.length})`}
           </label>
@@ -389,7 +377,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
           event.currentTarget.focus();
           newRecord.value = "ruling";
         }}>
-          New ruling
+          New ruling{draftOf(NEW_RULING_DRAFT) === undefined ? "" : " · not saved"}
         </button>
       </div>
       <h2 id="ledger-heading" class="visually-hidden">
@@ -407,7 +395,7 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
                 <th scope="col">Owner</th>
                 {platforms.map((p) => (
                   <th key={p} scope="col">
-                    {p}
+                    {platformLabel(p)}
                   </th>
                 ))}
               </tr>
@@ -431,10 +419,13 @@ function LedgerPanel({ model, query }: { model: Model; query: Query | undefined 
                       <td key={p} class={`ledger__cell ledger__cell--${s.kind}`} data-state={s.kind}>
                         <span class="ledger__state" title={s.kind === "na" ? r.cells[p]?.default : s.kind === "open-defect" ? s.defects.join(", ") : s.kind === "test-not-found" ? `No test called ${s.refs.join(", ")}` : undefined}>
                           {s.kind !== "na" ? <Icon name={s.kind === "ruled" ? "ok" : "warn"} /> : null}
-                          {label(s)}
+                          {s.kind === "open-defect" ? (
+                            // The row selects its ruling when it is pressed; this goes to the defect instead.
+                            <a href={hrefFor({ name: "defects", query: { focus: s.defects[0] ?? "" } })} onClick={(e) => e.stopPropagation()}>{label(s)}</a>
+                          ) : label(s)}
                           <span class="visually-hidden">
                             {" "}
-                            for {r.id} on {p}{s.kind === "open-defect" ? `, ${s.defects.join(", ")}` : ""}
+                            for {r.id} on {platformLabel(p)}{s.kind === "open-defect" ? `, ${s.defects.join(", ")}` : ""}
                           </span>
                         </span>
                         {extra > 0 ? (

@@ -7,7 +7,7 @@
 
 import type { Page } from "@playwright/test";
 
-import { expectNoAxeViolations, openExample, openFiles } from "./helpers.ts";
+import { expectNoAxeViolations, hostFiles, openExample, openFiles } from "./helpers.ts";
 import { withDefects } from "./fixtures/defects.ts";
 import { expect, test } from "./test.ts";
 
@@ -32,17 +32,17 @@ test.describe("Defects board", () => {
   test("has a column per status, in the schema's order, each card in its own", async ({ page }) => {
     await openBoard(page);
     const headings = await page.locator(".defects__column h2").allTextContents();
-    expect(headings.map((h) => h.replace(/\s+/g, " ").trim())).toEqual(["Open 1", "Fixed 1", "Closed 1", "Wontfix 1"]);
+    expect(headings.map((h) => h.replace(/\s+/g, " ").trim())).toEqual(["Open 1", "Fixed 1", "Closed 1", "Won't fix 1"]);
     expect(await cards(page, "Open")).toEqual(["D-043"]);
     expect(await cards(page, "Fixed")).toEqual(["D-044"]);
     expect(await cards(page, "Closed")).toEqual(["D-042"]);
-    expect(await cards(page, "Wontfix")).toEqual(["D-045"]);
+    expect(await cards(page, "Won't fix")).toEqual(["D-045"]);
     const card = column(page, "Open").getByRole("article", { name: /D-043/ });
     await expect(card).toContainText("The tab bar's New button has no label");
     await expect(card).toContainText("polish");
     await expect(card).toContainText("unruled");
     await expect(card.getByRole("link", { name: "mobile-tab-bar" })).toHaveAttribute("href", "#/ruling/mobile-tab-bar");
-    await expect(column(page, "Wontfix")).toContainText("nothing in the app can stop it");
+    await expect(column(page, "Won't fix")).toContainText("nothing in the app can stop it");
     await expectNoAxeViolations(page);
   });
 
@@ -53,7 +53,7 @@ test.describe("Defects board", () => {
     await expect(list).toHaveAttribute("aria-pressed", "true");
     await board.click();
     await expect(board).toHaveAttribute("aria-pressed", "true");
-    await expect(column(page, "Wontfix").getByRole("article", { name: /D-045/ })).toBeVisible();
+    await expect(column(page, "Won't fix").getByRole("article", { name: /D-045/ })).toBeVisible();
     await list.click();
     await expect(list).toHaveAttribute("aria-pressed", "true");
   });
@@ -61,7 +61,7 @@ test.describe("Defects board", () => {
   test("filters by platform, class and severity, and keeps them in the URL", async ({ page }) => {
     await openBoard(page);
     const filters = page.getByRole("group", { name: "Filter defects" });
-    await filters.getByRole("group", { name: "Platform" }).getByRole("button", { name: /^ios\b/ }).click();
+    await filters.getByRole("group", { name: "Platform" }).getByRole("button", { name: /^iOS\b/ }).click();
     await expect(page).toHaveURL(/#\/defects\?platform=ios$/);
     expect(await cards(page, "Open")).toEqual(["D-043"]);
     expect(await cards(page, "Closed")).toEqual(["D-042"]);
@@ -89,15 +89,35 @@ test.describe("Defects board", () => {
       location.hash = "#/defects?platform=android&class=unread&severity=future";
     });
     const filters = page.getByRole("group", { name: "Filter defects" });
-    await expect(filters.getByRole("group", { name: "Platform" }).getByRole("button", { name: /^android\b/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(filters.getByRole("group", { name: "Platform" }).getByRole("button", { name: /^Android\b/ })).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("group", { name: "Class" }).getByRole("button", { name: /^unread\b/ })).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("group", { name: "Severity" }).getByRole("button", { name: /^future\b/ })).toHaveAttribute("aria-pressed", "true");
-    expect(await cards(page, "Wontfix")).toEqual(["D-045"]);
+    expect(await cards(page, "Won't fix")).toEqual(["D-045"]);
     await expect(page.locator(".defects__count")).toHaveText("1 of 4 defects");
     // Back to the unfiltered board, as history has it.
     await page.goBack();
     await expect(page).toHaveURL(/#\/defects$/);
     await expect(page.locator(".defects__count")).toHaveText("4 of 4 defects");
+  });
+
+  test("says why a defect will not be fixed, and opens it again", async ({ page }) => {
+    await openBoard(page);
+    await page.getByRole("button", { name: "D-043", exact: true }).click();
+    const record = page.getByRole("region", { name: "Defect", exact: true });
+    await record.getByRole("button", { name: "Won't fix…" }).click();
+    const why = record.getByLabel("Why it will not be fixed");
+    await expect(why).toBeFocused();
+    const mark = record.getByRole("button", { name: "Mark as won't fix" });
+    await expect(mark).toBeDisabled();
+    await why.fill("The bar goes away in the next version.");
+    await expectNoAxeViolations(page);
+    await mark.click();
+    await expect(page.getByRole("status").filter({ hasText: "Marked D-043 as won't fix." })).toBeVisible();
+    const file = "docs/design/defects/D-043.md";
+    expect((await hostFiles(page))[file]).toMatch(/status: wontfix[\s\S]*The bar goes away in the next version\./);
+    await record.getByRole("button", { name: "Open again" }).click();
+    await expect.poll(async () => (await hostFiles(page))[file]).toContain("status: open");
+    expect((await hostFiles(page))[file]).not.toContain("wontfixReason");
   });
 
   test("axe passes in dark too, and a close dialog opens and shuts by keyboard", async ({ page }) => {

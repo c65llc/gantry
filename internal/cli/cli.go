@@ -134,7 +134,7 @@ func (s *stickyWriter) Write(p []byte) (int, error) {
 }
 
 // Run runs the command line args, which exclude the program name, and
-// returns the exit status. stdin reaches every handler; none reads it yet. If
+// returns the exit status. stdin reaches every handler. If
 // writing to stdout fails, the command's output is incomplete, so Run
 // reports the error and returns 2.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

@@ -189,6 +189,27 @@ test.describe("Compare", () => {
     expect(csp).toEqual([]);
   });
 
+  test("two motion traces are one table of timings, and no picture mode is offered", async ({ page }) => {
+    const { files, blobs } = project();
+    const trace = (duration: number) =>
+      new TextEncoder().encode(JSON.stringify({ version: 1, animations: [{ target: "p", token: "sheet-enter", property: "opacity", duration, delay: 0 }] }));
+    for (const [pass, duration] of [["037", 280], ["038", 320]] as const) {
+      const bytes = trace(duration);
+      files["docs/design/evidence/manifest.yaml"] +=
+        `  - id: ${pass}-ios-sheet\n    kind: trace\n    sha256: "${sha256(bytes)}"\n    bytes: ${bytes.length}\n    mime: application/json\n    platform: ios\n    app: edit\n    appearance: light\n    pass: "${pass}"\n`;
+      blobs[blobPath(sha256(bytes)).replace(/\.png$/, ".json")] = bytes;
+    }
+    await page.goto("./");
+    await openFiles(page, files, "traces", blobs);
+    await page.evaluate(() => (location.hash = "#/compare?a=037-ios-sheet&b=038-ios-sheet"));
+    const main = page.getByRole("main");
+    const row = main.getByRole("table").getByRole("row", { name: /sheet-enter/ });
+    await expect(row).toContainText("280 ms");
+    await expect(row).toContainText("320 ms");
+    await expect(main.getByRole("radio")).toHaveCount(0);
+    await expectNoAxeViolations(page);
+  });
+
   test("pixel diff counts changed pixels and carries comparison evidence into a defect", async ({ page }) => {
     const main = await open(page, "#/compare?a=037-ios-light-home&b=037-ios-light-home");
     await expect(main.getByLabel("Frame compatibility")).toContainText("Match");
@@ -197,7 +218,7 @@ test.describe("Compare", () => {
     await main.getByRole("button", { name: "Flag Discrepancy → Defect" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("037-ios-light-home", { exact: true })).toBeVisible();
-    await expect(dialog.getByRole("checkbox", { name: "ios", exact: true })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "iOS", exact: true })).toBeChecked();
   });
 
   test("hides an old pixel diff when a newly selected capture cannot decode", async ({ page }) => {

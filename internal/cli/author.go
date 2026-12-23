@@ -44,6 +44,7 @@ const staleNote = "generated pages may be stale; run gantry generate\n"
 var (
 	newDefectFlags = []Flag{
 		{Name: "title", Arg: "T", Summary: "the defect's title (required)"},
+		{Name: "body", Arg: "TEXT", Summary: "what is wrong, as Markdown; - reads it from standard input"},
 		{Name: "class", Arg: "C", Summary: "the root-cause class"},
 		{Name: "severity", Arg: "S", Summary: "the severity"},
 		{Name: "ruling", Arg: "R", Repeat: true, Summary: "a ruling the defect breaks"},
@@ -242,6 +243,16 @@ func runNewDefect(inv *invocation) int {
 		Rulings: *inv.lists["ruling"], Platforms: *inv.lists["platform"],
 		Apps: *inv.lists["app"], Frames: *inv.lists["frame"],
 	}
+	if body := inv.value("body"); body == "-" {
+		read, err := io.ReadAll(inv.stdin)
+		if err != nil {
+			return inv.fail(fmt.Errorf("reading --body from standard input: %w", err))
+		}
+		body = string(read)
+		opts.Body = &body
+	} else if body != "" {
+		opts.Body = &body
+	}
 	return inv.withProject(func(fsys project.WriteFS) int {
 		return newDefect(fsys, opts, inv.stdout, inv.stderr)
 	})
@@ -422,8 +433,26 @@ func runClose(inv *invocation) int {
 		owes = append(owes, o)
 	}
 	return inv.withProject(func(fsys project.WriteFS) int {
-		return closeDefect(fsys, defect, owes, inv.stdout, inv.stderr)
+		code := closeDefect(fsys, defect, owes, inv.stdout, inv.stderr)
+		if code == ExitOK {
+			cautionGates(owes, inv.stderr)
+		}
+		return code
 	})
+}
+
+// cautionGates says of a close that named gate checks that it ran none of
+// them: a check that fails holds nothing closed.
+func cautionGates(owes []records.Owe, stderr io.Writer) {
+	var gates []string
+	for _, o := range owes {
+		if name, _, ok := strings.Cut(o.Gate, "#"); o.Kind == "gate" && ok && !slices.Contains(gates, name) {
+			gates = append(gates, name)
+		}
+	}
+	for _, name := range gates {
+		_, _ = fmt.Fprintf(stderr, "note: close does not run checks; run gantry sweep --gate %s to see that this one passes\n", name)
+	}
 }
 
 // closeDefect closes the defect and writes it even when it does not owe

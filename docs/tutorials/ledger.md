@@ -13,7 +13,7 @@ The ledger is every ruling in the project: one design decision each, with its an
 
 ## Open the ledger
 
-Open Ninefold and choose **Ledger**. Each row is a ruling: its ID and noun, its owner (`system`, `os` or `split`) and a cell per platform. A cell says **Ruled** or links to the defects open against it there.
+Open Ninefold and choose **Ledger**. Each row is a ruling: its ID and noun, its owner (`system`, `os` or `split`) and a cell per platform. A cell says **Ruled** or says how many defects are open against it there, which links to the first.
 
 <figure class="shot">
   <a href="/tutorials/ledger/ledger.webp"><img src="/tutorials/ledger/ledger.webp" width="1400" height="880" alt="The ledger: twelve rulings, owner and iOS, Android and web columns, one web cell showing 1 Defect." loading="lazy" decoding="async"></a>

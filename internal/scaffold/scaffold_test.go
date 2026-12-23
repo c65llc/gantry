@@ -185,6 +185,12 @@ func TestEditDefect(t *testing.T) {
 
 	_, _, err = EditDefect(p, "D-10", DefectChange{DefectOpts: DefectOpts{Title: " "}})
 	assert.ErrorContains(t, err, "title")
+	_, data, err = EditDefect(p, "D-10", DefectChange{Status: "wontfix", WontfixReason: " The page goes in May. ", DefectOpts: DefectOpts{Title: "T"}})
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "status: wontfix\n")
+	assert.Contains(t, string(data), "wontfixReason: The page goes in May.\n")
+	_, _, err = EditDefect(p, "D-10", DefectChange{Status: "wontfix", WontfixReason: " ", DefectOpts: DefectOpts{Title: "T"}})
+	require.ErrorContains(t, err, "needs the reason why")
 	_, _, err = EditDefect(p, "D-10", DefectChange{Status: "closed", DefectOpts: DefectOpts{Title: "T"}})
 	assert.ErrorContains(t, err, "close a defect with its proof")
 	_, _, err = EditDefect(p, "D-99", DefectChange{DefectOpts: DefectOpts{Title: "T"}})

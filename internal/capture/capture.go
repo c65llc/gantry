@@ -200,7 +200,7 @@ func (st *staged) addFrame(f records.Frame, data []byte) *Problem {
 	case st.addedIDs[f.ID]:
 		return &Problem{LabelRepeated, f.ID, fmt.Sprintf("label %s is used by more than one file", f.ID)}
 	case st.taken[f.ID]:
-		return &Problem{LabelTaken, f.ID, fmt.Sprintf("label %s is already a frame", f.ID)}
+		return &Problem{LabelTaken, f.ID, fmt.Sprintf("label %s is already a frame; give this one another label", f.ID)}
 	}
 	st.addedIDs[f.ID] = true
 	st.added = append(st.added, f)

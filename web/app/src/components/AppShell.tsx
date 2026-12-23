@@ -32,7 +32,9 @@ import { shellHost } from "../shell-adapter.ts";
 import type { ShellMenuEntry, ShellRecent } from "../shell-host.ts";
 import { aboutOpen, closeProject, inspectorHasContent, inspectorSlot, isNarrowWindow, NARROW_WINDOW, openPane, paneShows, resetStudioPaneChoices, setSidebarVisibility, sidebarOpen, sidebarShows, sidebarSlot, studioPaneLayout, togglePane, toggleSidebar } from "../shell.ts";
 import { app, openInPlace, openRecent } from "../store.ts";
+import { clearHistory, historyShown } from "../file-history.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
+import { GitNotice, HistoryPanel } from "./HistoryPanel.tsx";
 import { Icon } from "./icons.tsx";
 import { lintSummary } from "./lint-summary.ts";
 import { StudioPalette, StudioTitlebar } from "./StudioChrome.tsx";
@@ -199,6 +201,8 @@ function ProjectMenu({ name, subtitle, externalLinks }: { name: string; subtitle
                 tabIndex={-1}
                 onClick={() => {
                   close(false);
+                  // The item is about to go: a dialog it opens gives focus back to what had it, so that is the menu's button.
+                  button.current?.focus();
                   entry.run?.();
                 }}
               >
@@ -346,6 +350,7 @@ export function SettingsDialog() {
           </p>
         ) : null}
       </section>
+      {historyShown() ? <ClearHistory /> : null}
       <form method="dialog" class="about__actions settings__actions">
         {agent ? (
           <button
@@ -365,6 +370,62 @@ export function SettingsDialog() {
         </button>
       </form>
     </dialog>
+  );
+}
+
+/** ClearHistory is Settings…'s History group: it forgets what History keeps, once asked twice. */
+function ClearHistory() {
+  const [phase, setPhase] = useState<"idle" | "asking" | "clearing" | "cleared">("idle");
+  const [problem, setProblem] = useState<string | null>(null);
+  const clear = async () => {
+    setPhase("clearing");
+    setProblem(null);
+    try {
+      await clearHistory();
+      setPhase("cleared");
+    } catch (err) {
+      setProblem(messageOf(err));
+      setPhase("idle");
+    }
+  };
+  return (
+    <section class="settings__group" aria-labelledby="settings-history">
+      <h3 id="settings-history" class="settings__heading">
+        History
+      </h3>
+      <p class="settings__hint">
+        {shellHost.name} keeps the last 30 days of changes to your projects’ files on this computer, up to 200 MB for each project, for your account alone.
+      </p>
+      {phase === "asking" || phase === "clearing" ? (
+        <>
+          <p class="settings__note">Forget the History of every project? This can’t be undone. Your files stay as they are.</p>
+          <div class="history__actions">
+            <button type="button" class="button button--small" disabled={phase === "clearing"} onClick={() => void clear()}>
+              Clear for Every Project
+            </button>
+            <button type="button" class="button button--small" disabled={phase === "clearing"} onClick={() => setPhase("idle")}>
+              Keep It
+            </button>
+          </div>
+        </>
+      ) : (
+        <div class="history__actions">
+          <button type="button" class="button button--small" onClick={() => setPhase("asking")}>
+            Clear History…
+          </button>
+        </div>
+      )}
+      {phase === "cleared" ? (
+        <p class="settings__note" role="status">
+          History is cleared.
+        </p>
+      ) : null}
+      {problem ? (
+        <p class="settings__note settings__note--error" role="alert">
+          {problem}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -430,7 +491,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
   }, [studio, presenting, wideStage, inspectorContent, agentOffered]);
   const shows = paneShows();
   // The Agent tab exists only where the agent is offered; elsewhere the pane is the inspector's alone.
-  const tab = shows === "agent" && agentOffered ? "agent" : "inspector";
+  const tab = shows === "agent" && agentOffered ? "agent" : shows === "history" && historyShown() ? "history" : "inspector";
   const [narrow, setNarrow] = useState(isNarrowWindow);
   // The start screen's sidebar is its Recent list: on a wide window it shows
   // whether or not the project hid its navigator, and on a narrow one it is
@@ -444,6 +505,11 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     if (!studio) return;
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.repeat || searching) return;
+      // Escape leaves a presentation, as it does a full screen, unless a dialog is there for it to close.
+      if (event.key === "Escape" && presenting && document.querySelector("dialog[open]") === null) {
+        togglePresentation();
+        return;
+      }
       const action = shortcutFor(event, /Mac/.test(navigator.platform));
       if (!action) return;
       switch (action) {
@@ -482,6 +548,10 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
   }, []);
+  // On a narrow window the sidebar covers the content: a project opened from its Recent list is not opened behind it.
+  useEffect(() => {
+    if (inProject && !studio && isNarrowWindow()) sidebarOpen.value = false;
+  }, [inProject]);
   const persistence = studio?.persistence();
   const classes = ["window", inProject ? "window--project" : "window--start", sidebar ? "" : "window--no-sidebar", inProject && shows ? "window--pane" : "",
     studio ? "window--studio" : "", studio && presenting ? "window--presenting" : ""]
@@ -570,7 +640,10 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
           </>
         ) : null}
       </header>
-      <div class="window-main" ref={mainRef} tabIndex={-1}>{children}</div>
+      <div class="window-main" ref={mainRef} tabIndex={-1}>
+        {inProject ? <GitNotice /> : null}
+        {children}
+      </div>
       {inProject ? (
         <section class="pane" aria-label="Side panel" hidden={shows === null}>
           <div class="pane__head pane__head--dismiss-only">
@@ -587,6 +660,11 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
           {agentOffered ? (
             <div class="pane__body pane__body--agent" id="pane-agent" hidden={tab !== "agent"}>
               <AgentPanel />
+            </div>
+          ) : null}
+          {tab === "history" ? (
+            <div class="pane__body" id="pane-history" role="region" aria-label="History">
+              <HistoryPanel />
             </div>
           ) : null}
         </section>

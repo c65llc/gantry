@@ -10,7 +10,7 @@
 import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, EditResult, Files, Head, LintResult, Model, RuleInfo, ScopeResult } from "@c65llc/gantry-core";
 import { describe, expect, it, vi } from "vitest";
 
-import { DeletionRefusedError, InvalidPathError, NoProjectError, PartialWriteError } from "../../src/host/host.ts";
+import { DeletionRefusedError, InvalidPathError, NoProjectError, PartialWriteError, UnknownTextError } from "../../src/host/host.ts";
 import { createMemoryHost } from "../../src/host/memory.ts";
 import { createProject, DIRTY_UNCHECKED_WARNING, followChanges, onDropped, openDialog, openRecentCheckout, recentCheckouts, TauriHost, WriteRefusedError } from "../../src/host/tauri.ts";
 import type { Bridge, HostCore } from "../../src/host/tauri.ts";
@@ -43,6 +43,8 @@ class FakeDesktop {
   listeners = new Map<string, ((e: { payload: unknown }) => void)[]>();
   clock = 1;
   /** A refusal the next write answers with, as Rust would. */
+  /** What git has of every file. */
+  held = "changed";
   refuseWrite: { name: string; message: string } | undefined;
   /** How many stats to refuse next, as Rust would when access to the folder goes. */
   refuseStats = 0;
@@ -154,6 +156,8 @@ class FakeDesktop {
         return Promise.resolve(this.watchFolder);
       case "cli_run":
         return Promise.resolve(args["action"] === "evidence-pull" ? null : { command: "gantry doctor", code: 0, stdout: "ok\n", stderr: "", truncated: false, timedOut: false });
+      case "git_look":
+        return Promise.resolve({ repository: true, head: null, files: Object.fromEntries((args["paths"] as string[]).map((p) => [p, this.held])) });
       default:
         return refuse("UnknownCommand");
     }
@@ -318,7 +322,7 @@ describe("TauriHost writes only what core computed from its own read", () => {
     expect(res.files).toEqual({ [RULING]: "new (from a read)" });
     await host.write(res.files);
     expect(desk.text(RULING)).toBe("new (from a read)");
-    expect(desk.called("write")).toEqual([{ rootId: 0, changes: res.files, blobs: {} }]);
+    expect(desk.called("write")).toEqual([{ rootId: 0, changes: res.files, blobs: {}, about: { label: "Edit", kept: [] } }]);
     // Until the app confirms it (it took the stamps), Save again may write it again.
     await host.write(res.files);
     host.confirm();
@@ -597,6 +601,97 @@ describe("a save that fails, through the app's state", () => {
     return { desk, host, state };
   }
   const amend = (summary: string) => [{ op: "amend", ruling: RULING, summary } as EditOp];
+
+  it("takes a saved edit back and makes it again, naming each write and the files History keeps", async () => {
+    const { desk, state } = await running();
+    await state.apply(amend("first"));
+    expect(await state.undo()).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\n");
+    expect(await state.redo()).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\nfirst\n");
+    expect(desk.called("write").map((a) => a["about"])).toEqual(["Amend Ruling", "Undo Amend Ruling", "Redo Amend Ruling"].map((label) => ({ label, kept: [RULING] })));
+    // git has been asked before the undo alone.
+    expect(desk.called("git_look")).toEqual([{ rootId: 0, paths: [RULING] }]);
+  });
+
+  it("takes back an edit whose write failed, and an edit after it", async () => {
+    const { desk, state } = await running();
+    await state.apply(amend("first"));
+    desk.refuseWrite = { name: "IoError", message: "disk full" };
+    expect(await state.apply(amend("second"))).toBe("failed");
+    expect(await state.undo()).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\nfirst\n");
+    expect(await state.undo()).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\n");
+  });
+
+  it("takes a ruling back alone when its pages cannot be made again, as Rust is then asked to write", async () => {
+    const page = `${CONTENT}/generated/index.md`;
+    const desk = new FakeDesktop({ ...project(), [page]: "old\n" });
+    let isBroken = false;
+    const base = appendingCore();
+    const core = {
+      ...base,
+      edit: async (files: Files, ops: EditOp[]) => {
+        const made = await base.edit(files, ops);
+        return { ...made, files: { ...made.files, [page]: "new\n" } };
+      },
+      generate: (files: Files) => (isBroken ? Promise.reject(new Error("does not parse")) : base.generate(files)),
+    } satisfies HostCore;
+    const state = createState(core);
+    await state.open(new TauriHost(desk.bridge(), { rootId: 0, name: "proj" }, { core }));
+    expect(await state.apply(amend("first"))).toBe("saved");
+    isBroken = true;
+    expect(await state.undo()).toBe("saved");
+    expect(desk.text(RULING)).toBe("# A\n");
+    expect(desk.text(page)).toBe("new\n");
+  });
+
+  it("takes back a new ruling whose save failed before it was written", async () => {
+    const { desk, state } = await running();
+    const fresh = `${CONTENT}/rulings/fresh.md`;
+    desk.refuseStats = 1;
+    expect(await state.apply([{ op: "amend", ruling: fresh, summary: "new" } as EditOp])).toBe("failed");
+    expect(desk.called("write")).toEqual([]);
+    expect(await state.undo()).toBe("saved");
+    expect(state.files.value[fresh]).toBeUndefined();
+    expect(state.dirty.value.size).toBe(0);
+  });
+
+  it("does not take back a ruling git has, and says which", async () => {
+    const { desk, state } = await running();
+    await state.apply(amend("first"));
+    desk.held = "saved";
+    expect(await state.undo()).toBeNull();
+    expect(state.notices.value).toMatch(/^Can't undo Amend Ruling: git already has /);
+    expect(state.gitHas.value).toEqual({ notice: state.notices.value, path: RULING });
+    expect(desk.text(RULING)).toBe("# A\nfirst\n");
+    expect(state.canUndo.value).toBe(false);
+  });
+
+  it("takes back an edit that never reached the disk, though git has the file as it is there", async () => {
+    const { desk, state } = await running();
+    desk.held = "saved";
+    desk.refuseWrite = { name: "IoError", message: "disk full" };
+    expect(await state.apply(amend("first"))).toBe("failed");
+    expect(await state.undo()).toBe("saved");
+    expect(state.files.value[RULING]).toBe("# A\n");
+  });
+
+  it("puts back only text it has read, core made, or History or git gave for that file", async () => {
+    const { desk, host, state } = await running();
+    await expect(host.replay({ [RULING]: "made up\n" }, true)).rejects.toBeInstanceOf(UnknownTextError);
+    host.learnedFrom("history_texts", { rootId: 1, id: 1 }, { before: { [RULING]: "made up\n" } });
+    await expect(state.applyRestore({ [RULING]: "made up\n" }, state.files.value)).rejects.toThrow(/puts back only text/);
+    expect(desk.called("write")).toEqual([]);
+    host.learnedFrom("history_texts", { rootId: 0, id: 1 }, { before: { [RULING]: "older\n", gone: null }, after: { [RULING]: "# A\n" } });
+    expect(await state.applyRestore({ [RULING]: "older\n" }, state.files.value)).toBe("saved");
+    host.learnedFrom("git_version_text", { rootId: 0, path: RULING, commit: "c" }, "oldest\n");
+    expect(await state.applyRestore({ [RULING]: "oldest\n" }, state.files.value)).toBe("saved");
+    expect(desk.text(RULING)).toBe("oldest\n");
+    expect(await state.undo()).toBe("saved");
+    expect(desk.text(RULING)).toBe("older\n");
+  });
 
   it("keeps the first amendment when the same ruling is amended again before Save again", async () => {
     const { desk, state } = await running();

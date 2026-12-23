@@ -30,6 +30,7 @@ mod figma_link;
 mod fsops;
 mod git;
 mod git_access;
+mod history;
 mod intake;
 mod menu;
 mod navigate;
@@ -47,6 +48,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
+use tarmac_desktop::kept::{About, Kept};
 use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::{Assets, Emitter, Manager, Runtime};
 
@@ -409,11 +411,15 @@ impl Desktop {
     }
 
     /// write writes under the content directory Rust read from gantry.yaml; the page names none.
+    /// History keeps the texts before and after, as about says; a failure to
+    /// keep them stops nothing.
     fn write(
         &self,
         id: u32,
         changes: &BTreeMap<String, Option<String>>,
         blobs: &BTreeMap<String, String>,
+        about: &About,
+        kept: &Kept,
     ) -> Result<Vec<String>, Refusal> {
         let (root, content, heads) = {
             let roots = self.lock();
@@ -428,7 +434,17 @@ impl Desktop {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .note(id, &named, std::time::Instant::now());
-        fsops::write(&root, &bounds, changes, blobs, &heads)
+        kept.write(
+            &root,
+            about,
+            changes,
+            &|path| history::read(&root, path),
+            || {
+                fsops::write(&root, &bounds, changes, blobs, &heads, &|path| {
+                    kept.may_delete(&root, path)
+                })
+            },
+        )
     }
 
     fn git_head(&self, id: u32) -> Result<Option<git::Head>, Refusal> {
@@ -935,8 +951,10 @@ async fn write<R: Runtime>(
     root_id: u32,
     changes: BTreeMap<String, Option<String>>,
     blobs: BTreeMap<String, String>,
+    about: About,
+    kept: tauri::State<'_, Arc<Kept>>,
 ) -> Reply<Vec<String>> {
-    let written = desktop.write(root_id, &changes, &blobs)?;
+    let written = desktop.write(root_id, &changes, &blobs, &about, &kept)?;
     files_changed(&app, root_id);
     Ok(written)
 }
@@ -1205,6 +1223,7 @@ fn main() {
             app.manage(agent::Agent::new(Box::new(agent::Keychain)));
             let git = git_access::load();
             app.manage(git.clone());
+            app.manage(history::load(git.clone()));
             app.manage(Arc::new(
                 acp::Acp::new(acp::settings_file()).with_git_access(git),
             ));
@@ -1266,7 +1285,15 @@ fn main() {
             acp_stop,
             cli::cli_offer,
             cli::cli_install,
-            menu::menu_commands
+            menu::menu_commands,
+            menu::menu_undo,
+            history::history_sync,
+            history::history_list,
+            history::history_texts,
+            history::history_clear,
+            history::git_look,
+            history::git_versions,
+            history::git_version_text
         ])
         .run(context)
         .expect("error while running Gantry");
@@ -1335,6 +1362,60 @@ mod tests {
 
     use super::*;
     use crate::testdir::TestDir;
+
+    use tarmac_desktop::git_access::GitAccess;
+
+    impl Desktop {
+        /// put is write by an app with nowhere to keep a History.
+        fn put(
+            &self,
+            id: u32,
+            changes: &BTreeMap<String, Option<String>>,
+            blobs: &BTreeMap<String, String>,
+        ) -> Result<Vec<String>, Refusal> {
+            let git = GitAccess::from_parts(git_access::APP, PathBuf::new(), false);
+            let kept = Kept::new("Gantry", None, Arc::new(git));
+            self.write(id, changes, blobs, &About::default(), &kept)
+        }
+    }
+
+    #[test]
+    fn a_save_is_kept_and_only_a_file_the_app_made_can_be_unmade() {
+        let d = TestDir::new();
+        d.write("alpha/gantry.yaml", "version: 1\n");
+        let desk = Desktop::new(None);
+        let id = desk.open(&d.path().join("alpha")).unwrap().root_id;
+        let git = GitAccess::from_parts(git_access::APP, d.path().join("settings.json"), false);
+        let kept = Kept::new("Gantry", Some(d.path().join("history")), Arc::new(git));
+        let write = |path: &str, text: Option<&str>| {
+            let changes = [(path.to_string(), text.map(str::to_string))].into();
+            let about = About {
+                label: "New File".into(),
+                kept: vec![path.into()],
+            };
+            desk.write(id, &changes, &BTreeMap::new(), &about, &kept)
+        };
+        let new = "docs/design/rulings/new.md";
+        write(new, Some("x")).unwrap();
+        let root = desk.root(id).unwrap();
+        let steps = kept.steps(&root).unwrap();
+        assert_eq!(steps[0].label, "New File");
+        assert_eq!(steps[0].files[0].path, new);
+
+        let theirs = "docs/design/rulings/theirs.md";
+        d.write(&format!("alpha/{theirs}"), "x");
+        assert_eq!(
+            write(theirs, None).unwrap_err().name,
+            "DeletionRefusedError"
+        );
+        write(new, Some("y")).unwrap();
+        d.write(&format!("alpha/{new}"), "changed by hand");
+        assert_eq!(write(new, None).unwrap_err().name, "DeletionRefusedError");
+        d.write(&format!("alpha/{new}"), "y");
+        write(new, None).unwrap();
+        assert!(!d.path().join("alpha").join(new).exists());
+        assert_eq!(kept.steps(&root).unwrap()[0].files[0].change, "deleted");
+    }
 
     fn project(d: &TestDir, name: &str) -> PathBuf {
         d.write(&format!("{name}/gantry.yaml"), "version: 1\n");
@@ -1421,7 +1502,7 @@ mod tests {
         assert!(desk.read_head(7, "gantry.yaml", 4).is_err());
         assert!(desk.read_blob(7, "gantry.yaml").is_err());
         assert!(desk.stat(7, "gantry.yaml").is_err());
-        assert!(desk.write(7, &none, &no_blobs).is_err());
+        assert!(desk.put(7, &none, &no_blobs).is_err());
         assert!(desk.git_head(7).is_err());
     }
 
@@ -1438,7 +1519,7 @@ mod tests {
             assert!(desk.stat(id, bad).is_err(), "{bad}");
             let changes: BTreeMap<String, Option<String>> =
                 [(bad.to_string(), Some("x".to_string()))].into();
-            assert!(desk.write(id, &changes, &BTreeMap::new()).is_err(), "{bad}");
+            assert!(desk.put(id, &changes, &BTreeMap::new()).is_err(), "{bad}");
         }
         assert_eq!(d.read("secret.txt"), "secret");
     }
@@ -1466,7 +1547,7 @@ mod tests {
         )]
         .into();
         assert_eq!(
-            desk.write(id, &changes, &BTreeMap::new()).unwrap_err().name,
+            desk.put(id, &changes, &BTreeMap::new()).unwrap_err().name,
             "PartialWriteError"
         );
         assert_eq!(d.read("alpha/docs/evidence/blobs/x.png"), "PNGDATA");
@@ -1474,7 +1555,7 @@ mod tests {
         assert_eq!(desk.read_head(id, "docs/a.md", 3).unwrap(), None);
         let ok: BTreeMap<String, Option<String>> =
             [("docs/a.md".to_string(), Some("x".to_string()))].into();
-        assert!(desk.write(id, &ok, &BTreeMap::new()).is_ok());
+        assert!(desk.put(id, &ok, &BTreeMap::new()).is_ok());
     }
 
     #[test]
@@ -1691,7 +1772,7 @@ mod tests {
         for rel in ["docs/a.md", "docs/design/a.md"] {
             let changes: BTreeMap<String, Option<String>> =
                 [(rel.to_string(), Some("x".to_string()))].into();
-            let err = desk.write(id, &changes, &BTreeMap::new()).unwrap_err();
+            let err = desk.put(id, &changes, &BTreeMap::new()).unwrap_err();
             assert_eq!(err.name, "ContentUnreadError", "{rel}");
             assert!(err.message.contains("gantry CLI"), "{}", err.message);
         }
@@ -1717,14 +1798,11 @@ mod tests {
             let changes: BTreeMap<String, Option<String>> =
                 [(forged.to_string(), Some("pwned".to_string()))].into();
             assert!(
-                desk.write(id, &changes, &BTreeMap::new()).is_err(),
+                desk.put(id, &changes, &BTreeMap::new()).is_err(),
                 "{forged}"
             );
             let blobs: BTreeMap<String, String> = [(forged.to_string(), "eA==".to_string())].into();
-            assert!(
-                desk.write(id, &BTreeMap::new(), &blobs).is_err(),
-                "{forged}"
-            );
+            assert!(desk.put(id, &BTreeMap::new(), &blobs).is_err(), "{forged}");
         }
         assert_eq!(d.read("alpha/.git/config"), "[core]\n");
         assert_eq!(d.read("alpha/.git/hooks/pre-commit"), "#!/bin/sh\n");
@@ -1734,7 +1812,7 @@ mod tests {
             Some("x".to_string()),
         )]
         .into();
-        assert!(desk.write(id, &ok, &BTreeMap::new()).is_ok());
+        assert!(desk.put(id, &ok, &BTreeMap::new()).is_ok());
     }
 
     fn no_sink() -> Sink {
@@ -1813,7 +1891,7 @@ mod tests {
         let id = desk.open(&p).unwrap().root_id;
         let rel = "docs/design/rulings/a.md".to_string();
         let changes: BTreeMap<String, Option<String>> = [(rel.clone(), Some("x".into()))].into();
-        desk.write(id, &changes, &BTreeMap::new()).unwrap();
+        desk.put(id, &changes, &BTreeMap::new()).unwrap();
         let now = std::time::Instant::now();
         {
             let s = desk.suppress.lock().unwrap();
@@ -1843,7 +1921,7 @@ mod tests {
         got.lock().unwrap().clear();
         let mine: BTreeMap<String, Option<String>> =
             [("docs/design/rulings/c.md".to_string(), Some("mine".into()))].into();
-        desk.write(id, &mine, &BTreeMap::new()).unwrap();
+        desk.put(id, &mine, &BTreeMap::new()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(900));
         assert!(got.lock().unwrap().is_empty(), "{:?}", got.lock().unwrap());
         d.write("alpha/docs/design/rulings/theirs.md", "x");
@@ -1868,7 +1946,7 @@ mod tests {
         let changes: BTreeMap<String, Option<String>> =
             [("elsewhere/a.md".to_string(), Some("x".to_string()))].into();
         assert_eq!(
-            desk.write(id, &changes, &BTreeMap::new()).unwrap_err().name,
+            desk.put(id, &changes, &BTreeMap::new()).unwrap_err().name,
             "InvalidPathError"
         );
     }

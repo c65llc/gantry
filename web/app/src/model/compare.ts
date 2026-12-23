@@ -23,17 +23,37 @@ export function stemOf(f: Pick<Frame, "id" | "pass">): string {
   return prefix !== "-" && f.id.startsWith(prefix) && f.id.length > prefix.length ? f.id.slice(prefix.length) : f.id;
 }
 
+type Labelled = Pick<Frame, "id" | "pass" | "platform" | "appearance">;
+
+/** The size a capture's label may end with, after the platform it is of ("home-web-narrow", "home-phone"). */
+const FORM_FACTOR = /^(.+?)-(?:(?:web|ios|android|desktop)-)?(narrow|wide|phone|tablet|mobile|compact|expanded)$/;
+
 /**
- * screenOf is what a frame shows: its label without the platform and
- * appearance the default label starts with ("ios-light-home" on ios in
- * light is "home"), so that one screen's captures group together.
+ * nameOf is a frame's label without the platform and appearance the default
+ * label starts with, or the appearance it ends with.
  */
-export function screenOf(f: Pick<Frame, "id" | "pass" | "platform" | "appearance">): string {
+function nameOf(f: Labelled): string {
   let rest = stemOf(f);
   for (const part of [f.platform, f.appearance]) {
     if (part !== "" && rest.startsWith(`${part}-`) && rest.length > part.length + 1) rest = rest.slice(part.length + 1);
   }
-  return rest;
+  const tail = `-${f.appearance}`;
+  return f.appearance !== "" && rest.endsWith(tail) && rest.length > tail.length ? rest.slice(0, -tail.length) : rest;
+}
+
+/**
+ * screenOf is what a frame shows ("ios-light-home" on ios in light is
+ * "home", and so is "home-web-narrow"), so that one screen's captures
+ * group together whatever their platform, appearance or size.
+ */
+export function screenOf(f: Labelled): string {
+  const name = nameOf(f);
+  return FORM_FACTOR.exec(name)?.[1] ?? name;
+}
+
+/** formOf is the size a frame's label names ("narrow", "phone"), or "". */
+export function formOf(f: Labelled): string {
+  return FORM_FACTOR.exec(nameOf(f))?.[2] ?? "";
 }
 
 /** One screen's frames, in the order the manifest lists them. */

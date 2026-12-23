@@ -6,7 +6,7 @@
    form with its preview. */
 
 .ruling__id {
-  font-size: 0.6em;
+  font-size: var(--text-small);
   font-weight: var(--weight-regular);
   color: var(--color-secondary);
 }
@@ -556,6 +556,7 @@
 }
 
 .amend__actions {
+  flex-wrap: wrap;
   display: flex;
   gap: var(--space-3);
 }
@@ -630,7 +631,52 @@
 }
 
 .trace__drift {
+  color: var(--status-warn);
   white-space: nowrap;
+}
+
+.trace__within {
+  color: var(--status-ok);
+  white-space: nowrap;
+}
+
+.trace__line,
+.trace__frame {
+  display: block;
+}
+
+.trace__frame {
+  font-weight: var(--weight-regular, 400);
+}
+
+.trace__scroll {
+  overflow-x: auto;
+}
+
+.trace + .trace__note,
+.trace__scroll ~ .trace__note {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.strip__frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strip__rest {
+  margin-top: var(--space-2);
+}
+
+.strip__rest summary {
+  min-height: var(--target-min);
+  color: var(--color-secondary);
+  cursor: pointer;
 }
 
 .trace__note {
