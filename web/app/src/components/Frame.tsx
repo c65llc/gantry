@@ -26,8 +26,8 @@ interface Props {
 
 /** where is a frame's platform, as the project names it, and appearance: "iOS / light". */
 export function where(f: FrameRecord): string {
-  const platform = platformLabel(f.platform);
-  return f.appearance ? `${platform} / ${f.appearance}` : platform;
+  const source = f.source === "figma" ? "Figma design" : platformLabel(f.platform);
+  return f.appearance ? `${source} / ${f.appearance}` : source;
 }
 
 /** size is a frame's size in words: bytes, and pixels when known. */
@@ -196,8 +196,17 @@ function FullSize({ f, model, shown, onClose }: { f: FrameRecord; model: Model; 
         {"reason" in shown && shown.reason === "trace" ? <TraceTimings frame={f} model={model} /> : <Media f={f} model={model} shown={shown} full />}
       </div>
       <dl class="frame-dialog__facts">
-        <dt>Platform / appearance</dt>
+        <dt>{f.source === "figma" ? "Source / appearance" : "Platform / appearance"}</dt>
         <dd>{where(f)}</dd>
+        {f.source === "figma" && f.figma ? (
+          <>
+            <dt>Figma node</dt>
+            <dd><code>@figma:{f.figma.file}/{f.figma.node}</code></dd>
+            <dt>Figma version</dt>
+            <dd><code>{f.figma.version}</code></dd>
+            {f.figma.scale === undefined ? null : <><dt>Render scale</dt><dd>{f.figma.scale}×</dd></>}
+          </>
+        ) : null}
         {f.device ? (
           <>
             <dt>Device</dt>

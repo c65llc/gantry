@@ -98,7 +98,9 @@ const REST_SHOWN = 3;
 function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass: Pass; cites: (f: FrameRecord) => boolean; previous: Pass | undefined; slider: ComponentChildren }) {
   // What the ruling is about comes first in each cell, then the rest of the pass.
   const all = framesIn(model, pass.id);
-  const frames = [...all.filter(cites), ...all.filter((f) => !cites(f))];
+  const ordered = [...all.filter(cites), ...all.filter((f) => !cites(f))];
+  const frames = ordered.filter((f) => f.source !== "figma");
+  const designs = ordered.filter((f) => f.source === "figma");
   const card = (f: FrameRecord) => {
     const query = previous ? compareWith(model, f, previous.id) : null;
     return (
@@ -168,6 +170,14 @@ function PassGrid({ model, pass, cites, previous, slider }: { model: Model; pass
           </tbody>
         </table>
       </div>
+      {designs.length > 0 ? (
+        <section aria-label="Figma design evidence" class="strip__design">
+          <h3>Figma design</h3>
+          <ul class="frame-grid__frames" aria-label="Figma design frames">
+            {designs.map(card)}
+          </ul>
+        </section>
+      ) : null}
       {missing.length > 0 ? (
         <ul class="strip__missing">
           {missing.map((a) => (

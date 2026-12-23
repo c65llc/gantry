@@ -45,6 +45,13 @@ describe("groupFrames", () => {
     ]);
   });
 
+  it("keeps Figma design frames in their own explicit group beside captures", () => {
+    const design = { ...frame("design", "", "dark"), source: "figma" as const };
+    const groups = groupFrames([frame("capture", "ios", "dark"), design], config);
+    expect(groups.map((g) => [g.platform, g.source])).toEqual([["ios", undefined], ["", "figma"]]);
+    expect(groups[1]?.appearances[0]?.apps[0]?.frames).toEqual([design]);
+  });
+
   it("is empty for no frames", () => {
     expect(groupFrames([], config)).toEqual([]);
   });
@@ -80,6 +87,14 @@ describe("disagreement", () => {
       frames: ["f-1"],
     });
     expect(newDefectOp(disagreement(f, r)).apps).toEqual(["edit"]);
+  });
+
+  it("prefills a Figma frame without inventing a platform", () => {
+    const design = { ...frame("design", "", "dark"), source: "figma" as const };
+    const draft = disagreement(design, ruling("x"));
+    expect(draft.platforms).toEqual([]);
+    expect(draft.frames).toEqual(["design"]);
+    expect(draft.title).toBe("x noun in Figma design (dark)");
   });
 
   it("names no app when the frame has none, and no appearance in the title", () => {

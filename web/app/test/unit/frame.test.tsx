@@ -28,6 +28,11 @@ const frame = (over: Partial<FrameRecord>): FrameRecord =>
   }) as FrameRecord;
 
 describe("Frame", () => {
+  it("identifies design evidence by source and appearance instead of an empty platform", () => {
+    render(h(Frame, { frame: frame({ source: "figma", platform: "", appearance: "dark", state: "missing", figma: { file: "DesignKey", node: "1:2", version: "123", scale: 2 } }), model }), document.body);
+    expect(document.querySelector(".frame__where")?.textContent).toBe("Figma design / dark");
+  });
+
   it("shows a sha256 that is not a hash as a placeholder and reads nothing", () => {
     const read = vi.spyOn(app, "blobURL");
     render(h(Frame, { frame: frame({ sha256: "../../../../gantry.yaml" }), model }), document.body);

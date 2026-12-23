@@ -73,10 +73,12 @@ export function DefectCard({ defect: d, model, isSelected, onSelect, onClose }: 
           <Fact term="Frames">
             {d.frames.map((f, i) => {
               const href = refHref("frame", f, model);
+              const frame = model.frames.find((item) => item.id === f);
               return (
                 <span key={f}>
                   {i > 0 ? ", " : null}
                   {href === null ? <code class="ref-unknown">{f}</code> : <a href={href} title="Open in Compare">{f}</a>}
+                  {frame?.source === "figma" ? " (Figma design)" : null}
                 </span>
               );
             })}

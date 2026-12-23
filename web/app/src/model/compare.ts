@@ -100,9 +100,14 @@ export function pixelDiffBlocked(
   return null;
 }
 
-/** sameSlot is true when a and b are the same capture in different passes: platform, appearance, app and stem agree. */
+/** sameSlot matches the same capture or design node across passes, including its appearance and label. */
 function sameSlot(a: Frame, b: Frame): boolean {
-  return a.platform === b.platform && a.appearance === b.appearance && a.app === b.app && stemOf(a) === stemOf(b);
+  const sameContext = a.appearance === b.appearance && stemOf(a) === stemOf(b);
+  if (a.source === "figma" || b.source === "figma") {
+    return sameContext && a.source === "figma" && b.source === "figma" && a.figma !== undefined && b.figma !== undefined &&
+      a.figma.file === b.figma.file && a.figma.node === b.figma.node;
+  }
+  return sameContext && a.platform === b.platform && a.app === b.app;
 }
 
 const byId = (a: Frame, b: Frame) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

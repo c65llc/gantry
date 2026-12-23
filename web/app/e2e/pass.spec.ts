@@ -72,6 +72,38 @@ test.describe("Pass view", () => {
     await expect(grid.locator(".frame")).toHaveCount(5);
   });
 
+  test("a design frame appears beside captures with its pinned Figma provenance and defect citation", async ({ page }) => {
+    const files = withPassFrames();
+    files["docs/design/evidence/manifest.yaml"] +=
+      `  - id: f-design\n    sha256: "${"a".repeat(64)}"\n    bytes: 2048\n    mime: image/png\n` +
+      `    pass: "037"\n    appearance: dark\n    source: figma\n    figma: {file: DesignKey, node: "1:2", version: "rev-123", scale: 2}\n`;
+    const defect = "docs/design/defects/D-042.md";
+    const defectSource = files[defect];
+    if (defectSource === undefined) throw new Error("Expected reference defect fixture");
+    files[defect] = defectSource.replace("status: closed\n", "status: closed\nframes: [f-design, f-ios-dark-edit]\n");
+    await page.goto("./");
+    await openFiles(page, files, "design-evidence");
+    await page.evaluate(() => (location.hash = "#/pass/037"));
+    const group = page.getByRole("region", { name: "Figma design", exact: true });
+    await expect(group.getByText("Figma design / dark")).toBeVisible();
+    await group.getByRole("button", { name: /Open f-design full size/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("@figma:DesignKey/1:2");
+    await expect(dialog).toContainText("rev-123");
+    await expect(dialog).toContainText("2×");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await page.evaluate(() => (location.hash = "#/ruling/mobile-tab-bar"));
+    await expect(page.getByRole("region", { name: "Figma design evidence" }).getByText("Figma design / dark")).toBeVisible();
+    await page.evaluate(() => (location.hash = "#/defects"));
+    const card = page.getByRole("article", { name: /D-042/ });
+    await card.getByRole("link", { name: /f-design/ }).click();
+    await expect(page).toHaveURL(/compare\?a=f-design/);
+    await page.getByLabel("Frame B").selectOption("f-ios-dark-edit");
+    await expect(page.getByRole("main")).toContainText("Figma design / dark");
+    await expect(page.getByRole("main")).toContainText("iOS / dark");
+    await expectNoAxeViolations(page);
+  });
+
   test("a pass with no frame says so, and another pass shows its own", async ({ page }) => {
     await openPass(page, "038");
     await expect(page.getByRole("heading", { level: 1, name: /A later look/ })).toBeVisible();

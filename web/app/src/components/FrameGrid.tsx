@@ -41,42 +41,46 @@ export function FrameGrid({ model, pass, frames }: Props) {
           ) : a ? "Select a second frame to compare the two." : "Select a frame to say which ruling it breaks, or two to compare them."}
         </p>
       ) : null}
-      {groups.map((pg) => (
-        <section key={pg.platform} class="frame-grid__platform" aria-labelledby={`${uid}-${pg.platform}`}>
-          <h3 id={`${uid}-${pg.platform}`}>{platformLabel(pg.platform)}</h3>
-          {pg.appearances.map((ag) => (
-            <section
-              key={ag.appearance}
-              class="frame-grid__appearance"
-              aria-labelledby={`${uid}-${pg.platform}-${ag.appearance}`}
-            >
-              <h4 id={`${uid}-${pg.platform}-${ag.appearance}`}>{ag.appearance || "No appearance"}</h4>
-              {ag.apps.map((g) => (
-                <div key={g.app} class="frame-grid__app">
-                  {hasApps ? <h5>{g.app || "No app"}</h5> : null}
-                  <ul class="frame-grid__frames" aria-label={`Frames: ${platformLabel(pg.platform)}, ${ag.appearance || "no appearance"}${hasApps ? `, ${g.app || "no app"}` : ""}`}>
-                    {g.frames.map((f) => (
-                      <li key={f.id} class={selected.includes(f.id) ? "frame-grid__item frame-grid__item--selected" : "frame-grid__item"}>
-                        <Frame frame={f} model={model} />
-                        <button
-                          type="button"
-                          class="button button--small frame-grid__select"
-                          aria-pressed={selected.includes(f.id)}
-                          onClick={() => toggle(f.id)}
-                        >
-                          {selected.includes(f.id) ? "Selected" : "Select"}
-                          <span class="visually-hidden"> {f.id}</span>
-                        </button>
-                        {selected.length === 1 && a === f.id ? <Disagrees model={model} pass={pass} frame={f} /> : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </section>
-          ))}
-        </section>
-      ))}
+      {groups.map((pg) => {
+        const groupId = `${uid}-${pg.source === "figma" ? "design" : `platform-${pg.platform}`}`;
+        const groupName = pg.source === "figma" ? "Figma design" : platformLabel(pg.platform) || "No platform";
+        return (
+          <section key={groupId} class="frame-grid__platform" aria-labelledby={groupId}>
+            <h3 id={groupId}>{groupName}</h3>
+            {pg.appearances.map((ag) => (
+              <section
+                key={ag.appearance}
+                class="frame-grid__appearance"
+                aria-labelledby={`${groupId}-${ag.appearance}`}
+              >
+                <h4 id={`${groupId}-${ag.appearance}`}>{ag.appearance || "No appearance"}</h4>
+                {ag.apps.map((g) => (
+                  <div key={g.app} class="frame-grid__app">
+                    {hasApps ? <h5>{g.app || "No app"}</h5> : null}
+                    <ul class="frame-grid__frames" aria-label={`Frames: ${groupName}, ${ag.appearance || "no appearance"}${hasApps ? `, ${g.app || "no app"}` : ""}`}>
+                      {g.frames.map((f) => (
+                        <li key={f.id} class={selected.includes(f.id) ? "frame-grid__item frame-grid__item--selected" : "frame-grid__item"}>
+                          <Frame frame={f} model={model} />
+                          <button
+                            type="button"
+                            class="button button--small frame-grid__select"
+                            aria-pressed={selected.includes(f.id)}
+                            onClick={() => toggle(f.id)}
+                          >
+                            {selected.includes(f.id) ? "Selected" : "Select"}
+                            <span class="visually-hidden"> {f.id}</span>
+                          </button>
+                          {selected.length === 1 && a === f.id ? <Disagrees model={model} pass={pass} frame={f} /> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }
