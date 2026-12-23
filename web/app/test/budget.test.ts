@@ -37,7 +37,7 @@ const SHELL_GZIP_LIMIT = 250_000;
 // the desktop app brings a capture in (App.tsx); src/host/window-chrome.ts,
 // which follows the window into full screen, only in the desktop app on
 // macOS (main.tsx).
-const EXPECTED_LAZY_ENTRIES = ["src/components/Ingest.tsx", "src/e2e-hook.ts", "src/example.ts", "src/host/tauri.ts", "src/host/window-chrome.ts", "workbox-window"];
+const EXPECTED_LAZY_ENTRIES = ["src/components/Ingest.tsx", "src/e2e-hook.ts", "src/example.ts", "src/host/desktop-edit.ts", "src/host/tauri.ts", "src/host/window-chrome.ts", "workbox-window"];
 
 interface ManifestChunk {
   file: string;
