@@ -95,7 +95,10 @@ the project as the editor holds it, unsaved buffers included, so it never
 disagrees with the Problems panel. An amendment, a defect or a pass filed in
 it is written as the commands write. If you have typed in a buffer since the
 panel read it, the panel reads the project again instead of writing over
-your change. The panel runs only its own bundle and one short script that
+your change. With the panel in focus, Cmd/Ctrl+Z takes back the last change
+made in it, unless git already has the record, and then it offers the
+amendment instead. VS Code's own Timeline keeps the older versions of each
+file. The panel runs only its own bundle and one short script that
 hands the bundle the record to show, both carrying a fresh nonce its
 Content Security Policy requires: no network and no other script.
 

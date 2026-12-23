@@ -50,8 +50,9 @@ desktop app sends a key only to the address it was saved for.
 - **Apply** makes the same edits through the app's own edit (start a
   ruling, file or close a defect, amend a ruling), only if the files still
   hold what the agent started from; otherwise nothing is written and the
-  panel says so. **Discard** drops them, and the agent is told. There is
-  no Undo: amend the ruling or close the defect, as you would by hand.
+  panel says so. **Discard** drops them, and the agent is told. The app's
+  **Undo** takes an applied proposal back, until git has the record; then
+  amend the ruling or close the defect, as you would by hand.
 
 The project's files go to the provider you chose as the agent reads them.
 
