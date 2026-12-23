@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="120" viewBox="0 0 1000 120" role="img" aria-label="Recover from a missing page and open the web app">
+<title>Recover from a missing page and open the web app</title>
+<rect width="1000" height="120" fill="#FFFFFF"/>
+<path class="move" d="M232 84H252V48H265" fill="none" stroke="#5B5F66" stroke-width="1.25" stroke-linejoin="round"/>
+<path class="arrow" d="M272 48l-7 -4v8z" fill="#5B5F66"/>
+<path class="move" d="M480 84H500V48H513" fill="none" stroke="#5B5F66" stroke-width="1.25" stroke-linejoin="round"/>
+<path class="arrow" d="M520 48l-7 -4v8z" fill="#5B5F66"/>
+<path class="move" d="M728 84H748V48H761" fill="none" stroke="#5B5F66" stroke-width="1.25" stroke-linejoin="round"/>
+<path class="arrow" d="M768 48l-7 -4v8z" fill="#5B5F66"/>
+<rect class="place" x="24" y="24" width="208" height="72" rx="8" fill="#FFFFFF" stroke="#9A9A92" stroke-width="1.5"/>
+<text class="start" x="220" y="44" text-anchor="end" font-size="10" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#5B5F66">Start</text>
+<text class="title" x="36" y="44" font-size="13" font-weight="600" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Page not found</text>
+<text class="ref" x="36" y="60" font-size="10" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">@site.not-found</text>
+<path d="M24 72h208" stroke="#9A9A92" stroke-width="0.5"/>
+<text class="exit" x="36" y="88" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Home</text>
+<circle cx="232" cy="84" r="3.5" fill="#FFFFFF" stroke="#5B5F66" stroke-width="1.25"/>
+<rect class="place" x="272" y="24" width="208" height="72" rx="8" fill="#FFFFFF" stroke="#9A9A92" stroke-width="1.5"/>
+<text class="title" x="284" y="44" font-size="13" font-weight="600" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Gantry homepage</text>
+<text class="ref" x="284" y="60" font-size="10" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">@site.home</text>
+<path d="M272 72h208" stroke="#9A9A92" stroke-width="0.5"/>
+<text class="exit" x="284" y="88" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">navigation</text>
+<circle cx="480" cy="84" r="3.5" fill="#FFFFFF" stroke="#5B5F66" stroke-width="1.25"/>
+<rect class="place" x="520" y="24" width="208" height="72" rx="8" fill="#FFFFFF" stroke="#9A9A92" stroke-width="1.5"/>
+<text class="title" x="532" y="44" font-size="13" font-weight="600" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Gantry web app</text>
+<text class="ref" x="532" y="60" font-size="10" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">@site.app</text>
+<path d="M520 72h208" stroke="#9A9A92" stroke-width="0.5"/>
+<text class="exit" x="532" y="88" font-size="12" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Open Example Project</text>
+<circle cx="728" cy="84" r="3.5" fill="#FFFFFF" stroke="#5B5F66" stroke-width="1.25"/>
+<rect class="place" x="768" y="24" width="208" height="48" rx="8" fill="#FFFFFF" stroke="#9A9A92" stroke-width="1.5"/>
+<text class="title" x="780" y="44" font-size="13" font-weight="600" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#2E3135">Ledger</text>
+<text class="ref" x="780" y="60" font-size="10" font-family="ui-monospace, Menlo, Consolas, monospace" fill="#5B5F66">@app.ledger</text>
+</svg>
