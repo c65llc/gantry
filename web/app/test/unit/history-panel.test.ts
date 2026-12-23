@@ -277,6 +277,7 @@ describe("Settings… and the View menu", () => {
     openPane("history");
     togglePane("history");
     expect(historyOpen.value).toBe(false);
+    expect(paneShows(), "closed, not on the Inspector").toBeNull();
   });
 });
 

@@ -636,6 +636,15 @@ describe("a save that fails, through the app's state", () => {
     expect(state.canUndo.value).toBe(false);
   });
 
+  it("takes back an edit that never reached the disk, though git has the file as it is there", async () => {
+    const { desk, state } = await running();
+    desk.held = "saved";
+    desk.refuseWrite = { name: "IoError", message: "disk full" };
+    expect(await state.apply(amend("first"))).toBe("failed");
+    expect(await state.undo()).toBe("saved");
+    expect(state.files.value[RULING]).toBe("# A\n");
+  });
+
   it("puts back only text it has read, core made, or History or git gave for that file", async () => {
     const { desk, host, state } = await running();
     await expect(host.replay({ [RULING]: "made up\n" }, true)).rejects.toBeInstanceOf(UnknownTextError);

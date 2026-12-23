@@ -334,9 +334,13 @@ export class TauriHost implements Host {
     }
   }
 
-  /** gitHeld asks Rust, which compares git's index with the file on disk: "unknown" with Git access off. */
-  async gitHeld(path: string): Promise<GitHeld> {
-    checkPath(path);
+  /**
+   * gitHeld asks Rust, which compares git's index with the file on disk:
+   * "unknown" with Git access off, and "changed" when the disk does not hold
+   * text, as after a write that failed.
+   */
+  async gitHeld(path: string, text: string): Promise<GitHeld> {
+    if ((await this.read(path)) !== text) return "changed";
     const look = await createHistoryPort((cmd, args) => this.bridge.invoke(cmd, args), this.rootId).look([path]);
     return look?.files[path] ?? "unknown";
   }

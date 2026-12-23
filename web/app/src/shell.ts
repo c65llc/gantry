@@ -147,19 +147,15 @@ export function togglePane(tab: PaneTab): void {
     openPane(tab);
     return;
   }
-  if (tab === "history") {
-    historyOpen.value = false;
-    if (!studioPaneLayout.value) paneOpen.value = false;
-    return;
-  }
-  if (studioPaneLayout.value) {
-    batch(() => {
+  batch(() => {
+    if (tab === "history") historyOpen.value = false;
+    if (studioPaneLayout.value) {
       studioInspectorChoice.value = false;
       if (tab === "agent") agentOpen.value = false;
-    });
-  } else {
-    paneOpen.value = false;
-  }
+    } else {
+      paneOpen.value = false;
+    }
+  });
 }
 
 /**
