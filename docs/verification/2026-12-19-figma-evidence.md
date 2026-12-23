@@ -87,3 +87,12 @@ inventing a runtime platform, and prior-pass matching requires the same design
 node. Failing-first tests reproduced the missing source label, empty platform
 prefill and design/capture matching errors. The 29 focused UI unit tests, complete Go/WASM build, web lint, workspace TypeScript checks and production web build passed with Node 24. A browser regression covers viewing, citation and comparison of
 both sources, pending the full browser gate.
+
+After the accepted compare changes were integrated into this branch, all 34
+focused UI tests, workspace lint/typecheck, full Go/WASM build and production
+web build passed. The local full web test run passed all unit suites (54 core,
+767 app and 174 VS Code tests) and the new pinned-design browser regression
+on Chromium and WebKit. The full Playwright run reported 354 passing tests,
+one preexisting WebKit reference-card focus failure, 16 skipped and one test
+not run. The reference-card fix is tracked separately. Protected full CI
+remains required before merging.
