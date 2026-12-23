@@ -106,7 +106,7 @@ export class VscodeHost implements Host {
   readonly name: string;
   readonly canWrite = true;
   private readonly channel: Channel;
-  private content = DEFAULT_CONTENT;
+  content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   // Each file's text as last read or written here: a write's base, which
   // the extension compares with the editor's text before it writes.

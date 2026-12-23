@@ -21,9 +21,9 @@ export function authoredIn(files: Files, content: string, isGenerated: (path: st
   return Object.fromEntries(Object.entries(files).filter(([path]) => isAuthored(path)));
 }
 
-/** historyFiles is the open project's files History keeps. */
+/** historyFiles is the open project's files History keeps, as soon as they are read: by the host's content directory, since the model comes later. */
 export function historyFiles(): Files {
-  return authoredIn(app.files.value, app.model.value?.config.content ?? DEFAULT_CONTENT, app.isGenerated, app.host.value?.partial?.() ?? new Set());
+  return authoredIn(app.files.value, app.host.value?.content ?? DEFAULT_CONTENT, app.isGenerated, app.host.value?.partial?.() ?? new Set());
 }
 
 /** recordAt is the record r shows and its file, or null when it shows none that model has. */

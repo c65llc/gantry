@@ -42,6 +42,8 @@ export interface Host {
   kind: "fsaccess" | "readonly" | "memory" | "vscode" | "tauri";
   /** The project folder's name, shown in the header. */
   name: string;
+  /** The content directory as the host last read it; DEFAULT_CONTENT when absent. */
+  readonly content?: string;
   /** Whether write changes the files themselves; false collects them for download. */
   canWrite: boolean;
   /**

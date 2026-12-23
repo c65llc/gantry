@@ -160,7 +160,7 @@ export class TauriHost implements Host {
   readonly bridge: Bridge;
   private readonly core: HostCore;
   paths: readonly string[] = [];
-  private content = DEFAULT_CONTENT;
+  content = DEFAULT_CONTENT;
   private heads = new Set<string>();
   // The project as the host last read it, with its own writes since laid
   // over: what core computes from (with the pending edits laid over),

@@ -6,6 +6,7 @@
 // (undo.ts), the drafts taken back before them (drafts.ts), and what the
 // desktop app's History is told of the project (record-files.ts).
 
+import { effect } from "@preact/signals";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const RULING = "docs/design/rulings/tabs.md";
@@ -240,6 +241,18 @@ it("tells History of the files people write, and the record showing", async () =
   expect(recordShowing.value).toEqual({ name: "001", files: [PASS] });
   route.value = { name: "ruling", id: "gone" };
   expect(recordShowing.value).toBeNull();
+});
+
+it("tells History of a project's own records as soon as it is read, before it is modelled", async () => {
+  const seen: string[][] = [];
+  const stop = effect(() => {
+    if (app.host.value?.name === "Other") seen.push(Object.keys(historyFiles()).sort());
+  });
+  const files = { "gantry.yaml": "content: records\n", "records/rulings/a.md": "a", "records/generated/index.md": "i" };
+  const scope = () => Promise.resolve({ content: "records", read: Object.keys(files), heads: [] });
+  await app.open(new MemoryHost(files, { name: "Other", scope }));
+  stop();
+  expect(seen[0]).toEqual(["gantry.yaml", "records/rulings/a.md"]);
 });
 
 it("restores older texts as a step, and says what they would bring", async () => {

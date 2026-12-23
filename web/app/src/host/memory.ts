@@ -41,7 +41,7 @@ export class MemoryHost implements Host {
   readonly name: string;
   readonly canWrite: boolean;
   paths: readonly string[] = [];
-  private content = DEFAULT_CONTENT;
+  content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly scope: ScopeFn | undefined;
   private readonly files = new Map<string, Entry>();

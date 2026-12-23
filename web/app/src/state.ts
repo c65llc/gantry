@@ -202,8 +202,8 @@ export function createState(core: StateCore, options: StateOptions = {}) {
   /** The last undo refused because git has the record: its notice, and the record's file, which the notice offers to open. */
   const gitHas = signal<{ notice: string; path: string } | null>(null);
 
-  /** isGenerated reports whether path is a page core makes from the records. */
-  const isGenerated = (path: string) => path.startsWith(generatedDir(model.peek()?.config.content ?? DEFAULT_CONTENT));
+  /** isGenerated reports whether path is a page core makes from the records, by the host's content directory: the model is of the files before, until they are modelled. */
+  const isGenerated = (path: string) => path.startsWith(generatedDir(host.peek()?.content ?? DEFAULT_CONTENT));
 
   // The stamp of each file as last read or written. Files listed only for
   // checking links need no stamp. An empty file read

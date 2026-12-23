@@ -47,7 +47,7 @@ export class ReadonlyHost implements Host {
   readonly canWrite = false;
   readonly name: string;
   paths: readonly string[] = [];
-  private content = DEFAULT_CONTENT;
+  content = DEFAULT_CONTENT;
   private heads: ReadonlySet<string> = new Set();
   private readonly files: Map<string, File>;
   private readonly scope: ScopeFn;
