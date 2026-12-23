@@ -22,7 +22,7 @@ import type { CaptureInput, CaptureOptions, CaptureResult, EditOp, Files, Gantry
 
 import { DEFAULT_CONTENT, generatedDir, HEAD_BYTES, manifestPath, replayed, skipped, tidyChanges } from "./host/host.ts";
 import type { Host, Replayed, SaveAbout, Stamp, Tidy } from "./host/host.ts";
-import { blockedBy, blockedNotice, createUndoSteps, saveLabel, sides, textIn } from "./undo-steps.ts";
+import { blockedBy, checkShown, blockedNotice, createUndoSteps, saveLabel, sides, textIn } from "./undo-steps.ts";
 import type { Direction, Texts, UndoStep } from "./undo-steps.ts";
 
 /** The part of core the state calls. */
@@ -692,13 +692,14 @@ export function createState(core: StateCore, options: StateOptions = {}) {
   /** redo makes the last undone edit again (step). */
   const redo = (onStep?: OnStep) => step("redo", onStep);
 
-  /** applyRestore gives files the older texts History or git has of them, as one change, and makes the generated pages again; the notice says when it can't. */
-  async function applyRestore(texts: Files): Promise<EditOutcome> {
+  /** applyRestore gives files the older texts History or git has of them, as one change, and makes the generated pages again; the notice says when it can't. It rejects, writing nothing, when a file no longer holds its text of shown (checkShown). */
+  async function applyRestore(texts: Files, shown: Files): Promise<EditOutcome> {
     const h = host.value;
     const label = saveLabel("Restore");
     let unmade: string | null = null;
     const outcome = await change(
       async (f) => {
+        checkShown(f, shown);
         const result = await replay(h, f, texts, true);
         unmade = result.unmade;
         return result.files;

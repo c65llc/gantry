@@ -68,6 +68,20 @@ export function textIn(files: Texts, path: string): string | null {
   return Object.hasOwn(files, path) ? (files[path] ?? null) : null;
 }
 
+/** A restore was confirmed over files that changed before its turn to be saved came. */
+export class RestoreOverChangedError extends Error {
+  override name = "RestoreOverChangedError";
+  constructor(path: string) {
+    super(`Not restored: ${path} changed after you chose this. Check what restoring would do now, then restore again.`);
+  }
+}
+
+/** checkShown throws RestoreOverChangedError unless files holds each text of shown, the files as they were when a restore was confirmed: a change queued ahead of it may have saved newer ones. */
+export function checkShown(files: Texts, shown: Texts): void {
+  const changed = Object.keys(shown).find((path) => textIn(files, path) !== textIn(shown, path));
+  if (changed !== undefined) throw new RestoreOverChangedError(changed);
+}
+
 /**
  * createUndoSteps keeps one project's steps. mergePlaces joins the places of
  * two changes made one step: where the first began and where the last ended.

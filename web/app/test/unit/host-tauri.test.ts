@@ -682,12 +682,12 @@ describe("a save that fails, through the app's state", () => {
     const { desk, host, state } = await running();
     await expect(host.replay({ [RULING]: "made up\n" }, true)).rejects.toBeInstanceOf(UnknownTextError);
     host.learnedFrom("history_texts", { rootId: 1, id: 1 }, { before: { [RULING]: "made up\n" } });
-    await expect(state.applyRestore({ [RULING]: "made up\n" })).rejects.toThrow(/puts back only text/);
+    await expect(state.applyRestore({ [RULING]: "made up\n" }, {})).rejects.toThrow(/puts back only text/);
     expect(desk.called("write")).toEqual([]);
     host.learnedFrom("history_texts", { rootId: 0, id: 1 }, { before: { [RULING]: "older\n", gone: null }, after: { [RULING]: "# A\n" } });
-    expect(await state.applyRestore({ [RULING]: "older\n" })).toBe("saved");
+    expect(await state.applyRestore({ [RULING]: "older\n" }, {})).toBe("saved");
     host.learnedFrom("git_version_text", { rootId: 0, path: RULING, commit: "c" }, "oldest\n");
-    expect(await state.applyRestore({ [RULING]: "oldest\n" })).toBe("saved");
+    expect(await state.applyRestore({ [RULING]: "oldest\n" }, {})).toBe("saved");
     expect(desk.text(RULING)).toBe("oldest\n");
     expect(await state.undo()).toBe("saved");
     expect(desk.text(RULING)).toBe("older\n");

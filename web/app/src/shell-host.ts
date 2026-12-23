@@ -79,8 +79,12 @@ export interface ShellHistory {
   redoLabel(): string | null;
   /** problems is the errors the project would have with texts in place, and doesn't have now. */
   problems(texts: Readonly<Record<string, string>>): Promise<string[]>;
-  /** restore saves texts as one step of undo, called label; it gives null once done, or why it wasn't. */
-  restore(label: string, texts: Readonly<Record<string, string>>): Promise<string | null>;
+  /**
+   * restore saves texts as one step of undo, called label; it gives null
+   * once done, or why it wasn't. shown is files() as the user confirmed it
+   * over: nothing is saved over a file changed since.
+   */
+  restore(label: string, texts: Readonly<Record<string, string>>, shown: Readonly<Record<string, string>>): Promise<string | null>;
 }
 
 export interface ShellHost {

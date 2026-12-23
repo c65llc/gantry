@@ -146,7 +146,7 @@ function RestoreDialog({ offered, close }: { offered: Offer; close: () => void }
   const restore = async () => {
     setSaving(true);
     setRefused(null);
-    const why = await shellHost.history.restore(offered.label, wanted).catch(messageOf);
+    const why = await shellHost.history.restore(offered.label, wanted, now).catch(messageOf);
     setSaving(false);
     if (why === null) dialog.current?.close();
     else setRefused(why);

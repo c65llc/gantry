@@ -115,7 +115,7 @@ describe("the History pane", () => {
     // The step itself and the one after it are what the version before it undoes.
     expect([...(dialog?.querySelectorAll(".history__later li") ?? [])].map((l) => l.textContent?.split(",")[0])).toEqual(["Step 3", "Rename", "a.md: broken"]);
     await press("Restore 1 file");
-    expect(project.restore).toHaveBeenCalledWith("Restore Version", { "a.md": "old\n" });
+    expect(project.restore).toHaveBeenCalledWith("Restore Version", { "a.md": "old\n" }, { "a.md": "now\n", "b.md": "b\n" });
     expect(root.querySelector("dialog")).toBeNull();
   });
 
@@ -223,7 +223,7 @@ describe("git in the History pane", () => {
     expect(text()).toContain("Start");
     await press("Restore…");
     await press("Restore 1 file");
-    expect(project.restore).toHaveBeenCalledWith("Restore Git Version", { "a.md": "first\n" });
+    expect(project.restore).toHaveBeenCalledWith("Restore Git Version", { "a.md": "first\n" }, { "a.md": "now\n", "b.md": "b\n" });
   });
 
   it("offers no version of one project's in another opened meanwhile", async () => {

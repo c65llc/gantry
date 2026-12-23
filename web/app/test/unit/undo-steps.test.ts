@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { blockedBy, blockedNotice, createUndoSteps, keepsItsUndo, MAX_STEPS, menuTitle, MERGE_MS, OwnFiles, saveAs, saveLabel, sides, textIn, undoKey } from "../../src/undo-steps.ts";
+import { blockedBy, checkShown, blockedNotice, createUndoSteps, keepsItsUndo, MAX_STEPS, menuTitle, RestoreOverChangedError, MERGE_MS, OwnFiles, saveAs, saveLabel, sides, textIn, undoKey } from "../../src/undo-steps.ts";
 import type { Direction, Texts, UndoSteps } from "../../src/undo-steps.ts";
 
 let clock = 0;
@@ -238,4 +238,10 @@ describe("a file the app created", () => {
 
 it("a file that is not there has no text", () => {
   expect([textIn({ a: "" }, "a"), textIn({}, "toString")]).toEqual(["", null]);
+});
+
+it("a restore is refused over a file that changed since it was shown", () => {
+  expect(() => checkShown({ a: "1", b: "2", c: "3" }, { a: "1", b: "2" })).not.toThrow();
+  expect(() => checkShown({ a: "1", b: "9" }, { a: "1", b: "2" })).toThrow("Not restored: b changed after you chose this.");
+  expect(() => checkShown({ a: "1" }, { a: "1", b: "2" })).toThrow(RestoreOverChangedError);
 });

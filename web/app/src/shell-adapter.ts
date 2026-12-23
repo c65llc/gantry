@@ -287,12 +287,12 @@ export const shellHost: ShellHost = {
     undoLabel: () => undoLabel.value,
     redoLabel: () => redoLabel.value,
     problems: (texts) => app.restoreProblems(texts),
-    restore: async (label, texts) => {
+    restore: async (label, texts, shown) => {
       // The desktop app writes only under the content directory (fsops.rs), so this one would fail once it is asked for.
       if (CONFIG_FILE in texts && app.host.peek()?.content !== ".") {
         return `Not restored: Gantry doesn't write ${CONFIG_FILE}. Untick it to restore the rest, and make its change in your editor.`;
       }
-      const outcome = await saveAs(label, () => app.applyRestore(texts));
+      const outcome = await saveAs(label, () => app.applyRestore(texts, shown));
       if (outcome === "saved" || outcome === "pending") return null;
       return app.notices.peek() ?? "Not restored: another project was opened. Open this one again, then restore.";
     },
