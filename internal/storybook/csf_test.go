@@ -238,3 +238,48 @@ func TestParseCSFRejectsOpaqueJSXSideEffects(t *testing.T) {
 	require.ErrorContains(t, err, "mutation")
 	assert.Nil(t, stories)
 }
+
+func TestParseCSFInspectsExpressionsThatStartLikeDeclarations(t *testing.T) {
+	const setup = "const meta={title:'Old'}; export default meta; "
+	for _, statement := range []string{
+		"import(meta.title='New').catch(()=>{});",
+		"import.meta.use(meta);",
+		"type(meta.title='New');",
+		"type in (meta.title='New');",
+		"interface(meta.title='New');",
+		"type\nmeta.title='New';",
+		"import './side-effect'\nmeta.title='New';",
+		"import data from './data.json' with {type:'json'}\nmeta.title='New';",
+		"type Props = string\nmeta.title='New';",
+		"type Props = {\na: string\n}\n(meta.title='New');",
+		"interface Props { a: string }\nmeta.title='New';",
+		"export type { Props } from './props'\nmeta.title='New';",
+	} {
+		stories, err := ParseCSF("stories/Example.stories.ts", "stories", []byte(setup+statement+" export const Demo={};"))
+		require.ErrorContains(t, err, "mutation", statement)
+		assert.Nil(t, stories, statement)
+	}
+}
+
+func TestParseCSFSkipsDeclarationsAroundStaticStories(t *testing.T) {
+	source := []byte(`import type { Meta, StoryObj } from '@storybook/react'
+import data from './data.json' with { type: 'json' }
+import './styles.css'
+const meta = { title: 'Name' } satisfies Meta
+export default meta
+type Story = StoryObj<
+  typeof meta
+>
+type Choice =
+  | 'one'
+  | Pick<Story, 'args'>
+export interface Extra<T> extends Base<T> { value: T }
+interface Plain { value: string }
+export type { Props } from './props'
+type
+export const Demo = {}
+`)
+	stories, err := ParseCSF("stories/Example.stories.ts", "stories", source)
+	require.NoError(t, err)
+	require.Equal(t, []Story{{ID: "name--demo", Title: "Name", Export: "Demo"}}, stories)
+}

@@ -78,7 +78,7 @@ func readModule(tokens []token) (module, error) {
 				i = end
 				continue
 			case "type", "interface":
-				i = expressionEnd(tokens, i+1)
+				i = declarationEnd(tokens, i)
 				continue
 			case "const":
 			default:
@@ -87,8 +87,12 @@ func readModule(tokens []token) (module, error) {
 		}
 		switch tokens[i].text {
 		case "import", "type", "interface":
-			i = expressionEnd(tokens, i+1)
-			continue
+			// These words also start expressions, such as import(…), which
+			// run code and are inspected below like any other.
+			if isDeclaration(tokens, i) {
+				i = declarationEnd(tokens, i)
+				continue
+			}
 		case "if", "switch", "for", "while", "do", "try", "with", "class", "{":
 			// A statement body can mutate previously declared meta or
 			// stories. Static resolution cannot prove such side effects.
@@ -130,6 +134,56 @@ func readModule(tokens []token) (module, error) {
 		i = next(tokens, i)
 	}
 	return result, nil
+}
+
+// isDeclaration reports whether the import, type or interface at index opens
+// a declaration, which runs nothing in this module, and not an expression.
+func isDeclaration(tokens []token, index int) bool {
+	at := index + 1
+	if at >= len(tokens) {
+		return false
+	}
+	if tokens[index].text == "import" {
+		return tokens[at].text != "(" && tokens[at].text != "."
+	}
+	if at+1 >= len(tokens) || tokens[at].lineBreakBefore || !bindingName.MatchString(tokens[at].text) ||
+		slices.Contains([]string{"in", "instanceof"}, tokens[at].text) {
+		return false
+	}
+	if tokens[index].text == "interface" {
+		return slices.Contains([]string{"{", "<", "extends"}, tokens[at+1].text)
+	}
+	return tokens[at+1].text == "=" || tokens[at+1].text == "<"
+}
+
+// typeContinues lists the tokens after which a type carries on to the next
+// line, and typeResumes those that carry one on from the line before.
+var typeContinues = []string{"=", "|", "&", ",", "<", ".", ":", "?", "=>", "+", "-", "extends", "keyof", "typeof", "infer", "readonly", "unique", "is", "asserts", "new", "abstract"}
+var typeResumes = []string{"=", "|", "&", ",", ">", ".", ":", "?", "=>", "extends"}
+
+// declarationEnd is where the import, type or interface at start ends. A
+// source without semicolons may follow one with an expression that mutates
+// a story, so a declaration never reaches into the next line's statement.
+func declarationEnd(tokens []token, start int) int {
+	keyword := tokens[start].text
+	limit := expressionEnd(tokens, start+1)
+	for i := start + 1; i < limit; i = next(tokens, i) {
+		if keyword == "interface" && tokens[i].text == "{" {
+			return next(tokens, i)
+		}
+		if _, isModule := literal(tokens[i].text); isModule && keyword == "import" {
+			end := i + 1
+			if end+1 < len(tokens) && tokens[end].text == "with" && !tokens[end].lineBreakBefore && tokens[end+1].text == "{" {
+				end = next(tokens, end+1)
+			}
+			return end
+		}
+		if i > start+1 && keyword == "type" && tokens[i].lineBreakBefore &&
+			!slices.Contains(typeContinues, tokens[i-1].text) && !slices.Contains(typeResumes, tokens[i].text) {
+			return i
+		}
+	}
+	return limit
 }
 
 // Inspect initializers as well as standalone expressions. Even a nested
