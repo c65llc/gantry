@@ -204,7 +204,8 @@ export interface Replayed {
 
 /**
  * replayed is what putting texts back in files writes: texts, and, when
- * rebuild, the generated pages the files then make, by core. When core
+ * rebuild, the generated pages the files then make, by core, and without
+ * those that makes obsolete: one obsolete before is not deleted. When core
  * cannot make them, the pages under content are left as they are, whatever
  * texts has of them, and unmade says why.
  */
@@ -212,8 +213,11 @@ export async function replayed(core: Pick<GantryCore, "generate">, files: Files,
   if (!rebuild) return { files: { ...texts }, unmade: null };
   const next = Object.fromEntries(Object.entries({ ...files, ...texts }).filter((e): e is [string, string] => e[1] !== null));
   try {
-    // Not a generate edit, which makes no page of a project with load errors, and does not say so. What it finds obsolete is left for Generate Pages.
-    return { files: { ...texts, ...(await core.generate(next)).write }, unmade: null };
+    // Not a generate edit, which makes no page of a project with load errors, and does not say so.
+    const { write, remove } = await core.generate(next);
+    // Of files with load errors core can't say what was obsolete, so nothing is taken to be new.
+    const before = remove.length === 0 ? [] : await core.generate(files).then((r) => r.remove, () => remove);
+    return { files: { ...texts, ...write, ...Object.fromEntries(remove.filter((p) => !before.includes(p)).map((p) => [p, null])) }, unmade: null };
   } catch (error) {
     const pages = generatedDir(content);
     return { files: Object.fromEntries(Object.entries(texts).filter(([path]) => !path.startsWith(pages))), unmade: error instanceof Error && error.message ? error.message : String(error) };

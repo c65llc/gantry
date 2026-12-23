@@ -56,6 +56,7 @@ const core = vi.hoisted(() => {
 vi.mock("../../src/core.ts", () => ({ getCore: () => core }));
 
 import type { EditOp } from "@c65llc/gantry-core";
+import { replayed } from "../../src/host/host.ts";
 
 import { amendAsked, draftOf, keepDraft, rulingDraftKey } from "../../src/drafts.ts";
 import { MemoryHost } from "../../src/host/memory.ts";
@@ -267,6 +268,18 @@ it("refuses to restore gantry.yaml, which the desktop app doesn't write, before 
   expect(app.dirty.value.size).toBe(0);
   host.content = ".";
   expect(await shellHost.history.restore("Restore Version", older, app.files.value)).toBeNull();
+});
+
+it("deletes the generated pages a restore makes obsolete, not one obsolete before", async () => {
+  const [OLD, PAGE] = ["docs/design/generated/old.md", "docs/design/generated/tabs.md"];
+  const generate = async (files: Record<string, string>) => {
+    if (files[RULING] === "broken") throw new Error("does not parse");
+    return { write: {}, remove: [OLD, ...(files[RULING] === "2" ? [] : [PAGE])].filter((p) => p in files) };
+  };
+  const files = { ...PROJECT, [RULING]: "2", [OLD]: "old", [PAGE]: "page" };
+  expect(await replayed({ generate }, files, { [RULING]: "1" }, true, "docs/design")).toEqual({ files: { [RULING]: "1", [PAGE]: null }, unmade: null });
+  // What was obsolete in files with load errors can't be told, so none is deleted.
+  expect(await replayed({ generate }, { ...files, [RULING]: "broken" }, { [RULING]: "1" }, true, "docs/design")).toEqual({ files: { [RULING]: "1" }, unmade: null });
 });
 
 it("restores nothing over a file an edit queued ahead of it changed", async () => {

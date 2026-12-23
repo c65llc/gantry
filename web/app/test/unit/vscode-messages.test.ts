@@ -203,6 +203,16 @@ describe("VscodeHost and vscodeCore over a channel", () => {
     await expect(host.replay({ "a.md": null }, false)).rejects.toThrow(/deletes no file/);
   });
 
+  it("puts a record back though the edit also made a missing generated page, which stays", async () => {
+    const page = "docs/design/generated/index.md";
+    const { channel, sent } = fake(() => ({ files: { "a.md": "x" }, unmade: null }));
+    const host = new VscodeHost(channel, "proj");
+    expect(await host.replay({ "a.md": "x", [page]: null }, true)).toEqual({ files: { "a.md": "x" }, unmade: null });
+    expect(sent).toEqual([expect.objectContaining({ type: "replay", texts: { "a.md": "x" }, rebuild: true })]);
+    await expect(host.replay({ [page]: null }, false)).rejects.toThrow(/deletes no file/);
+    await expect(host.replay({ "docs/design/rulings/b.md": null }, true)).rejects.toThrow(/deletes no file/);
+  });
+
   it("refuses a replay or a git question of another shape", () => {
     for (const bad of [{ type: "replay", id: 1, texts: { "a.md": null }, rebuild: true }, { type: "replay", id: 1, texts: { "a.md": "x" } }, { type: "gitHeld", id: 1, path: "../a.md", text: "x" }, { type: "gitHeld", id: 1, path: "a.md" }]) {
       expect(checkToExtension(bad).ok, JSON.stringify(bad)).toBe(false);

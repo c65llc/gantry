@@ -10,7 +10,7 @@
 
 import type { EditOp, EditResult, Files, GantryCore, LintOptions, LintResult, Model, RuleInfo } from "@c65llc/gantry-core";
 
-import { checkChanges, checkPath, DEFAULT_CONTENT } from "./host.ts";
+import { checkChanges, checkPath, DEFAULT_CONTENT, generatedDir } from "./host.ts";
 import type { Host, Stamp, Replayed } from "./host.ts";
 import type { GitHeld } from "./history-port.ts";
 import type { Texts } from "../undo-steps.ts";
@@ -164,10 +164,11 @@ export class VscodeHost implements Host {
     return this.channel.request<EditResult>({ type: "edit", ops: ops as unknown as Record<string, unknown>[] });
   }
 
-  /** replay is replayed of texts in the extension, on its own read, for a text it has seen; the panel deletes no file. */
+  /** replay is replayed of texts in the extension, on its own read, for a text it has seen. The panel deletes no file: a generated page that was not there before stays, made again when rebuild, and any other deletion is refused. */
   async replay(texts: Texts, rebuild: boolean): Promise<Replayed> {
     const put: Record<string, string> = {};
     for (const [path, text] of Object.entries(texts)) {
+      if (text === null && rebuild && path.startsWith(generatedDir(this.content))) continue;
       if (text === null) throw new PanelError(`Gantry's panel deletes no file; ${path} was not deleted. Delete it yourself if you meant to.`);
       put[path] = text;
     }
