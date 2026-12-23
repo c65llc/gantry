@@ -6,7 +6,20 @@ actors: [visitor]
 entry: site.not-found
 ---
 
-## Steps
+---
+
+```starboard-flow
+@site.not-found
+  #home -> @site.home
+
+@site.home
+  #navigation -> @site.app
+
+@site.app
+  #example -> @app.ledger
+```
+
+---
 
 1. On @site.not-found, select @site.not-found#home to return to @site.home.
 2. In @site.home#navigation, choose App to open @site.app.

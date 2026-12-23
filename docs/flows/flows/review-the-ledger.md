@@ -8,19 +8,33 @@ entry: app.open
 The example project opens in Ledger. The toolbar also leads to Defects,
 Passes, and Compare. Choose a project with captured evidence to compare frames.
 
-```mermaid
-flowchart TD
-  start["@app.open"] --> ledger["@app.ledger"]
-  ledger --> defects["@app.defects"]
-  defects --> passes["@app.passes"]
-  passes --> pass["@app.pass"]
-  pass --> compare["@app.compare"]
-  pass --> capture["@app.capture-intake"]
-  capture --> compare
-  compare --> defect["@app.defect-new"]
+---
+
+```starboard-flow
+@app.open
+  -> @app.ledger
+
+@app.ledger
+  -> @app.defects
+
+@app.defects
+  -> @app.passes
+
+@app.passes
+  -> @app.pass
+
+@app.pass
+  -> @app.compare
+  -> @app.capture-intake
+
+@app.compare
+  -> @app.defect-new
+
+@app.capture-intake
+  -> @app.compare
 ```
 
-## Steps
+---
 
 1. Choose @app.open#example to open the example project on @app.ledger.
 2. Pick a status in @app.ledger#filters and read the selected ruling in @app.ledger#inspector.
