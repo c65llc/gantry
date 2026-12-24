@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gantry.uijig.com/schema/v1/manifest.json",
+  "title": "A Gantry evidence manifest",
+  "description": "evidence/manifest.yaml: one entry per captured frame, clip, trace or design render, keyed by content hash.",
+  "type": "object",
+  "required": [
+    "frames"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "sha256",
+          "bytes",
+          "mime"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mime": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "description": "frame (a screenshot, the default), clip (a recording of a transition) or trace (measured animation timings, as JSON).",
+            "enum": [
+              "frame",
+              "clip",
+              "trace"
+            ]
+          },
+          "source": {
+            "description": "capture (the default) or figma (a rendered design node).",
+            "enum": [
+              "capture",
+              "figma"
+            ]
+          },
+          "figma": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "node",
+              "version"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]+$",
+                "maxLength": 128
+              },
+              "node": {
+                "type": "string",
+                "pattern": "^[0-9]+:[0-9]+$",
+                "maxLength": 128
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^[!-~]+$",
+                "maxLength": 256
+              },
+              "scale": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 4
+              }
+            }
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "platform": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "appearance": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "pass": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "source"
+              ],
+              "properties": {
+                "source": {
+                  "const": "figma"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "figma"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "frame"
+                }
+              }
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "figma"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

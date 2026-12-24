@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 420">
+<path d="M27 44V25H46M391 25H410V44M410 375V394H391M46 394H27V375" fill="none" stroke="#f5f7f8" stroke-width="1.5"/>
+  <path d="M168.9 231.73L168.9 363.41L116.73 363.41L116.73 213.59ZM318.27 213.59L318.27 363.41L266.1 363.41L266.1 231.74ZM217.5 193.05L53.97 136.19L53.97 80L217.5 136.86L381.03 80L381.03 136.19Z" fill="#abcaff"/>
+  <path d="M217.5 190V232M201 234H234" fill="none" stroke="#abcaff" stroke-width="8"/>
+  <path d="M181 241H254V330H181Z" fill="none" stroke="#abcaff" stroke-width="6"/>
+  <path d="M193 263H242M193 284H242M193 305H229" fill="none" stroke="#abcaff" stroke-width="6"/>
+  <path d="M374 112L408 94H439M254 256L409 185H439M254 300L409 253H439" fill="none" stroke="#f5f7f8" stroke-width="1.5"/>
+  <g fill="#f5f7f8" font-family="ui-monospace, Menlo, monospace" font-size="22">
+    <text x="451" y="101">Ruling</text>
+    <text x="451" y="192">Defect</text>
+    <text x="451" y="261">Check</text>
+  </g>
+</svg>
