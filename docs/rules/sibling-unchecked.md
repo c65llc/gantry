@@ -9,7 +9,7 @@ default: info
 
 ## What it catches
 
-@screen, @widget, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.
+References Gantry cannot check because a sibling tool’s config is unavailable or the host cannot read binary Sketch documents.
 
 ## Why
 
@@ -17,7 +17,7 @@ A reference to a screen, component or token belongs to a sibling tool's records.
 
 ## Fix
 
-Add the sibling tool's configuration to the project, or accept the notice. It is informational and never fails a run.
+Add the sibling tool's configuration to the project, or accept the notice. For a Sketch citation in a text-only host, run native `gantry lint` to resolve the committed binary document. It is informational and never fails a run.
 
 ## Example
 

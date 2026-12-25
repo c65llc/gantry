@@ -185,7 +185,7 @@ func designLinks(p *project.Project, texts ...string) []string {
 	add := func(text string) {
 		if a, err := refs.ParseDesignAddress(text, p.Config.PenpotBaseURL); err == nil && !seen[a.Citation] {
 			seen[a.Citation] = true
-			out = append(out, "["+a.Citation+"]("+a.Link+")")
+			out = append(out, mdlinks.DesignLabel(a))
 		}
 	}
 	for _, text := range texts {
@@ -194,7 +194,7 @@ func designLinks(p *project.Project, texts ...string) []string {
 			continue
 		}
 		for _, ref := range refs.Find([]byte(text), "") {
-			if ref.Kind == "figma" || ref.Kind == "penpot" {
+			if ref.Kind == "figma" || ref.Kind == "penpot" || ref.Kind == "sketch" {
 				add("@" + ref.Kind + ":" + ref.ID)
 			}
 		}

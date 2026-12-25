@@ -339,10 +339,10 @@ func Rebase(text, from, to string) string {
 func LinkDesign(text, penpotBase string) string {
 	if refs.IsFigmaURL(text) || refs.IsPenpotURL(text) {
 		if a, err := refs.ParseDesignAddress(text, penpotBase); err == nil {
-			return "[" + a.Citation + "](" + a.Link + ")"
+			return DesignLabel(a)
 		}
 	}
-	if !strings.Contains(text, "@figma:") && !strings.Contains(text, "@penpot:") {
+	if !strings.Contains(text, "@figma:") && !strings.Contains(text, "@penpot:") && !strings.Contains(text, "@sketch:") {
 		return text
 	}
 	masked := maskIndentCode(refs.MaskCode([]byte(text)))
@@ -351,7 +351,7 @@ func LinkDesign(text, penpotBase string) string {
 	var out strings.Builder
 	last, protectedIndex, protectedEnd := 0, 0, 0
 	for _, r := range refs.FindIn(masked, "", true) {
-		if r.Kind != "figma" && r.Kind != "penpot" {
+		if r.Kind != "figma" && r.Kind != "penpot" && r.Kind != "sketch" {
 			continue
 		}
 		for protectedIndex < len(protected) && protected[protectedIndex].Start <= r.Offset {
@@ -366,11 +366,36 @@ func LinkDesign(text, penpotBase string) string {
 			continue
 		}
 		out.WriteString(text[last:r.Offset])
-		out.WriteString("[" + a.Citation + "](" + a.Link + ")")
+		out.WriteString(DesignLabel(a))
 		last = r.Offset + len(r.Kind) + len(r.ID) + 2
 	}
 	out.WriteString(text[last:])
 	return out.String()
+}
+
+// DesignLabel renders a remote node as a link, or a local Sketch frame and
+// document as inert, readable code spans.
+func DesignLabel(a refs.DesignAddress) string {
+	if a.Provider == "sketch" {
+		return "Sketch frame " + sketchCodeSpan(a.Shape) + " in " + sketchCodeSpan(a.File)
+	}
+	return "[" + a.Citation + "](" + a.Link + ")"
+}
+
+// A frame may contain arbitrary code-span delimiters. Choose a fence longer
+// than the longest run so a display name cannot change the generated Markdown.
+func sketchCodeSpan(value string) string {
+	longest, run := 0, 0
+	for _, character := range value {
+		if character == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", longest+1)
+	return fence + " " + value + " " + fence
 }
 
 // delimitedRanges conservatively preserves labels (including reference-style

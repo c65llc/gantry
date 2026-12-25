@@ -99,3 +99,9 @@ func TestLinkFigmaKeepsEmphasisAndNormalizesURL(t *testing.T) {
 	assert.Equal(t, "[@figma:Key/1:2](https://www.figma.com/design/Key?node-id=1-2)", LinkDesign("https://figma.com/file/Key?node-id=1-2", ""))
 	assert.Equal(t, "https://figma.com/file/Key?node-id=bad", LinkDesign("https://figma.com/file/Key?node-id=bad", ""))
 }
+
+func TestSketchDesignLabelsPreserveMarkdownAndEncodedFrameText(t *testing.T) {
+	actual := LinkDesign("See @sketch:design/file.sketch#Name%20%60%60%20one. `@sketch:design/file.sketch#ignore`", "")
+	assert.Equal(t, "See Sketch frame ``` Name `` one ``` in ` design/file.sketch `. `@sketch:design/file.sketch#ignore`", actual)
+	assert.Equal(t, "Sketch frame ` Probe Frame ` in ` design/file.sketch `", LinkDesign("@sketch:design/file.sketch#Probe%20Frame", ""))
+}
