@@ -61,8 +61,8 @@ func (f Flag) synopsis() string {
 }
 
 // Command is one gantry command. A command with Subcommands is a group,
-// such as new: it runs only as one of them ("new ruling"), and has
-// no flags or arguments of its own. Groups do not nest. A Hidden command
+// such as new. A group with its own Args can still run directly; an exact
+// subcommand name takes precedence. Groups do not nest. A Hidden command
 // runs but is left out of the usage.
 type Command struct {
 	Name        string
@@ -177,11 +177,14 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	cmd := Commands[i]
 	if len(cmd.Subcommands) > 0 {
-		var code int
-		if cmd, code = subcommand(cmd, rest[1:], stdout, stderr); cmd.Name == "" {
+		selected, code := subcommand(cmd, rest[1:], stdout, stderr)
+		if selected.Name == "" {
 			return code
 		}
-		rest = rest[1:]
+		if selected.Name != cmd.Name {
+			rest = rest[1:]
+		}
+		cmd = selected
 	}
 	inv := &invocation{
 		cmd: cmd, dir: *dir, stdin: stdin, stdout: stdout, stderr: stderr,
@@ -230,9 +233,8 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // subcommand resolves the group cmd's subcommand from args, the words after
 // the group's name, and returns it named in full ("new ruling"). When
-// there is none to run it prints the group's usage, and returns a Command
-// with no name and the exit status: 0 for help, 2 for a missing or unknown
-// subcommand.
+// there is none to run, a group with its own arguments runs directly. Other
+// groups print usage and return no command and the corresponding exit status.
 func subcommand(cmd Command, args []string, stdout, stderr io.Writer) (Command, int) {
 	names := make([]string, len(cmd.Subcommands))
 	for i, s := range cmd.Subcommands {
@@ -251,6 +253,9 @@ func subcommand(cmd Command, args []string, stdout, stderr io.Writer) (Command, 
 		}
 		problem = "unknown subcommand " + args[0]
 	}
+	if cmd.Args != "" {
+		return cmd, ExitOK
+	}
 	_, _ = fmt.Fprintf(stderr, "gantry %s: %s; use %s\n", cmd.Name, problem, orList(names))
 	groupUsage(stderr, cmd)
 	return Command{}, ExitUsage
@@ -259,7 +264,11 @@ func subcommand(cmd Command, args []string, stdout, stderr io.Writer) (Command, 
 // groupUsage writes a group's usage line and its subcommands.
 func groupUsage(w io.Writer, cmd Command) {
 	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "usage: gantry [--dir D] %s <subcommand>\n\nSubcommands:\n", cmd.Name)
+	if cmd.Args != "" {
+		_, _ = fmt.Fprintf(&b, "usage: gantry [--dir D] %s\n       gantry [--dir D] %s <subcommand>\n\nSubcommands:\n", cmd.Synopsis(), cmd.Name)
+	} else {
+		_, _ = fmt.Fprintf(&b, "usage: gantry [--dir D] %s <subcommand>\n\nSubcommands:\n", cmd.Name)
+	}
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	for _, s := range cmd.Subcommands {
 		_, _ = fmt.Fprintf(tw, "  %s\t%s\n", s.Synopsis(), s.Summary)
@@ -277,7 +286,7 @@ func usage(w io.Writer) {
 		if c.Hidden {
 			continue
 		}
-		if len(c.Subcommands) == 0 {
+		if len(c.Subcommands) == 0 || c.Args != "" {
 			_, _ = fmt.Fprintf(tw, "  %s\t%s\n", c.Synopsis(), c.Summary)
 		}
 		for _, s := range c.Subcommands {
