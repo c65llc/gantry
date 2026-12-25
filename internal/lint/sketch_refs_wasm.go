@@ -1,7 +1,7 @@
-//go:build js && wasm
-
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026 C65 LLC
+
+//go:build js && wasm
 
 package lint
 

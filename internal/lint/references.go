@@ -28,13 +28,14 @@ type Reference struct {
 // record. A reference to a sibling that Gantry could not check is left out.
 func References(p *project.Project) map[string]Reference {
 	out := map[string]Reference{}
+	lookup := newSketchLookup(p)
 	for _, c := range citations(p) {
 		text := c.text()
-		if _, seen := out[text]; seen || c.Kind == "figma" || c.invalid != "" || unchecked(p, c) {
+		if _, seen := out[text]; seen || c.Kind == "figma" || c.invalid != "" || unchecked(p, c) || c.Kind == "sketch" && !nativeSketchReferences {
 			continue
 		}
 		c.design = false // whether the screen has a comp is the design entry's problem, not the reference's
-		if why := missing(p, c); why != "" {
+		if why := missing(p, c, lookup); why != "" {
 			out[text] = Reference{Broken: why, Nearest: nearest(p, c)}
 			continue
 		}
