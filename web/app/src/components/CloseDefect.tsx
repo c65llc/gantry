@@ -295,7 +295,7 @@ export function CloseDefect({ model, defect: d, onDone }: Props) {
                     <option value="">{pick.gate === "" ? "Choose a gate first" : checks.length === 0 ? "This gate lists no checks" : "Choose a check…"}</option>
                     {checks.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
-                  <span id={id("check-hint")} class="defect-form__hint">Gantry does not run checks, so it cannot say whether this one passes. Run it first.</span>
+                  <span id={id("check-hint")} class="defect-form__hint">Unverified. Closing records the check without running it. Choose a check that catches this defect and run {pick.gate ? <code>gantry sweep --gate {pick.gate}</code> : <code>gantry sweep</code>} before closing.</span>
                 </div>
               </>
             ) : null}

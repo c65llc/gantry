@@ -9,6 +9,8 @@ art:
   alt: The new hint-button ruling, proposed, with a cell per platform waiting for its rule.
 ---
 
+**[Open Ninefold in Gantry](https://gantry.uijig.com/app/?demo=sudoku#/ledger)** · Edits stay in this tab. [Download the project](https://uijig.com/sudoku-example.tar.gz) for local work.
+
 A ruling starts as `proposed`: a decision someone has to make. It becomes `ruled` once it has an answer, a rule for each platform, an owner and an assertion that holds it.
 
 ## Start it

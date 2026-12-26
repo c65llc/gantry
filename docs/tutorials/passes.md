@@ -9,6 +9,8 @@ art:
   alt: Design pass 001 with the rulings it checked, the defect it found and its frames.
 ---
 
+**[Open Ninefold in Gantry](https://gantry.uijig.com/app/?demo=sudoku#/passes)** · Edits stay in this tab. [Download the project](https://uijig.com/sudoku-example.tar.gz) for local work.
+
 A design pass is one review of a build: which rulings were checked, what was found, and the screenshots (frames) that show it. Evidence and defects cite the pass, so a ruling can say which build proved it.
 
 ## Read a pass

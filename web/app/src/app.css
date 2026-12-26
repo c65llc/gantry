@@ -1449,3 +1449,27 @@ button.ref-link--external {
 .cli-run__note {
   color: var(--label-secondary);
 }
+
+/* Keep the current view and lint within reach before the tabs overflow. */
+.toolbar__controls > .compact-view { display: none; }
+@media (max-width: 760px) {
+  .window-toolbar { gap: var(--space-1); padding-inline: var(--space-2); }
+  .window-toolbar .project-menu { max-width: 26vw; }
+  .window-toolbar .toolbar__title { max-width: 100%; }
+  .window-toolbar .toolbar__name { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .window-toolbar .toolbar__name .icon--small { display: none; }
+  .toolbar__controls { gap: var(--space-1); }
+  .toolbar__controls > .view-switcher,
+  .toolbar__controls > .toolbar__sep { display: none; }
+  .toolbar__controls > .compact-view {
+    display: block;
+    min-width: 0;
+    max-width: 32vw;
+    height: var(--segmented-control-h);
+    font: inherit;
+    color: var(--label-primary);
+    background-color: var(--segmented-control-track-bg);
+    border: 1px solid var(--separator);
+    border-radius: var(--radius-md);
+  }
+}

@@ -263,7 +263,7 @@ export function CompareView({ route }: { route: Route }) {
             ))}
           </fieldset>
         ) : null}
-        {blocked !== null ? <p id={`${modeName}-why`} class="compare__why">{blocked}</p> : null}
+        {blocked !== null ? <p id={`${modeName}-why`} class="compare__why">{blocked} Choose the same platform, appearance and image size on both sides.</p> : null}
         {traces > 0 ? null : <div class="compare__swatches" role="group" aria-label="Backdrop" aria-keyshortcuts="B">
           <span>Backdrop</span>
           {BACKDROPS.map((name) => (

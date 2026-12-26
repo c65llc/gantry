@@ -9,9 +9,13 @@ art:
   alt: The Compare view with the sudoku board in light and dark side by side.
 ---
 
+**[Open Ninefold in Gantry](https://gantry.uijig.com/app/?demo=sudoku#/compare)** · Edits stay in this tab. [Download the project](https://uijig.com/sudoku-example.tar.gz) for local work.
+
 Compare shows any two frames together, so a reviewer can see what changed between builds, between light and dark, or between a phone and a wide window.
 
 ## Pick two frames
+
+For a pixel comparison, keep the platform, appearance and image dimensions the same. The example below changes both scenario and appearance, so use side by side to review it.
 
 Choose **Compare**, then pick a frame on each side, from the list or with **Browse…**, which shows them as pictures.
 

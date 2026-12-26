@@ -65,6 +65,7 @@ test.describe("Close defect", () => {
     await expect(dialog.getByLabel("Check", { exact: true })).toBeDisabled();
     await dialog.getByLabel("Gate", { exact: true }).selectOption({ index: 1 });
     await dialog.getByLabel("Check", { exact: true }).selectOption({ index: 1 });
+    await expect(dialog.getByText(/Unverified/)).toContainText("gantry sweep --gate design-sweep");
     await dialog.getByRole("button", { name: "Add proof" }).click();
     await expect(owes).toContainText(/gate:[a-z-]+#[a-z-]+/);
     await expect(dialog).toBeVisible();
