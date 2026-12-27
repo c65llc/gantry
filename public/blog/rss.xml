@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:fh="http://purl.org/syndication/history/1.0"><channel><title>Gantry | Gantry blog</title><description>Keep design rulings and defects in Git and enforce your cross-platform design process in CI with Gantry.</description><link>https://gantry.uijig.com/</link><language>en</language><fh:complete/><atom:link rel="self" href="https://gantry.uijig.com/blog/rss.xml"/><item><title>Introducing Gantry</title><link>https://gantry.uijig.com/blog/introducing-gantry/</link><guid isPermaLink="true">https://gantry.uijig.com/blog/introducing-gantry/</guid><description>Design rulings, defects and the loop that connects them, kept as plain text in your repository and checked in CI, so every platform follows one ruling per pattern.</description><pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;Gantry keeps a product’s design decisions and the defects found against
+them as plain text in its repository, and checks in CI that the loop
+connecting them is kept.&lt;/p&gt;
+&lt;div&gt;&lt;h2 id=&quot;why-it-exists&quot;&gt;Why it exists&lt;/h2&gt;&lt;/div&gt;
+&lt;p&gt;Teams that ship one product on several platforms tend to run the same
+loop: capture the UI, read it, file a defect, fix it, and make sure the
+next one cannot happen. The records that loop produces, a ledger of
+rulings, a defect log, platform primers and design passes, are usually
+Markdown that people are meant to read before they touch the UI. They are
+held together by discipline, and discipline drifts: a ruling is answered on
+two platforms out of three, a defect is closed without anything that would
+catch it again, an ID is reused.&lt;/p&gt;
+&lt;p&gt;Gantry puts that loop under enforcement. Everything stays files in Git, and
+there is no server.&lt;/p&gt;
+&lt;div&gt;&lt;h2 id=&quot;what-it-does&quot;&gt;What it does&lt;/h2&gt;&lt;/div&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Typed records.&lt;/strong&gt; Rulings (the current answer for a pattern, on each
+platform), defects, primers and design passes, with cross-references
+that must resolve.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;A linter with stable rule IDs&lt;/strong&gt; for the rules the loop states in
+prose: a ruling has an answer on every platform and an assertion that
+holds it; a closed defect owes a gate, a primer line, an assertion or an
+amendment; a published ID is never renumbered. Every rule has a page
+of its own, such as &lt;a href=&quot;https://gantry.uijig.com/rules/assertion-unresolved/&quot;&gt;assertion-unresolved&lt;/a&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Gates.&lt;/strong&gt; &lt;code dir=&quot;auto&quot;&gt;gantry sweep&lt;/code&gt; runs the project’s own checks and fails when
+one finds something, reads nothing, or cannot prove itself.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Generated pages.&lt;/strong&gt; The ledger index people open first, the defect
+index and a page per platform, rewritten by &lt;code dir=&quot;auto&quot;&gt;gantry generate&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Visual fidelity.&lt;/strong&gt; Captures are compared with their comps, a screen
+that shipped without being seen is flagged, and pull requests carry the
+evidence (&lt;a href=&quot;https://gantry.uijig.com/guides/evidence/&quot;&gt;the evidence guide&lt;/a&gt;).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Gantry also reads its siblings’ files: screens from
+&lt;a href=&quot;https://starboard.uijig.com/&quot;&gt;Starboard&lt;/a&gt; and tokens and components from
+&lt;a href=&quot;https://airframe.uijig.com/&quot;&gt;Airframe&lt;/a&gt;, so a ruling can point at the exact
+screen, token or component it governs.&lt;/p&gt;
+&lt;div&gt;&lt;h2 id=&quot;try-it&quot;&gt;Try it&lt;/h2&gt;&lt;/div&gt;
+&lt;p&gt;Install the binary from a &lt;a href=&quot;https://gantry.uijig.com/releases/&quot;&gt;release&lt;/a&gt; or with Go, then, in your
+repository:&lt;/p&gt;
+&lt;div&gt;&lt;figure&gt;&lt;figcaption&gt;&lt;span&gt;&lt;/span&gt;&lt;/figcaption&gt;&lt;pre&gt;&lt;code&gt;&lt;div&gt;&lt;div&gt;&lt;span&gt;gantry&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;init&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;--profile&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;minimal&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;span&gt;gantry&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;lint&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;--strict&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;div&gt;&lt;div&gt;&lt;span&gt;gantry&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;generate&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;&lt;/div&gt;
+&lt;p&gt;&lt;a href=&quot;https://gantry.uijig.com/getting-started/install/&quot;&gt;Getting started&lt;/a&gt; walks through it, and the
+&lt;a href=&quot;https://gantry.uijig.com/app/&quot;&gt;web app&lt;/a&gt; opens a project in the browser without installing
+anything.&lt;/p&gt;
+&lt;div&gt;&lt;h2 id=&quot;following-along&quot;&gt;Following along&lt;/h2&gt;&lt;/div&gt;
+&lt;p&gt;Every release is listed in the &lt;a href=&quot;https://gantry.uijig.com/releases/&quot;&gt;release history&lt;/a&gt;, each linking
+to its downloads on GitHub. This blog has the longer stories. Both have RSS
+feeds: &lt;a href=&quot;https://gantry.uijig.com/blog/rss.xml&quot;&gt;the blog’s&lt;/a&gt; and &lt;a href=&quot;https://gantry.uijig.com/releases/rss.xml&quot;&gt;the releases’&lt;/a&gt;.&lt;/p&gt;
+</content:encoded></item></channel></rss>
