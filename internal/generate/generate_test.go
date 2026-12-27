@@ -429,3 +429,14 @@ func TestGeneratedPenpotCitationsUseConfiguredInstance(t *testing.T) {
 		assert.Contains(t, string(pages[file]), want)
 	}
 }
+
+func TestGeneratedSketchCitationsShowHumanFrameAndDocument(t *testing.T) {
+	files := sliceFiles()
+	ruling := "docs/design/rulings/mobile-tab-bar.md"
+	files[ruling] = strings.Replace(files[ruling], "assertions:", "design:\n  - '@sketch:design/Review%20board.sketch#Probe%20Frame'\nassertions:", 1)
+	pages := All(loadFiles(t, files, false))
+	for _, file := range []string{"docs/design/generated/ledger.md", "docs/design/generated/platforms/ios.md"} {
+		assert.Contains(t, string(pages[file]), "Sketch frame ` Probe Frame ` in ` design/Review board.sketch `")
+		assert.NotContains(t, string(pages[file]), "[@sketch:design/Review%20board.sketch#Probe%20Frame]()")
+	}
+}

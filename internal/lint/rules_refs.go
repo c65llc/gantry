@@ -23,7 +23,7 @@ var refsRules = []Rule{
 	correctness(diag.RungRefs, primerSectionDuplicate, "Two headings in one primer declare the same section ID.", rulePrimerSectionDuplicate),
 	correctness(diag.RungRefs, linkUnresolved, "A relative Markdown link in a record or generated page points at a path that does not exist.", ruleLinkUnresolved),
 	correctness(diag.RungRefs, primerLineDrift, "A legacy ❌/✅ bullet in a primer body disagrees with a structured line whose wrong text matches.", rulePrimerLineDrift),
-	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list. A malformed design provider node address or a design entry without a Figma or Penpot node or a Starboard screen comp is also a finding.", ruleRefUnresolved),
+	correctness(diag.RungRefs, "ref-unresolved", "An @ruling, @defect (or bare defect ID), @pass, @evidence, @screen or @widget reference (in a body, or in front-matter prose: ruling cells, profile fields, amendment summaries, primer lines, defect and pass titles), or a rulings, refs, motion or supersededBy entry, names a record that does not exist, a @screen or @widget region its screen or widget lacks, or a @screen state (~state) its screen does not list. A malformed design provider node address or a design entry without a Figma or Penpot node, Sketch frame or a Starboard screen comp is also a finding.", ruleRefUnresolved),
 	{
 		ID: "figma-file-unknown", Rung: diag.RungRefs, Default: diag.Info, Run: ruleFigmaFileUnknown,
 		Summary: "A Figma reference names a file key not listed in gantry.yaml's figma.files.",
@@ -43,7 +43,7 @@ var refsRules = []Rule{
 	},
 	{
 		ID: "sibling-unchecked", Rung: diag.RungRefs, Default: diag.Info, Run: ruleSiblingUnchecked,
-		Summary: "@screen, @widget, @component or @token references that gantry cannot check, because the sibling tool's config is absent or unreadable.",
+		Summary: "References Gantry cannot check because a sibling tool’s config is unavailable or the host cannot read binary Sketch documents.",
 	},
 	{
 		ID: "sibling-unlisted", Rung: diag.RungRefs, Default: diag.Warn, Run: ruleSiblingUnlisted,
@@ -79,6 +79,8 @@ func (c cite) text() string {
 			return "Figma URL"
 		case "penpot":
 			return "Penpot citation"
+		case "sketch":
+			return "Sketch citation"
 		default:
 			return "design citation"
 		}
@@ -104,6 +106,9 @@ func citations(p *project.Project) []cite {
 	normalize := func(r refs.Ref) (refs.Ref, string) {
 		if r.Kind == "penpot" {
 			return penpotCite("@penpot:"+r.ID, p.Config.PenpotBaseURL)
+		}
+		if r.Kind == "sketch" {
+			return sketchCite("@sketch:" + r.ID)
 		}
 		return r, ""
 	}
@@ -216,7 +221,18 @@ func penpotCite(value, base string) (refs.Ref, string) {
 	return refs.Ref{Kind: "penpot", ID: strings.TrimPrefix(a.Citation, "@penpot:")}, ""
 }
 
+func sketchCite(value string) (refs.Ref, string) {
+	a, err := refs.ParseSketchAddress(value)
+	if err != nil {
+		return refs.Ref{Kind: "sketch"}, err.Error()
+	}
+	return refs.Ref{Kind: "sketch", ID: strings.TrimPrefix(a.Ref(), "@sketch:")}, ""
+}
+
 func designCite(value, penpotBase string) (refs.Ref, string) {
+	if strings.HasPrefix(value, "@sketch:") {
+		return sketchCite(value)
+	}
 	if strings.HasPrefix(value, "@figma:") || refs.IsFigmaURL(value) {
 		return figmaCite(value)
 	}
@@ -228,7 +244,7 @@ func designCite(value, penpotBase string) (refs.Ref, string) {
 			return r, ""
 		}
 	}
-	return refs.Ref{Kind: "design"}, "a design citation must name a Figma or Penpot node or a Starboard screen comp"
+	return refs.Ref{Kind: "design"}, "a design citation must name a Figma or Penpot node, Sketch frame or a Starboard screen comp"
 }
 
 // walkStrings calls fn with the YAML path and value of every string in v, a
@@ -296,7 +312,13 @@ func unchecked(p *project.Project, c cite) bool {
 
 // missing says what c names that does not exist, or "" when it resolves.
 // Callers pass only references that are not unchecked.
-func missing(p *project.Project, c cite) string {
+type sketchLookup func(refs.DesignAddress) string
+
+func sketchRefUnchecked(c cite, ctx *Context) bool {
+	return c.Kind == "sketch" && c.invalid == "" && (!nativeSketchReferences || ctx.ScopedFiles)
+}
+
+func missing(p *project.Project, c cite, lookup sketchLookup) string {
 	if c.invalid != "" {
 		return c.invalid
 	}
@@ -320,6 +342,12 @@ func missing(p *project.Project, c cite) string {
 		if _, err := refs.ParseDesignAddress(c.text(), p.Config.PenpotBaseURL); err != nil {
 			return err.Error()
 		}
+	case "sketch":
+		a, err := refs.ParseDesignAddress(c.text(), p.Config.PenpotBaseURL)
+		if err != nil {
+			return err.Error()
+		}
+		return lookup(a)
 	case "evidence":
 		if !hasFrame(p, c.ID) {
 			return "there is no frame " + c.ID + " in the evidence manifest"
@@ -392,15 +420,16 @@ func hasFrame(p *project.Project, id string) bool {
 }
 
 // ruleRefUnresolved reports each reference that checks and fails.
-func ruleRefUnresolved(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
+func ruleRefUnresolved(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	lookup := newSketchLookup(p)
 	var out []diag.Diagnostic
 	examined := 0
 	for _, c := range citations(p) {
-		if unchecked(p, c) {
+		if unchecked(p, c) || sketchRefUnchecked(c, ctx) {
 			continue
 		}
 		examined++
-		if why := missing(p, c); why != "" {
+		if why := missing(p, c, lookup); why != "" {
 			ref := c.text()
 			d := finding("ref-unresolved", c.file, c.path, c.line, ref+" does not resolve: "+why)
 			d.Subject = ref
@@ -446,9 +475,13 @@ func ruleDesignFileUnknown(p *project.Project, provider, label, identity string,
 
 // ruleSiblingUnchecked reports, once per sibling, how many references it
 // could not check. It is info: the references are kept, never called clean.
-func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, int) {
-	var screens, widgets, airframe int
+func ruleSiblingUnchecked(p *project.Project, ctx *Context) ([]diag.Diagnostic, int) {
+	var screens, widgets, airframe, sketch int
 	for _, c := range citations(p) {
+		if sketchRefUnchecked(c, ctx) {
+			sketch++
+			continue
+		}
 		if unchecked(p, c) {
 			switch {
 			case c.Kind == "widget":
@@ -485,7 +518,12 @@ func ruleSiblingUnchecked(p *project.Project, _ *Context) ([]diag.Diagnostic, in
 		d.Subject = "airframe"
 		out = append(out, d)
 	}
-	return out, screens + widgets + airframe
+	if sketch > 0 {
+		d := finding("sibling-unchecked", "", "", 0, fmt.Sprintf("%d @sketch refs unchecked (binary Sketch libraries require native gantry lint)", sketch))
+		d.Subject = "sketch"
+		out = append(out, d)
+	}
+	return out, screens + widgets + airframe + sketch
 }
 
 // ruleSiblingUnlisted names the Airframe projects in the project's folders
