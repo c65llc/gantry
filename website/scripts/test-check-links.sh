@@ -27,6 +27,15 @@ page() {
 	printf '<!doctype html><html><body>%s</body></html>\n' "$2" > "$TMP/dist/$1"
 }
 
+echo "check-links: route fragments belong only to the app"
+page app/index.html '<a href="/app/?demo=greenhouse#/screens">Screens</a>'
+if node "$CHECK" --dist "$TMP/dist" > "$TMP/out" 2>&1; then pass "app route"; else fail "app route rejected"; fi
+page index.html '<a href="/app/#missing">missing anchor</a><a href="/#/screens">missing route</a>'
+node "$CHECK" --dist "$TMP/dist" > "$TMP/out" 2>&1 || true
+if grep -qF 'no id "missing"' "$TMP/out" && grep -qF 'no id "/screens"' "$TMP/out"; then pass "ordinary anchors checked"; else fail "missing anchors ignored"; fi
+
+rm -f "$TMP/dist/app/index.html"
+
 echo "check-links: a clean site passes"
 page index.html "<a href=\"/rules/a/\">a</a> <a href=\"$REPO/edit/main/docs/rules/base-empty.md\">Edit page</a>"
 page rules/a/index.html '<p id="x">a</p>'

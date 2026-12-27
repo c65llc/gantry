@@ -92,7 +92,8 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
     setStatus(null);
     setOpen(o);
   };
-  const done = (said: string | null) => {
+  const done = (said: string | null, filed?: string | null) => {
+    if (filed) setPicked(filed);
     setOpen(null);
     if (said !== null) setStatus(said);
     const back = opener.current;
@@ -149,6 +150,11 @@ export function DefectsBoard({ model, filter, focus }: { model: Model; filter: D
       </div>
       <p class="defects__status" role="status">
         {status}
+        {picked && !shown.some(d => d.id === picked) && model.defects.some(d => d.id === picked) ? (
+          <button type="button" class="button button--small" onClick={() => replaceRoute({ name: "defects", query: { focus: picked } })}>
+            Clear filters and show {picked}
+          </button>
+        ) : null}
       </p>
       <div class="defects__board" data-layout={layout}>
         {groups.map((c) => {

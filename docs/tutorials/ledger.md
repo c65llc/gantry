@@ -9,6 +9,8 @@ art:
   alt: Ninefold's ledger of twelve rulings with their status on iOS, Android and the web.
 ---
 
+**[Open Ninefold in Gantry](https://gantry.uijig.com/app/?demo=sudoku#/ledger)** · Edits stay in this tab. [Download the project](https://uijig.com/sudoku-example.tar.gz) for local work.
+
 The ledger is every ruling in the project: one design decision each, with its answer per platform. It is the page `gantry generate` writes to `docs/design/generated/ledger.md`, live.
 
 ## Open the ledger

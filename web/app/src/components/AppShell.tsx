@@ -603,6 +603,18 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
             ) : <ProjectMenu name={host.name} subtitle={shellHost.subtitle(r, host.kind === "readonly")} externalLinks={externalLinks} />}
             <div class="toolbar__controls">
               <div class="toolbar__spacer" data-tauri-drag-region />
+              <select
+                class="compact-view"
+                aria-label="Project view"
+                value={shellHost.views.find(v => hrefFor(v.to) === hrefFor(r))?.label ?? ""}
+                onChange={event => {
+                  const view = shellHost.views.find(v => v.label === event.currentTarget.value);
+                  if (view) navigate(view.to);
+                }}
+              >
+                <option value="" disabled>Views</option>
+                {shellHost.views.map(v => <option key={v.label} value={v.label}>{v.label}</option>)}
+              </select>
               <nav class="segmented view-switcher" aria-label="Project">
                 {shellHost.views.map((v) => (
                   <a key={v.label} href={hrefFor(v.to)} aria-current={v.match.includes(current) ? "page" : undefined}>

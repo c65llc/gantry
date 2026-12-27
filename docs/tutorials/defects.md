@@ -9,6 +9,8 @@ art:
   alt: The defects board with two open defects.
 ---
 
+**[Open Ninefold in Gantry](https://gantry.uijig.com/app/?demo=sudoku#/defects)** · Edits stay in this tab. [Download the project](https://uijig.com/sudoku-example.tar.gz) for local work.
+
 A defect is something a build got wrong against a ruling. Its class says why it was missed (`unruled`, `unseen` or `residue` here; the form says what each means), its severity how much it matters (`blocking`, `polish` or `future`), and it closes only with an owe: the assertion or gate check that stops it coming back.
 
 ## See the defects
@@ -59,5 +61,16 @@ Choose **Close** on the defect's card, or **Close with proof** in the Inspector.
 ```sh
 gantry new defect --title "Keypad counts are hard to read in dark mode" \
   --class unseen --severity polish --ruling keypad --platform web
-gantry close --owes 'gate:ninefold#no-literal-colour' D-002
+```
+
+Use the ID printed above. In a fresh copy this is D-002. The example already uses a readable pair. To check your own fix, rebuild the tokens and run the gate with Airframe on your path. The `key-count` rule measures the count against the key background in both appearances. A check for literal colours alone cannot establish readability.
+
+```sh
+airframe build && gantry sweep --gate ninefold
+```
+
+Only after the gate passes, link its check to the defect. Closing records the reference without running it.
+
+```sh
+gantry close --owes 'gate:ninefold#key-count-contrast' D-002
 ```

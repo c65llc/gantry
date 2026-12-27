@@ -144,6 +144,8 @@ function main() {
       problems.push(`${from}: ${ref} -> ${url.pathname} does not exist`);
       return;
     }
+    // The app router handles #/ paths. Still verify its entry file and ordinary anchors.
+    if (url.pathname === '/app/' && url.hash.startsWith('#/')) return;
     const fragment = url.hash.slice(1);
     if (wantHtmlFragment && fragment && target.endsWith('.html')) {
       let id;

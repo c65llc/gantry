@@ -9,9 +9,11 @@ art:
   alt: "Pass 001 in Lull: seven motion rulings and the defect the motion gate found, D-001."
 ---
 
+**[Open Lull in Gantry](https://gantry.uijig.com/app/?demo=lull#/ledger)** · Edits stay in this tab. [Download the project](https://uijig.com/lull-example.tar.gz) for local work.
+
 Gantry checks motion the way it checks the rest of a ruling. Airframe names how things move (`transition` tokens, with reduced values for people who ask for less), Starboard says which states a screen has and what each gesture does, and Gantry holds the build to both: a ruling lists the tokens it rules, a Playwright test traces the animations an action starts, and the motion gate compares every trace with its token.
 
-This tutorial uses **Lull**, a breathing timer built to show motion in all three tools. [Download it from uijig.com](https://uijig.com/lull-example.tar.gz), unpack it and open the `lull` folder from the app's start screen. [Try the app itself](https://uijig.com/example/lull/) to see the motion it checks. The [motion guide](/guides/motion/) is the reference for everything below.
+This tutorial uses **Lull**, a breathing timer built to show motion in all three tools. [Try the app itself](https://uijig.com/example/lull/) to see the motion it checks. The [motion guide](/guides/motion/) is the reference for everything below.
 
 ## See the motion rulings
 
@@ -72,18 +74,19 @@ The sheet's panel carries `data-motion-token="sheet-enter"`, so the gate knows w
 
 ## Record a pass
 
-Each trace goes into a pass as evidence of kind `trace`, and a recording as a `clip` for people to watch. Lull's script adds both with `--pass`:
+The download already includes the failing pass **001**, the corrected pass **002** and the closed defect **D-001**. Inspect the saved traces first.
 
-```console
-$ gantry new pass --title "Motion, first pass" motion
-$ node checks/trace-motion.mjs --clips --pass 001
+```sh
+gantry motion --pass 001
+gantry motion --pass 002
 ```
 
-`--clips` records the sheet, a breath and a swiped row as GIFs, and `--pass` hands every file to `gantry evidence add`:
+For a fresh recording, use a local project with Playwright available. Run `gantry new pass --title "Check current motion" current-motion` and copy the number from the folder it prints. On a fresh download that number is **003**. Enter your number when prompted. The script attaches traces and clips to that pass. Clips require ffmpeg. Omit `--clips` to record only traces.
 
-```console
-$ gantry evidence add --pass 001 --platform web --appearance light --kind trace .gantry/motion/*.trace.json
-$ gantry evidence add --pass 001 --platform web --appearance light --kind clip .gantry/motion/*.gif
+```sh
+printf 'New pass number: '
+read -r PASS
+node checks/trace-motion.mjs --clips --pass "${PASS:?Enter the new pass number}" && gantry motion --pass "$PASS"
 ```
 
 Choose **Passes**, then **001**. The pass lists the rulings it covers, the defect it found and its frames.
@@ -132,10 +135,10 @@ Going back to Today, the page's cross-fade ran for 27 ms instead of `fade`'s 160
 
 ## File and close the defect
 
-`--file-defects` files one open defect for each token that animations play off:
+Inspect the recorded issue with `gantry show D-001`. Only file a new defect if your own pass shows a new regression. For a page transition, use the pass number you just recorded.
 
-```console
-$ gantry motion --pass 001 --file-defects --class motion --severity polish --ruling page-transitions
+```sh
+gantry motion --pass "${PASS:?Enter the new pass number}" --file-defects --class motion --severity polish --ruling page-transitions
 ```
 
 The defect cites `@token:fade` and the trace. Its class, `motion`, says closing it owes a gate check or an amendment.
@@ -145,14 +148,7 @@ The defect cites `@token:fade` and the trace. Its class, `motion`, says closing 
   <figcaption>The sidebar counts defects by class: motion for an animation off its token, interaction for a gesture that does the wrong thing.</figcaption>
 </figure>
 
-After the fix, pass 002 traced the app again and the gate passed all 34 animations. The defect closes on the check that now keeps it fixed:
-
-```console
-$ gantry new pass --title "Motion, after the fade fix" fade-fix
-$ node checks/trace-motion.mjs --pass 002
-$ gantry motion --pass 002
-$ gantry close --owes 'gate:motion#duration' D-001
-```
+In the example, pass 002 passed all 34 animations. For your own issue, fix the build, record another pass and check its results. Only after the duration finding clears, run `gantry close --owes 'gate:motion#duration' <defect-id>` with the ID of your open duration defect.
 
 When the build is right to differ, amend the ruling instead, as the gate's message suggests. `--duration` raises that token's tolerance, in milliseconds, and the gate reads the amendment from then on:
 

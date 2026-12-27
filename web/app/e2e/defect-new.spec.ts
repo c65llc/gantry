@@ -59,6 +59,7 @@ test.describe("New defect", () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("status").filter({ hasText: "Filed D-043." })).toBeVisible();
     await expect(page.getByRole("button", { name: "New defect" })).toBeFocused();
+    await expect(page.locator('[data-defect="D-043"]')).toHaveAttribute("data-selected", "");
 
     const files = await hostFiles(page);
     expect(files[golden.file]).toBe(golden.want);
