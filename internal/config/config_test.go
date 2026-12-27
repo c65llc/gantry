@@ -288,6 +288,16 @@ func TestFigmaFilesConfig(t *testing.T) {
 	}
 }
 
+func TestFigmaCommentTagConfig(t *testing.T) {
+	cfg, findings := Load([]byte(minimalYAML + "figma: {commentTag: '#design-review'}\n"))
+	require.Empty(t, findings)
+	assert.Equal(t, "#design-review", cfg.FigmaCommentTag)
+	cfg, findings = Load([]byte(minimalYAML + "figma: {commentTag: 'two tags'}\n"))
+	require.Nil(t, cfg)
+	require.NotEmpty(t, findings)
+	assert.Equal(t, "config-invalid", findings[0].Rule)
+}
+
 func TestPenpotInstanceAndKnownFilesConfig(t *testing.T) {
 	config, findings := Load([]byte(minimalYAML + "penpot:\n  baseUrl: https://DESIGN.example.test:443/\n  files: [12345678-1234-1234-1234-123456789ABC]\n"))
 	require.Empty(t, findings)

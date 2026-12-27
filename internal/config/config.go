@@ -103,6 +103,8 @@ type Config struct {
 	Airframe []string
 	// FigmaFiles lists the known design file keys; an empty list makes no claim.
 	FigmaFiles []string
+	// FigmaCommentTag selects root comments; empty uses #gantry.
+	FigmaCommentTag string
 	// PenpotBaseURL is the validated instance origin; an empty value uses
 	// the default hosted instance. PenpotFiles contains known file UUIDs.
 	PenpotBaseURL string
@@ -183,8 +185,11 @@ type raw struct {
 	}
 	Appearances []string
 	Airframe    []string
-	Figma       struct{ Files []string }
-	Penpot      struct {
+	Figma       struct {
+		Files      []string
+		CommentTag string `yaml:"commentTag"`
+	}
+	Penpot struct {
 		BaseURL string `yaml:"baseUrl"`
 		Files   []string
 	}
@@ -463,6 +468,7 @@ func build(root *yaml.Node, r *raw) *Config {
 		RetiredPaths:         r.Lint.RetiredPaths,
 		Base:                 r.Base,
 		FigmaFiles:           r.Figma.Files,
+		FigmaCommentTag:      r.Figma.CommentTag,
 	}
 	if r.Penpot.BaseURL != "" {
 		c.PenpotBaseURL, _ = refs.ParsePenpotOrigin(r.Penpot.BaseURL)

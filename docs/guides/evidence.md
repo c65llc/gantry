@@ -347,3 +347,23 @@ the manifest and reports frames that were not pulled by name, as
 [`evidence-not-pulled`](../rules/evidence-not-pulled.md). Check out without LFS for the lint job; run
 `gantry evidence verify` in a job that pulls them, if you want the files
 themselves re-hashed.
+
+## Import Figma review comments
+
+Set `FIGMA_TOKEN` in the native CLI environment. In `gantry.yaml`,
+`figma.commentTag` selects tagged root comments and defaults to `#gantry`.
+Quote the tag in YAML. Replies are included under their root and author
+display names are retained.
+
+Run `gantry import figma-comments --file FILE_KEY --dry-run` to review the
+selected comments, proposed defects, rulings and files. Add `--since
+YYYY-MM-DD` for a UTC date boundary or `--filter TEXT` for matching root
+comment text. Remove `--dry-run` to write the records. A comment already
+recorded by source identity is skipped. A pinned node is matched against
+the project's ruled Figma design citations. Other comments receive a
+proposed ruling and an unruled defect.
+
+Add `--reply` when you want Gantry to post the defect ID to each newly
+imported comment. Replies follow successful record creation. If Figma
+rejects a reply, the written records remain and the CLI reports where to
+follow up.

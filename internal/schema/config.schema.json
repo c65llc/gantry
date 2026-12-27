@@ -39,10 +39,15 @@
       "uniqueItems": true
     },
     "figma": {
-      "description": "Optional known Figma design file keys for offline citation checks.",
+      "description": "Figma file keys for offline citation checks and selection for comment imports.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "commentTag": {
+          "description": "Select root comments containing this tag. Defaults to #gantry.",
+          "type": "string",
+          "pattern": "^#[A-Za-z0-9_-]{1,64}$"
+        },
         "files": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[A-Za-z0-9]+$" },
