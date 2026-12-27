@@ -606,7 +606,7 @@ export function AppShell({ children, inProject, externalLinks = true }: Props) {
               <select
                 class="compact-view"
                 aria-label="Project view"
-                value={shellHost.views.find(v => v.match.includes(current))?.label ?? ""}
+                value={shellHost.views.find(v => v.to.name === current)?.label ?? ""}
                 onChange={event => {
                   const view = shellHost.views.find(v => v.label === event.currentTarget.value);
                   if (view) navigate(view.to);

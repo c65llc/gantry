@@ -181,3 +181,15 @@ test("a new ruling starts from the ledger, and its row says it is proposed", asy
   await page.getByRole("link", { name: "Ledger" }).first().click();
   await expect(page.getByRole("rowheader", { name: /empty-inbox/ })).toContainText("Proposed");
 });
+
+test("mobile view selector returns directly from a ruling to the ledger", async ({ page }) => {
+  await openLedger(page);
+  await page.getByRole("link", { name: "mobile-tab-bar", exact: true }).click();
+  await expect(page).toHaveURL(/#\/ruling\/mobile-tab-bar/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const view = page.getByRole("combobox", { name: "Project view", exact: true });
+  await expect(view).toHaveValue("");
+  await view.selectOption("Ledger");
+  await expect(page.getByRole("heading", { level: 1, name: "Ledger" })).toBeVisible();
+  await expect(view).toHaveValue("Ledger");
+});
